@@ -102,8 +102,8 @@ pub async fn embed_fresh_chunks(
 mod tests {
     use super::*;
     use lattice_base::store::Store;
-    use lattice_knowledge::graph_write::types::NodeSpec;
-    use lattice_knowledge::graph_write::GraphWriter;
+    use lattice_graph_store::graph_write::GraphWriter;
+    use lattice_store_api::graph::NodeSpec;
     use std::sync::Arc;
 
     fn store(dir: &tempfile::TempDir) -> GraphWriter {
@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(ids(&writer, &Scope::for_workspace("w2")), ["other"]);
         for (viewer, first) in [("ann@x.io", "private"), ("bob@x.io", "c10")] {
             let scope = Scope {
-                allowed_workspaces: lattice_knowledge::workspace_scope(Some("w1"), Some(viewer)),
+                allowed_workspaces: lattice_graph_store::workspace_scope(Some("w1"), Some(viewer)),
                 include_legacy_global: false,
             };
             assert_eq!(ids(&writer, &scope)[0], first, "{viewer}");

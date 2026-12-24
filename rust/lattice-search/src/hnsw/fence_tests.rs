@@ -2,8 +2,8 @@ use std::sync::{Arc, PoisonError, RwLockReadGuard};
 use std::time::{Duration, Instant};
 
 use lattice_base::store::Store;
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::regenerate_lineage;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_graph_store::regenerate_lineage;
 use rusqlite::Connection;
 
 use super::*;

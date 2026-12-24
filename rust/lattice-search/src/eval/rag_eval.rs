@@ -11,7 +11,7 @@ use crate::bm25::{
     hybrid_bm25_vector_graph_search, GraphRagConfig, GraphRagOptions, QueryVectorOverride,
 };
 use crate::service::Scope;
-use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;
+use lattice_graph_store::bm25_stats::tokenize_bm25_cjk;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RagEvalCase {

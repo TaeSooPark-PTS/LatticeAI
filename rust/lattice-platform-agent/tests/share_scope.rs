@@ -7,7 +7,7 @@ use lattice_auth::password::hash_password;
 use lattice_auth::users::ensure_user_identity;
 use lattice_auth::{stable_user_id, AuthConfig, AuthState, Clock, Users};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::device_identity::DeviceIdentity;
 use lattice_platform::portability::{self, PortabilityState};
 use serde_json::{json, Map, Value};

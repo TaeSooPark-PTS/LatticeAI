@@ -6,7 +6,7 @@ use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::clean_text;
 use lattice_base::store::Store;
 use lattice_egress::text_models::{TextModelError, TextModels, TextPurpose};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use rusqlite::Connection;
 
 use crate::bm25::QueryVectorOverride;

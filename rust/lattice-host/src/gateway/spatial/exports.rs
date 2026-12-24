@@ -69,7 +69,7 @@ impl Access {
             .filter(|s| !matches!(*s, "workspace" | "all"))
         {
             if s.trim().is_empty()
-                || lattice_knowledge::viewer_scope::is_viewer_entry(s)
+                || lattice_graph_store::viewer_scope::is_viewer_entry(s)
                 || scope
                     .allowed_workspaces
                     .as_ref()
@@ -78,9 +78,9 @@ impl Access {
             {
                 return Err(DENIED);
             }
-            scope.allowed_workspaces = lattice_knowledge::workspace_scope(
+            scope.allowed_workspaces = lattice_graph_store::workspace_scope(
                 Some(s),
-                lattice_knowledge::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
+                lattice_graph_store::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
             );
         }
         let limit = r.limit.unwrap_or(300);

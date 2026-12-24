@@ -155,7 +155,7 @@ impl PublicationGate {
     pub fn workspace_scope(workspace_id: Option<&str>) -> String {
         let id = workspace_id
             .filter(|id| !id.is_empty())
-            .unwrap_or(lattice_knowledge::DEFAULT_WORKSPACE_ID);
+            .unwrap_or(lattice_graph_store::DEFAULT_WORKSPACE_ID);
         format!("workspace:{id}")
     }
 

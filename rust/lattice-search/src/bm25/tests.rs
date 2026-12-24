@@ -1,6 +1,6 @@
 use super::*;
 use lattice_base::embeddings::LocalEmbeddingModel;
-use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;
+use lattice_graph_store::bm25_stats::tokenize_bm25_cjk;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -195,7 +195,7 @@ fn three_way_graphrag_surfaces_1hop_and_2hop_connected_evidence() {
 #[test]
 fn sidecar_o1_field_lengths_and_postings_match_exact_bm25f_scores() {
     let rows = vec![
-        lattice_knowledge::NodeRow {
+        lattice_graph_store::NodeRow {
             id: "n1".to_string(),
             node_type: Some("Document".to_string()),
             title: Some("Hybrid GraphRAG Sidecar Index".to_string()),
@@ -205,7 +205,7 @@ fn sidecar_o1_field_lengths_and_postings_match_exact_bm25f_scores() {
             ),
             updated_at: Some("2026-04-01T00:00:00Z".to_string()),
         },
-        lattice_knowledge::NodeRow {
+        lattice_graph_store::NodeRow {
             id: "n2".to_string(),
             node_type: Some("Note".to_string()),
             title: Some("Weekly Operations Meeting".to_string()),
@@ -305,8 +305,8 @@ fn sidecar_cache_reuses_unchanged_nodes_and_handles_incremental_updates() {
 fn graph_writer_persists_bm25_node_stats_and_read_only_sidecar_hydrates_without_retokenizing() {
     use lattice_base::store::open_read_only;
     use lattice_base::store::Store;
-    use lattice_knowledge::graph_write::types::{EdgeSpec, NodeSpec};
-    use lattice_knowledge::graph_write::GraphWriter;
+    use lattice_graph_store::graph_write::GraphWriter;
+    use lattice_store_api::graph::{EdgeSpec, NodeSpec};
     use std::sync::Arc;
 
     let dir = tempfile::tempdir().unwrap();

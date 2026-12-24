@@ -1,6 +1,6 @@
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{vector_row_from, VectorRow};
+use lattice_graph_store::read::{vector_row_from, VectorRow};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 
@@ -313,16 +313,16 @@ fn build_aligned_vector_sql(
             scope_params.extend(ws_params);
         }
         if let Some(viewer) =
-            lattice_knowledge::scope_viewer(active_scope.allowed_workspaces.as_ref())
+            lattice_graph_store::scope_viewer(active_scope.allowed_workspaces.as_ref())
         {
             if schema.exists && schema.has_owner_id {
-                let cols = lattice_knowledge::viewer_scope::OwnerColumns {
+                let cols = lattice_graph_store::viewer_scope::OwnerColumns {
                     owner: "v2.owner_id",
                     node_type: "COALESCE(NULLIF(n.type, ''), NULLIF(pn.type, ''), 'Document')",
                     metadata: meta_expr,
                     visibility: schema.has_visibility.then_some("v2.visibility"),
                 };
-                extra_clauses.push(lattice_knowledge::viewer_scope::owner_visible_sql(
+                extra_clauses.push(lattice_graph_store::viewer_scope::owner_visible_sql(
                     &cols, "?",
                 ));
                 scope_params.push(SqlValue::Text(viewer.to_string()));

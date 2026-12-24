@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use lattice_base::pytext::parse_iso;
 use lattice_base::pytext::round6;
 use lattice_base::store::CoreError;
-use lattice_knowledge::temporal_state::node_temporal_states;
+use lattice_graph_store::temporal_state::node_temporal_states;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 

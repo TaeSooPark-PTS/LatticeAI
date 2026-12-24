@@ -12,7 +12,7 @@ use crate::cloud::MinimalContext;
 use crate::cloud::{
     cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, CloudProvider, CloudTurnResult,
 };
-use lattice_knowledge::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
+use lattice_graph_store::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
 
 fn token_frame(piece: String, model: &str) -> Value {
     let mut token = OrderedMap::new();
@@ -323,10 +323,10 @@ pub(crate) async fn hybrid_response(
     let question = strip_cloud_prefix(&req.message).to_string();
     let viewer = effective_email.and_then(|email| state.auth.graph_viewer(email));
     let allowed = match workspace_id.filter(|id| !id.is_empty()) {
-        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+        Some(id) => lattice_graph_store::workspace_scope(Some(id), viewer.as_deref()),
         None => viewer.as_deref().map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
@@ -621,7 +621,7 @@ pub(crate) async fn hybrid_response(
 
 fn hybrid_context_frame(
     minimal: &MinimalContext,
-    budget: &lattice_knowledge::cloud_budget::TokenBudget,
+    budget: &lattice_graph_store::cloud_budget::TokenBudget,
     reason: EscalationReason,
 ) -> OrderedMap {
     let mut context_frame = OrderedMap::new();

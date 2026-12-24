@@ -173,7 +173,7 @@ fn tenants() -> Connection {
 
 fn viewer_a() -> Scope {
     Scope {
-        allowed_workspaces: Some(lattice_knowledge::with_viewer(
+        allowed_workspaces: Some(lattice_graph_store::with_viewer(
             BTreeSet::from(["team".to_string()]),
             Some("a@example.com"),
         )),

@@ -15,11 +15,11 @@ use lattice_egress::text_models::{
     TextReranker,
 };
 use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::browser_api::{self, BrowserState};
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use lattice_ingest::{NoteIngestor, NoteSubmission};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::IngestStatus;
+use lattice_store_api::graph::IngestStatus;
 use serde_json::{json, Value};
 
 #[derive(Clone)]

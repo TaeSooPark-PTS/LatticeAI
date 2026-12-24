@@ -5,7 +5,7 @@
 [workspace]
 resolver = "2"
 exclude = ["fuzz"]
-members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-text", "lattice-engine", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-pipeline", "lattice-agent", "lattice-auth", "lattice-platform-agent", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask", "lattice-control-core", "lattice-desktop-macos", "lattice-egress"]
+members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-text", "lattice-engine", "lattice-store-api", "lattice-graph-store", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-pipeline", "lattice-agent", "lattice-auth", "lattice-platform-agent", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask", "lattice-control-core", "lattice-desktop-macos", "lattice-egress"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -22,6 +22,8 @@ lattice-model-manifest = { path = "lattice-model-manifest" }
 lattice-code-grammar = { path = "lattice-code-grammar" }
 lattice-ipc-proto = { path = "lattice-ipc-proto" }
 lattice-text = { path = "lattice-text" }
+lattice-store-api = { path = "lattice-store-api" }
+lattice-graph-store = { path = "lattice-graph-store" }
 lattice-knowledge = { path = "lattice-knowledge" }
 lattice-retrieval = { path = "lattice-retrieval" }
 lattice-host = { path = "lattice-host" }
@@ -53,7 +55,7 @@ serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
 serde_json = "1"
-# Storage / retrieval. FTS5 must be verifiably available — lattice-knowledge
+# Storage / retrieval. FTS5 must be verifiably available — lattice-graph-store
 # carries a unit test that creates a trigram fts5 table and fails loudly if
 # the bundled build lacks the module.
 rusqlite = { version = "0.43", features = ["bundled", "backup", "blob"] }

@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use axum::response::Response;
-use lattice_knowledge::graph_write::clock::local_iso_for;
+use lattice_graph_store::graph_write::clock::local_iso_for;
 use serde_json::{json, Value};
 
 use super::super::{tool_err, TemporalCandidate, TemporalSort, ToolsState};

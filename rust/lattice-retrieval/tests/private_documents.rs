@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
-use lattice_base::extract_types::ConceptSpec;
 use lattice_base::store::Store;
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::viewer_scope::workspace_scope;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_graph_store::viewer_scope::workspace_scope;
 use lattice_retrieval::knowledge_graph_api::{
     filter_scoped, list_documents, neighbors, scoped_documents,
 };
@@ -14,6 +12,8 @@ use lattice_search::service::Scope;
 use lattice_search::vector_alignment::{
     vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
+use lattice_store_api::extraction::ConceptSpec;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest, IngestFileRequest};
 use serde_json::{json, Value};
 
 const ALICE: &str = "alice@acme.test";

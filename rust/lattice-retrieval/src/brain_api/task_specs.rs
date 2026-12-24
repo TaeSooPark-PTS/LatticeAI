@@ -3,17 +3,17 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_base::store::CoreError;
-use lattice_knowledge::learning_loop::{
+use lattice_graph_store::learning_loop::{
     record_knowledge_correction, CorrectionStatus, CorrectionTargetKind, RecordCorrectionRequest,
 };
-use lattice_knowledge::task_spec::store::{
+use lattice_graph_store::task_spec_store::{
     activate, activation_history, create_spec, list_specs, load_revision, load_spec_in,
     pinned_revision, record_trial, require_owner, revise_spec, rollback, CreateSpec,
 };
 use lattice_knowledge::task_spec::{
-    adjudicate, draft_rule_from_correction, merge_retry, run_trial, skill, Adjudication,
-    FieldCorrection, ProposedField, SpecBody, TaskSpec, TrialCase,
+    adjudicate, draft_rule_from_correction, merge_retry, run_trial, skill, FieldCorrection,
 };
+use lattice_store_api::task_spec::{Adjudication, ProposedField, SpecBody, TaskSpec, TrialCase};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

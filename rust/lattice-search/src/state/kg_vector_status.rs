@@ -312,7 +312,7 @@ fn recent_operations(conn: &Connection) -> Result<Vec<Value>, CoreError> {
             "items_skipped",
             "error_message",
         ] {
-            record.insert(key, lattice_knowledge::sql_json(row.get_ref(key)?));
+            record.insert(key, lattice_graph_store::sql_json(row.get_ref(key)?));
         }
         record.insert(
             "metadata",

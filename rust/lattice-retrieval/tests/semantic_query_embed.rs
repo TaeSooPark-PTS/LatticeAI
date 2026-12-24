@@ -10,7 +10,7 @@ use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::text_models::{
     FnEmbedder, FnReranker, TextEmbedder, TextModelError, TextModels, TextPurpose, TextReranker,
 };
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_retrieval::search_api::{self, RetrievalApiState};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;

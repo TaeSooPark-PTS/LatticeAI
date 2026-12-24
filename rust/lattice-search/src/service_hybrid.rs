@@ -125,7 +125,7 @@ fn expand_matches(conn: &Connection, matches: &mut Vec<Value>) -> Result<Option<
     Ok(Some(report.as_json(DEFAULT_EXPANSION_CAP)))
 }
 
-fn node_row_to_item(node: &lattice_knowledge::read::NodeRow) -> Map<String, Value> {
+fn node_row_to_item(node: &lattice_graph_store::read::NodeRow) -> Map<String, Value> {
     let mut item = Map::new();
     item.insert("id".into(), Value::String(node.id.clone()));
     item.insert("node_id".into(), Value::String(node.id.clone()));
@@ -340,7 +340,7 @@ pub fn service_hybrid_search(
                 let mut merge_channel =
                     |channel: &str,
                      weight: f64,
-                     entries: Vec<(&lattice_knowledge::NodeRow, f64)>| {
+                     entries: Vec<(&lattice_graph_store::NodeRow, f64)>| {
                         let max_raw = entries.first().map(|(_, s)| *s).unwrap_or(1.0).max(1e-6);
                         for (rank, (node, raw_score)) in entries.into_iter().enumerate() {
                             let key = node.id.clone();

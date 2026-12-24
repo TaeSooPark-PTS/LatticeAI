@@ -54,7 +54,7 @@ pub struct PortabilityState {
     pub auth: Arc<AuthState>,
     pub config: Arc<RuntimeConfig>,
     pub identity: Arc<DeviceIdentity>,
-    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
+    pub graph: Option<lattice_graph_store::graph_write::GraphWriter>,
     pub on_database_restored: Option<RestoredDatabaseHook>,
     /// Recognises triggers that a derived index adds to the graph store, by name and stored SQL.
     pub known_index_trigger: Option<TriggerCheck>,

@@ -16,7 +16,7 @@ use crate::jobs::tick::{self, pick_resumable, DrainOutcome, ResumeOutcome, TickR
 
 const MAX_DRAIN_WAVES: u32 = 32;
 use lattice_egress::text_models::TextModels;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobsError(String);

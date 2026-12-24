@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use axum::http::StatusCode;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::RuntimeConfig;
-use lattice_knowledge::read::{
+use lattice_graph_store::read::{
     filter_scoped_nodes, read_tables, scoped_workspace_visible, workspaces_of, DEFAULT_WORKSPACE_ID,
 };
 use rusqlite::Connection;

@@ -6,7 +6,8 @@ mod triples;
 
 use serde_json::{Map, Value};
 
-use lattice_base::extract_types::{ConceptSpec, ExtractReply, ExtractionWorker};
+use lattice_base::extract_types::ExtractionWorker;
+use lattice_store_api::extraction::{ConceptSpec, ExtractReply};
 
 #[derive(Debug, Clone, Copy)]
 pub enum ExtractKind {

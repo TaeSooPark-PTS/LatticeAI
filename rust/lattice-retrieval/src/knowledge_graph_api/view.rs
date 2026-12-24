@@ -1,7 +1,7 @@
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::{clean_text, recency_score, round_to, safe_loads};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{column_json, read_tables};
+use lattice_graph_store::read::{column_json, read_tables};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -265,7 +265,7 @@ pub fn graph_view_with_layout(
     if let Some(hulls) = hulls {
         use lattice_search::graph_layout::{compute_snapshot_id, LAYOUT_VERSION};
         let revision =
-            lattice_knowledge::graph_write::spatial_schema::graph_revision(conn).to_string();
+            lattice_graph_store::graph_write::spatial_schema::graph_revision(conn).to_string();
         let scope_key = json!([scope.allowed_workspaces, scope.include_legacy_global]).to_string();
         payload.insert(
             "snapshot_id",
@@ -617,7 +617,7 @@ mod tests {
     fn graph_view_applies_workspace_scope_before_limit() {
         let mut conn = Connection::open_in_memory().expect("db");
         let txn = conn.transaction().expect("txn");
-        lattice_knowledge::graph_write::schema::bootstrap(&txn, "2026-01-01T00:00:00")
+        lattice_graph_store::graph_write::schema::bootstrap(&txn, "2026-01-01T00:00:00")
             .expect("schema");
         txn.commit().expect("commit");
         for i in 0..5 {

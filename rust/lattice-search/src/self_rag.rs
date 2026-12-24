@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fancy_regex::Regex;
-use lattice_knowledge::graph_write::chunk_parents::ChunkParentRow;
+use lattice_graph_store::graph_write::chunk_parents::ChunkParentRow;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 

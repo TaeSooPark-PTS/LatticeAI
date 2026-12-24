@@ -425,7 +425,7 @@ mod tests {
             include_legacy_global: true,
         };
         assert_eq!(scope_sql(&legacy).unwrap().0, "workspace_id IS NULL");
-        let personal = scoped(&[lattice_knowledge::DEFAULT_WORKSPACE_ID]);
+        let personal = scoped(&[lattice_graph_store::DEFAULT_WORKSPACE_ID]);
         let (predicate, params) = scope_sql(&personal).unwrap();
         assert!(
             predicate.contains("workspace_id IS NULL"),
@@ -433,7 +433,7 @@ mod tests {
         );
         assert_eq!(
             params,
-            vec![lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]
+            vec![lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]
         );
         let named = scoped(&["acme"]);
         let (predicate, _) = scope_sql(&named).unwrap();

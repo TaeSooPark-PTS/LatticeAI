@@ -76,10 +76,10 @@ pub(crate) async fn run_model_turn(
         .as_deref()
         .and_then(|email| state.auth.graph_viewer(email));
     let allowed = match workspace_id.as_deref().filter(|id| !id.is_empty()) {
-        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+        Some(id) => lattice_graph_store::workspace_scope(Some(id), viewer.as_deref()),
         None => viewer.as_deref().map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),

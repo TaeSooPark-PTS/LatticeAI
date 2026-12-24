@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use lattice_knowledge::viewer_scope::retain_visible_to_viewer;
-use lattice_knowledge::{filter_scoped_nodes, read_epoch, GraphEpoch};
+use lattice_graph_store::viewer_scope::retain_visible_to_viewer;
+use lattice_graph_store::{filter_scoped_nodes, read_epoch};
+use lattice_store_api::epoch::GraphEpoch;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 
@@ -83,7 +84,7 @@ impl ContextDeps {
             ids.insert(source.unwrap_or_else(|| id.clone()));
         }
         let ids: Vec<String> = ids.into_iter().collect();
-        self.nodes = lattice_knowledge::read::workspaces_of(conn, &ids)
+        self.nodes = lattice_graph_store::read::workspaces_of(conn, &ids)
             .map_err(|_| Revoked::Unverifiable)?
             .into_iter()
             .collect();
@@ -110,7 +111,7 @@ impl ContextDeps {
 
     fn visible(&self, conn: &Connection) -> Result<(), Revoked> {
         let ids: Vec<String> = self.nodes.keys().cloned().collect();
-        let current = lattice_knowledge::read::workspaces_of(conn, &ids)
+        let current = lattice_graph_store::read::workspaces_of(conn, &ids)
             .map_err(|_| Revoked::Unverifiable)?;
         let unmoved = self
             .nodes

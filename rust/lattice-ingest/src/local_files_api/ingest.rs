@@ -680,11 +680,9 @@ pub(super) async fn upload_document(
     let chunks_for_overlay = chunks.clone();
     let (overlay_owner, overlay_workspace) = (owner.clone(), workspace_id.clone());
     let overlay_visibility = upload_visibility.clone();
-    let request = lattice_knowledge::graph_write::types::IngestFileRequest {
+    let request = lattice_store_api::graph::IngestFileRequest {
         path: tmp.clone(),
-        source_uri: Some(lattice_knowledge::graph_write::identity::upload_source_uri(
-            &filename,
-        )),
+        source_uri: Some(lattice_graph_store::graph_write::identity::upload_source_uri(&filename)),
         original_filename: Some(filename),
         owner,
         workspace_id,

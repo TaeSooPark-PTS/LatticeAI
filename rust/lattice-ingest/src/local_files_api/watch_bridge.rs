@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::graph_write::{Clock, SystemClock};
+use lattice_graph_store::graph_write::{Clock, SystemClock};
 use serde_json::{json, Map, Value};
 
 use super::LocalFilesState;

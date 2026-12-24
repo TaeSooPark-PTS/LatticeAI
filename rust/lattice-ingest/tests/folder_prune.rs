@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
-use lattice_knowledge::graph_write::GraphWriter;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 

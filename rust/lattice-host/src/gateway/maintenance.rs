@@ -3,7 +3,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 
 /// How long the upkeep rests between two passes.
 pub(super) const INTERVAL: Duration = Duration::from_secs(60);
@@ -31,13 +31,13 @@ fn prune(graph: &GraphWriter) -> Result<usize, CoreError> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
-    graph.write_txn(|conn| lattice_knowledge::prune_expired_outbox(conn, now_ms))
+    graph.write_txn(|conn| lattice_graph_store::prune_expired_outbox(conn, now_ms))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_knowledge::graph_write::types::NodeSpec;
+    use lattice_store_api::graph::NodeSpec;
     use std::sync::Arc;
 
     #[tokio::test]

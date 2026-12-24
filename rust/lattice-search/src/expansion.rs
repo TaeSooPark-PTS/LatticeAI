@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lattice_base::pytext::{round6, safe_loads};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::read_tables;
+use lattice_graph_store::read::read_tables;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

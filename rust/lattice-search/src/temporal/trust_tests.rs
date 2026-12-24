@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use lattice_knowledge::correction_signals::{ActiveCorrection, CorrectionSignals};
-use lattice_knowledge::learning_loop::CorrectionTargetKind;
+use lattice_graph_store::correction_signals::{ActiveCorrection, CorrectionSignals};
+use lattice_graph_store::learning_loop::CorrectionTargetKind;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 

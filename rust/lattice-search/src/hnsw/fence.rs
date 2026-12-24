@@ -9,7 +9,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lattice_knowledge::{read_outbox, GraphEpoch, ReadFence, EMBEDDINGS_TABLE};
+use lattice_graph_store::{read_outbox, EMBEDDINGS_TABLE};
+use lattice_store_api::epoch::{GraphEpoch, ReadFence};
 use rusqlite::Connection;
 
 use super::cache::{Entry, GraphKey};
@@ -89,7 +90,8 @@ pub fn query_fenced(
     let path = conn
         .path()
         .filter(|path| !path.is_empty() && conn.is_autocommit());
-    let fence = ReadFence::capture(conn, scope).map_err(|error| error.to_string())?;
+    let fence =
+        lattice_graph_store::capture_fence(conn, scope).map_err(|error| error.to_string())?;
     let (Some(path), Some(fence)) = (path, fence) else {
         return query_native_hnsw(conn, model_id, dim, query, k).map(FencedCandidates::current);
     };
@@ -254,7 +256,7 @@ fn syncs_inline(
     };
     let (watermark, _) =
         watermark_with_tail(conn, model_id, dim).map_err(|error| error.to_string())?;
-    let epoch = lattice_knowledge::read_epoch(conn).map_err(|error| error.to_string())?;
+    let epoch = lattice_graph_store::read_epoch(conn).map_err(|error| error.to_string())?;
     Ok(restored == state_token(&watermark, epoch.as_ref()))
 }
 

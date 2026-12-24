@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
-use lattice_knowledge::read::read_tables;
+use lattice_graph_store::read::read_tables;
 use lattice_search::hybrid::HybridOptions;
 use lattice_search::shape::{context_quality_signal, multimodal_signal};
 use lattice_search::temporal::ranked_hybrid_search;
@@ -98,10 +98,10 @@ pub fn neighbor_edges(conn: &Connection, node_id: &str) -> Vec<Value> {
     };
     let rows = statement.query_map([node_id, node_id], |row| {
         Ok(json!({
-            "from": lattice_knowledge::read::column_json(row, "from_node")?,
-            "to": lattice_knowledge::read::column_json(row, "to_node")?,
-            "type": lattice_knowledge::read::column_json(row, "type")?,
-            "weight": lattice_knowledge::read::column_json(row, "weight")?,
+            "from": lattice_graph_store::read::column_json(row, "from_node")?,
+            "to": lattice_graph_store::read::column_json(row, "to_node")?,
+            "type": lattice_graph_store::read::column_json(row, "type")?,
+            "weight": lattice_graph_store::read::column_json(row, "weight")?,
         }))
     });
     match rows {

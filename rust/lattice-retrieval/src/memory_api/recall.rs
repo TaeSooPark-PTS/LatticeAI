@@ -109,10 +109,10 @@ pub(super) fn allowed_workspaces(
     viewer: Option<&str>,
 ) -> Option<BTreeSet<String>> {
     match workspace_id {
-        Some(workspace) => lattice_knowledge::workspace_scope(Some(workspace), viewer),
+        Some(workspace) => lattice_graph_store::workspace_scope(Some(workspace), viewer),
         None => viewer.map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
@@ -266,7 +266,7 @@ pub fn recall_with_query_vector(
                     .cloned()
                     .unwrap_or_default();
                 if allowed.is_some() && !matches.is_empty() {
-                    lattice_knowledge::filter_scoped_nodes(
+                    lattice_graph_store::filter_scoped_nodes(
                         conn,
                         matches,
                         allowed.as_ref(),

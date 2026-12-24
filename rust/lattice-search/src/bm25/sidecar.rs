@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::bm25_stats::{
+use lattice_graph_store::bm25_stats::{
     compute_node_bm25_stats_from_row, extract_doc_field_strings, load_bm25_node_stats,
     NodeBm25Stats,
 };
+use lattice_graph_store::NodeRow;
 use lattice_knowledge::intern::{Symbol, SymbolTable};
-use lattice_knowledge::NodeRow;
 use rusqlite::Connection;
 
 use crate::service::Scope;

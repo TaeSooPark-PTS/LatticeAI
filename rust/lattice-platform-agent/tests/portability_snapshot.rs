@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::portability::{self, PortabilityState};
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Value};
 
 struct Install {

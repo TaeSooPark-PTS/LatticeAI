@@ -9,8 +9,8 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
 use lattice_base::pyjson::OrderedMap;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker, PublicationGate, PublicationMode};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 
@@ -284,7 +284,7 @@ fn write_node(rig: &Rig, sql: &str, node: &str) {
     let mut conn =
         rusqlite::Connection::open(rig.data.path().join("knowledge_graph.sqlite")).unwrap();
     conn.busy_timeout(Duration::from_secs(5)).unwrap();
-    lattice_knowledge::register_graph_writer_functions(&mut conn).unwrap();
+    lattice_graph_store::register_graph_writer_functions(&mut conn).unwrap();
     assert_eq!(conn.execute(sql, [node]).unwrap(), 1);
 }
 

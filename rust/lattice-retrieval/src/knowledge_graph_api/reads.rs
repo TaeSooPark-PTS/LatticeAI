@@ -1,13 +1,13 @@
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::{round_to, safe_loads};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{column_json, read_tables};
+use lattice_graph_store::read::{column_json, read_tables};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
 use crate::knowledge_graph_api::view::naive_local_iso_seconds;
 use crate::knowledge_graph_api::{DEFAULT_EMBED_DIM, GRAPH_SCHEMA_VERSION, KG_SCHEMA_V2_VERSION};
-use lattice_knowledge::read::filter_scoped_nodes;
+use lattice_graph_store::read::filter_scoped_nodes;
 use lattice_search::service::Scope;
 
 pub fn filter_scoped(
@@ -30,7 +30,7 @@ pub fn filter_scoped(
 }
 
 pub fn scope_sql(scope: &Scope) -> Option<(String, Vec<String>)> {
-    lattice_knowledge::workspace_membership_sql(
+    lattice_graph_store::workspace_membership_sql(
         scope.allowed_workspaces.as_ref(),
         scope.include_legacy_global,
     )

@@ -3,7 +3,8 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use lattice_knowledge::{read_epoch, GraphEpoch};
+use lattice_graph_store::read_epoch;
+use lattice_store_api::epoch::GraphEpoch;
 use rusqlite::{Connection, OpenFlags};
 
 use super::cache::{Entry, GraphKey};

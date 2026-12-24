@@ -44,7 +44,7 @@ fn receipt(inputs: &[&str]) -> ComputedReceipt {
         label: "공급사 A 개정 견적 단가 차액".into(),
         inputs: inputs.iter().map(|id| id.to_string()).collect(),
         formula: "1320000 - 1200000".into(),
-        result: lattice_knowledge::numeric::Decimal::from_int(120_000),
+        result: lattice_text::numeric::Decimal::from_int(120_000),
     }
 }
 

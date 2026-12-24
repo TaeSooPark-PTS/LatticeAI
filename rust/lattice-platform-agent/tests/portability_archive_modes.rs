@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::portability::{self, PortabilityState};
 use serde_json::{json, Value};
 
@@ -276,20 +276,16 @@ async fn replace_archives_carry_ledgers_and_sidecar_databases() {
             let model = lattice_knowledge::scenario::CostModel {
                 id: "A".into(),
                 label: "A".into(),
-                fixed: lattice_knowledge::numeric::Decimal::from_int(100),
-                per_unit: lattice_knowledge::numeric::Decimal::from_int(1),
+                fixed: lattice_text::numeric::Decimal::from_int(100),
+                per_unit: lattice_text::numeric::Decimal::from_int(1),
                 currency: "KRW".into(),
                 unit: "ea".into(),
                 evidence: Vec::new(),
             };
-            lattice_knowledge::scenario_store::save_scenario(
-                conn,
-                "personal",
-                "me",
-                "Q1",
-                &[model],
-                &[],
-            )
+            lattice_graph_store::scenario_store::save_scenario::<
+                _,
+                lattice_knowledge::scenario::Assumption,
+            >(conn, "personal", "me", "Q1", &[model], &[])
             .map(|_| ())
         })
         .unwrap();

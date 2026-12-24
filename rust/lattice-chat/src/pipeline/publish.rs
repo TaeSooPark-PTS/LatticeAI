@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::response::Response;
-use lattice_knowledge::numeric::canonical_numbers;
+use lattice_text::numeric::canonical_numbers;
 use serde_json::{json, Value};
 
 use crate::history::json_body;

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{filter_scoped_nodes, read_tables, NodeRow};
+use lattice_graph_store::read::{filter_scoped_nodes, read_tables, NodeRow};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 
@@ -490,7 +490,7 @@ mod tests {
         assert_eq!(out["matches"].as_array().unwrap().len(), 1);
         let out = search(&conn, "ranking", 30, Some(&w1), true).unwrap();
         assert_eq!(out["matches"].as_array().unwrap().len(), 2);
-        let personal: BTreeSet<String> = [lattice_knowledge::DEFAULT_WORKSPACE_ID.into()]
+        let personal: BTreeSet<String> = [lattice_graph_store::DEFAULT_WORKSPACE_ID.into()]
             .into_iter()
             .collect();
         let out = search(&conn, "ranking", 30, Some(&personal), false).unwrap();

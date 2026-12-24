@@ -7,14 +7,12 @@ use std::sync::Arc;
 use common::{client, FixedProvider, TestGateway};
 use lattice_auth::password::hash_password;
 use lattice_auth::{AuthConfig, Users};
-use lattice_base::extract_types::SemanticSpec;
 use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
-use lattice_knowledge::graph_write::types::{
-    ChunkPiece, IngestContentRequest, IngestMessageRequest,
-};
+use lattice_store_api::extraction::SemanticSpec;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest, IngestMessageRequest};
 use serde_json::{json, Map, Value};
 
 const ALICE: &str = "alice@acme.test";

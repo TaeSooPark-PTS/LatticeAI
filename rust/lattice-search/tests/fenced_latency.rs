@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_search::hnsw::{query_fenced, FenceState};
 use lattice_search::service::{
     graph_search, keyword_search_ranked, vector_search, GraphSearchOptions, Scope,

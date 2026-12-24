@@ -65,7 +65,7 @@ async fn diagnostics_report(state: &GatewayState) -> serde_json::Value {
             &db_path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         ) {
-            Ok(conn) => match lattice_knowledge::graph_integrity::check_graph_integrity(&conn) {
+            Ok(conn) => match lattice_graph_store::graph_integrity::check_graph_integrity(&conn) {
                 Ok(rep) => serde_json::json!({
                     "present": true,
                     "healthy": rep.healthy,

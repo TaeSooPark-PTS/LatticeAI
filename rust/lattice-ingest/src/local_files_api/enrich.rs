@@ -1,7 +1,7 @@
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_egress::text_models::{TextModels, TextPurpose};
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::types::{ChunkPiece, SuppliedVector};
+use lattice_store_api::graph::{ChunkPiece, SuppliedVector};
 use serde_json::{json, Map, Value};
 
 pub(crate) use lattice_knowledge::extract::{ExtractKind, Extractor};
@@ -133,7 +133,7 @@ impl SeamEmbedOutcome {
 
 #[derive(Debug, Clone)]
 pub(crate) struct EnrichmentTelemetry {
-    pub ingest_status: lattice_knowledge::IngestStatus,
+    pub ingest_status: lattice_store_api::graph::IngestStatus,
     pub embedding_mode: String,
     pub semantic: bool,
     pub degraded_reasons: Vec<String>,
@@ -235,11 +235,11 @@ pub(crate) fn build_enrichment_telemetry(
     .to_string();
 
     let ingest_status = if reindex_required {
-        lattice_knowledge::IngestStatus::ReindexRequired
+        lattice_store_api::graph::IngestStatus::ReindexRequired
     } else if !degraded_reasons.is_empty() || !written_vectors {
-        lattice_knowledge::IngestStatus::Partial
+        lattice_store_api::graph::IngestStatus::Partial
     } else {
-        lattice_knowledge::IngestStatus::Complete
+        lattice_store_api::graph::IngestStatus::Complete
     };
 
     EnrichmentTelemetry {

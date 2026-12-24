@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use lattice_base::store::Store;
-use lattice_knowledge::graph_write::types::IngestionRecord;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::IngestionRecord;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 

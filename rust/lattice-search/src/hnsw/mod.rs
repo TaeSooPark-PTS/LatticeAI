@@ -19,7 +19,8 @@ mod external;
 
 use cache::{GraphCache, GraphKey};
 
-use lattice_knowledge::{read_epoch, GraphEpoch};
+use lattice_graph_store::read_epoch;
+use lattice_store_api::epoch::GraphEpoch;
 use rusqlite::{Connection, OpenFlags};
 
 pub use fence::{query_fenced, FenceState, FencedCandidates};

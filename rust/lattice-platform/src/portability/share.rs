@@ -9,7 +9,7 @@ use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::graph_write::share_import::SharedSubgraphImport;
+use lattice_graph_store::graph_write::share_import::SharedSubgraphImport;
 use serde_json::{json, Value};
 
 use crate::review_queue::store::{
@@ -614,7 +614,7 @@ pub(crate) async fn share_accept(
         data: payload.as_object().cloned().unwrap_or_default(),
         workspace_id: workspace_id
             .or(stored_ws)
-            .unwrap_or(lattice_knowledge::read::DEFAULT_WORKSPACE_ID)
+            .unwrap_or(lattice_graph_store::read::DEFAULT_WORKSPACE_ID)
             .to_string(),
         owner: Some(identity.email.trim().to_string()).filter(|email| !email.is_empty()),
         origin,

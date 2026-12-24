@@ -3,11 +3,10 @@ use std::path::Path;
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_egress::text_models::TextModels;
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::types::{
-    ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
-};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::IngestStatus;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::IngestStatus;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector};
+use lattice_store_api::mutation::{GraphWritePort, MutationBatch};
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::enrich::{self, SeamEmbedBatch, SeamEmbedOutcome};
@@ -266,9 +265,10 @@ impl NoteIngestor {
             let sections = if overlay.is_empty() {
                 0
             } else {
+                let sections = overlay.nodes.len();
                 graph
-                    .upsert_graph_overlay(&overlay.nodes, &overlay.edges)
-                    .unwrap_or_default()
+                    .commit(&MutationBatch::overlay(overlay.nodes, overlay.edges))
+                    .map_or(0, |_| sections)
             };
             let supplied = supplied_for_note(
                 &outcome.node_id,
