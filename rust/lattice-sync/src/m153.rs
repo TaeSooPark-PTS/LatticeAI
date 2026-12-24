@@ -125,14 +125,12 @@ impl OperationLog {
         w: &mut impl GraphWriter,
     ) -> Result<Self> {
         let mut log = Self::default();
-        for record in serde_json::Deserializer::from_slice(bytes).into_iter::<Envelope>() {
-            log.ingest(
-                record.map_err(|_| Error::Invalid)?,
-                workspace,
-                key,
-                &mut std::io::sink(),
-                w,
-            )?;
+        for line in bytes.split_inclusive(|b| *b == b'\n') {
+            let record = match serde_json::from_slice(line) {
+                Err(e) if e.is_eof() && !line.ends_with(b"\n") => break,
+                result => result.map_err(|_| Error::Invalid)?,
+            };
+            log.ingest(record, workspace, key, &mut std::io::sink(), w)?;
         }
         Ok(log)
     }
@@ -208,6 +206,18 @@ fn encrypted_replay() {
         assert_eq!(log.entries().count(), 3);
         assert!(!disk.windows(7).any(|s| s == b"private"));
         assert!(OperationLog::restore(&disk, key, &key, &mut Writer).is_err());
+        let mut torn = disk.clone();
+        torn.extend_from_slice(b"{");
+        assert_eq!(
+            OperationLog::restore(&torn, doc, &key, &mut Writer)
+                .unwrap()
+                .entries()
+                .count(),
+            3
+        );
+        torn.extend_from_slice(b"\n");
+        torn.extend_from_slice(&disk);
+        assert!(OperationLog::restore(&torn, doc, &key, &mut Writer).is_err());
         let copy = OperationLog::restore(&disk, doc, &key, &mut Writer).unwrap();
         assert_eq!(copy.heads(&doc).len(), 2);
         assert_eq!(
