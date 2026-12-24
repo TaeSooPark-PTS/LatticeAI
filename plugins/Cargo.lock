@@ -411,6 +411,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio-diarization-pack"
+version = "1.0.0"
+dependencies = [
+ "audio-text-edit",
+ "lattice-pack-sdk",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "audio-text-edit"
 version = "1.0.0"
 dependencies = [

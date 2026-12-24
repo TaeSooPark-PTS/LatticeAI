@@ -1,0 +1,19 @@
+{
+  "action": "score",
+  "input": {},
+  "files": [
+    {
+      "slot": "truth",
+      "path": "truth.rttm",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "found",
+      "path": "broken.rttm",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}
