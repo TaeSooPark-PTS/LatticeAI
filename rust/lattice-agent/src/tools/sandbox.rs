@@ -2,6 +2,8 @@ use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
+use crate::tools::journal::RunJournal;
+
 pub const MAX_FILE_BYTES: u64 = 512_000;
 pub const MAX_COMMAND_SECONDS: u64 = 30;
 pub const MAX_COMMAND_OUTPUT: usize = 12_000;
@@ -55,6 +57,7 @@ impl std::error::Error for ToolError {}
 pub struct Workspace {
     root: PathBuf,
     confined: bool,
+    journal: Option<std::sync::Arc<dyn RunJournal>>,
 }
 
 impl Workspace {
@@ -64,6 +67,7 @@ impl Workspace {
         Ok(Self {
             root: std::fs::canonicalize(root)?,
             confined: false,
+            journal: None,
         })
     }
 
@@ -98,6 +102,16 @@ impl Workspace {
     pub fn with_confined(mut self, confined: bool) -> Self {
         self.confined = confined;
         self
+    }
+
+    /// Keeps what every write replaces, so that the run can be undone.
+    pub fn with_journal(mut self, journal: Option<std::sync::Arc<dyn RunJournal>>) -> Self {
+        self.journal = journal;
+        self
+    }
+
+    pub fn journal(&self) -> Option<&std::sync::Arc<dyn RunJournal>> {
+        self.journal.as_ref()
     }
 
     pub fn is_confined(&self) -> bool {

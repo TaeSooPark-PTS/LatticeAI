@@ -430,7 +430,7 @@ impl Runtime {
             })
             .count();
 
-        if self.deps.file_create_actions.contains(name) {
+        if self.deps.workspace.journal().is_none() && self.deps.file_create_actions.contains(name) {
             if let Some(path) = path_arg(args) {
                 let already = ctx
                     .rollback_log
@@ -526,11 +526,15 @@ impl Runtime {
             return json!({"existed": true, "content": null, "too_large": true});
         }
         match std::fs::read(&target) {
-            Ok(bytes) => json!({
-                "existed": true,
-                "content": String::from_utf8_lossy(&bytes),
-                "too_large": false,
-            }),
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(content) => json!({
+                    "existed": true, "content": content, "too_large": false,
+                }),
+                Err(error) => json!({
+                    "existed": true, "content": null, "too_large": true,
+                    "error": error.to_string(),
+                }),
+            },
             Err(error) => json!({
                 "existed": true, "content": null, "too_large": true,
                 "error": error.to_string(),

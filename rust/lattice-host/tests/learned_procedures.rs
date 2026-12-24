@@ -365,7 +365,7 @@ async fn runs_with_instructions_secrets_or_personal_data_are_not_kept() {
 
 #[tokio::test]
 async fn the_mounted_routes_match_the_contract() {
-    use lattice_platform_agent::governance::{learned_procedures, taught_tasks};
+    use lattice_platform_agent::governance::{agent_changes, learned_procedures, taught_tasks};
     let text = include_str!("../../fixtures/openapi/agent_learning.json");
     let contract: Value = serde_json::from_str(text).unwrap();
     let named = |path: &str| -> String {
@@ -378,6 +378,7 @@ async fn the_mounted_routes_match_the_contract() {
     let mounted: BTreeSet<String> = learned_procedures::MOUNTED
         .iter()
         .chain(taught_tasks::MOUNTED)
+        .chain(agent_changes::MOUNTED)
         .map(|(method, path)| format!("{method} {}", named(path)))
         .collect();
     let promised: BTreeSet<String> = contract["operation_order"]

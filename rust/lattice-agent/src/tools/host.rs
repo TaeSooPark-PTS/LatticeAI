@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use super::capability::Pass;
 use super::code_index::CodeIndex;
 use super::formats::DocumentFormats;
+use super::journal::{ActionNote, RunJournal};
 use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::pointer::{self, PointerActuator};
 use super::{authorize, capability, desktop, files, local, render, scaffold, shell, vault, web};
@@ -243,6 +244,19 @@ impl NativeTools {
                 .await
                 .map_err(ToolError::tool)?;
         }
+        let journal = match (self.workspace.journal(), action_tier(call.policy)) {
+            (Some(journal), Some(tier)) => {
+                let note = ActionNote {
+                    tool: call.tool.to_string(),
+                    tier,
+                    ui: self.desktop_state(call.tool).await,
+                };
+                let opened = Arc::clone(journal);
+                blocking(move || opened.begin(&note).map(|()| Value::Null)).await?;
+                Some(Arc::clone(journal))
+            }
+            _ => None,
+        };
         let outcome = match (call.tool, files.first()) {
             ("local_read" | "local_list" | "local_write" | "read_document", Some(real)) => {
                 let mut args = call.args.clone();
@@ -255,6 +269,14 @@ impl NativeTools {
             }
             _ => self.dispatch(call).await,
         };
+        if let Some(journal) = journal {
+            let (ok, ui) = (outcome.is_ok(), self.desktop_state(call.tool).await);
+            blocking(move || {
+                journal.end(ok, ui);
+                Ok(Value::Null)
+            })
+            .await?;
+        }
         if let Some(hooks) = &self.hooks {
             let (status, detail) = match &outcome {
                 Ok(_) => ("ok", String::new()),
@@ -265,6 +287,14 @@ impl NativeTools {
         outcome
     }
 
+    /// What the desktop shows around an action on it.
+    async fn desktop_state(&self, tool: &str) -> Option<Value> {
+        match &self.pointer {
+            Some(pointer) if tool.starts_with("computer_") => pointer.ui_state().await,
+            _ => None,
+        }
+    }
+
     async fn dispatch(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
         self.refuse_unreviewed(call)?;
         match call.tool {
@@ -273,12 +303,18 @@ impl NativeTools {
             "todo_write" => self.blocking(call.args, files::todo_write).await,
             "create_web_project" => self.blocking(call.args, scaffold::create_web_project).await,
             "knowledge_save" => {
-                self.in_vault_scoped(call.args, call.scope, vault::knowledge_save)
-                    .await
+                let journal = self.journal();
+                self.in_vault_scoped(call.args, call.scope, move |dir, args| {
+                    vault::knowledge_save_journaled(journal, dir, args)
+                })
+                .await
             }
             "obsidian_save" => {
-                self.in_vault_scoped(call.args, call.scope, vault::obsidian_save)
-                    .await
+                let journal = self.journal();
+                self.in_vault_scoped(call.args, call.scope, move |dir, args| {
+                    vault::obsidian_save_journaled(journal, dir, args)
+                })
+                .await
             }
             "local_write" => {
                 let prefixes = self.config.blocked_write_prefixes.clone();
@@ -288,7 +324,8 @@ impl NativeTools {
                     if workspace.is_confined() {
                         local::local_write_confined(&workspace, &prefixes, &args)
                     } else {
-                        local::local_write(&prefixes, &args)
+                        let journal = workspace.journal().map(AsRef::as_ref);
+                        local::local_write_journaled(journal, &prefixes, &args)
                     }
                 })
                 .await
@@ -357,6 +394,10 @@ impl NativeTools {
 
     fn pointer_status_is_native(&self) -> bool {
         self.pointer.is_some()
+    }
+
+    fn journal(&self) -> Option<Arc<dyn RunJournal>> {
+        self.workspace.journal().cloned()
     }
 
     async fn blocking<F>(&self, args: &Map<String, Value>, tool: F) -> Result<Value, ToolError>

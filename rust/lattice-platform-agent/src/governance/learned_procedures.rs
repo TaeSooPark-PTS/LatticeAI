@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS learned_procedures (
 CREATE INDEX IF NOT EXISTS idx_learned_procedures_owner
     ON learned_procedures(owner, workspace_id, status);";
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     i64::try_from(lattice_base::runtime::now_ms()).unwrap_or(i64::MAX)
 }
 
@@ -92,13 +92,13 @@ struct Row {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Owner {
-    email: String,
-    workspace: String,
+pub(super) struct Owner {
+    pub(super) email: String,
+    pub(super) workspace: String,
 }
 
 impl Owner {
-    fn new(email: Option<&str>, workspace: Option<&str>) -> Self {
+    pub(super) fn new(email: Option<&str>, workspace: Option<&str>) -> Self {
         let present = |value: Option<&str>| {
             value
                 .map(str::trim)
@@ -466,7 +466,7 @@ fn view(owner: &Owner, row: &Row) -> Value {
     })
 }
 
-fn unavailable(error: &str) -> Response {
+pub(super) fn unavailable(error: &str) -> Response {
     let body = Json(json!({ "detail": error }));
     (StatusCode::INTERNAL_SERVER_ERROR, body).into_response()
 }

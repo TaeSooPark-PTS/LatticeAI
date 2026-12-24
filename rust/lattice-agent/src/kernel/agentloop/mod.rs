@@ -8,6 +8,7 @@ pub mod learned;
 pub mod planning;
 pub mod recovery;
 pub mod synthesis;
+mod undo;
 pub mod verification;
 
 use std::collections::BTreeSet;
@@ -25,6 +26,8 @@ use crate::tools::capability::with_pass;
 use crate::tools::documents::document_output_target;
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
+use undo::{joined, undone_note, Unsettled};
+
 use lattice_auth::governance::proposals::{JsonProposalStore, ProposalStore};
 use lattice_text::profile::AgentProfile;
 use lattice_text::profile::STANDARD;
@@ -215,13 +218,17 @@ impl LoopDeps {
 }
 
 pub(crate) fn localized_run_message(key: &str, hint: &str) -> String {
+    localized_with(key, hint, &[])
+}
+
+fn localized_with(key: &str, hint: &str, params: &[(&str, &str)]) -> String {
     let hint = hint.trim().to_ascii_lowercase();
     let language = if hint == "korean" || hint.starts_with("ko") || hint == "한국어" {
         "ko"
     } else {
         "en"
     };
-    lattice_base::messages::text(key, language, &[])
+    lattice_base::messages::text(key, language, params)
 }
 
 pub type StepObserver = Box<dyn Fn(Value) + Send + Sync>;
@@ -410,6 +417,26 @@ impl Runtime {
         req: &RunRequest,
     ) -> Result<(), crate::seam::worker::WorkerError> {
         tracing::info!("agent run started");
+        let unsettled = Unsettled::new(self.deps.workspace.journal());
+        let driven = self.drive_states(ctx, req).await;
+        unsettled.settled();
+        self.settle_changes(ctx, req, driven.is_err()).await;
+        if let Err(error) = driven {
+            let note = undone_note(ctx.undone.as_ref(), &req.language_hint);
+            return Err(crate::seam::worker::WorkerError(joined(&error.0, &note)));
+        }
+        ctx.final_message = lattice_text::units::check_answer(&ctx.final_message).0;
+        ctx.state_history.push(ctx.state.as_str().to_string());
+        tracing::info!(state = ctx.state.as_str(), "agent run finished");
+        self.emit_step("terminal", "state", &[("state", json!(ctx.state.as_str()))]);
+        Ok(())
+    }
+
+    async fn drive_states(
+        &mut self,
+        ctx: &mut AgentRunContext,
+        req: &RunRequest,
+    ) -> Result<(), crate::seam::worker::WorkerError> {
         while !ctx.state.is_terminal() {
             ctx.state_history.push(ctx.state.as_str().to_string());
             if ctx.state_history.len() > 200 {
@@ -438,10 +465,6 @@ impl Runtime {
                 _ => ctx.state = AgentState::Failed,
             }
         }
-        ctx.final_message = lattice_text::units::check_answer(&ctx.final_message).0;
-        ctx.state_history.push(ctx.state.as_str().to_string());
-        tracing::info!(state = ctx.state.as_str(), "agent run finished");
-        self.emit_step("terminal", "state", &[("state", json!(ctx.state.as_str()))]);
         Ok(())
     }
 }

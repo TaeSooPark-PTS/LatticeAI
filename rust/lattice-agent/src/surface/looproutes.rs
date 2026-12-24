@@ -45,6 +45,8 @@ pub struct LoopConfig {
     pub interruptions: Interruptions,
     /// What earlier runs taught, and where finished runs are kept for learning.
     pub procedures: Option<Arc<dyn ProcedureBook>>,
+    /// Where the changes of a run are kept so that they can be taken back.
+    pub journals: Option<Arc<dyn crate::tools::journal::JournalBook>>,
 }
 
 impl LoopConfig {
@@ -62,7 +64,13 @@ impl LoopConfig {
             completion: None,
             interruptions: Interruptions::default(),
             procedures: None,
+            journals: None,
         }
+    }
+
+    pub fn with_journals(mut self, book: Arc<dyn crate::tools::journal::JournalBook>) -> Self {
+        self.journals = Some(book);
+        self
     }
 
     pub fn with_procedures(mut self, book: Arc<dyn ProcedureBook>) -> Self {
@@ -282,6 +290,15 @@ impl LoopState {
             Some(exec) => self.config.worker_within(exec),
             None => self.config.worker(),
         };
+        let journal = self.config.journals.as_ref().map(|book| {
+            book.open(crate::tools::journal::RunIdentity {
+                user_email: body.user_email.clone(),
+                workspace_id: body.workspace_id.clone(),
+                request: body.message.clone(),
+                root: workspace.root().to_path_buf(),
+            })
+        });
+        let workspace = workspace.with_journal(journal);
         let ticket = self.config.interruptions.ticket(body.user_email.as_deref());
         let worker = worker.interruptible(ticket);
         let mut deps = body.to_deps_with_ports(

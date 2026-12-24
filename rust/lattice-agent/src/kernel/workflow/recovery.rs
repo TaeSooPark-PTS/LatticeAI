@@ -25,6 +25,9 @@ pub(super) struct FileRollbackSnapshot {
     path: PathBuf,
     existed_before: bool,
     prior_bytes: Option<Vec<u8>>,
+    /// The file was there but could not be read, so that nothing is known to go back to.
+    #[serde(default)]
+    unreadable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -215,28 +218,38 @@ pub(super) fn capture_rollback_snapshot(snapshots: &mut Vec<FileRollbackSnapshot
     if snapshots.iter().any(|s| s.path == path) {
         return;
     }
-    match std::fs::read(path) {
-        Ok(bytes) => snapshots.push(FileRollbackSnapshot {
-            path: path.to_path_buf(),
-            existed_before: true,
-            prior_bytes: Some(bytes),
-        }),
-        Err(_) => snapshots.push(FileRollbackSnapshot {
-            path: path.to_path_buf(),
-            existed_before: false,
-            prior_bytes: None,
-        }),
-    }
+    let read = std::fs::read(path);
+    let missing = matches!(&read, Err(error) if error.kind() == std::io::ErrorKind::NotFound);
+    snapshots.push(FileRollbackSnapshot {
+        path: path.to_path_buf(),
+        existed_before: !missing,
+        unreadable: read.is_err() && !missing,
+        prior_bytes: read.ok(),
+    });
 }
 
-pub(super) fn restore_rollback_snapshots(snapshots: &[FileRollbackSnapshot]) {
-    for snap in snapshots.iter().rev() {
-        if snap.existed_before {
-            if let Some(bytes) = &snap.prior_bytes {
-                let _ = std::fs::write(&snap.path, bytes);
-            }
-        } else {
-            let _ = std::fs::remove_file(&snap.path);
-        }
+fn put_back(snapshot: &FileRollbackSnapshot) -> std::io::Result<()> {
+    let Some(bytes) = &snapshot.prior_bytes else {
+        return match std::fs::remove_file(&snapshot.path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    let mut name = snapshot.path.clone().into_os_string();
+    name.push(".rollback");
+    let temporary = PathBuf::from(name);
+    std::fs::write(&temporary, bytes)?;
+    if let Ok(meta) = std::fs::metadata(&snapshot.path) {
+        std::fs::set_permissions(&temporary, meta.permissions())?;
     }
+    std::fs::rename(&temporary, &snapshot.path)
+}
+
+/// Puts every file back and answers whether all of them hold their earlier state again.
+pub(super) fn restore_rollback_snapshots(snapshots: &[FileRollbackSnapshot]) -> bool {
+    let mut whole = true;
+    for snapshot in snapshots.iter().rev() {
+        whole &= !snapshot.unreadable && put_back(snapshot).is_ok();
+    }
+    whole
 }

@@ -181,6 +181,9 @@ export type CloudContextPreview = {
 };
 
 export type ReviewItem = components["schemas"]["ReviewItem"];
+export type AgentChange = components["schemas"]["AgentChange"];
+type AgentChangeList = components["schemas"]["AgentChangeList"];
+export type ChangeDecision = "undo" | "redo" | "accept";
 type ReviewItemList = components["schemas"]["ReviewItemList"];
 export type ReviewStatusFilter = "pending" | "snoozed" | "approved" | "dismissed" | "all";
 export type ReviewSourceFilter = "workflow_run" | "trigger" | "kg_change_digest" | "chat_followup" | "agent_followup" | "change_proposal" | "skill_distillation" | "all";
@@ -393,6 +396,9 @@ export const latticeApi = {
   suggestTaskRules: (specId: string) => post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions`, {}, {}),
   decideTaskRule: (specId: string, ruleId: string, decision: "adopt" | "dismiss") =>
     post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions/${encodeURIComponent(ruleId)}/${decision}`, {}, {}),
+  agentChanges: () => get<AgentChangeList>("/api/agent/changes", { runs: [] }),
+  decideAgentChange: (runId: string, decision: ChangeDecision) =>
+    post<AgentChangeList>(`/api/agent/changes/${encodeURIComponent(runId)}/${decision}`, {}, { runs: [] }),
   learnedProcedures: () => get("/api/agent/procedures", { procedures: [] }),
   switchProcedure: (procedureId: string, action: "pause" | "resume") =>
     post(`/api/agent/procedures/${encodeURIComponent(procedureId)}/${action}`, {}, {}),

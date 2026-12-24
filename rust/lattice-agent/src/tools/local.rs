@@ -1,7 +1,10 @@
+use std::path::Path;
+
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
 use crate::tools::files::{file_size, io_error};
+use crate::tools::journal::RunJournal;
 use crate::tools::sandbox::{resolve_soft, ToolError};
 
 pub const LOCAL_MAX_FILE_BYTES: u64 = 2_000_000;
@@ -57,6 +60,30 @@ pub fn is_blocked(normalized: &str, prefixes: &[String]) -> bool {
 }
 
 pub fn local_write(prefixes: &[String], args: &Map<String, Value>) -> Result<Value, ToolError> {
+    local_write_journaled(None, prefixes, args)
+}
+
+/// Writes one file, through the journal of the run when there is one.
+fn put(journal: Option<&dyn RunJournal>, target: &Path, content: &str) -> Result<(), ToolError> {
+    let mut write = || {
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(permission_error)?;
+        }
+        std::fs::write(target, content).map_err(permission_error)?;
+        Ok(true)
+    };
+    match journal {
+        Some(journal) => journal.write(target, content.as_bytes(), &mut write),
+        None => write(),
+    }
+    .map(|_| ())
+}
+
+pub fn local_write_journaled(
+    journal: Option<&dyn RunJournal>,
+    prefixes: &[String],
+    args: &Map<String, Value>,
+) -> Result<Value, ToolError> {
     let path = args::required_str(args, "path")?;
     let content = args::optional_str(args, "content", "")?;
     let target = absolute(&path);
@@ -67,10 +94,7 @@ pub fn local_write(prefixes: &[String], args: &Map<String, Value>) -> Result<Val
     if content.len() as u64 > LOCAL_MAX_FILE_BYTES {
         return Err(ToolError::tool("내용이 너무 큽니다."));
     }
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(permission_error)?;
-    }
-    std::fs::write(&target, &content).map_err(permission_error)?;
+    put(journal, &target, &content)?;
     Ok(json!({
         "path": target.display().to_string(),
         "bytes": file_size(&target),
@@ -107,10 +131,7 @@ pub fn local_write_confined(
     if content.len() as u64 > LOCAL_MAX_FILE_BYTES {
         return Err(ToolError::tool("내용이 너무 큽니다."));
     }
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(permission_error)?;
-    }
-    std::fs::write(&target, &content).map_err(permission_error)?;
+    put(workspace.journal().map(AsRef::as_ref), &target, &content)?;
     Ok(json!({
         "path": target.display().to_string(),
         "bytes": file_size(&target),

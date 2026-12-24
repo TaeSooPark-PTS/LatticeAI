@@ -149,29 +149,167 @@
           "stops",
           "saved_llm_calls"
         ]
+      },
+      "AgentChange": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "restored",
+              "needs_review",
+              "undone",
+              "reviewed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
+          },
+          "updated_ms": {
+            "type": "integer"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "can_redo": {
+            "type": "boolean"
+          },
+          "needs_review": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "boolean"
+                },
+                "left": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "created",
+                "left"
+              ]
+            }
+          },
+          "outside": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "tier": {
+                  "type": "string"
+                },
+                "app": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "window": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "tool",
+                "tier",
+                "app",
+                "window"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "request",
+          "state",
+          "reason",
+          "updated_ms",
+          "can_undo",
+          "can_redo",
+          "needs_review",
+          "files",
+          "outside"
+        ]
+      },
+      "AgentChangeList": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentChange"
+            }
+          }
+        },
+        "required": [
+          "runs"
+        ]
       }
     }
   },
   "family": "agent_learning",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": [],
-  "operation_count": 6,
+  "operation_count": 10,
   "operation_order": [
     "POST /api/brain/task-specs/{spec_id}/suggestions",
     "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
     "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss",
     "GET /api/agent/procedures",
     "POST /api/agent/procedures/{procedure_id}/pause",
-    "POST /api/agent/procedures/{procedure_id}/resume"
+    "POST /api/agent/procedures/{procedure_id}/resume",
+    "GET /api/agent/changes",
+    "POST /api/agent/changes/{run_id}/undo",
+    "POST /api/agent/changes/{run_id}/redo",
+    "POST /api/agent/changes/{run_id}/accept"
   ],
-  "path_count": 6,
+  "path_count": 10,
   "path_order": [
     "/api/brain/task-specs/{spec_id}/suggestions",
     "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
     "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss",
     "/api/agent/procedures",
     "/api/agent/procedures/{procedure_id}/pause",
-    "/api/agent/procedures/{procedure_id}/resume"
+    "/api/agent/procedures/{procedure_id}/resume",
+    "/api/agent/changes",
+    "/api/agent/changes/{run_id}/undo",
+    "/api/agent/changes/{run_id}/redo",
+    "/api/agent/changes/{run_id}/accept"
   ],
   "paths": {
     "/api/brain/task-specs/{spec_id}/suggestions": {
@@ -720,9 +858,295 @@
           }
         ]
       }
+    },
+    "/api/agent/changes": {
+      "get": {
+        "operationId": "agent_changes_get",
+        "summary": "What your agent runs changed",
+        "description": "Runs in progress are not listed. Runs that need a decision come first.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/changes/{run_id}/undo": {
+      "post": {
+        "operationId": "agent_changes_undo_post",
+        "summary": "Put back every file a finished run changed",
+        "description": "All files go back, or none when one of them changed after the run.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is in another state, or its files changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/changes/{run_id}/redo": {
+      "post": {
+        "operationId": "agent_changes_redo_post",
+        "summary": "Bring back the changes of an undone run",
+        "description": "Bring back the changes of an undone run",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is in another state, or its files changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/changes/{run_id}/accept": {
+      "post": {
+        "operationId": "agent_changes_accept_post",
+        "summary": "Settle what could not be taken back",
+        "description": "Settle what could not be taken back",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is in another state, or its files changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
-  "schema_count": 3,
+  "schema_count": 5,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "What agents learn: rules a model proposes for a taught task and procedures distilled from repeated runs.",

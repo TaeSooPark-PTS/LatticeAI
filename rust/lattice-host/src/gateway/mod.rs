@@ -283,6 +283,9 @@ impl GatewayState {
         if let Some(dir) = &self.agent_runs_dir {
             config.runs_dir = dir.clone();
         }
+        if let Some(product) = self.product() {
+            config = config.with_journals(Arc::new(product.agent_changes.clone()));
+        }
         config
     }
 

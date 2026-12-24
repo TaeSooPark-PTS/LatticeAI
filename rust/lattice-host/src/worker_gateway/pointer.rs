@@ -220,6 +220,18 @@ impl PointerActuator for NativePointer {
         status
     }
 
+    fn ui_state(&self) -> lattice_harness_api::BoxFuture<'_, Option<Value>> {
+        Box::pin(async move {
+            if self.kill_switch().engaged() {
+                return None;
+            }
+            let seen = self.control.observe(ObserveQuery { event: None }).await;
+            let seen = seen.ok()?;
+            let title = seen.sensitive.is_none().then_some(seen.title);
+            Some(json!({"app": seen.app, "title": title, "focus": seen.focus}))
+        })
+    }
+
     fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
         Box::pin(async move {
             let PointerRequest {

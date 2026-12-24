@@ -402,6 +402,11 @@ pub fn finish_payload(
         "loop": ctx.trace.summary(),
         "audit": audit,
     });
+    if let Some(undone) = &ctx.undone {
+        payload["undone"] = json!(undone);
+        payload["created_files"] = json!([]);
+        payload["artifacts"] = json!([]);
+    }
     if let Some(project_id) = &body.project_id {
         payload["project_id"] = json!(project_id);
     }

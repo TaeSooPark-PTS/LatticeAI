@@ -10,6 +10,7 @@ pub mod exec;
 pub mod files;
 pub mod formats;
 pub mod host;
+pub mod journal;
 pub mod local;
 pub mod native_readonly;
 pub mod pointer;
