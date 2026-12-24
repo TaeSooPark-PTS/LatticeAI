@@ -49,6 +49,42 @@
       "stage": "text",
       "path": "medical.txt",
       "media_type": "text/plain"
+    },
+    {
+      "id": "cash_receipt",
+      "stage": "original",
+      "path": "cash_receipt.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "card",
+      "stage": "original",
+      "path": "card.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "education",
+      "stage": "original",
+      "path": "education.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "insurance",
+      "stage": "original",
+      "path": "insurance.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "donation",
+      "stage": "original",
+      "path": "donation.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "medical",
+      "stage": "original",
+      "path": "medical.txt",
+      "media_type": "text/plain"
     }
   ],
   "expect": {

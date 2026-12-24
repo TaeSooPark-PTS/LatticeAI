@@ -37,28 +37,45 @@ impl Pack for TaxEvidence {
                     .and_then(|b| String::from_utf8(b).ok())
                     .filter(|s| !s.trim().is_empty() && !id.trim().is_empty())
                 {
-                    texts.push((id, t))
+                    let original = if let Some(name) = request.input["originals"][id].as_str() {
+                        let mut matches = request
+                            .blobs
+                            .iter()
+                            .filter(|b| b.slot == "original" && b.name == name);
+                        let file = matches.next().cloned();
+                        file.filter(|_| matches.next().is_none())
+                            .ok_or_else(|| PackError::invalid("missing or ambiguous original"))
+                    } else {
+                        host.document_open(id, "original")
+                    };
+                    match original.and_then(|b| lattice_pack_sdk::read_all(host, &b, 16000000)) {
+                        Ok(bytes) if !bytes.is_empty() => texts.push((id, t, bytes)),
+                        _ => warnings.push(json!({"index":index,"reason":"missing original"})),
+                    }
                 } else {
                     warnings.push(json!({"index":index,"reason":"missing or invalid text"}))
                 }
             }
             let docs = texts
                 .iter()
-                .map(|(id, t)| lib::Document {
-                    bytes: t.as_bytes(),
+                .map(|(id, t, bytes)| lib::Document {
+                    bytes,
                     text: t,
                     evidence: id,
                 })
                 .collect::<Vec<_>>();
-            if docs.is_empty() {
+            if documents.is_empty() {
                 return Err(PackError::invalid("missing evidence"));
             }
             let keys = required.iter().map(String::as_str).collect::<Vec<_>>();
             let packet = lib::prepare(&docs, &keys, true)
                 .ok_or_else(|| PackError::invalid("invalid evidence"))?;
-            return Outcome::of(
+            let out = Outcome::of(
                 &json!({"result":{"redacted_index":packet.redacted_index(),"missing":packet.missing},"warnings":warnings}),
-            );
+            )?;
+            let data = serde_json::to_vec_pretty(&out.output)
+                .map_err(|_| PackError::invalid("index encoding"))?;
+            return Ok(out.with_file("tax-index.json", "application/json", data));
         }
 
         if request.action != "classify" {

@@ -24,7 +24,8 @@
   },
   "capabilities": {
     "documents": [
-      "text"
+      "text",
+      "original"
     ]
   },
   "actions": [
@@ -109,6 +110,9 @@
           },
           "documents": {
             "type": "array"
+          },
+          "originals": {
+            "type": "object"
           }
         },
         "required": [
@@ -131,7 +135,21 @@
           "result"
         ],
         "additionalProperties": false
-      }
+      },
+      "inputs": [
+        {
+          "slot": "original",
+          "many": true,
+          "required": false,
+          "media_types": [
+            "application/octet-stream",
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "text/plain"
+          ]
+        }
+      ]
     }
   ]
 }
