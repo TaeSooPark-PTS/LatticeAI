@@ -50,6 +50,8 @@ impl Reach {
 
     fn of_address(address: IpAddr) -> Self {
         let local = match address {
+            // WHY: a connection to the unspecified address ends on this machine.
+            _ if address.is_unspecified() => true,
             IpAddr::V4(v4) => {
                 let shared = v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 0x40;
                 v4.is_private() || v4.is_link_local() || shared
@@ -141,6 +143,14 @@ pub enum Refusal {
     PlainText,
     BodySize,
     UnknownBodySize,
+    /// The address, a header or the content holds a secret.
+    Secret,
+    /// The content is encoded or streamed, so it cannot be searched for secrets.
+    Unscannable,
+    /// Private data would leave together with input that nobody vouches for.
+    TaintedPrivate,
+    /// The record of the request could not be kept.
+    Unrecorded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +169,10 @@ impl fmt::Display for EgressDenied {
             Refusal::PlainText => "a host outside the local network needs https",
             Refusal::BodySize => "the body is larger than this purpose allows",
             Refusal::UnknownBodySize => "the size of the body is not known",
+            Refusal::Secret => "it holds a secret",
+            Refusal::Unscannable => "its content cannot be searched for secrets",
+            Refusal::TaintedPrivate => "it joins private data with untrusted input",
+            Refusal::Unrecorded => "it could not be recorded",
         };
         write!(
             formatter,

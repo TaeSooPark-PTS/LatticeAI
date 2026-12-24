@@ -2,12 +2,14 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::client::{offline, Client};
-use crate::policy;
+use crate::policy::{self, Reach};
 
-const MAX_REDIRECTS: usize = 10;
+pub(crate) const MAX_REDIRECTS: usize = 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum HttpPurpose {
     ModelProvider,
     LocalWorker,
@@ -42,13 +44,13 @@ impl HttpPurpose {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Redirects {
     Follow,
     Refuse,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProxyRoute {
     System,
     Bypass,
@@ -128,19 +130,66 @@ impl HttpClientSpec {
         self.proxy
     }
 
-    fn redirect_policy(self, local_only: bool) -> reqwest::redirect::Policy {
+    /// Builds the client. `LATTICEAI_NETWORK_MODE=offline` makes it local only.
+    pub fn build(self) -> Result<Client, HttpClientError> {
+        let shape = self.sealed();
+        let here = Shape {
+            proxy: ProxyRoute::Bypass,
+            local_only: true,
+            ..shape.clone()
+        };
+        Ok(Client::new(here.open()?, shape))
+    }
+
+    /// The shape of this client, local only when the operator went offline.
+    pub(crate) fn sealed(self) -> Shape {
+        Shape {
+            purpose: self.purpose,
+            timeout: self.timeout,
+            connect_timeout: self.connect_timeout,
+            read_timeout: self.read_timeout,
+            redirects: self.redirects,
+            proxy: self.proxy,
+            user_agent: self.user_agent.map(str::to_owned),
+            local_only: self.local_only || offline(),
+            upgrades: false,
+            fixed_origin: false,
+        }
+    }
+}
+
+/// How a client connects. Requests with an equal shape share their connections.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub(crate) struct Shape {
+    pub(crate) purpose: HttpPurpose,
+    pub(crate) timeout: Option<Duration>,
+    pub(crate) connect_timeout: Option<Duration>,
+    pub(crate) read_timeout: Option<Duration>,
+    pub(crate) redirects: Redirects,
+    pub(crate) proxy: ProxyRoute,
+    pub(crate) user_agent: Option<String>,
+    pub(crate) local_only: bool,
+    /// Whether a connection may turn into a two-way stream, which needs HTTP/1.1.
+    pub(crate) upgrades: bool,
+    /// Whether redirects must stay on the origin that a permit names.
+    pub(crate) fixed_origin: bool,
+}
+
+impl Shape {
+    fn redirect_policy(&self) -> reqwest::redirect::Policy {
         if self.redirects == Redirects::Refuse {
             return reqwest::redirect::Policy::none();
         }
-        let purpose = self.purpose;
+        let (purpose, local_only) = (self.purpose, self.local_only);
+        let fixed_origin = self.fixed_origin;
         reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() > MAX_REDIRECTS {
                 return attempt.error("too many redirects");
             }
-            let allowed = attempt
-                .previous()
-                .last()
-                .is_some_and(|from| policy::may_follow(purpose, from, attempt.url(), local_only));
+            let allowed = attempt.previous().last().is_some_and(|from| {
+                may_follow(purpose, from, attempt.url(), local_only)
+                    && (!fixed_origin || policy::origin(from) == policy::origin(attempt.url()))
+            });
             if allowed {
                 attempt.follow()
             } else {
@@ -149,14 +198,15 @@ impl HttpClientSpec {
         })
     }
 
-    /// Builds the client. `LATTICEAI_NETWORK_MODE=offline` makes it local only.
-    pub fn build(self) -> Result<Client, HttpClientError> {
-        let local_only = self.local_only || offline();
-        let mut builder = reqwest::ClientBuilder::new().redirect(self.redirect_policy(local_only));
+    pub(crate) fn open(&self) -> Result<reqwest::Client, HttpClientError> {
+        let mut builder = reqwest::ClientBuilder::new().redirect(self.redirect_policy());
         if self.proxy == ProxyRoute::Bypass {
             builder = builder.no_proxy();
         }
-        if let Some(agent) = self.user_agent {
+        if self.upgrades {
+            builder = builder.http1_only();
+        }
+        if let Some(agent) = &self.user_agent {
             builder = builder.user_agent(agent);
         }
         if let Some(limit) = self.timeout {
@@ -168,14 +218,22 @@ impl HttpClientSpec {
         if let Some(limit) = self.read_timeout {
             builder = builder.read_timeout(limit);
         }
-        builder
-            .build()
-            .map(|inner| Client::new(inner, self.purpose, local_only))
-            .map_err(|error| HttpClientError {
-                purpose: self.purpose,
-                detail: error.to_string(),
-            })
+        builder.build().map_err(|error| HttpClientError {
+            purpose: self.purpose,
+            detail: error.to_string(),
+        })
     }
+}
+
+/// Whether a redirect may be followed. A host may not point at one that is
+/// closer to this machine than itself.
+pub(crate) fn may_follow(
+    purpose: HttpPurpose,
+    from: &reqwest::Url,
+    to: &reqwest::Url,
+    local_only: bool,
+) -> bool {
+    policy::may_follow(purpose, from, to, local_only) && Reach::of_url(to) >= Reach::of_url(from)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -6,6 +6,7 @@ pub mod audit_chain;
 pub mod audit_sink;
 pub mod audit_sqlite;
 pub mod body;
+pub mod capability;
 pub mod clock;
 pub mod config;
 pub mod cookies;
