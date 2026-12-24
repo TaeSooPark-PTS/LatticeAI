@@ -12,12 +12,12 @@ impl Pack for CalendarCaldav {
     fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         if request.action == "caldav" {
             let bad = || PackError::invalid("invalid CalDAV reply");
-            let response=host.http_fetch(&lattice_pack_sdk::HttpRequest{method:"REPORT".into(),url:request.input["url"].as_str().ok_or_else(bad)?.into(),headers:vec![("Depth".into(),"1".into()),("Content-Type".into(),"application/xml".into())],body:Some(lattice_pack_sdk::Bytes(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:d="DAV:"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter></c:calendar-query>"#.to_vec())),credential:None})?;
-            if !matches!(response.status, 200 | 207) {
-                return Err(bad());
-            }
-            let r = lib::caldav_report(std::str::from_utf8(&response.body.0).map_err(|_| bad())?)
-                .ok_or_else(bad)?;
+            let query = report_request(
+                request.input["url"].as_str().ok_or_else(bad)?,
+                request.input["etag"].as_str(),
+            )?;
+            let response = host.http_fetch(&query)?;
+            let r = parse_report(response.status, &response.body.0)?;
             return Outcome::of(
                 &json!({"result":r.events.values().map(|e|json!({"uid":e.uid,"summary":e.summary,"starts":e.starts,"ends":e.ends})).collect::<Vec<_>>(),"warnings":r.warnings}),
             );
@@ -76,3 +76,37 @@ impl Pack for CalendarCaldav {
         Outcome::of(&json!({"result":{"events":events,"warnings":r.warnings}}))
     }
 }
+
+fn report_request(url: &str, etag: Option<&str>) -> PackResult<lattice_pack_sdk::HttpRequest> {
+    let mut headers = vec![
+        ("Depth".into(), "1".into()),
+        ("Content-Type".into(), "application/xml".into()),
+    ];
+    if let Some(tag) = etag {
+        if !tag.starts_with('"')
+            || !tag.ends_with('"')
+            || tag.len() < 2
+            || tag.chars().any(char::is_control)
+        {
+            return Err(PackError::invalid("invalid ETag"));
+        }
+        headers.push(("If-Match".into(), tag.into()))
+    }
+    Ok(lattice_pack_sdk::HttpRequest{method:"REPORT".into(),url:url.into(),headers,body:Some(lattice_pack_sdk::Bytes(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:d="DAV:"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter></c:calendar-query>"#.to_vec())),credential:None})
+}
+fn parse_report(status: u16, body: &[u8]) -> PackResult<lib::Report> {
+    match status {
+        401 | 403 => Err(PackError::denied("CalDAV authentication failed")),
+        409 | 412 => Err(PackError::new(
+            lattice_pack_sdk::ErrorCode::Conflict,
+            "ETag conflict",
+        )),
+        200 | 207 => std::str::from_utf8(body)
+            .ok()
+            .and_then(lib::caldav_report)
+            .ok_or_else(|| PackError::invalid("invalid CalDAV reply")),
+        _ => Err(PackError::invalid("CalDAV report failed")),
+    }
+}
+#[cfg(test)]
+mod tests;
