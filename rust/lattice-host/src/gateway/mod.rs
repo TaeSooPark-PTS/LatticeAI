@@ -553,6 +553,13 @@ where
     serve_gateway_inner(listener, state, shutdown).await
 }
 
+/// Serves the screens of packs on their own origin for as long as the application runs.
+pub(super) async fn serve_screens(listener: TcpListener, screens: axum::Router) {
+    if let Err(error) = axum::serve(listener, screens).await {
+        tracing::warn!("the screens of packs ended: {error}");
+    }
+}
+
 async fn serve_gateway_inner<F>(
     listener: TcpListener,
     state: Arc<GatewayState>,

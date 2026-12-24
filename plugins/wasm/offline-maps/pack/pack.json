@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "offline-maps",
-    "ko": "offline-maps"
+    "en": "Offline maps",
+    "ko": "오프라인 지도"
   },
   "description": {
-    "en": "Nearest (offline-maps)",
-    "ko": "가까운 위치 찾기"
+    "en": "Finds places and addresses in map files on this computer.",
+    "ko": "이 컴퓨터의 지도 파일에서 위치와 주소를 찾습니다."
   },
   "license": "MIT",
   "limits": {
@@ -32,11 +32,11 @@
     {
       "name": "nearest",
       "title": {
-        "en": "Nearest (offline-maps)",
+        "en": "Find the nearest place",
         "ko": "가까운 위치 찾기"
       },
       "description": {
-        "en": "Nearest (offline-maps)",
+        "en": "Find the nearest place",
         "ko": "가까운 위치 찾기"
       },
       "input": {

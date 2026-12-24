@@ -57,7 +57,9 @@ pub fn parts(
         count = Fields(&first).u32(44).unwrap_or(0).min(1 << 20) as usize;
     }
     Ok(read(at, count * 56)?
-        .chunks_exact(56)
+        .as_chunks::<56>()
+        .0
+        .iter()
         .filter_map(|part| {
             let part = Fields(part);
             Some(Part {
@@ -255,8 +257,10 @@ pub fn read(source: Source<'_>) -> PackResult<Report<'_>> {
                 AUXV => {
                     list_at = note
                         .body
-                        .chunks_exact(16)
-                        .map(Fields)
+                        .as_chunks::<16>()
+                        .0
+                        .iter()
+                        .map(|entry| Fields(entry))
                         .find(|pair| pair.u64(0) == Some(3))
                         .and_then(|pair| pair.u64(8));
                 }

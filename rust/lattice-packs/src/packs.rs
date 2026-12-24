@@ -25,6 +25,7 @@ use crate::approvals::Approvals;
 use crate::native::{places_for_memory, Job, NativePacks, WorkerKey};
 use crate::records::Records;
 use crate::runs::{Finished, Run, Runs, SavedFile};
+use crate::screens::{self, Screen};
 use crate::secret::InstallSecret;
 use crate::services::{Caller, Services};
 use crate::session::Session;
@@ -95,6 +96,8 @@ pub struct PackView {
     pub update: Option<String>,
     /// The version before is still here to go back to.
     pub previous: bool,
+    /// Screen of its own, served apart from the application.
+    pub ui: Option<Screen>,
     /// Approval of each action.
     pub approvals: BTreeMap<String, Approval>,
     /// Why this computer cannot run it.
@@ -308,6 +311,7 @@ impl Packs {
             hosts: choice.hosts,
             update: None,
             previous: false,
+            ui: None,
             approvals: manifest
                 .actions
                 .iter()
@@ -361,6 +365,10 @@ impl Packs {
             let manifest = pack.manifest().map_err(|error| refused(&error))?;
             let mut view = self.view(manifest, pack.publisher(), pack.digest(), true)?;
             view.previous = store.has_previous(BundleKind::Pack, &view.manifest.id);
+            match screens::find(&view.manifest.id, &store.folder(&pack)) {
+                Ok(screen) => view.ui = screen,
+                Err(error) => view.problem = view.problem.or(Some(error.to_string())),
+            }
             views.insert(view.manifest.id.clone(), view);
         }
         drop(store);
@@ -594,19 +602,32 @@ impl Packs {
         Ok(run)
     }
 
+    /// What the owner chose for a pack that is on, with exactly the rights they agreed to.
+    fn agreed(&self, manifest: &Manifest) -> PackResult<Choice> {
+        let choice = lock(&self.choices)
+            .get(&manifest.id)
+            .cloned()
+            .unwrap_or_default();
+        if !choice.enabled || choice.agreed != Some(rights(manifest)?.to_string()) {
+            return Err(PackError::denied(format!(
+                "switch `{}` on first and agree to what it asks for",
+                manifest.id
+            )));
+        }
+        Ok(choice)
+    }
+
+    /// One file of the screen of a pack that is on, with its media type.
+    pub fn screen_file(&self, id: &str, path: &str) -> PackResult<(&'static str, Vec<u8>)> {
+        let pack = self.installed(id)?;
+        self.agreed(&pack.manifest)?;
+        screens::read(&pack.folder, path)
+    }
+
     /// Checks everything that can be known before a run.
     fn ready(&self, order: &Order) -> PackResult<(Installed, Choice)> {
         let pack = self.installed(&order.pack)?;
-        let choice = lock(&self.choices)
-            .get(&order.pack)
-            .cloned()
-            .unwrap_or_default();
-        if !choice.enabled || choice.agreed != Some(rights(&pack.manifest)?.to_string()) {
-            return Err(PackError::denied(format!(
-                "switch `{}` on first and agree to what it asks for",
-                order.pack
-            )));
-        }
+        let choice = self.agreed(&pack.manifest)?;
         if let Some(problem) = self.problem(&pack.manifest) {
             return Err(PackError::new(ErrorCode::Unavailable, problem));
         }

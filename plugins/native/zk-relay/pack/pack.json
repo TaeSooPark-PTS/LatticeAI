@@ -10,12 +10,12 @@
     "minor": 0
   },
   "name": {
-    "en": "zk-relay",
-    "ko": "zk-relay"
+    "en": "Relay padding",
+    "ko": "중계 암호문 채우기"
   },
   "description": {
-    "en": "Pad (zk-relay)",
-    "ko": "암호문 고정 크기 프레임 생성"
+    "en": "Pads encrypted data to frames of one size, so that its length tells nothing.",
+    "ko": "암호문을 같은 크기의 프레임으로 채워 길이로 내용을 짐작하지 못하게 합니다."
   },
   "license": "MIT",
   "limits": {
@@ -28,11 +28,11 @@
     {
       "name": "pad",
       "title": {
-        "en": "Pad (zk-relay)",
+        "en": "Pad encrypted data",
         "ko": "암호문 고정 크기 프레임 생성"
       },
       "description": {
-        "en": "Pad (zk-relay)",
+        "en": "Pad encrypted data",
         "ko": "암호문 고정 크기 프레임 생성"
       },
       "input": {

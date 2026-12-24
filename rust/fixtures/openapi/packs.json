@@ -130,6 +130,22 @@
         ],
         "type": "object"
       },
+      "PackScreen": {
+        "additionalProperties": false,
+        "properties": {
+          "gzip_bytes": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gzip_bytes",
+          "url"
+        ],
+        "type": "object"
+      },
       "PackView": {
         "additionalProperties": false,
         "properties": {
@@ -176,6 +192,16 @@
           "rights": {
             "type": "string"
           },
+          "ui": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackScreen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "update": {
             "type": [
               "string",
@@ -195,6 +221,7 @@
           "problem",
           "publisher",
           "rights",
+          "ui",
           "update"
         ],
         "type": "object"

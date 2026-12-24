@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "research-citations",
-    "ko": "research-citations"
+    "en": "Research citations",
+    "ko": "논문 인용"
   },
   "description": {
-    "en": "Parse (research-citations)",
-    "ko": "논문 서지 정보 읽기"
+    "en": "Reads references, draws how papers cite each other and compares their results.",
+    "ko": "서지 정보를 읽고 인용 관계를 만들며 논문의 방법과 결과를 비교합니다."
   },
   "license": "MIT",
   "limits": {
@@ -31,11 +31,11 @@
     {
       "name": "parse",
       "title": {
-        "en": "Parse (research-citations)",
+        "en": "Read references",
         "ko": "논문 서지 정보 읽기"
       },
       "description": {
-        "en": "Parse (research-citations)",
+        "en": "Read references",
         "ko": "논문 서지 정보 읽기"
       },
       "input": {

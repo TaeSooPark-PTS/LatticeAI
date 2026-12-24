@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "sheet-coauthor",
-    "ko": "sheet-coauthor"
+    "en": "Spreadsheet drafts",
+    "ko": "시트 변경 초안"
   },
   "description": {
-    "en": "Draft (sheet-coauthor)",
-    "ko": "시트 변경 초안"
+    "en": "Drafts changes to a spreadsheet for you to look at first.",
+    "ko": "스프레드시트 변경을 먼저 확인할 수 있는 초안으로 만듭니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "draft",
       "title": {
-        "en": "Draft (sheet-coauthor)",
+        "en": "Draft a change",
         "ko": "시트 변경 초안"
       },
       "description": {
-        "en": "Draft (sheet-coauthor)",
+        "en": "Draft a change",
         "ko": "시트 변경 초안"
       },
       "input": {

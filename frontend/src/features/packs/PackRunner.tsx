@@ -24,7 +24,7 @@ function Failure({ code, message }: { code?: string; message?: string }) {
   );
 }
 
-function Question({ question, onAnswer }: { question: PackQuestion; onAnswer: (approve: boolean) => void }) {
+export function Question({ question, onAnswer }: { question: PackQuestion; onAnswer: (approve: boolean) => void }) {
   const language = useAppStore((state) => state.language);
   return (
     <div role="alertdialog" aria-label={t(language, "packs.question")} className="flex flex-col gap-2 rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">

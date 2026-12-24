@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "sheet-formula",
-    "ko": "sheet-formula"
+    "en": "Spreadsheet formulas",
+    "ko": "시트 수식 계산"
   },
   "description": {
-    "en": "Calculate (sheet-formula)",
-    "ko": "수식 계산"
+    "en": "Calculates formulas and workbooks, and shows what happens when values change.",
+    "ko": "수식과 통합문서를 계산하고 값이 바뀔 때의 결과를 보여 줍니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "calculate",
       "title": {
-        "en": "Calculate (sheet-formula)",
+        "en": "Calculate a formula",
         "ko": "수식 계산"
       },
       "description": {
-        "en": "Calculate (sheet-formula)",
+        "en": "Calculate a formula",
         "ko": "수식 계산"
       },
       "input": {

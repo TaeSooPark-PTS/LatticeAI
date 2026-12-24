@@ -1,0 +1,10 @@
+:root { color-scheme: light; --paper: #ffffff; --ink: #1c2333; --line: #c9d1e2; --trace: #9aa7c2; }
+:root[data-theme="dark"] { color-scheme: dark; --paper: #141a28; --ink: #e8ecf6; --line: #3a4560; --trace: #6b7894; }
+body { margin: 0; padding: 12px; font: 14px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+p { margin: 0 0 8px; }
+svg { display: block; width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: 8px; touch-action: none; cursor: crosshair; }
+polyline, rect, path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.trace { stroke: var(--trace); stroke-width: 2; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+button { padding: 6px 12px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; }
+button:disabled { opacity: 0.5; }

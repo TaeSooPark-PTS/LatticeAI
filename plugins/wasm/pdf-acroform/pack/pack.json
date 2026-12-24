@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "pdf-acroform",
-    "ko": "pdf-acroform"
+    "en": "PDF forms",
+    "ko": "PDF 양식"
   },
   "description": {
-    "en": "Fill (pdf-acroform)",
-    "ko": "PDF 양식 사본 작성"
+    "en": "Lists the fields of a PDF form and fills in a copy.",
+    "ko": "PDF 양식의 입력 칸을 보여 주고 사본에 내용을 채웁니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "fill",
       "title": {
-        "en": "Fill (pdf-acroform)",
+        "en": "Fill in a copy of a PDF form",
         "ko": "PDF 양식 사본 작성"
       },
       "description": {
-        "en": "Fill (pdf-acroform)",
+        "en": "Fill in a copy of a PDF form",
         "ko": "PDF 양식 사본 작성"
       },
       "input": {

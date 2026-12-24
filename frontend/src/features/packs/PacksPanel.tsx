@@ -14,6 +14,7 @@ import { t } from "@/i18n";
 import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
 import { PackRunner } from "./PackRunner";
+import { PackScreen } from "./PackScreen";
 
 type Act = (work: Promise<ApiResult<unknown>>) => Promise<boolean>;
 
@@ -125,6 +126,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
       {shown === "run" && ready ? (
         <>
           {named ? <Hosts pack={pack} act={act} /> : null}
+          {pack.ui ? <PackScreen pack={pack} /> : null}
           <PackRunner pack={pack} />
         </>
       ) : null}

@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "chart-spec",
-    "ko": "chart-spec"
+    "en": "Charts",
+    "ko": "차트 만들기"
   },
   "description": {
-    "en": "Vega (chart-spec)",
-    "ko": "근거가 있는 차트 생성"
+    "en": "Makes charts that keep the source of their numbers, and exports SVG and PNG.",
+    "ko": "숫자의 근거가 남는 차트를 만들고 SVG와 PNG로 내보냅니다."
   },
   "license": "MIT",
   "limits": {
@@ -31,11 +31,11 @@
     {
       "name": "vega",
       "title": {
-        "en": "Vega (chart-spec)",
+        "en": "Make a chart with its sources",
         "ko": "근거가 있는 차트 생성"
       },
       "description": {
-        "en": "Vega (chart-spec)",
+        "en": "Make a chart with its sources",
         "ko": "근거가 있는 차트 생성"
       },
       "input": {

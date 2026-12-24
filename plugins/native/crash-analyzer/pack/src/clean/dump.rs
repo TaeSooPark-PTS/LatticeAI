@@ -84,7 +84,7 @@ pub fn copy(report: &Report<'_>, sieve: &Sieve, masker: &mut Masker) -> PackResu
     let count = fields.u32(8).unwrap_or(0).min(1_000) as usize;
     let list = source.read(u64::from(fields.u32(12).unwrap_or(0)), count * 12)?;
     let stream = |wanted: u32| -> PackResult<Vec<u8>> {
-        for entry in list.chunks_exact(12).map(Fields) {
+        for entry in list.as_chunks::<12>().0.iter().map(|entry| Fields(entry)) {
             if entry.u32(0) == Some(wanted) {
                 let size = entry.u32(4).unwrap_or(0).min(64 << 20) as usize;
                 return source.read(u64::from(entry.u32(8).unwrap_or(0)), size);
@@ -107,7 +107,9 @@ pub fn copy(report: &Report<'_>, sieve: &Sieve, masker: &mut Masker) -> PackResu
     let records = old_modules
         .get(if padded { 8 } else { 4 }..)
         .unwrap_or_default()
-        .chunks_exact(108);
+        .as_chunks::<108>()
+        .0
+        .iter();
     for (module, old) in report.modules.iter().zip(records) {
         let mut record = old.to_vec();
         let name = writer.name(&masker.text(&module.path));
@@ -131,7 +133,9 @@ pub fn copy(report: &Report<'_>, sieve: &Sieve, masker: &mut Masker) -> PackResu
     let records = old_threads
         .get(if padded { 8 } else { 4 }..)
         .unwrap_or_default()
-        .chunks_exact(48);
+        .as_chunks::<48>()
+        .0
+        .iter();
     for (thread, old) in report.threads.iter().zip(records) {
         let mut stack = [0; 16];
         if let Some(range) = report.stack_of(thread) {

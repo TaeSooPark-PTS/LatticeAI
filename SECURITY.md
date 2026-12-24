@@ -301,7 +301,10 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   documents, the model and the network for the person who started the run. An
   effect that sends data or cannot be undone needs approval each time. Trusting a
   key means trusting that publisher's programs, so revoking it stops their packs
-  at once. Without a sandbox nothing runs.
+  at once. Without a sandbox nothing runs. A screen that a pack brings is served
+  on a loopback port of its own (4845 to 4854) and shown in a sandboxed frame
+  without network, storage, same-origin or Tauri access. It can only ask the
+  application to run the pack's own actions.
 - **Capability tokens (unreleased):** Each agent run gets a signed token that
   names its user, workspace, tools, files, web ports, budget and a life of 15
   minutes, which only the run itself can renew. Every tool call, catalog call and

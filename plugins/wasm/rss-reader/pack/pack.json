@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "rss-reader",
-    "ko": "rss-reader"
+    "en": "News feeds",
+    "ko": "뉴스 피드"
   },
   "description": {
-    "en": "Digest (rss-reader)",
-    "ko": "피드별 기사 요약"
+    "en": "Collects feeds, groups articles about the same thing and sums them up.",
+    "ko": "피드를 모아 같은 내용의 기사를 묶고 요약합니다."
   },
   "license": "MIT",
   "limits": {
@@ -36,11 +36,11 @@
     {
       "name": "digest",
       "title": {
-        "en": "Digest (rss-reader)",
+        "en": "Sum up articles by feed",
         "ko": "피드별 기사 요약"
       },
       "description": {
-        "en": "Digest (rss-reader)",
+        "en": "Sum up articles by feed",
         "ko": "피드별 기사 요약"
       },
       "input": {

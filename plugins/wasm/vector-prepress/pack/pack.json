@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "vector-prepress",
-    "ko": "vector-prepress"
+    "en": "Print preparation",
+    "ko": "인쇄 준비"
   },
   "description": {
-    "en": "Split (vector-prepress)",
-    "ko": "베지어 곡선 분할"
+    "en": "Checks bleed and overprint, separates colors and edits vector shapes.",
+    "ko": "도련과 오버프린트를 검사하고 색을 분리하며 벡터 도형을 편집합니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "split",
       "title": {
-        "en": "Split (vector-prepress)",
+        "en": "Split a Bezier curve",
         "ko": "베지어 곡선 분할"
       },
       "description": {
-        "en": "Split (vector-prepress)",
+        "en": "Split a Bezier curve",
         "ko": "베지어 곡선 분할"
       },
       "input": {

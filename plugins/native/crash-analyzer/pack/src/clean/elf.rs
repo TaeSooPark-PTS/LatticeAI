@@ -258,7 +258,7 @@ pub fn copy(report: &Report<'_>, sieve: &Sieve, masker: &mut Masker) -> PackResu
                 }
                 AUXV => {
                     let mut copy = Vec::new();
-                    for pair in given.body.chunks_exact(16) {
+                    for pair in given.body.as_chunks::<16>().0 {
                         let fields = Fields(pair);
                         let kind = fields.u64(0).unwrap_or(0);
                         if STARTS.contains(&kind) {

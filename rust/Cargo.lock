@@ -2822,6 +2822,7 @@ name = "lattice-packs"
 version = "16.0.0"
 dependencies = [
  "chacha20poly1305",
+ "flate2",
  "getrandom 0.4.3",
  "hmac",
  "lattice-base",

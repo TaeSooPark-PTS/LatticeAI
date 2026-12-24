@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "diagram-engine",
-    "ko": "diagram-engine"
+    "en": "Diagrams",
+    "ko": "다이어그램"
   },
   "description": {
-    "en": "Layout (diagram-engine)",
-    "ko": "Mermaid 노드 배치"
+    "en": "Lays out Mermaid diagrams, draws SVG and converts to and from Excalidraw.",
+    "ko": "Mermaid 다이어그램을 배치해 SVG로 그리고 Excalidraw와 서로 변환합니다."
   },
   "license": "MIT",
   "limits": {
@@ -29,11 +29,11 @@
     {
       "name": "layout",
       "title": {
-        "en": "Layout (diagram-engine)",
+        "en": "Lay out Mermaid nodes",
         "ko": "Mermaid 노드 배치"
       },
       "description": {
-        "en": "Layout (diagram-engine)",
+        "en": "Lay out Mermaid nodes",
         "ko": "Mermaid 노드 배치"
       },
       "input": {

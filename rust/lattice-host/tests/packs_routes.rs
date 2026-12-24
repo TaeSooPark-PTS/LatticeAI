@@ -239,3 +239,66 @@ async fn files_and_runs_belong_to_one_person() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// One plain request to the origin of the screens, with any host name.
+async fn screen(address: &str, host: &str, path: &str) -> (u16, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
+    (status, answer)
+}
+
+#[tokio::test]
+async fn a_screen_is_served_apart_from_the_application() {
+    let desk = Desk::new();
+    let signer = Ed25519Signer::from_seed(&[5; 32]);
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join("ui")).unwrap();
+    std::fs::write(folder.path().join("ui/index.html"), "<p>hello</p>").unwrap();
+    std::fs::write(folder.path().join("ui/notes.txt"), "not served").unwrap();
+    let content = bundle(folder.path(), &signer);
+    let public_key = Checksum(signer.public_key()).to_string();
+    let key = json!({"public_key": public_key, "publisher": "Friend"});
+    desk.call(0, Method::POST, "/api/packs/keys", key).await;
+    let (_, offer) = desk.send(0, "/api/packs/bundles", content).await;
+    let wanted = json!({"bundle": offer["bundle"]});
+    let (status, answer) = desk
+        .call(0, Method::POST, "/api/packs/install", wanted)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    let (_, list) = desk.call(1, Method::GET, "/api/packs", Value::Null).await;
+    let ui = &list["packs"][0]["ui"];
+    assert!(ui["gzip_bytes"].as_u64().unwrap() > 0, "{list}");
+    let url = ui["url"].as_str().unwrap();
+    let address = url.strip_prefix("http://").unwrap();
+    let (address, path) = address.split_at(address.find('/').unwrap());
+    assert_eq!(path, "/plugins/quiet/index.html");
+    let (status, _) = screen(address, address, path).await;
+    assert_eq!(status, 404, "a pack that is off shows nothing");
+
+    let agreed = json!({"rights": offer["pack"]["rights"]});
+    let enable = "/api/packs/installed/quiet/enable";
+    desk.call(0, Method::POST, enable, agreed).await;
+    let (status, page) = screen(address, address, path).await;
+    assert_eq!(status, 200);
+    assert!(page.ends_with("<p>hello</p>"), "{page}");
+    for rule in [
+        "default-src 'none'",
+        "connect-src 'none'",
+        "sandbox allow-scripts",
+    ] {
+        assert!(page.contains(rule), "{rule}: {page}");
+    }
+    for hidden in ["notes.txt", "../pack.json", "%2e%2e/pack.json", "none.js"] {
+        let path = format!("/plugins/quiet/{hidden}");
+        assert_eq!(screen(address, address, &path).await.0, 404, "{hidden}");
+    }
+    assert_eq!(screen(address, address, "/api/packs").await.0, 404);
+    let (status, _) = screen(address, "rebound.example:4845", path).await;
+    assert_eq!(status, 421);
+}

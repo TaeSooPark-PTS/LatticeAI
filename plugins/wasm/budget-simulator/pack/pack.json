@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "budget-simulator",
-    "ko": "budget-simulator"
+    "en": "Budget simulator",
+    "ko": "예산 시뮬레이터"
   },
   "description": {
-    "en": "Forecast (budget-simulator)",
-    "ko": "월별 잔액 예측"
+    "en": "Forecasts monthly balances and compares changes in rates, exchange rates and income.",
+    "ko": "월별 잔액을 예측하고 금리, 환율, 소득이 바뀔 때를 비교합니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "forecast",
       "title": {
-        "en": "Forecast (budget-simulator)",
+        "en": "Forecast monthly balances",
         "ko": "월별 잔액 예측"
       },
       "description": {
-        "en": "Forecast (budget-simulator)",
+        "en": "Forecast monthly balances",
         "ko": "월별 잔액 예측"
       },
       "input": {

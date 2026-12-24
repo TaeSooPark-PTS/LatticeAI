@@ -1,10 +1,13 @@
+import * as React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/api/packs";
 import type { Pack, PackRun, Schema } from "@/api/packs";
 import { useAppStore } from "@/store/appStore";
 import { ok, fail, renderPage } from "@/test/renderPage";
+import * as frames from "@/features/plugins/PluginFrame";
 import { mediaTypeFor } from "./mediaTypes";
+import { PackScreen } from "./PackScreen";
 import PacksPanel, { rightsOf } from "./PacksPanel";
 import { SchemaForm } from "./SchemaForm";
 import { fromLines, initial, shapeOf } from "./schema";
@@ -24,7 +27,7 @@ const pack = (change: Partial<Pack> = {}): Pack => ({
       } },
     }],
   },
-  publisher: "Lattice AI", installed: true, enabled: true, agreed: true, rights: "r1", hosts: [], update: null, previous: false, approvals: {}, problem: null,
+  publisher: "Lattice AI", installed: true, enabled: true, agreed: true, rights: "r1", hosts: [], update: null, previous: false, ui: null, approvals: {}, problem: null,
   ...change,
 });
 const run = (change: Partial<PackRun>): PackRun => ({ id: "run1", pack: "ledger", action: "add", permille: 100, message: "", status: "running", ...change });
@@ -339,4 +342,60 @@ it("asks for consent after an installation and keeps asking when it fails", asyn
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Remove" }));
   expect(await screen.findByText("In use")).toBeTruthy();
+});
+
+describe("the screen of a pack", () => {
+  const ui = { url: "http://127.0.0.1:4845/plugins/ledger/index.html", gzip_bytes: 10 };
+
+  it("runs actions for the frame, asks the owner, and refuses a screen from elsewhere", async () => {
+    useAppStore.setState({ language: "en" } as never);
+    let work: NonNullable<React.ComponentProps<typeof frames.PluginFrame>["run"]> = async () => ({ ok: false, data: null });
+    vi.spyOn(frames, "PluginFrame").mockImplementation(({ screen: one, run: act }) => {
+      work = act!;
+      return <p>{`${one.id}:${one.actions}`}</p>;
+    });
+    const start = vi.spyOn(api, "startPack").mockResolvedValue(ok({ run: "run1" }) as never);
+    const look = vi.spyOn(api, "getPackRun");
+    const answer = vi.spyOn(api, "answerPackQuestion").mockResolvedValue(ok({}) as never);
+    const question = { id: "q1", run: "run1", kind: "http.send", grade: "a4", summary: "Send it?", payload: {} };
+    const seen = (change: Partial<PackRun>, questions = [question]) => ok({ run: run(change), questions }) as never;
+
+    const { rerender, unmount } = render(<PackScreen pack={pack({ ui })} />);
+    expect(screen.getByText("ledger:add")).toBeTruthy();
+    look.mockResolvedValueOnce(seen({}));
+    let finish = (_: unknown) => {};
+    look.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve as never; }));
+    const done = work("add", { note: "a" });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(answer).toHaveBeenCalledWith("q1", true);
+    await waitFor(() => expect(look).toHaveBeenCalledTimes(2));
+    finish(seen({ status: "done", result: { output: { total: 1 }, files: [], proposals: [], effects: [] } }));
+    expect(await done).toEqual({ ok: true, data: { output: { total: 1 }, files: 0 } });
+    expect(start.mock.calls[0]![1]).toMatchObject({ action: "add", input: { note: "a" }, files: [], locale: "en" });
+    await waitFor(() => expect(screen.queryByText("Send it?")).toBeNull());
+
+    look.mockResolvedValueOnce(seen({ status: "done" }, []));
+    expect(await work("add", {})).toEqual({ ok: true, data: { output: undefined, files: 0 } });
+    look.mockResolvedValueOnce(seen({ status: "failed" }, []));
+    expect(await work("add", {})).toMatchObject({ ok: false });
+    look.mockResolvedValueOnce(fail("gone", {}) as never);
+    expect(await work("add", {})).toMatchObject({ ok: false });
+    start.mockResolvedValueOnce(fail("off", {}) as never);
+    expect(await work("add", {})).toMatchObject({ ok: false });
+
+    rerender(<PackScreen pack={pack({ ui: { ...ui, gzip_bytes: 200_000 } })} />);
+    expect(screen.getByRole("alert").textContent).toContain("120 KiB");
+    rerender(<PackScreen pack={pack()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    unmount();
+    expect(await work("add", {})).toMatchObject({ ok: false });
+  });
+
+  it("is shown above the form of the pack", async () => {
+    useAppStore.setState({ language: "en" } as never);
+    shown(pack({ ui }));
+    renderPage(<PacksPanel />, { language: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByTitle("Ledger plugin screen").getAttribute("src")).toBe(ui.url);
+  });
 });

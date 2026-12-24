@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "calendar-caldav",
-    "ko": "calendar-caldav"
+    "en": "Calendar",
+    "ko": "캘린더"
   },
   "description": {
-    "en": "Expand (calendar-caldav)",
-    "ko": "일정과 반복 예외 읽기"
+    "en": "Reads events with their repetitions, from CalDAV too, and prepares meeting briefs.",
+    "ko": "반복 일정과 예외를 읽고 CalDAV 일정을 조회하며 회의 브리핑을 준비합니다."
   },
   "license": "MIT",
   "limits": {
@@ -36,11 +36,11 @@
     {
       "name": "expand",
       "title": {
-        "en": "Expand (calendar-caldav)",
+        "en": "Read events and repetitions",
         "ko": "일정과 반복 예외 읽기"
       },
       "description": {
-        "en": "Expand (calendar-caldav)",
+        "en": "Read events and repetitions",
         "ko": "일정과 반복 예외 읽기"
       },
       "input": {

@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "tax-evidence",
-    "ko": "tax-evidence"
+    "en": "Tax documents",
+    "ko": "세금 증빙"
   },
   "description": {
-    "en": "Classify (tax-evidence)",
-    "ko": "증빙 분류 및 누락 확인"
+    "en": "Sorts receipts and documents, finds missing ones and makes a redacted index.",
+    "ko": "증빙을 분류하고 빠진 것을 찾아 개인정보를 가린 색인을 만듭니다."
   },
   "license": "MIT",
   "limits": {
@@ -32,11 +32,11 @@
     {
       "name": "classify",
       "title": {
-        "en": "Classify (tax-evidence)",
+        "en": "Sort documents and find missing ones",
         "ko": "증빙 분류 및 누락 확인"
       },
       "description": {
-        "en": "Classify (tax-evidence)",
+        "en": "Sort documents and find missing ones",
         "ko": "증빙 분류 및 누락 확인"
       },
       "input": {

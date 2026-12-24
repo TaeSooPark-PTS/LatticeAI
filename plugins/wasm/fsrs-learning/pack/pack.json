@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "fsrs-learning",
-    "ko": "fsrs-learning"
+    "en": "Flash cards",
+    "ko": "복습 카드"
   },
   "description": {
-    "en": "Schedule (fsrs-learning)",
-    "ko": "복습 날짜 계산"
+    "en": "Makes cards from gaps in your knowledge and plans the next review.",
+    "ko": "지식의 빈틈으로 카드를 만들고 다음 복습 날짜를 정합니다."
   },
   "license": "MIT",
   "limits": {
@@ -34,11 +34,11 @@
     {
       "name": "schedule",
       "title": {
-        "en": "Schedule (fsrs-learning)",
+        "en": "Plan the next review",
         "ko": "복습 날짜 계산"
       },
       "description": {
-        "en": "Schedule (fsrs-learning)",
+        "en": "Plan the next review",
         "ko": "복습 날짜 계산"
       },
       "input": {

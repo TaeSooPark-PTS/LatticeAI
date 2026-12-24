@@ -204,6 +204,20 @@ impl Process {
             .map(|kib| kib * 1024)
             .ok_or_else(|| problem("no VmHWM"))
     }
+
+    /// Most memory that the process held at once, in bytes.
+    #[cfg(target_os = "macos")]
+    pub fn peak_memory(&self) -> PackResult<u64> {
+        let report = std::process::Command::new("/usr/bin/footprint")
+            .args(["-f", "bytes", "-p", &self.id().to_string()])
+            .output()
+            .map_err(problem)?;
+        String::from_utf8_lossy(&report.stdout)
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("phys_footprint_peak:"))
+            .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
+            .ok_or_else(|| problem("no phys_footprint_peak"))
+    }
 }
 
 impl Drop for Process {

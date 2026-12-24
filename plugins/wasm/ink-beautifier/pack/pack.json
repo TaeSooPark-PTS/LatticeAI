@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "ink-beautifier",
-    "ko": "ink-beautifier"
+    "en": "Handwriting cleanup",
+    "ko": "손글씨 다듬기"
   },
   "description": {
-    "en": "Smooth (ink-beautifier)",
-    "ko": "펜 획 보정"
+    "en": "Smooths pen strokes and turns them into lines, boxes, arrows and tables.",
+    "ko": "펜 획을 매끄럽게 하고 선, 상자, 화살표, 표로 바꿉니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "smooth",
       "title": {
-        "en": "Smooth (ink-beautifier)",
+        "en": "Smooth a pen stroke",
         "ko": "펜 획 보정"
       },
       "description": {
-        "en": "Smooth (ink-beautifier)",
+        "en": "Smooth a pen stroke",
         "ko": "펜 획 보정"
       },
       "input": {

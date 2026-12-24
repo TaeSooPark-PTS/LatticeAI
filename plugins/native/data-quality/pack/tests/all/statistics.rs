@@ -26,7 +26,7 @@ fn numbers_match_a_calculation_by_brute_force() -> PackResult<()> {
             .collect();
         let mut present: Vec<f64> = values.iter().flatten().copied().collect();
         present.sort_by(f64::total_cmp);
-        let output = profile(vec![("n", real(values.clone()))], json!({"top": 3}))?;
+        let output = profile(vec![("n", real(values))], json!({"top": 3}))?;
         let column = &output["columns"][0];
         assert_eq!(column["missing"], json!(rows - present.len()));
         let mut different = present.clone();

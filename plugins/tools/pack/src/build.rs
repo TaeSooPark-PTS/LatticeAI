@@ -111,7 +111,7 @@ fn host_target() -> Result<String> {
         .ok_or_else(|| "rustc does not name its host".into())
 }
 
-/// Writes `dist/<id>-<version>/` with the manifest and the entry. Several targets of a native
+/// Writes `dist/<id>-<version>/` with the manifest, the entry and the screen, if there is one. Several targets of a native
 /// pack share one folder.
 pub fn stage(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf> {
     let host;
@@ -134,7 +134,34 @@ pub fn stage(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf> 
     let manifest = folder.join("pack.json");
     std::fs::copy(pack.folder.join("pack.json"), &manifest)
         .map_err(|error| format!("{}: {error}", manifest.display()))?;
+    let screen = folder.join("ui");
+    if screen.is_dir() {
+        std::fs::remove_dir_all(&screen)
+            .map_err(|error| format!("{}: {error}", screen.display()))?;
+    }
+    if pack.folder.join("ui").is_dir() {
+        copy_screen(&pack.folder.join("ui"), &screen)?;
+    }
     Ok(folder)
+}
+
+/// Copies the screen of a pack. A link would carry something from outside, so it is refused.
+fn copy_screen(from: &Path, to: &Path) -> Result<()> {
+    let told = |error: std::io::Error| format!("{}: {error}", from.display());
+    std::fs::create_dir_all(to).map_err(told)?;
+    for entry in std::fs::read_dir(from).map_err(told)? {
+        let entry = entry.map_err(told)?;
+        let kind = entry.file_type().map_err(told)?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_screen(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), target).map_err(told)?;
+        } else {
+            return Err(format!("{} is a link", entry.path().display()));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(unix)]

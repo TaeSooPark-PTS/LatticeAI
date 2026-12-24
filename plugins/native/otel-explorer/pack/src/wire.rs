@@ -57,7 +57,7 @@ impl<'a> Field<'a> {
         match self {
             Self::Eight(bits) => list.push(bits),
             Self::Bytes(bytes) if bytes.len().is_multiple_of(8) => {
-                list.extend(bytes.chunks_exact(8).map(eight));
+                list.extend(bytes.as_chunks::<8>().0.iter().map(|one| eight(one)));
             }
             _ => return Err(Damaged),
         }

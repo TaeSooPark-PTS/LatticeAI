@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "midi-arranger",
-    "ko": "midi-arranger"
+    "en": "MIDI arranger",
+    "ko": "MIDI 편곡"
   },
   "description": {
-    "en": "Progression (midi-arranger)",
-    "ko": "화성 진행 MIDI 생성"
+    "en": "Makes chord progressions, transposes and stretches MIDI, and adds swing.",
+    "ko": "코드 진행을 만들고 MIDI를 조옮김하거나 늘리고 스윙을 넣습니다."
   },
   "license": "MIT",
   "limits": {
@@ -29,11 +29,11 @@
     {
       "name": "progression",
       "title": {
-        "en": "Progression (midi-arranger)",
+        "en": "Make a chord progression",
         "ko": "화성 진행 MIDI 생성"
       },
       "description": {
-        "en": "Progression (midi-arranger)",
+        "en": "Make a chord progression",
         "ko": "화성 진행 MIDI 생성"
       },
       "input": {

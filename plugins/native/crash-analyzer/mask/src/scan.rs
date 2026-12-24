@@ -24,8 +24,8 @@ pub fn scan(bytes: &[u8]) -> BTreeMap<Kind, u64> {
     }
     for start in [0, 1] {
         let mut run = String::new();
-        let units = bytes.get(start..).unwrap_or_default().chunks_exact(2);
-        for unit in units.map(|pair| u16::from_le_bytes([pair[0], pair[1]])) {
+        let (pairs, _) = bytes.get(start..).unwrap_or_default().as_chunks::<2>();
+        for unit in pairs.iter().map(|pair| u16::from_le_bytes(*pair)) {
             match char::from_u32(u32::from(unit)).filter(|c| is_text(*c)) {
                 Some(letter) => run.push(letter),
                 None => {

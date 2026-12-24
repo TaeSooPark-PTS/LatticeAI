@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "finance-ledger",
-    "ko": "finance-ledger"
+    "en": "Ledger",
+    "ko": "장부"
   },
   "description": {
-    "en": "Balance (finance-ledger)",
-    "ko": "통화별 영수증 분개"
+    "en": "Posts receipts as balanced entries and keeps balances for every currency.",
+    "ko": "영수증을 차대가 맞는 분개로 기록하고 통화별 잔액을 관리합니다."
   },
   "license": "MIT",
   "limits": {
@@ -36,11 +36,11 @@
     {
       "name": "balance",
       "title": {
-        "en": "Balance (finance-ledger)",
+        "en": "Balance a receipt by currency",
         "ko": "통화별 영수증 분개"
       },
       "description": {
-        "en": "Balance (finance-ledger)",
+        "en": "Balance a receipt by currency",
         "ko": "통화별 영수증 분개"
       },
       "input": {

@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "device-simulator",
-    "ko": "device-simulator"
+    "en": "Device simulator",
+    "ko": "장치 시뮬레이터"
   },
   "description": {
-    "en": "Uart (device-simulator)",
-    "ko": "UART 줄 단위 모의 실행"
+    "en": "Plays UART, Modbus and MQTT devices, with faults, without real hardware.",
+    "ko": "실제 장비 없이 UART, Modbus, MQTT 장치와 고장 상황을 흉내 냅니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "uart",
       "title": {
-        "en": "Uart (device-simulator)",
+        "en": "Simulate UART lines",
         "ko": "UART 줄 단위 모의 실행"
       },
       "description": {
-        "en": "Uart (device-simulator)",
+        "en": "Simulate UART lines",
         "ko": "UART 줄 단위 모의 실행"
       },
       "input": {

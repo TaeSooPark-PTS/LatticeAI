@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "nle-interchange",
-    "ko": "nle-interchange"
+    "en": "Video timeline exchange",
+    "ko": "영상 타임라인 변환"
   },
   "description": {
-    "en": "Import (nle-interchange)",
-    "ko": "영상 편집 타임라인 가져오기"
+    "en": "Moves edits between video programs as EDL, OTIO and FCPXML.",
+    "ko": "EDL, OTIO, FCPXML로 편집 프로그램 사이에 타임라인을 옮깁니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "import",
       "title": {
-        "en": "Import (nle-interchange)",
+        "en": "Read a video timeline",
         "ko": "영상 편집 타임라인 가져오기"
       },
       "description": {
-        "en": "Import (nle-interchange)",
+        "en": "Read a video timeline",
         "ko": "영상 편집 타임라인 가져오기"
       },
       "input": {

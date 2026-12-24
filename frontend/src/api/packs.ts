@@ -52,6 +52,7 @@ export type Pack = {
   hosts: string[];
   update: string | null;
   previous: boolean;
+  ui: { url: string; gzip_bytes: number } | null;
   approvals: Record<string, string>;
   problem: string | null;
 };

@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "cad-2d-sketch",
-    "ko": "cad-2d-sketch"
+    "en": "2D CAD sketch",
+    "ko": "2D CAD 스케치"
   },
   "description": {
-    "en": "Read lines (cad-2d-sketch)",
-    "ko": "DXF 선분 읽기"
+    "en": "Reads DXF lines, solves constraints and exports drawings in millimeters.",
+    "ko": "DXF 선분을 읽고 제약을 계산해 밀리미터 단위 도면으로 내보냅니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "lines",
       "title": {
-        "en": "Read lines (cad-2d-sketch)",
+        "en": "Read DXF lines",
         "ko": "DXF 선분 읽기"
       },
       "description": {
-        "en": "Read lines (cad-2d-sketch)",
+        "en": "Read DXF lines",
         "ko": "DXF 선분 읽기"
       },
       "input": {

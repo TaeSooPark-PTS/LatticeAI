@@ -37,6 +37,7 @@ wasm/<id>/
     Cargo.toml      crate `<id>-pack`, same version as pack.json
     src/lib.rs      the adapter
     cases/*.json    calls with their exact results
+    ui/             optional: a screen of its own, with `index.html` as the first page
   Cargo.toml, src/  optional: a plain library that the adapter uses
 ```
 
@@ -100,6 +101,26 @@ Two things to look for in the library:
   `request.seed`, and pass them to the library as values.
 - **WASI.** Packs are built for `wasm32-unknown-unknown`, not for `wasm32-wasip2`. A library that
   only computes builds for both. One that opens files or sockets does not work as a pack.
+
+## A screen
+
+A pack that needs more than the form made from its schema brings plain HTML, CSS and JavaScript in
+`pack/ui`. `cargo pack build` puts the folder in the bundle, so it is signed with everything else.
+`wasm/ink-beautifier` is an example.
+
+The application shows the page in a frame with no rights: another port of this computer, no
+same-origin access, no network, no storage, no inline scripts and no Tauri bridge. All files
+together stay below 120 KiB after gzip. The page waits for one message, `lattice.plugin.connect`,
+and then talks through the port that came with it:
+
+| Request | Answer |
+| --- | --- |
+| `context.get` | Language, theme and pack |
+| `ui.resize` with `height` | The height it got |
+| `ui.notify` with `level` and `message` | Nothing |
+| `action.run` with `action` and `input` | `output` and the number of `files` |
+
+`action.run` starts the same run as the form does, with the same limits and approvals.
 
 ## `pack.json`
 

@@ -96,7 +96,9 @@ fn utf16(source: &Source<'_>, at: u32) -> PackResult<String> {
         .min(65_536);
     let bytes = source.read(u64::from(at) + 4, length as usize)?;
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     Ok(String::from_utf16_lossy(&units))
@@ -152,7 +154,7 @@ fn streams(source: &Source<'_>) -> PackResult<Vec<Stream>> {
         .ok_or_else(|| broken("its start is missing"))?;
     let list = source.read(u64::from(start), count as usize * 12)?;
     let mut streams = Vec::new();
-    for entry in list.chunks_exact(12) {
+    for entry in list.as_chunks::<12>().0 {
         let entry = Fields(entry);
         let (Some(kind), Some(size), Some(at)) = (entry.u32(0), entry.u32(4), entry.u32(8)) else {
             continue;
@@ -227,7 +229,13 @@ fn memory(streams: &[Stream]) -> Vec<Segment> {
         if stream.kind == 9 {
             let fields = Fields(&stream.bytes);
             let mut offset = fields.u64(8).unwrap_or(stream.at);
-            for record in stream.bytes.get(16..).unwrap_or_default().chunks_exact(16) {
+            for record in stream
+                .bytes
+                .get(16..)
+                .unwrap_or_default()
+                .as_chunks::<16>()
+                .0
+            {
                 let record = Fields(record);
                 if let (Some(address), Some(size)) = (record.u64(0), record.u64(8)) {
                     segments.push(Segment {
@@ -315,7 +323,9 @@ pub fn read(source: Source<'_>) -> PackResult<Report<'_>> {
     for record in stream(24)
         .and_then(|bytes| bytes.get(4..))
         .unwrap_or_default()
-        .chunks_exact(12)
+        .as_chunks::<12>()
+        .0
+        .iter()
         .take(MOST_THREADS)
     {
         let record = Fields(record);

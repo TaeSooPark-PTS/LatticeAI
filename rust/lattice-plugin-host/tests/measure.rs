@@ -69,10 +69,11 @@ fn starting_and_running() -> Checked {
         time(ROUNDS * 5, &|| Ok(()), &invoke)?,
     );
     if let Some(process) = host.process_id() {
-        let status = std::fs::read_to_string(format!("/proc/{process}/status"))?;
-        for line in status.lines().filter(|line| line.starts_with("VmRSS")) {
-            println!("memory of the process: {line}");
-        }
+        let status = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &process.to_string()])
+            .output()?;
+        let kib = String::from_utf8_lossy(&status.stdout);
+        println!("memory of the process: {} KiB", kib.trim());
     }
     Ok(())
 }

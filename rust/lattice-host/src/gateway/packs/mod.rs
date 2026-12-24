@@ -1,5 +1,6 @@
 //! Signed packs over HTTP: what is installed, what the owner agreed to, runs and their results.
 
+pub mod screens;
 mod services;
 mod uploads;
 
@@ -62,6 +63,7 @@ pub struct PacksState {
 struct Open {
     packs: Arc<Packs>,
     uploads: Uploads,
+    screens: screens::Screens,
 }
 
 /// Bundles that are installed together with this program.
@@ -98,6 +100,7 @@ fn open(setup: Setup, services: Arc<dyn Services>) -> Result<Open, String> {
     Ok(Open {
         packs: Arc::new(packs),
         uploads,
+        screens: screens::Screens::default(),
     })
 }
 
@@ -240,7 +243,17 @@ fn done() -> Json<Value> {
 }
 
 async fn list(State(state): State<PacksState>, _: Person) -> Api<Json<Value>> {
-    let packs = blocking(&state, |open| open.packs.list()).await?;
+    let mut packs = blocking(&state, |open| open.packs.list()).await?;
+    if packs.iter().any(|pack| pack.ui.is_some()) {
+        let open = state.open()?;
+        let origin = open.screens.origin(&open.packs).await;
+        for pack in &mut packs {
+            pack.ui = pack.ui.take().zip(origin).map(|(mut screen, origin)| {
+                screen.url.insert_str(0, origin);
+                screen
+            });
+        }
+    }
     Ok(Json(json!({"packs": packs})))
 }
 

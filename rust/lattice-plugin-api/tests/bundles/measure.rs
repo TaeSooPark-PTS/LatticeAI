@@ -97,7 +97,11 @@ fn reading_the_registry_at_start() -> Checked {
         let path = folder.path().join("pack-registry.bin");
         std::fs::write(&path, compile(&packs, &KEY)?)?;
         let cached = open_all(&path, ROUNDS, || Ok(()))?;
-        let from_disk = open_all(&path, ROUNDS / 5, || forget(&path))?;
+        let from_disk = if cfg!(target_os = "linux") {
+            open_all(&path, ROUNDS / 5, || forget(&path))?
+        } else {
+            "not measured here".into()
+        };
         let started = Instant::now();
         for pack in &packs {
             black_box(

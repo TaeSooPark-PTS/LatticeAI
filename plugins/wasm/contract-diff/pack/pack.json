@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "contract-diff",
-    "ko": "contract-diff"
+    "en": "Contract comparison",
+    "ko": "계약서 비교"
   },
   "description": {
-    "en": "Compare (contract-diff)",
-    "ko": "계약 조항 변경 검토"
+    "en": "Compares the clauses of two contracts and lists obligations with their dates.",
+    "ko": "두 계약서의 조항을 비교하고 의무와 기한을 정리합니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "compare",
       "title": {
-        "en": "Compare (contract-diff)",
+        "en": "Compare contract clauses",
         "ko": "계약 조항 변경 검토"
       },
       "description": {
-        "en": "Compare (contract-diff)",
+        "en": "Compare contract clauses",
         "ko": "계약 조항 변경 검토"
       },
       "input": {

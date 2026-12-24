@@ -11,7 +11,9 @@ const INITIAL_HEIGHT = 360;
 
 type Status = "connecting" | "ready" | "timeout" | "navigated";
 
-export function PluginFrame({ screen }: { screen: PluginScreen }) {
+type RunAction = (action: string, input: Record<string, unknown>) => Promise<{ ok: boolean; data: unknown }>;
+
+export function PluginFrame({ screen, run }: { screen: PluginScreen; run?: RunAction }) {
   const language = useAppStore((state) => state.language);
   const theme = useAppStore((state) => state.theme);
   const frame = React.useRef<HTMLIFrameElement>(null);
@@ -59,7 +61,7 @@ export function PluginFrame({ screen }: { screen: PluginScreen }) {
       },
       resize: setHeight,
       notify: setNotice,
-      runAction: (action, input) => runPluginAction({ plugin_id: screen.id, action, input }),
+      runAction: run ?? ((action, input) => runPluginAction({ plugin_id: screen.id, action, input })),
       connected: () => setStatus("ready"),
     });
   }

@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "broadcast-captions",
-    "ko": "broadcast-captions"
+    "en": "Broadcast captions",
+    "ko": "방송 자막"
   },
   "description": {
-    "en": "Encode cea608 (broadcast-captions)",
-    "ko": "CEA-608 자막 인코딩"
+    "en": "Encodes CEA-608 captions, and reads and writes SRT and WebVTT in several languages.",
+    "ko": "CEA-608 방송 자막을 만들고 여러 언어의 SRT와 WebVTT를 읽고 내보냅니다."
   },
   "license": "MIT",
   "limits": {
@@ -31,11 +31,11 @@
     {
       "name": "encode",
       "title": {
-        "en": "Encode cea608 (broadcast-captions)",
+        "en": "Encode CEA-608 captions",
         "ko": "CEA-608 자막 인코딩"
       },
       "description": {
-        "en": "Encode cea608 (broadcast-captions)",
+        "en": "Encode CEA-608 captions",
         "ko": "CEA-608 자막 인코딩"
       },
       "input": {

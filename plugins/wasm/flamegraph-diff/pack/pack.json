@@ -9,12 +9,12 @@
     "minor": 0
   },
   "name": {
-    "en": "flamegraph-diff",
-    "ko": "flamegraph-diff"
+    "en": "Flame graph comparison",
+    "ko": "플레임 그래프 비교"
   },
   "description": {
-    "en": "Compare (flamegraph-diff)",
-    "ko": "스택별 샘플 변화 비교"
+    "en": "Compares two profiles and shows which functions became slower.",
+    "ko": "두 성능 기록을 비교해 느려진 함수를 찾아 줍니다."
   },
   "license": "MIT",
   "limits": {
@@ -27,11 +27,11 @@
     {
       "name": "compare",
       "title": {
-        "en": "Compare (flamegraph-diff)",
+        "en": "Compare samples by stack",
         "ko": "스택별 샘플 변화 비교"
       },
       "description": {
-        "en": "Compare (flamegraph-diff)",
+        "en": "Compare samples by stack",
         "ko": "스택별 샘플 변화 비교"
       },
       "input": {
