@@ -8,10 +8,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use lattice_control_core::consent::{ConsentRequest, FieldValue};
+use lattice_control_core::coords::PixelRect;
+use lattice_control_core::grab::{FrameSource, GrabPlan};
 use lattice_control_core::held::{Gesture, GuardPlatform, HeldInput, HeldInputLedger};
 use lattice_control_core::physical::InputOrigin;
 use lattice_control_core::port::{DesktopPort, Holds, Question};
 use lattice_control_core::BootMs;
+use lattice_desktop_windows::capture::ScreenCapture;
 use lattice_desktop_windows::geometry::{self, Pixel};
 use lattice_desktop_windows::guard::Hands;
 use lattice_desktop_windows::port::WindowsDesktop;
@@ -398,4 +401,31 @@ fn return_refuses() {
     press_key(0x0D, 0, KEYBD_EVENT_FLAGS(0));
     press_key(0x0D, 0, KEYEVENTF_KEYUP);
     assert!(!asked.join().expect("thread").expect("answer").approved);
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn every_monitor_is_read_in_its_own_pixels() {
+    let _alone = alone();
+    let screen = ScreenCapture::new().expect("capture");
+    for display in screen.displays().expect("monitors") {
+        let native = PixelRect {
+            x: 0,
+            y: 0,
+            width: display.pixel_width,
+            height: display.pixel_height,
+        };
+        let frame = screen
+            .grab(&GrabPlan {
+                region: display.logical,
+                native,
+                width: native.width,
+                height: native.height,
+                app_bundle_id: None,
+                display,
+            })
+            .expect("frame");
+        assert_eq!((frame.width, frame.height), (native.width, native.height));
+        assert!(frame.rgba.iter().any(|part| *part != frame.rgba[0]));
+    }
 }

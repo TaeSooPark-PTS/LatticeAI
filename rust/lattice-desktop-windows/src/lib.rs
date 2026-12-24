@@ -6,6 +6,7 @@ pub mod geometry;
 pub mod keys;
 pub mod patches;
 pub mod roles;
+pub mod route;
 pub mod trust;
 
 #[cfg(windows)]
@@ -38,6 +39,8 @@ mod publisher;
 pub mod uia;
 #[cfg(windows)]
 pub mod watch;
+#[cfg(windows)]
+mod wgc;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]

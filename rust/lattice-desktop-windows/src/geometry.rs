@@ -209,4 +209,103 @@ mod tests {
         assert!(absolute(desktop, Pixel { x: 0, y: -1 }).is_err());
         assert!(absolute(desktop, Pixel { x: 99, y: 99 }).is_ok());
     }
+
+    /// Monitors side by side, above each other and left of the main one, in
+    /// every order of the three scales.
+    fn mixed() -> Vec<Vec<Monitor>> {
+        let sizes = [(1920, 1080), (2560, 1440), (3840, 2160)];
+        let scales = [96, 144, 192];
+        let mut all = Vec::new();
+        for turn in 0..3 {
+            for (a, b, c) in [(0, 1, 2), (0, 2, 1)] {
+                let dpi = [a, b, c].map(|index| scales[(index + turn) % 3]);
+                let left = -i64::from(sizes[1].0);
+                all.push(vec![
+                    monitor(1, 0, 0, sizes[0], dpi[0]),
+                    monitor(2, left, -333, sizes[1], dpi[1]),
+                    monitor(3, 1920, 217, sizes[2], dpi[2]),
+                ]);
+                all.push(vec![
+                    monitor(1, 0, 0, sizes[2], dpi[0]),
+                    monitor(2, 101, -1440, sizes[1], dpi[1]),
+                    monitor(3, 3840, -700, (1080, 1920), dpi[2]),
+                ]);
+            }
+        }
+        all
+    }
+
+    fn sampled(size: u32) -> impl Iterator<Item = i64> {
+        let end = i64::from(size);
+        (0..end).step_by(7).chain([1, end / 2, end - 2, end - 1])
+    }
+
+    /// Where Windows puts a share, for either way of rounding it is known by.
+    fn landings(desktop: PixelRect, share: (i32, i32)) -> [Pixel; 2] {
+        [65_536, 65_535].map(|whole| Pixel {
+            x: desktop.x + i64::from(share.0) * i64::from(desktop.width) / whole,
+            y: desktop.y + i64::from(share.1) * i64::from(desktop.height) / whole,
+        })
+    }
+
+    #[test]
+    fn mixed_scales_move_no_click_by_more_than_a_pixel() {
+        let mut worst = 0;
+        for monitors in mixed() {
+            let displays: Vec<DisplayInfo> = monitors.iter().map(Monitor::display).collect();
+            let desktop = virtual_desktop(&monitors).unwrap();
+            for (monitor, display) in monitors.iter().zip(&displays) {
+                for (x, y) in sampled(monitor.bounds.width).zip(
+                    sampled(monitor.bounds.height)
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .cycle(),
+                ) {
+                    let wanted = Pixel {
+                        x: monitor.bounds.x + x,
+                        y: monitor.bounds.y + y,
+                    };
+                    let point =
+                        display.to_logical(lattice_harness_api::computer::PixelPoint { x, y });
+                    let pixel = pixel_of(&displays, Some(display), point).unwrap();
+                    assert_eq!(pixel, wanted, "{monitor:?}");
+                    assert_eq!(pixel_of(&displays, None, point).unwrap(), wanted);
+                    for landed in landings(desktop, absolute(desktop, pixel).unwrap()) {
+                        worst = worst
+                            .max((landed.x - wanted.x).abs())
+                            .max((landed.y - wanted.y).abs());
+                    }
+                }
+            }
+        }
+        assert!(worst <= 1, "{worst} pixels off");
+    }
+
+    #[test]
+    fn the_middle_of_a_control_is_clicked_at_every_scale() {
+        for monitors in mixed() {
+            let displays: Vec<DisplayInfo> = monitors.iter().map(Monitor::display).collect();
+            for monitor in &monitors {
+                for size in [1, 2, 3, 16, 17, 25, 40, 333] {
+                    let control = PixelRect {
+                        x: monitor.bounds.x + 411,
+                        y: monitor.bounds.y + 295,
+                        width: size,
+                        height: size + 1,
+                    };
+                    let shown = logical_rect(&monitors, control).unwrap();
+                    let middle = LogicalPoint {
+                        x: shown.x + shown.width / 2.0,
+                        y: shown.y + shown.height / 2.0,
+                    };
+                    let hit = pixel_of(&displays, None, middle).unwrap();
+                    let off = |hit: i64, start: i64, size: u32| {
+                        (2 * hit + 1 - 2 * start - i64::from(size)).abs()
+                    };
+                    assert!(off(hit.x, control.x, size) <= 2, "{control:?} {hit:?}");
+                    assert!(off(hit.y, control.y, size + 1) <= 2, "{control:?} {hit:?}");
+                }
+            }
+        }
+    }
 }

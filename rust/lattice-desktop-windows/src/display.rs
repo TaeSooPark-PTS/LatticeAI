@@ -65,6 +65,38 @@ pub fn monitors() -> HarnessResult<Vec<Monitor>> {
     Ok(found)
 }
 
+/// The handle of the monitor that Windows numbers `id`.
+pub(crate) fn handle(id: u32) -> HarnessResult<HMONITOR> {
+    let mut sought = Sought { id, found: None };
+    // SAFETY: The callback runs only during this call, and the pointer leads to `sought`, which outlives it.
+    let _ = unsafe {
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(seek),
+            LPARAM(&mut sought as *mut Sought as isize),
+        )
+    };
+    sought
+        .found
+        .ok_or_else(|| HarnessError::backend("windows", "this monitor is gone", true))
+}
+
+struct Sought {
+    id: u32,
+    found: Option<HMONITOR>,
+}
+
+unsafe extern "system" fn seek(monitor: HMONITOR, _: HDC, _: *mut RECT, sought: LPARAM) -> BOOL {
+    // SAFETY: `handle` passes a pointer to its own record and waits for this callback.
+    let sought = unsafe { &mut *(sought.0 as *mut Sought) };
+    let number = device_name(monitor).and_then(|(device, _)| display_number(&device));
+    if number == Some(sought.id) {
+        sought.found = Some(monitor);
+    }
+    sought.found.is_none().into()
+}
+
 pub(crate) fn displays() -> HarnessResult<Vec<DisplayInfo>> {
     Ok(monitors()?.iter().map(Monitor::display).collect())
 }

@@ -234,6 +234,9 @@ impl Copied {
             if !image.is_new() {
                 continue;
             }
+            if image.info.ProtectedContentMaskedOut.as_bool() {
+                return Err(Blocked::Unfit("part of the monitor is protected"));
+            }
             let mut shape = D3D11_TEXTURE2D_DESC::default();
             // SAFETY: The out-pointer is writable.
             unsafe { image.image.GetDesc(&mut shape) };

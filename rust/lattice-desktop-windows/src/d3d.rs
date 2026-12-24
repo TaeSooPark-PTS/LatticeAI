@@ -5,7 +5,7 @@ use lattice_control_core::frame::Frame;
 use lattice_harness_api::{HarnessError, HarnessResult};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{
-    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN,
+    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_DRIVER_TYPE_WARP,
 };
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
@@ -32,18 +32,27 @@ fn region(rect: PixelRect) -> D3D11_BOX {
 }
 
 impl Gpu {
-    /// Opens `adapter`, or the first one there is.
+    /// Opens `adapter`. Without one it takes the first card, or draws on the
+    /// processor where there is none, as in many virtual machines.
     pub(crate) fn open(adapter: Option<&IDXGIAdapter1>) -> HarnessResult<Self> {
-        let kind: D3D_DRIVER_TYPE = match adapter {
-            Some(_) => D3D_DRIVER_TYPE_UNKNOWN,
-            None => D3D_DRIVER_TYPE_HARDWARE,
-        };
         let adapter: Option<IDXGIAdapter> = adapter.map(|card| card.clone().into());
+        let opened = match &adapter {
+            Some(_) => Self::create(adapter.as_ref(), D3D_DRIVER_TYPE_UNKNOWN),
+            None => Self::create(None, D3D_DRIVER_TYPE_HARDWARE)
+                .or_else(|_| Self::create(None, D3D_DRIVER_TYPE_WARP)),
+        };
+        opened.map_err(failed("open the graphics device"))
+    }
+
+    fn create(
+        adapter: Option<&IDXGIAdapter>,
+        kind: D3D_DRIVER_TYPE,
+    ) -> windows::core::Result<Self> {
         let (mut device, mut context) = (None, None);
         // SAFETY: Both out-pointers are writable, and the adapter outlives the call.
         unsafe {
             D3D11CreateDevice(
-                adapter.as_ref(),
+                adapter,
                 kind,
                 HMODULE::default(),
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT,
@@ -53,12 +62,11 @@ impl Gpu {
                 None,
                 Some(&mut context),
             )
-        }
-        .map_err(failed("open the graphics device"))?;
+        }?;
         device
             .zip(context)
             .map(|(device, context)| Self { device, context })
-            .ok_or_else(|| HarnessError::backend("windows", "no graphics device", true))
+            .ok_or_else(windows::core::Error::empty)
     }
 
     fn texture(

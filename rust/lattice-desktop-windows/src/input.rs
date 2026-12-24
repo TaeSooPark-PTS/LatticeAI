@@ -60,7 +60,7 @@ fn stopped(reason: &str) -> HarnessError {
 
 /// Whether the ordinary desktop receives input, and not the lock screen or a
 /// question of Windows about administrator rights.
-fn ordinary_desktop() -> bool {
+pub(crate) fn ordinary_desktop() -> bool {
     let mut name = [0u16; 64];
     // SAFETY: The desktop is closed right after its name went into the writable buffer, whose size is given.
     unsafe {
