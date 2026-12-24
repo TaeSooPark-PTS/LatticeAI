@@ -41,7 +41,6 @@ pub const MOUNTED: &[(&str, &str)] = &[
 pub(crate) const FORMAT: &str = "latticeai.kg.export";
 pub(crate) const FORMAT_VERSION: u64 = 1;
 pub(crate) const GRAPH_SCHEMA_VERSION: u64 = 1;
-pub(crate) const DB_FORMAT_VERSION: u64 = 4;
 pub(crate) const KG_V2_SCHEMA_VERSION: u64 = 2;
 pub(crate) const PROJECTION_VERSION: u64 = 4;
 pub(crate) const BRAIN_NETWORK_ENV: &str = "LATTICEAI_BRAIN_NETWORK";

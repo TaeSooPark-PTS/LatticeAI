@@ -13,6 +13,7 @@ pub mod share_import;
 pub mod spatial;
 pub mod spatial_schema;
 pub mod taxonomy;
+pub mod upgrade;
 
 mod curation;
 mod documents;
@@ -45,6 +46,7 @@ pub use seal::{
     EMBEDDINGS_TABLE, TRACKED_TABLES,
 };
 pub use spatial_schema::graph_revision;
+pub use upgrade::{restore_upgrade_backup, upgrade_backups, RestoredUpgrade, UpgradeBackup};
 
 #[derive(Debug, Clone)]
 pub struct BrainIngestEvent {
@@ -164,8 +166,14 @@ impl GraphWriter {
         self.store.with_write_conn(|conn| {
             register_graph_writer_functions(conn)?;
             let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let backup = upgrade::set_aside(&txn)?;
             schema::bootstrap(&txn, &now)?;
-            Ok(txn.commit()?)
+            let lineage = read_lineage(&txn)?;
+            txn.commit()?;
+            if let Some(backup) = backup {
+                backup.keep(lineage);
+            }
+            Ok(())
         })
     }
 
@@ -180,11 +188,20 @@ impl GraphWriter {
         self.store.with_write_conn(|conn| {
             let fresh = register_graph_writer_functions(conn)?;
             let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let mut backup = None;
             if fresh && !inspect_seal(&txn)?.is_sealed() {
+                backup = upgrade::set_aside(&txn)?;
                 schema::bootstrap(&txn, &self.clock.now_iso())?;
             }
+            let lineage = match &backup {
+                Some(_) => read_lineage(&txn)?,
+                None => None,
+            };
             let value = work(&txn)?;
             txn.commit()?;
+            if let Some(backup) = backup {
+                backup.keep(lineage);
+            }
             Ok(value)
         })
     }

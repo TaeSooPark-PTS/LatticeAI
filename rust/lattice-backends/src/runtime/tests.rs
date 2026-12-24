@@ -9,7 +9,10 @@ use super::mlx::MlxClient;
 use super::servers::HostFacts;
 use super::*;
 
-fn runtime_with(env: BTreeMap<&'static str, String>, home: &std::path::Path) -> ModelRuntime {
+pub(super) fn runtime_with(
+    env: BTreeMap<&'static str, String>,
+    home: &std::path::Path,
+) -> ModelRuntime {
     let env: SharedEnv = Arc::new(move |key: &str| env.get(key).cloned());
     let config = RuntimeConfig {
         home: home.to_path_buf(),

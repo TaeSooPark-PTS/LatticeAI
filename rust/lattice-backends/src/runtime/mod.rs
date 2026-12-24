@@ -5,6 +5,7 @@ pub mod fit_api;
 pub mod fit_launch;
 pub mod fit_planner;
 pub mod gateway_wire;
+mod heal;
 pub mod hf;
 pub mod hf_fetch;
 pub mod hf_gguf;
@@ -295,6 +296,7 @@ pub struct ModelRuntime {
     resource_port: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::ResourcePort>>,
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
+    healer: heal::Healer,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
@@ -333,6 +335,7 @@ impl ModelRuntime {
             resource_port: std::sync::OnceLock::new(),
             cpu_governor: std::sync::OnceLock::new(),
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+            healer: heal::Healer::default(),
         }
     }
 
@@ -430,6 +433,10 @@ impl ModelRuntime {
                 .as_deref()
                 .and_then(|key| self.registry.remove(key))
         });
+        self.healer.forget(model_id);
+        if let Some(key) = &global_key {
+            self.healer.forget(key);
+        }
         match removed {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
                 let _ = self.mlx.unload(&id).await;
@@ -465,6 +472,7 @@ impl ModelRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
+        self.healer.forget_all();
         let mut providers = Vec::new();
         for (_, model) in self.registry.clear() {
             match model {
@@ -571,6 +579,7 @@ impl ModelRuntime {
         request: &Generation,
         scope: Option<&lattice_harness_api::exec::ExecContext>,
     ) -> Result<String, RuntimeError> {
+        self.heal(request.model_id.as_deref()).await?;
         let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             return Ok(if request.document {
                 "No model loaded."
@@ -648,6 +657,7 @@ impl ModelRuntime {
         request: &Generation,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
+        self.heal(request.model_id.as_deref()).await?;
         let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             on_text(
                 if request.document {

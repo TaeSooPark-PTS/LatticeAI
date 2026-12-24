@@ -1,5 +1,7 @@
 mod checks;
+mod derived;
 mod scoped;
+mod store_repair;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
@@ -7,6 +9,9 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 use lattice_base::store::CoreError;
+
+pub use derived::{find_store_damage, rebuild_derived, StoreDamage};
+pub use store_repair::{awaiting_decision, repair_store, StoreRepair};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

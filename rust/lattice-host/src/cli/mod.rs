@@ -1,6 +1,7 @@
 mod backup;
 mod chat;
 mod doctor;
+mod doctor_repair;
 mod ingest;
 mod mcp_stdio;
 mod models;
@@ -302,7 +303,11 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
         "models" => ("models [list|load <id>|unload <id>]", &[], &[]),
         "index" => ("index [status|drain]", &[], &[]),
         "backup" => ("backup [create|verify [path]]", &[], &[]),
-        "doctor" => ("doctor [--json]", &["--json"], &[]),
+        "doctor" => (
+            "doctor [--json] [--repair [--apply] | --backups | --restore-upgrade <file|latest>]",
+            &["--json", "--repair", "--apply", "--backups"],
+            &["--restore-upgrade"],
+        ),
         "mcp-stdio" => ("mcp-stdio", &[], &[]),
         _ => {
             eprintln!("lattice-host: unknown subcommand '{command}'");

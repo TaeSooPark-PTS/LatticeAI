@@ -693,4 +693,4 @@ impl ServerManager {
 
 #[cfg(test)]
 #[path = "servers_tests.rs"]
-mod tests;
+pub(super) mod tests;

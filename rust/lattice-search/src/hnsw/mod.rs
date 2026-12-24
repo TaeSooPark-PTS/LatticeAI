@@ -8,6 +8,7 @@ mod rows;
 pub mod simd;
 pub mod snapshot;
 pub mod snapshot_v2;
+pub mod upkeep;
 mod visited;
 
 use std::collections::HashSet;
