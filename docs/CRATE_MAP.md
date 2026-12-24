@@ -178,8 +178,8 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-plugin-api`
 - **Role**: What the application needs to work with packs, without the engine that runs them: the pack manifest and wire types, bundle signatures and transparency checks, the pack store and registry, and the client that starts `lattice-pluginhostd`. Its contract files are copies of `plugins/protocol`; change them there first.
 - **Direct deps**: None.
-- **Direct dependents (3)**: `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
-- **Transitive blast radius (4 crates)**: the direct dependents plus `lattice-bench`.
+- **Direct dependents (4)**: `lattice-computer`, `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
+- **Transitive blast radius (5 crates)**: the direct dependents plus `lattice-bench`.
 - **Impacted surfaces**: Pack installation, the `/api/packs` routes and the calls to the plugin host.
 - **Verify with**: `cargo test -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs`.
 
@@ -365,7 +365,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 
 #### `lattice-computer`
 - **Role**: Desktop observation and input through a separate control process: capture and PNG output, typed control requests, permission probing, and an explicit unsupported backend on other systems. Decision logic lives in `lattice-control-core` and the macOS bindings in `lattice-desktop-macos`.
-- **Direct deps**: `lattice-control-core`, `lattice-desktop-macos`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-sys` (dev-dep: `lattice-auth`, `lattice-harness`).
+- **Direct deps**: `lattice-control-core`, `lattice-desktop-macos`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-plugin-api`, `lattice-sys` (dev-dep: `lattice-auth`, `lattice-harness`).
 - **Direct dependents (1)**: `lattice-host`.
 - **Transitive blast radius (2 crates)**: the direct dependents plus `lattice-bench`.
 - **Impacted surfaces**: Desktop computer-use tools, macOS Screen Recording & Accessibility permission flows, kill-switch safety guarantees.

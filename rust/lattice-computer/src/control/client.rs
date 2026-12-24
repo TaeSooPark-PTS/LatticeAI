@@ -323,7 +323,7 @@ impl ControlPort for ControlClient {
     fn capture<'a>(&'a self, query: CaptureQuery) -> BoxFuture<'a, HarnessResult<CapturedPicture>> {
         Box::pin(async move {
             match self.call(ControlCall::Capture(query), LOOK_LIMIT).await? {
-                ControlReply::Captured(picture) => Ok(picture),
+                ControlReply::Captured(picture) => Ok(*picture),
                 _ => Err(unexpected()),
             }
         })

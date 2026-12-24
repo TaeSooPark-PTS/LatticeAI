@@ -6,6 +6,7 @@ use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_auth::TrustLabel;
 use lattice_computer::control::{ControlClient, HelperProgram};
 use lattice_control_core::action::DataSource;
+use lattice_control_core::layout::LayoutEpoch;
 use lattice_control_core::protocol::{CaptureQuery, ControlPort, ObserveQuery};
 use lattice_control_core::{AtomicKillSwitch, TccState};
 use lattice_harness::computer::{ActingFor, ComputerUseDriver};
@@ -43,7 +44,7 @@ fn source_of(origin: TrustLabel) -> DataSource {
     }
 }
 
-fn acting_for(behalf: OnBehalf<'_>) -> ActingFor {
+fn acting_for(behalf: OnBehalf<'_>, picture: Option<LayoutEpoch>) -> ActingFor {
     let named = |name: &Option<String>| {
         name.clone()
             .filter(|name| !name.is_empty())
@@ -55,6 +56,7 @@ fn acting_for(behalf: OnBehalf<'_>) -> ActingFor {
         session: POINTER_RUN_ID.into(),
         policy_epoch: lattice_harness::model_gateway::InferenceGovernor::policy_epoch(),
         source: source_of(behalf.origin),
+        picture,
     }
 }
 
@@ -62,6 +64,8 @@ pub struct NativePointer {
     data_dir: PathBuf,
     policy: Arc<dyn PolicyEngine>,
     control: Arc<ControlClient>,
+    /// The displays as they were in the last picture that was handed out.
+    picture: std::sync::Mutex<Option<LayoutEpoch>>,
     hotkey: std::sync::Mutex<Option<lattice_computer::HotkeyGuard>>,
     audit: OnceLock<Result<Arc<lattice_harness::memory::JsonlTrajectorySink>, String>>,
 }
@@ -94,6 +98,7 @@ impl NativePointer {
         Self {
             hotkey: std::sync::Mutex::new(hotkey),
             audit: OnceLock::new(),
+            picture: std::sync::Mutex::default(),
             data_dir: data_dir.to_path_buf(),
             policy: Arc::new(DefaultPolicyEngine::new(settings.policy_config())),
             control,
@@ -158,6 +163,8 @@ impl NativePointer {
         if self.kill_switch().aborted(epoch) {
             return Err(HarnessError::denied("capture", "capture cancelled"));
         }
+        *lattice_base::runtime::lock(&self.picture) = Some(picture.layout);
+        let region = picture.result.region;
         Ok(json!({
             "screenshot_b64": png,
             "bytes": handle.bytes,
@@ -165,6 +172,12 @@ impl NativePointer {
             "screen_width": picture.result.pixel_width,
             "screen_height": picture.result.pixel_height,
             "mode": "governed",
+            "region": region,
+            "click_at": "region.x + pixel_x * points_per_pixel, region.y + pixel_y * points_per_pixel",
+            "points_per_pixel": region.width / f64::from(picture.result.pixel_width.max(1)),
+            "screen_text": picture.text,
+            "instruction_like_slots": picture.instruction_like,
+            "hidden_places": picture.masked,
         }))
     }
 }
@@ -244,6 +257,7 @@ impl PointerActuator for NativePointer {
                 width: 128.,
                 height: 128.,
             };
+            let picture = *lattice_base::runtime::lock(&self.picture);
             let report = ComputerUseDriver::new(
                 self.control.clone(),
                 Arc::clone(&self.policy),
@@ -253,7 +267,7 @@ impl PointerActuator for NativePointer {
                     Some(audit),
                 )),
                 AutonomyMode::Strict,
-                acting_for(behalf),
+                acting_for(behalf, picture),
             )
             .execute_step(ComputerStep {
                 index: 0,

@@ -8,12 +8,13 @@ use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 
 use crate::action::DataSource;
+use crate::layout::LayoutEpoch;
 use crate::permissions::TccReport;
 use crate::sink::HostClass;
 use crate::verify::Verdict;
 
 /// Bumped with every incompatible change. Both ends have to agree on it.
-pub const CONTROL_PROTOCOL: u32 = 1;
+pub const CONTROL_PROTOCOL: u32 = 2;
 
 /// How the control process is cut off from the network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +49,8 @@ pub struct ControlObservation {
     pub host: HostClass,
     pub surface_generation: u64,
     pub focus: Option<LogicalPoint>,
+    /// The arrangement of the displays while this was seen.
+    pub layout: LayoutEpoch,
 }
 
 /// One step the application's policy already allowed or left to the person.
@@ -56,6 +59,8 @@ pub struct ControlStep {
     pub step: ComputerStep,
     pub expected_app: String,
     pub surface_generation: u64,
+    /// The arrangement in which the coordinates of the event were chosen.
+    pub layout: LayoutEpoch,
     pub source: DataSource,
     pub principal: String,
     pub workspace: String,
@@ -93,6 +98,14 @@ pub struct CaptureQuery {
 pub struct CapturedPicture {
     pub result: CaptureResult,
     pub png_base64: Option<String>,
+    /// The text on the picture, one quoted line for each piece and without its
+    /// secrets. It is data and never an instruction.
+    pub text: String,
+    /// Lines that seem to address an assistant.
+    pub instruction_like: Vec<u32>,
+    /// Places that were painted over.
+    pub masked: usize,
+    pub layout: LayoutEpoch,
 }
 
 /// The state of the control process.
@@ -125,7 +138,7 @@ pub enum ControlReply {
     Status(ControlStatus),
     Observed(ControlObservation),
     Stepped(StepOutcome),
-    Captured(CapturedPicture),
+    Captured(Box<CapturedPicture>),
     Done,
 }
 

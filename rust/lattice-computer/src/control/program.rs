@@ -10,7 +10,7 @@ use lattice_sys::clock;
 
 use super::guard::GuardProcess;
 use super::session::{BootClock, ControlSession, Desktop};
-use super::{isolation, platform, serve};
+use super::{guardrails, isolation, platform, serve};
 
 /// The file name of the input guard, installed beside this program.
 pub const GUARD_PROGRAM: &str = if cfg!(windows) {
@@ -29,10 +29,10 @@ pub fn boot_clock() -> HarnessResult<BootClock> {
     }))
 }
 
-fn guard_program() -> HarnessResult<PathBuf> {
+fn beside(name: &str) -> HarnessResult<PathBuf> {
     std::env::current_exe()
         .ok()
-        .and_then(|own| own.parent().map(|dir| dir.join(GUARD_PROGRAM)))
+        .and_then(|own| own.parent().map(|dir| dir.join(name)))
         .ok_or_else(|| HarnessError::unsupported("a control helper without a location"))
 }
 
@@ -48,7 +48,11 @@ async fn control(isolation: NetworkIsolation) -> HarnessResult<()> {
             inspector,
             capturer,
             port,
-            guard: Arc::new(GuardProcess::new(guard_program()?)?),
+            guard: Arc::new(GuardProcess::new(beside(GUARD_PROGRAM)?)?),
+            guardrails: guardrails::installed(
+                &beside(guardrails::FOLDER)?,
+                guardrails::Publisher::of_this_release(),
+            ),
             tcc: crate::tcc_report,
         },
         switch.clone(),

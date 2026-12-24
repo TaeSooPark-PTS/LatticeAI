@@ -17,14 +17,15 @@ pub struct Parts {
 
 #[cfg(target_os = "macos")]
 pub fn parts() -> HarnessResult<Parts> {
-    use lattice_desktop_macos::{ax, port, sck};
+    use lattice_desktop_macos::{ax, ocr, port, sck};
     let inspector = ax::AxInspector::new();
     let port = Arc::new(port::MacDesktop::new(inspector.cache())?);
     let inspector: Arc<dyn UiInspector> = Arc::new(inspector);
     Ok(Parts {
         capturer: Arc::new(
             RegionCapturer::new(Arc::new(sck::ScreenCaptureKitSource::default()))
-                .with_inspector(inspector.clone()),
+                .with_inspector(inspector.clone())
+                .with_reader(Arc::new(ocr::VisionReader)),
         ),
         inspector,
         port,

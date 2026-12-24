@@ -1,4 +1,4 @@
-use std::ffi::{c_char, c_void, CStr};
+use std::ffi::{c_char, CStr};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -37,7 +37,7 @@ pub(crate) fn class(name: &CStr) -> HarnessResult<&'static AnyClass> {
     })
 }
 
-fn ns_string(object: *mut AnyObject) -> String {
+pub(crate) fn ns_string(object: *mut AnyObject) -> String {
     if object.is_null() {
         return String::new();
     }
@@ -93,7 +93,7 @@ pub(crate) fn shareable_content() -> HarnessResult<Retained<AnyObject>> {
     wait(receiver, "SCShareableContent")
 }
 
-fn array_items(array: &AnyObject) -> Vec<*mut AnyObject> {
+pub(crate) fn array_items(array: &AnyObject) -> Vec<*mut AnyObject> {
     // SAFETY: `array` is a live NSArray, which always answers `count`.
     let count: usize = unsafe { msg_send![array, count] };
     (0..count)
@@ -194,7 +194,7 @@ pub(crate) fn configuration(plan: &GrabPlan) -> HarnessResult<Retained<AnyObject
 fn screenshot(filter: &AnyObject, config: &AnyObject) -> HarnessResult<ffi::CgImageRef> {
     let manager = class(c"SCScreenshotManager")?;
     let (sender, receiver) = mpsc::channel();
-    let block = RcBlock::new(move |image: *mut c_void, error: *mut AnyObject| {
+    let block = RcBlock::new(move |image: ffi::CgImageRef, error: *mut AnyObject| {
         let result = if image.is_null() {
             Err(error_text(error))
         } else {

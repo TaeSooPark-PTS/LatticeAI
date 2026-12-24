@@ -331,6 +331,7 @@ impl ComputerRoleHandler {
             source: DataSource::Evidence {
                 id: run.to_string(),
             },
+            picture: None,
         }
     }
 

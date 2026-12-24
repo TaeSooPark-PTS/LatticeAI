@@ -134,6 +134,17 @@ pub fn app_identity(pid: i32) -> AppIdentity {
     AppIdentity { bundle_id, name }
 }
 
+/// The version its maker gave the application behind `pid`.
+pub fn app_version(pid: i32) -> Option<String> {
+    let bundle = CFURL::from_path(bundle_path_for_pid(pid)?, true).and_then(CFBundle::new)?;
+    let key = CFString::from_static_string("CFBundleShortVersionString");
+    bundle
+        .info_dictionary()
+        .find(&key)
+        .and_then(|value| value.downcast::<CFString>())
+        .map(|version| version.to_string())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowInfo {
     pub id: u64,

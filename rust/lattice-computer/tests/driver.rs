@@ -8,6 +8,7 @@ use lattice_auth::governance::policy::{DefaultPolicyEngine, PolicyConfig};
 use lattice_computer::control::{ControlClient, ControlSession};
 use lattice_computer::stub::{NearbyGuard, ScriptedControl, ScriptedDesktop, SyntheticScreen};
 use lattice_control_core::action::DataSource;
+use lattice_control_core::layout::LayoutEpoch;
 use lattice_control_core::physical::InputOrigin::{Foreign, Own};
 use lattice_control_core::port::{PointerCue, Question};
 use lattice_control_core::protocol::{CaptureQuery, ControlPort, NetworkIsolation, ObserveQuery};
@@ -91,6 +92,7 @@ struct Bench {
     switch: AtomicKillSwitch,
     client: Arc<ControlClient>,
     source: DataSource,
+    picture: Option<LayoutEpoch>,
     autonomy: AutonomyMode,
 }
 
@@ -117,6 +119,7 @@ impl Bench {
             switch,
             client,
             source: DataSource::UserDirect,
+            picture: None,
             autonomy: AutonomyMode::Trusted,
         }
     }
@@ -139,6 +142,7 @@ impl Bench {
                 session: "chat".into(),
                 policy_epoch: 1,
                 source: self.source.clone(),
+                picture: self.picture,
             },
         )
         .execute_step(ComputerStep {

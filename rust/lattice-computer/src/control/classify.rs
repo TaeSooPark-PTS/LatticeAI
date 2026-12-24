@@ -5,10 +5,11 @@ use lattice_control_core::action::{
     PreparedAction, SinkKind,
 };
 use lattice_control_core::digest::framed_sha256;
+use lattice_control_core::layout;
 use lattice_control_core::port::FrontWindow;
 use lattice_control_core::sink::HostClass;
 use lattice_control_core::target::SurfacePin;
-use lattice_harness_api::computer::{InputEvent, LogicalPoint, UiElement, UiSnapshot};
+use lattice_harness_api::computer::{InputEvent, UiElement, UiSnapshot};
 use lattice_harness_api::security::SensitiveSurface;
 
 const TEXT_ROLES: [&str; 4] = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"];
@@ -28,19 +29,6 @@ const NAVIGATION_KEYS: [&str; 10] = [
     "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "escape", "tab",
 ];
 
-/// The places an event touches.
-pub fn points(event: &InputEvent) -> Vec<LogicalPoint> {
-    match event {
-        InputEvent::Click { at, .. }
-        | InputEvent::Scroll { at, .. }
-        | InputEvent::Move { to: at } => vec![*at],
-        InputEvent::Drag { from, to } => vec![*from, *to],
-        InputEvent::Type { .. } | InputEvent::Key { .. } | InputEvent::AxAction { .. } => {
-            Vec::new()
-        }
-    }
-}
-
 fn area(element: &UiElement) -> f64 {
     element.frame.width * element.frame.height
 }
@@ -59,7 +47,7 @@ pub fn grounded<'a>(
             (first, u32::from(first.is_some()) + matching.count() as u32)
         }
         _ => {
-            let Some(at) = points(event).first().copied() else {
+            let Some(at) = layout::points(event).first().copied() else {
                 return (None, 0);
             };
             let hit = snapshot
@@ -101,7 +89,7 @@ pub fn sensitive_target(
             .iter()
             .find(|e| &e.id == element_id)
             .is_none_or(|e| e.secure),
-        _ => points(event).iter().any(|at| {
+        _ => layout::points(event).iter().any(|at| {
             snapshot
                 .elements
                 .iter()
@@ -213,6 +201,7 @@ mod tests {
     use super::*;
     use lattice_control_core::action::ActionGrade;
     use lattice_control_core::target::ProcessIdentity;
+    use lattice_harness_api::computer::LogicalPoint;
     use lattice_harness_api::computer::{DisplayInfo, LogicalRect, MouseButton};
 
     fn element(id: &str, role: &str, size: f64) -> UiElement {

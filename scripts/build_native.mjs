@@ -22,12 +22,12 @@ const packs = path.join(rust, "target", "packs");
 const run = (command, args, options = {}) => execFileSync(command, args, { cwd: root, stdio: "inherit", ...options });
 const stem = ({ binaryName }) => path.parse(binaryName).name;
 
-function buildHelpers(asset) {
+function buildHelpers(asset, keys) {
   const programs = asset.helpers.filter(helper => !helper.packs);
   const names = programs.map(stem);
   const packages = [...new Set(names.map(name => crates[name]))].flatMap(name => ["-p", name]);
-  run("cargo", ["build", "--locked", "--profile", "dist-small", ...packages, ...names.flatMap(name => ["--bin", name])], { cwd: rust });
-  const env = { ...process.env };
+  run("cargo", ["build", "--locked", "--profile", "dist-small", ...packages, ...names.flatMap(name => ["--bin", name])], { cwd: rust, env: { ...process.env, ...keys } });
+  const env = { ...process.env, ...keys };
   for (const helper of programs) {
     const file = path.join(built, helper.binaryName);
     if (process.platform === "darwin") {
@@ -70,7 +70,7 @@ function buildPacks(asset) {
 }
 
 function host(asset) {
-  const env = { ...buildHelpers(asset), ...buildPacks(asset) };
+  const env = buildHelpers(asset, buildPacks(asset));
   run("cargo", ["build", "--locked", "--release", "-p", "lattice-host", "--bin", "lattice-host"], { cwd: rust, env });
   copyFileSync(path.join(rust, "target", "release", asset.binaryName), path.join(root, asset.assetName));
   for (const helper of asset.helpers) {
@@ -83,7 +83,7 @@ function host(asset) {
 }
 
 function desktop(asset, args) {
-  const env = { ...buildHelpers(asset), ...buildPacks(asset) };
+  const env = buildHelpers(asset, buildPacks(asset));
   const folder = path.join(root, "src-tauri", "helpers");
   const shipped = path.join(root, "src-tauri", "packs");
   for (const made of [folder, shipped]) {

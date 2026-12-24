@@ -4,9 +4,11 @@
 //! application reaches it through [`ControlClient`] and never links the
 //! platform code itself.
 
+mod arrangement;
 pub mod classify;
 pub mod client;
 pub mod guard;
+pub mod guardrails;
 pub mod isolation;
 pub mod ledger;
 pub(crate) mod platform;

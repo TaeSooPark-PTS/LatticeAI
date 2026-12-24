@@ -4,6 +4,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use lattice_control_core::layout::DisplaySnapshot;
 use lattice_control_core::permissions::{TccReport, TccState};
 use lattice_control_core::port::{
     DesktopPort, FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question, TextSinkFacts,
@@ -84,6 +85,13 @@ impl DesktopPort for X11Desktop {
             process: self.processes.identity(front.pid)?,
             window: u64::from(front.window),
         })
+    }
+
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>> {
+        Ok(display::displays(shared()?)?
+            .iter()
+            .map(|display| DisplaySnapshot::from_info(display, 0))
+            .collect())
     }
 
     fn windows_at(&self, points: &[LogicalPoint]) -> HarnessResult<Vec<WindowAtPoint>> {

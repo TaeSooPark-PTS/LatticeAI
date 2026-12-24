@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use lattice_control_core::frame::Frame;
 use lattice_control_core::grab::{sensitive_app, FrameSource, GrabPlan};
+use lattice_control_core::layout::DisplaySnapshot;
 use lattice_control_core::permissions::{TccReport, TccState};
 use lattice_control_core::port::{
     DesktopPort, FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question, TextSinkFacts,
@@ -147,6 +148,13 @@ impl DesktopPort for WaylandDesktop {
             process: self.processes.identity(front.window.pid)?,
             window: Desk::number(&front),
         })
+    }
+
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>> {
+        Ok([self.desk.display()?]
+            .iter()
+            .map(|display| DisplaySnapshot::from_info(display, 0))
+            .collect())
     }
 
     /// Only the shared window can be named here. Whether something else covers

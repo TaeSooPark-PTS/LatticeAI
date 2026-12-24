@@ -2498,6 +2498,7 @@ dependencies = [
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ipc-proto",
+ "lattice-plugin-api",
  "lattice-sys",
  "libc",
  "serde",

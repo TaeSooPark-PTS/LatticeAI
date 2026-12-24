@@ -71,6 +71,15 @@ impl ElementCache {
         self.len() == 0
     }
 
+    /// The identifier that the application itself gave an element.
+    pub fn identifier(&self, element_id: &str) -> HarnessResult<Option<String>> {
+        let elements = self.guard();
+        let element = elements.get(element_id).ok_or_else(|| {
+            HarnessError::not_found(format!("element {element_id} in the latest UI snapshot"))
+        })?;
+        Ok(string_attr(element.raw(), "AXIdentifier"))
+    }
+
     /// What the field says about taking text.
     pub fn text_facts(&self, element_id: &str) -> HarnessResult<TextSinkFacts> {
         let elements = self.guard();

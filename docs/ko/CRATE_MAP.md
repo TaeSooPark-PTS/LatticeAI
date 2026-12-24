@@ -178,8 +178,8 @@ flowchart TB
 #### `lattice-plugin-api`
 - **역할**: 팩을 실행하는 엔진 없이 애플리케이션이 팩을 다루는 데 필요한 것을 모았습니다. 팩 매니페스트와 전송 형식, 번들 서명과 투명성 검사, 팩 저장소와 레지스트리, `lattice-pluginhostd`를 시작하는 클라이언트가 있습니다. 계약 파일은 `plugins/protocol`의 사본이므로 그쪽을 먼저 고칩니다.
 - **직접 의존**: 없음.
-- **직접 참조자 (3개)**: `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
-- **전이 파급 반경 (4개 크레이트)**: 직접 참조자와 `lattice-bench`.
+- **직접 참조자 (4개)**: `lattice-computer`, `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
+- **전이 파급 반경 (5개 크레이트)**: 직접 참조자와 `lattice-bench`.
 - **영향 표면**: 팩 설치, `/api/packs` 라우트, 플러그인 호스트 호출.
 - **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs`.
 
@@ -365,7 +365,7 @@ flowchart TB
 
 #### `lattice-computer`
 - **역할**: 별도 제어 프로세스로 화면을 보고 입력합니다. 캡처와 PNG 출력, 형식화된 제어 요청, 권한 진단을 맡고, 다른 시스템에서는 지원하지 않는다고 명시합니다. 판단 로직은 `lattice-control-core`에, macOS 바인딩은 `lattice-desktop-macos`에 있습니다.
-- **직접 의존**: `lattice-control-core`, `lattice-desktop-macos`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-sys` (dev-dep: `lattice-auth`, `lattice-harness`).
+- **직접 의존**: `lattice-control-core`, `lattice-desktop-macos`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-plugin-api`, `lattice-sys` (dev-dep: `lattice-auth`, `lattice-harness`).
 - **직접 참조자 (1개)**: `lattice-host`.
 - **전이 파급 반경 (2개 크레이트)**: 직접 참조자와 `lattice-bench`.
 - **영향 표면**: 데스크톱 컴퓨터 제어 도구, macOS 화면 기록·손쉬운 사용 권한 안내, 긴급 중단 안전 보장.
