@@ -1854,6 +1854,7 @@ name = "video-color-pack"
 version = "1.0.0"
 dependencies = [
  "lattice-pack-sdk",
+ "libm",
  "png",
  "serde",
  "serde_json",

@@ -13,6 +13,9 @@ struct CountingAlloc;
 
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 static ALLOC_BYTES: AtomicUsize = AtomicUsize::new(0);
+/// The counters see the whole process, and the test runner starts its other threads meanwhile. Only
+/// what every round allocates belongs to the code under test.
+const ROUNDS: usize = 20;
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 // SAFETY: Every method forwards to the System allocator with the caller's arguments unchanged, so System's GlobalAlloc guarantees carry over; the counters never allocate.
@@ -62,7 +65,7 @@ fn steady_state_token_forwarding_stays_within_one_allocation_per_token() {
         frame_buf.clear();
         let _ = write!(&mut frame_buf, "data: {{\"delta\":\"{tok}\"}}\n\n");
     }
-    let (allocs, bytes) = measure(|| {
+    let mut forward = || {
         for _ in 0..100 {
             for tok in &tokens {
                 frame_buf.clear();
@@ -70,7 +73,11 @@ fn steady_state_token_forwarding_stays_within_one_allocation_per_token() {
                 std::hint::black_box(frame_buf.as_bytes());
             }
         }
-    });
+    };
+    let (allocs, bytes) = (0..ROUNDS)
+        .map(|_| measure(&mut forward))
+        .min()
+        .unwrap_or((usize::MAX, usize::MAX));
     assert!(
         allocs <= 800,
         "steady-state token forwarding exceeded 1 alloc/token: {allocs} allocs, {bytes} bytes"

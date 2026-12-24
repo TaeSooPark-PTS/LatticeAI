@@ -165,6 +165,14 @@ fn event(name: &'static str) -> impl Fn(&Value) -> bool {
     move |frame| frame["event"] == name
 }
 
+/// Sound from the middle of a sentence. The fade that ends a sentence is quiet at its end and may
+/// come after the sentence's receipt.
+fn full_sound(frame: &Value) -> bool {
+    let pcm = frame["pcm"].as_str().unwrap_or_default();
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, pcm);
+    frame["event"] == "sound" && !bytes.expect("sound").ends_with(&[0, 0])
+}
+
 #[test]
 fn requests_are_answered_and_mistakes_are_named() {
     let mut host = Host::start(Limits::default());
@@ -212,7 +220,7 @@ fn an_answer_is_heard_and_a_revoked_one_is_not() {
     assert_eq!(receipt["id"], "a#0");
     assert_eq!(receipt["heard_ms"], 500);
     host.call(2, "speak", &speak("b", "g2", "One. Two. Three.", "tone"));
-    host.until(event("sound"));
+    host.until(full_sound);
     host.call(
         3,
         "revoke",

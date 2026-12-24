@@ -104,6 +104,7 @@ pub(super) struct Speaker {
     rate: u32,
     narrator: Narrator,
     stopping: Arc<AtomicBool>,
+    turn: Arc<Mutex<()>>,
     device: Option<JoinHandle<()>>,
     pub used: Instant,
 }
@@ -128,11 +129,13 @@ impl Speaker {
         };
         let (narrator, player) = Narrator::start(Box::new(voice), epoch.clone(), speak.rate)?;
         let stopping = Arc::new(AtomicBool::new(false));
+        let turn = Arc::<Mutex<()>>::default();
         let device = Device {
             player,
             epoch: epoch.clone(),
             out: out.clone(),
             stopping: stopping.clone(),
+            turn: turn.clone(),
             frame: frame_samples(speak.rate),
         };
         let device = spawn_realtime("lattice-play", move || device.run())
@@ -142,6 +145,7 @@ impl Speaker {
             rate: speak.rate,
             narrator,
             stopping,
+            turn,
             device: Some(device),
             used: Instant::now(),
         })
@@ -176,6 +180,7 @@ impl Speaker {
     pub fn look(&mut self, out: &Outbox) -> bool {
         let receipts = self.narrator.finished();
         if !receipts.is_empty() {
+            self.delivered();
             out.tell(Notice::Spoken { receipts });
         }
         if let Some(reason) = self.narrator.refusal() {
@@ -194,8 +199,14 @@ impl Speaker {
         if report.receipts.is_empty() {
             return None;
         }
+        self.delivered();
         out.tell(Notice::Revoke(report.clone()));
         Some(report)
+    }
+
+    /// Waits until the sound that the receipts count is on its way to the host.
+    fn delivered(&self) {
+        drop(self.turn.lock().unwrap_or_else(PoisonError::into_inner));
     }
 
     /// Ends on a thread of its own, because a sentence in the making has to end first.
@@ -227,6 +238,8 @@ struct Device {
     epoch: AudioEpoch,
     out: Outbox,
     stopping: Arc<AtomicBool>,
+    /// Held from the moment a frame counts as heard until it is sent.
+    turn: Arc<Mutex<()>>,
     frame: usize,
 }
 
@@ -236,6 +249,7 @@ impl Device {
         let step = Duration::from_millis(u64::from(FRAME_MS));
         let mut due = Instant::now();
         while !self.stopping.load(Ordering::SeqCst) {
+            let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
             let audio_epoch = self.epoch.current();
             self.player.fill(&mut sound);
             if sound.iter().any(|sample| *sample != 0) {
@@ -244,6 +258,7 @@ impl Device {
                     pcm: pack(&sound),
                 }));
             }
+            drop(turn);
             due += step;
             let now = Instant::now();
             if due > now {

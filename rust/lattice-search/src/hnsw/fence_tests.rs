@@ -109,11 +109,25 @@ impl Brain {
         query_fenced(&self.reader, MODEL, DIM, &query(vector), 5, scope)
     }
 
+    /// Waits until no catch-up holds the index any more.
+    fn rest(&self) {
+        let key = (self.dir.path().join("kg.sqlite"), MODEL.to_string(), DIM);
+        let entry = crate::hnsw::cache().checkout(&key).entry;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while entry.catching_up.load(std::sync::atomic::Ordering::Acquire) {
+            assert!(Instant::now() < deadline, "the catch-up never ended");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     fn settle(&self) -> FencedCandidates {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
             match self.read(&axis(0), "*") {
-                Ok(found) if found.state == FenceState::Current => return found,
+                Ok(found) if found.state == FenceState::Current => {
+                    self.rest();
+                    return found;
+                }
                 _ if Instant::now() > deadline => panic!("the index never caught up"),
                 _ => std::thread::sleep(Duration::from_millis(5)),
             }

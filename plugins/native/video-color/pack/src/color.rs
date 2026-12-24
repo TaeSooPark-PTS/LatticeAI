@@ -1,5 +1,9 @@
 //! Color spaces: which light a code value means.
+//!
+//! Powers and logarithms come from `libm`, because those of the standard library differ in the
+//! last digits from one system to the next, and a graded picture must be the same everywhere.
 
+use libm::{exp2f, log10f, log2f, powf};
 use serde::{Deserialize, Serialize};
 
 pub type Rgb = [f32; 3];
@@ -118,18 +122,18 @@ impl Space {
     pub fn decode(self, value: f32) -> f32 {
         match self {
             Self::LinearRec709 | Self::Aces2065 | Self::Acescg => value,
-            Self::Rec709 | Self::Rec2020 => value.signum() * value.abs().powf(2.4),
+            Self::Rec709 | Self::Rec2020 => value.signum() * powf(value.abs(), 2.4),
             Self::Srgb | Self::DisplayP3 => {
                 let size = value.abs();
                 let light = if size <= 0.040_45 {
                     size / 12.92
                 } else {
-                    ((size + 0.055) / 1.055).powf(2.4)
+                    powf((size + 0.055) / 1.055, 2.4)
                 };
                 light.copysign(value)
             }
             Self::Acescc => {
-                let light = (value * 17.52 - 9.72).exp2();
+                let light = exp2f(value * 17.52 - 9.72);
                 if value <= (9.72 - 15.0) / 17.52 {
                     (light - 2.0_f32.powi(-16)) * 2.0
                 } else {
@@ -140,19 +144,19 @@ impl Space {
                 if value <= 0.155_251_14 {
                     (value - 0.072_905_53) / 10.540_237
                 } else {
-                    (value * 17.52 - 9.72).exp2()
+                    exp2f(value * 17.52 - 9.72)
                 }
             }
             Self::Slog3 => {
                 if value >= 171.210_3 / 1_023.0 {
-                    10.0_f32.powf((value * 1_023.0 - 420.0) / 261.5) * 0.19 - 0.01
+                    powf(10.0, (value * 1_023.0 - 420.0) / 261.5) * 0.19 - 0.01
                 } else {
                     (value * 1_023.0 - 95.0) * 0.011_25 / (171.210_3 - 95.0)
                 }
             }
             Self::Logc3 => {
                 if value > 5.367_655 * 0.010_591 + 0.092_809 {
-                    (10.0_f32.powf((value - 0.385_537) / 0.247_190) - 0.052_272) / 5.555_556
+                    (powf(10.0, (value - 0.385_537) / 0.247_190) - 0.052_272) / 5.555_556
                 } else {
                     (value - 0.092_809) / 5.367_655
                 }
@@ -161,7 +165,7 @@ impl Space {
                 if value < 0.181 {
                     (value - 0.125) / 5.6
                 } else {
-                    10.0_f32.powf((value - 0.598_206) / 0.241_514) - 0.008_73
+                    powf(10.0, (value - 0.598_206) / 0.241_514) - 0.008_73
                 }
             }
         }
@@ -171,13 +175,13 @@ impl Space {
     pub fn encode(self, light: f32) -> f32 {
         match self {
             Self::LinearRec709 | Self::Aces2065 | Self::Acescg => light,
-            Self::Rec709 | Self::Rec2020 => light.signum() * light.abs().powf(1.0 / 2.4),
+            Self::Rec709 | Self::Rec2020 => light.signum() * powf(light.abs(), 1.0 / 2.4),
             Self::Srgb | Self::DisplayP3 => {
                 let size = light.abs();
                 let value = if size <= 0.003_130_8 {
                     size * 12.92
                 } else {
-                    1.055 * size.powf(1.0 / 2.4) - 0.055
+                    1.055 * powf(size, 1.0 / 2.4) - 0.055
                 };
                 value.copysign(light)
             }
@@ -188,25 +192,25 @@ impl Space {
                 } else {
                     light
                 };
-                (light.log2() + 9.72) / 17.52
+                (log2f(light) + 9.72) / 17.52
             }
             Self::Acescct => {
                 if light <= 0.007_812_5 {
                     10.540_237 * light + 0.072_905_53
                 } else {
-                    (light.log2() + 9.72) / 17.52
+                    (log2f(light) + 9.72) / 17.52
                 }
             }
             Self::Slog3 => {
                 if light >= 0.011_25 {
-                    (420.0 + ((light + 0.01) / 0.19).log10() * 261.5) / 1_023.0
+                    (420.0 + log10f((light + 0.01) / 0.19) * 261.5) / 1_023.0
                 } else {
                     (light * (171.210_3 - 95.0) / 0.011_25 + 95.0) / 1_023.0
                 }
             }
             Self::Logc3 => {
                 if light > 0.010_591 {
-                    0.247_190 * (5.555_556 * light + 0.052_272).log10() + 0.385_537
+                    0.247_190 * log10f(5.555_556 * light + 0.052_272) + 0.385_537
                 } else {
                     5.367_655 * light + 0.092_809
                 }
@@ -215,7 +219,7 @@ impl Space {
                 if light < 0.01 {
                     5.6 * light + 0.125
                 } else {
-                    0.241_514 * (light + 0.008_73).log10() + 0.598_206
+                    0.241_514 * log10f(light + 0.008_73) + 0.598_206
                 }
             }
         }

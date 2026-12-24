@@ -316,7 +316,7 @@ fn write_loop(
 }
 
 fn record_drops(store: &AuditStore, dropped: &AtomicU64) {
-    let count = dropped.swap(0, Ordering::SeqCst);
+    let count = dropped.load(Ordering::SeqCst);
     if count == 0 {
         return;
     }
@@ -328,7 +328,7 @@ fn record_drops(store: &AuditStore, dropped: &AtomicU64) {
     event.insert("event_type".into(), json!("audit_events_dropped"));
     event.insert("timestamp".into(), json!(crate::audit::now_iso()));
     event.insert("dropped".into(), json!(count));
-    if store.record(&event).is_err() {
-        dropped.fetch_add(count, Ordering::SeqCst);
+    if store.record(&event).is_ok() {
+        dropped.fetch_sub(count, Ordering::SeqCst);
     }
 }

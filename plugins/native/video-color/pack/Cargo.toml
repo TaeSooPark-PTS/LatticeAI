@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 lattice-pack-sdk = { workspace = true }
+libm = "=0.2.16"
 png = "=0.18.1"
 serde = { workspace = true }
 wgpu = { version = "=31.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }

@@ -1,6 +1,7 @@
 //! One look: everything that happens to a color between input and output.
 
 use lattice_pack_sdk::{PackError, PackResult};
+use libm::{exp2f, powf};
 use serde::Deserialize;
 
 use crate::color::{Convert, Rgb, Space};
@@ -129,7 +130,7 @@ impl Grade {
                 strength: settings.lut.strength,
             }
         });
-        let light = settings.exposure.exp2();
+        let light = exp2f(settings.exposure);
         let has_look = settings.contrast != 1.0
             || settings.slope != [1.0; 3]
             || settings.offset != [0.0; 3]
@@ -139,7 +140,7 @@ impl Grade {
             to_work: Convert::between(settings.input, work),
             balance: (settings.temperature != neutral.temperature)
                 .then(|| Convert::white_balance(settings.temperature, work)),
-            gain: [light, light * (-settings.tint).exp2(), light],
+            gain: [light, light * exp2f(-settings.tint), light],
             has_look,
             to_rec709: Convert::between(work, Space::LinearRec709),
             from_rec709: Convert::between(Space::LinearRec709, work),
@@ -199,7 +200,7 @@ impl Grade {
             let turned = PIVOT + (*value - PIVOT) * settings.contrast;
             let shifted = turned * settings.slope[channel] + settings.offset[channel];
             *value = if shifted > 0.0 {
-                shifted.powf(settings.power[channel])
+                powf(shifted, settings.power[channel])
             } else {
                 shifted
             };
