@@ -1,0 +1,1458 @@
+{
+  "components": {
+    "schemas": {
+      "DeviceConflict": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "branch": {
+                  "type": "string"
+                },
+                "changed_at": {
+                  "type": "string"
+                },
+                "deleted": {
+                  "type": "boolean"
+                },
+                "shown": {
+                  "type": "boolean"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "branch",
+                "changed_at",
+                "deleted",
+                "shown",
+                "text",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "document": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "branches",
+          "document",
+          "title"
+        ],
+        "type": "object"
+      },
+      "DeviceOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fingerprint",
+              "id"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/PairedDevice"
+            },
+            "type": "array"
+          },
+          "files_used": {
+            "type": "integer"
+          },
+          "key_store": {
+            "enum": [
+              "keychain",
+              "file"
+            ],
+            "type": "string"
+          },
+          "leaving": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "device": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "device",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "offers": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pairing": {
+            "$ref": "#/components/schemas/DevicePairing"
+          },
+          "reach": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "off",
+                  "on",
+                  "blocked"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          "runs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "created_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "created_at",
+                "id",
+                "name",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DeviceSettings"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceShare"
+            },
+            "type": "array"
+          },
+          "work": {
+            "additionalProperties": false,
+            "properties": {
+              "done_elsewhere": {
+                "type": "integer"
+              },
+              "here_micros": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "there_micros": {
+                "additionalProperties": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "done_elsewhere",
+              "here_micros",
+              "there_micros"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "device",
+          "devices",
+          "files_used",
+          "key_store",
+          "leaving",
+          "offers",
+          "pairing",
+          "reach",
+          "runs",
+          "settings",
+          "shares",
+          "work"
+        ],
+        "type": "object"
+      },
+      "DevicePairing": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "digits": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qr": {
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "size": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "path",
+              "size"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "reason": {
+            "enum": [
+              "expired",
+              "wrong_code",
+              "different_digits",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "none",
+              "code",
+              "compare",
+              "waiting",
+              "paired",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "type": "object"
+      },
+      "DevicePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "DeviceSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "ask_others": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "files_mb": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "work_for_others": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "ask_others",
+          "enabled",
+          "files_mb",
+          "name",
+          "port",
+          "work_for_others"
+        ],
+        "type": "object"
+      },
+      "DeviceShare": {
+        "additionalProperties": false,
+        "properties": {
+          "conflicts": {
+            "type": "integer"
+          },
+          "documents": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/DevicePolicy"
+          },
+          "waiting": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conflicts",
+          "documents",
+          "id",
+          "members",
+          "name",
+          "policy",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "PairedDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "integer"
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "received": {
+                "type": "integer"
+              },
+              "relayed": {
+                "type": "boolean"
+              },
+              "sent": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "at",
+              "error",
+              "ok",
+              "received",
+              "relayed",
+              "sent"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "paired_at": {
+            "type": "integer"
+          },
+          "relay": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "seen_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fingerprint",
+          "id",
+          "last",
+          "name",
+          "paired_at",
+          "relay",
+          "revoked",
+          "seen_at"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "family": "devices",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 22,
+  "operation_order": [
+    "GET /api/devices",
+    "PUT /api/devices/settings",
+    "POST /api/devices/sync",
+    "POST /api/devices/pairing",
+    "DELETE /api/devices/pairing",
+    "POST /api/devices/pairing/join",
+    "POST /api/devices/pairing/confirm",
+    "DELETE /api/devices/peers/{device_id}",
+    "PUT /api/devices/peers/{device_id}/relay",
+    "DELETE /api/devices/peers/{device_id}/relay",
+    "POST /api/devices/shares",
+    "PUT /api/devices/shares/{share_id}",
+    "DELETE /api/devices/shares/{share_id}",
+    "POST /api/devices/shares/{share_id}/accept",
+    "POST /api/devices/shares/{share_id}/decline",
+    "GET /api/devices/shares/{share_id}/conflicts",
+    "POST /api/devices/shares/{share_id}/conflicts/{document_id}",
+    "GET /api/devices/shares/{share_id}/files",
+    "POST /api/devices/shares/{share_id}/files",
+    "GET /api/devices/shares/{share_id}/pack",
+    "POST /api/devices/shares/{share_id}/runs",
+    "POST /api/devices/pack"
+  ],
+  "path_count": 18,
+  "path_order": [
+    "/api/devices",
+    "/api/devices/settings",
+    "/api/devices/sync",
+    "/api/devices/pairing",
+    "/api/devices/pairing/join",
+    "/api/devices/pairing/confirm",
+    "/api/devices/peers/{device_id}",
+    "/api/devices/peers/{device_id}/relay",
+    "/api/devices/shares",
+    "/api/devices/shares/{share_id}",
+    "/api/devices/shares/{share_id}/accept",
+    "/api/devices/shares/{share_id}/decline",
+    "/api/devices/shares/{share_id}/conflicts",
+    "/api/devices/shares/{share_id}/conflicts/{document_id}",
+    "/api/devices/shares/{share_id}/files",
+    "/api/devices/shares/{share_id}/pack",
+    "/api/devices/shares/{share_id}/runs",
+    "/api/devices/pack"
+  ],
+  "paths": {
+    "/api/devices": {
+      "get": {
+        "operationId": "get_api_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceOverview"
+                }
+              }
+            },
+            "description": "Show paired devices, shares and the state of the connection"
+          }
+        },
+        "summary": "Show paired devices, shares and the state of the connection"
+      }
+    },
+    "/api/devices/pack": {
+      "post": {
+        "operationId": "post_api_devices_pack",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "edits": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "changed",
+                    "edits"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Read an exchange file"
+          }
+        },
+        "summary": "Read an exchange file"
+      }
+    },
+    "/api/devices/pairing": {
+      "delete": {
+        "operationId": "delete_api_devices_pairing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "End the pairing that is going on"
+          }
+        },
+        "summary": "End the pairing that is going on"
+      },
+      "post": {
+        "operationId": "post_api_devices_pairing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePairing"
+                }
+              }
+            },
+            "description": "Show a code for a new device"
+          }
+        },
+        "summary": "Show a code for a new device"
+      }
+    },
+    "/api/devices/pairing/confirm": {
+      "post": {
+        "operationId": "post_api_devices_pairing_confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "digits": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "digits"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePairing"
+                }
+              }
+            },
+            "description": "Confirm that both devices show the same digits"
+          }
+        },
+        "summary": "Confirm that both devices show the same digits"
+      }
+    },
+    "/api/devices/pairing/join": {
+      "post": {
+        "operationId": "post_api_devices_pairing_join",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePairing"
+                }
+              }
+            },
+            "description": "Pair with the device that shows a code"
+          }
+        },
+        "summary": "Pair with the device that shows a code"
+      }
+    },
+    "/api/devices/peers/{device_id}": {
+      "delete": {
+        "operationId": "delete_api_devices_peers_device_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Revoke a device for good"
+          }
+        },
+        "summary": "Revoke a device for good"
+      }
+    },
+    "/api/devices/peers/{device_id}/relay": {
+      "delete": {
+        "operationId": "delete_api_devices_peers_device_id_relay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Remove the relay room for a device"
+          }
+        },
+        "summary": "Remove the relay room for a device"
+      },
+      "put": {
+        "operationId": "put_api_devices_peers_device_id_relay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "session": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "session",
+                  "token",
+                  "url"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSettings"
+                }
+              }
+            },
+            "description": "Set the relay room for a device"
+          }
+        },
+        "summary": "Set the relay room for a device"
+      }
+    },
+    "/api/devices/settings": {
+      "put": {
+        "operationId": "put_api_devices_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "ask_others": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "files_mb": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer"
+                  },
+                  "work_for_others": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSettings"
+                }
+              }
+            },
+            "description": "Turn paired devices on or off and change how they work"
+          }
+        },
+        "summary": "Turn paired devices on or off and change how they work"
+      }
+    },
+    "/api/devices/shares": {
+      "post": {
+        "operationId": "post_api_devices_shares",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "policy": {
+                    "$ref": "#/components/schemas/DevicePolicy"
+                  }
+                },
+                "required": [
+                  "device"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Share this workspace with a device"
+          }
+        },
+        "summary": "Share this workspace with a device"
+      }
+    },
+    "/api/devices/shares/{share_id}": {
+      "delete": {
+        "operationId": "delete_api_devices_shares_share_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Stop sharing with one device or with all"
+          }
+        },
+        "summary": "Stop sharing with one device or with all"
+      },
+      "put": {
+        "operationId": "put_api_devices_shares_share_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevicePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Choose what a share offers"
+          }
+        },
+        "summary": "Choose what a share offers"
+      }
+    },
+    "/api/devices/shares/{share_id}/accept": {
+      "post": {
+        "operationId": "post_api_devices_shares_share_id_accept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Accept a workspace into this one"
+          }
+        },
+        "summary": "Accept a workspace into this one"
+      }
+    },
+    "/api/devices/shares/{share_id}/conflicts": {
+      "get": {
+        "operationId": "get_api_devices_shares_share_id_conflicts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "conflicts": {
+                      "items": {
+                        "$ref": "#/components/schemas/DeviceConflict"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "conflicts"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List documents with more than one version"
+          }
+        },
+        "summary": "List documents with more than one version"
+      }
+    },
+    "/api/devices/shares/{share_id}/conflicts/{document_id}": {
+      "post": {
+        "operationId": "post_api_devices_shares_share_id_conflicts_document_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Keep one version of a document"
+          }
+        },
+        "summary": "Keep one version of a document"
+      }
+    },
+    "/api/devices/shares/{share_id}/decline": {
+      "post": {
+        "operationId": "post_api_devices_shares_share_id_decline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Decline a workspace"
+          }
+        },
+        "summary": "Decline a workspace"
+      }
+    },
+    "/api/devices/shares/{share_id}/files": {
+      "get": {
+        "operationId": "get_api_devices_shares_share_id_files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "files": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "node": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "title"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "files"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List documents whose original is on another device"
+          }
+        },
+        "summary": "List documents whose original is on another device"
+      },
+      "post": {
+        "operationId": "post_api_devices_shares_share_id_files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "node": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "node"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "size"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Fetch one original from another device"
+          }
+        },
+        "summary": "Fetch one original from another device"
+      }
+    },
+    "/api/devices/shares/{share_id}/pack": {
+      "get": {
+        "operationId": "get_api_devices_shares_share_id_pack",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "everything",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Write an exchange file with the changes"
+          }
+        },
+        "summary": "Write an exchange file with the changes"
+      }
+    },
+    "/api/devices/shares/{share_id}/runs": {
+      "post": {
+        "operationId": "post_api_devices_shares_share_id_runs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "device": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device",
+                  "run"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Move a waiting workflow run to a device"
+          }
+        },
+        "summary": "Move a waiting workflow run to a device"
+      }
+    },
+    "/api/devices/sync": {
+      "post": {
+        "operationId": "post_api_devices_sync",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Ask every paired device for a round now"
+          }
+        },
+        "summary": "Ask every paired device for a round now"
+      }
+    }
+  },
+  "schema_count": 7,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "Paired devices: pairing, shared workspaces, conflicts and exchange files.",
+  "target": "lattice-host",
+  "wp": "16.1.0"
+}

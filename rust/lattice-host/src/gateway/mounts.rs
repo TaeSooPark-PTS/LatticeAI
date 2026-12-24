@@ -67,7 +67,10 @@ pub fn scheduler_for_product_with_ledger(
 ) -> Arc<Scheduler> {
     let mut scheduler = Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client)
         .with_graph(product.graph.clone())
-        .with_text_models(product.text_models.clone());
+        .with_text_models(super::devices::with_devices(
+            &product.text_models,
+            &product.devices,
+        ));
     if let Some(ledger) = ledger {
         scheduler = scheduler.with_ledger(ledger);
     }

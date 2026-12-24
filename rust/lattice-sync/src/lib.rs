@@ -113,6 +113,11 @@ pub struct Peers {
 }
 
 impl Peers {
+    /// The devices that are trusted now.
+    pub fn trusted(&self) -> impl Iterator<Item = Id> + '_ {
+        self.trusted.iter().copied()
+    }
+
     pub fn revoke(&mut self, id: Id) {
         self.trusted.remove(&id);
         self.revoked.insert(id);

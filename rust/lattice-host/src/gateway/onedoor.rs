@@ -44,6 +44,7 @@ pub struct OneDoorState {
     pub resolver: Arc<WorkspaceService>,
     pub governance: GovernanceState,
     pub workflow_designer: WorkflowDesignerState,
+    pub devices: Arc<super::devices::Devices>,
     pub hooks: HooksStore,
     pub loop_config: LoopConfig,
     pub pointer: Arc<NativePointer>,
@@ -216,6 +217,14 @@ impl OneDoorState {
             ));
         let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));
         let text_models = retrieval_models::text_models(&retrieval_models);
+        let devices = Arc::new(super::devices::Devices::new(super::devices::Parts {
+            data_dir: data_dir.clone(),
+            blobs: data_dir.join(BLOB_DIR),
+            graph: graph.clone(),
+            governance: governance.clone(),
+            models: text_models.clone(),
+            designer: workflow_designer.clone(),
+        }));
         let native_runtime = Arc::new(super::runtime_api::NativeRuntime::new(
             Arc::clone(&auth),
             data_dir.clone(),
@@ -244,6 +253,7 @@ impl OneDoorState {
             resolver,
             governance,
             workflow_designer,
+            devices,
             hooks,
             loop_config,
             pointer,

@@ -30,6 +30,14 @@
       "sha256": "8e8172438fd27286d401bb452aaed3adb250b8c60c204068314f89af0eefa726"
     },
     {
+      "family": "devices",
+      "file": "devices.json",
+      "operations": 22,
+      "paths": 18,
+      "schemas": 7,
+      "sha256": "e4652ead42418ed3172f052e808854ea6fb88e2a2ac09faa65e1e6c07fa4d8c7"
+    },
+    {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
       "operations": 70,
@@ -152,9 +160,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 16,
-    "operations": 568,
-    "paths": 516,
-    "schemas": 296
+    "families": 17,
+    "operations": 590,
+    "paths": 534,
+    "schemas": 303
   }
 }

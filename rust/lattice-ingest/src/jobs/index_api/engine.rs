@@ -85,7 +85,7 @@ async fn embed_texts_batched(
             let ids: Vec<String> = batch.iter().map(|item| item.1.clone()).collect();
             set.spawn(async move {
                 let embedded = models
-                    .embed(&texts, TextPurpose::Passage)
+                    .embed_items(&ids, &texts, TextPurpose::Passage)
                     .await
                     .map_err(|error| error.to_string());
                 (ids, embedded)

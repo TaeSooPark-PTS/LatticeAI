@@ -469,8 +469,8 @@ impl Ledger {
     /// Brings the graph to the state of the ledger, as far as the owner did not change it since.
     pub fn project(&self, space: Id, projection: &dyn Projection) -> Result<Projected> {
         let mut done = Projected::default();
-        // WHY: a relation can only be applied after both of its ends, which may be in this round.
-        for _ in 0..2 {
+        // WHY: pieces, their document and its relations build on each other, one round each.
+        for _ in 0..3 {
             let pending = self.pending(space)?;
             if pending.is_empty() {
                 break;

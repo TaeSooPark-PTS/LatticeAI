@@ -35,13 +35,19 @@ pub(super) struct DesignerContext {
 }
 
 #[derive(Default)]
-struct Activity {
+pub(super) struct Activity {
     executing: bool,
+}
+
+impl Activity {
+    pub(super) fn is_executing(&self) -> bool {
+        self.executing
+    }
 }
 
 type RunActivities = HashMap<(PathBuf, String), Weak<Mutex<Activity>>>;
 
-fn activity(store: &WorkflowStore, id: &str) -> Arc<Mutex<Activity>> {
+pub(super) fn activity(store: &WorkflowStore, id: &str) -> Arc<Mutex<Activity>> {
     static ACTIVITIES: Mutex<Option<RunActivities>> = Mutex::new(None);
     let mut guard = ACTIVITIES.lock().unwrap_or_else(|error| error.into_inner());
     let locks = guard.get_or_insert_with(HashMap::new);
@@ -55,7 +61,7 @@ fn activity(store: &WorkflowStore, id: &str) -> Arc<Mutex<Activity>> {
     lock
 }
 
-fn checkpoints(store: &WorkflowStore) -> DurableWorkflowStore {
+pub(super) fn checkpoints(store: &WorkflowStore) -> DurableWorkflowStore {
     DurableWorkflowStore::new(store_data_dir(store).join("durable_workflows"))
 }
 
@@ -84,7 +90,7 @@ pub(super) fn current_step(record: &WorkflowRunRecord) -> Option<&WorkflowStepSp
         .map(|step| &step.spec)
 }
 
-fn load(store: &WorkflowStore, id: &str) -> Result<WorkflowRunRecord, RunError> {
+pub(super) fn load(store: &WorkflowStore, id: &str) -> Result<WorkflowRunRecord, RunError> {
     let record = checkpoints(store)
         .read_checkpoint(id)
         .map_err(|_| RunError::Persistence)?
@@ -108,7 +114,7 @@ fn load(store: &WorkflowStore, id: &str) -> Result<WorkflowRunRecord, RunError> 
     Ok(record)
 }
 
-fn save(store: &WorkflowStore, record: &WorkflowRunRecord) -> Result<(), RunError> {
+pub(super) fn save(store: &WorkflowStore, record: &WorkflowRunRecord) -> Result<(), RunError> {
     let id = &record.spec.workflow_id;
     let scope = record.spec.workspace_id.as_deref().unwrap_or("personal");
     if checkpoints(store).save(record).is_err() {
@@ -335,7 +341,10 @@ pub(super) fn retryable(record: &WorkflowRunRecord, context: &DesignerContext, s
         && context.retries.get(step).copied().unwrap_or(0) < 3
 }
 
-fn recover(store: &WorkflowStore, record: &mut WorkflowRunRecord) -> Result<(), RunError> {
+pub(super) fn recover(
+    store: &WorkflowStore,
+    record: &mut WorkflowRunRecord,
+) -> Result<(), RunError> {
     let mut recovered = false;
     for step in record
         .steps

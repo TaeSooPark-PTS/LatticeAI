@@ -205,8 +205,7 @@ impl Link {
             }
             Wire::Relay(stream) => {
                 let mut slot = stream.lock().await;
-                // WHY: a call that is dropped halfway leaves the stream out of step, so it is taken
-                // out first and only put back once the answer is whole.
+                // WHY: a call dropped halfway leaves the stream out of step, so it is not kept then.
                 let mut stream = slot.take().ok_or(Error::Unreachable)?;
                 write_frame(&mut stream, bytes).await?;
                 let answer = read_frame(&mut stream).await?;

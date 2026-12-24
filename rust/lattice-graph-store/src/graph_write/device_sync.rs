@@ -132,13 +132,16 @@ impl Found {
         ))
     }
 
-    fn is_in(&self, workspace: &str) -> bool {
+    fn home(&self) -> &str {
         self.workspace
             .as_deref()
             .filter(|id| !id.is_empty())
             .or_else(|| self.metadata.get("workspace_id").and_then(Value::as_str))
             .unwrap_or(DEFAULT_WORKSPACE_ID)
-            == workspace
+    }
+
+    fn is_in(&self, workspace: &str) -> bool {
+        self.home() == workspace
     }
 
     fn may_leave(&self) -> bool {
@@ -352,7 +355,14 @@ pub fn scan_shared(
         let chosen = part.only.as_ref().is_none_or(|only| {
             only.contains(&id) || node.source().is_some_and(|source| only.contains(source))
         });
-        let recent = part.since.as_ref().is_none_or(|t| node.updated_at >= *t);
+        // WHY: a document cannot be written elsewhere without all of its pieces.
+        let recent = match &part.since {
+            Some(since) if node.updated_at < *since => match node.source() {
+                Some(source) => find(conn, source)?.is_some_and(|of| of.updated_at >= *since),
+                None => false,
+            },
+            _ => true,
+        };
         if chosen && recent {
             admitted.insert(id);
         }
@@ -393,6 +403,24 @@ pub fn scan_shared(
         }
     }
     Ok(())
+}
+
+/// The workspace of a node or a chunk whose text may be shown to a device that shares it.
+pub fn shareable_in(conn: &Connection, id: &str) -> Result<Option<String>, CoreError> {
+    let source: Option<String> = conn
+        .prepare_cached("SELECT source_node FROM chunks WHERE id = ?1")?
+        .query_row([id], |row| row.get(0))
+        .optional()?;
+    for id in source.iter().map(String::as_str).chain([id]) {
+        let Some(node) = find(conn, id)? else {
+            continue;
+        };
+        if !node.may_leave() || is_only_of_held(conn, id, &node)? {
+            return Ok(None);
+        }
+        return Ok(Some(node.home().to_owned()));
+    }
+    Ok(None)
 }
 
 /// Whether a document that is not offered any more is still here and may be shared.
@@ -439,6 +467,18 @@ fn field(value: &Value, key: &str) -> String {
 
 fn object(value: &Value, key: &str) -> Map<String, Value> {
     value[key].as_object().cloned().unwrap_or_default()
+}
+
+/// Whether a piece of a document has no node yet. Its place in the index hangs on that node.
+fn lacks_piece(conn: &Connection, value: &Value) -> Result<bool, CoreError> {
+    let mut known = conn.prepare_cached("SELECT 1 FROM nodes WHERE id = ?1")?;
+    for chunk in value["chunks"].as_array().into_iter().flatten() {
+        let is_indexed = field(chunk, "text").trim().chars().count() > 1;
+        if is_indexed && !known.exists([field(chunk, "id")])? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// What the state here means for a change that expected another one.
@@ -505,6 +545,9 @@ impl GraphWriter {
         let kind = field(&value, "type");
         if !is_shareable_node(&kind, &object(&value, "metadata")) {
             return Ok(SharedOutcome::Blocked("not a kind that devices share"));
+        }
+        if lacks_piece(txn, &value)? {
+            return Ok(SharedOutcome::Blocked("a piece of it is missing"));
         }
         let metadata = localized(
             object(&value, "metadata"),

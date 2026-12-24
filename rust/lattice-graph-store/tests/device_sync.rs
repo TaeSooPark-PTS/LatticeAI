@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use lattice_base::store::Store;
 use lattice_graph_store::graph_write::device_sync::{
-    is_kept, scan_shared, SharedDocument, SharedInto, SharedOutcome, SharedPart, SharedTarget,
+    is_kept, scan_shared, shareable_in, SharedDocument, SharedInto, SharedOutcome, SharedPart,
+    SharedTarget,
 };
 use lattice_graph_store::graph_write::GraphWriter;
 use lattice_store_api::extraction::ConceptSpec;
@@ -188,6 +189,21 @@ fn private_and_marked_knowledge_and_what_was_read_out_of_it_stays_here() {
     let mut marked = note("keys", "very quiet", "a@x", Some("personal"));
     marked.metadata.insert("local_only".into(), json!(true));
     one.ingest_content(&marked).unwrap();
+    one.ingest_content(&note("open", "for everybody", "a@x", Some("personal")))
+        .unwrap();
+    one.store()
+        .with_read_conn(|conn| {
+            let mut chunks = conn.prepare("SELECT id, text FROM chunks")?;
+            let chunks = chunks.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            for chunk in chunks {
+                let (id, text): (String, String) = chunk?;
+                let home = shareable_in(conn, &id)?;
+                assert_eq!(home.is_some(), text == "for everybody", "{text}");
+            }
+            assert_eq!(shareable_in(conn, "nothing")?, None);
+            Ok(())
+        })
+        .unwrap();
     for document in scan(&one, &part("personal")) {
         let text = String::from_utf8(document.value).unwrap();
         assert!(
@@ -268,4 +284,21 @@ fn a_relation_waits_for_both_of_its_ends() {
         SharedOutcome::Done
     );
     assert_eq!(scan(&two, &part("personal")).len(), shared.len() - 1);
+}
+
+#[test]
+fn a_document_waits_for_all_of_its_pieces() {
+    let dir = tempfile::tempdir().unwrap();
+    let (one, two) = (writer(&dir, "one"), writer(&dir, "two"));
+    one.ingest_content(&note("guide", "how it works", "a@x", None))
+        .unwrap();
+    let shared = scan(&one, &part("personal"));
+    let has_pieces = |document: &&SharedDocument| {
+        let value: serde_json::Value = serde_json::from_slice(&document.value).unwrap();
+        value["chunks"][0].is_object()
+    };
+    let whole = shared.iter().find(has_pieces).unwrap();
+    let early = apply(&two, "personal", "a@x", whole, None);
+    assert_eq!(early, SharedOutcome::Blocked("a piece of it is missing"));
+    copy(&shared, &two, "personal", "a@x");
 }
