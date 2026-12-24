@@ -10,6 +10,31 @@ use serde_json::json;
 impl Pack for ContractDiff {
     const MANIFEST: &'static str = include_str!("../pack.json");
     fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        if request.action == "clauses" {
+            let bad = || PackError::invalid("invalid contract");
+            let bytes = lattice_pack_sdk::read_all(
+                host,
+                request.blob("document").ok_or_else(bad)?,
+                16000000,
+            )?;
+            let clauses =
+                lib::clauses(std::str::from_utf8(&bytes).map_err(|_| bad())?).ok_or_else(bad)?;
+            let empty = Default::default();
+            let obligations=lib::compare(&empty,&clauses).into_iter().map(|d|json!({"clause":d.clause,"obligations":d.obligations,"reminder":match d.deadline{lib::Deadline::Undecided=>"Undecided",lib::Deadline::ProposeReminder(s)=>s}})).collect::<Vec<_>>();
+            let mut out =
+                Outcome::of(&json!({"result":{"notice":lib::NOTICE,"review":obligations}}))?;
+            for row in obligations {
+                if row["reminder"] != "Undecided" {
+                    out.effects.push(lattice_pack_sdk::EffectRequest {
+                        kind: "reminder.draft".into(),
+                        summary: "기한 알림 초안 / Deadline reminder".into(),
+                        payload: row,
+                    })
+                }
+            }
+            return Ok(out);
+        }
+
         if request.action != "compare" {
             return Err(PackError::invalid("unknown action"));
         }
@@ -22,7 +47,7 @@ impl Pack for ContractDiff {
         let draft = std::str::from_utf8(&draft).map_err(|_| invalid())?;
         let a = lib::clauses(base).ok_or_else(invalid)?;
         let b = lib::clauses(draft).ok_or_else(invalid)?;
-        let changes=lib::compare(&a,&b).iter().map(|d|json!({"clause":d.clause,"before":d.before,"after":d.after,"obligations":d.obligations,"deadline":match d.deadline{lib::Deadline::Undecided=>None,lib::Deadline::ProposeReminder(s)=>Some(s)}})).collect::<Vec<_>>();
+        let changes=lib::compare(&a,&b).iter().map(|d|json!({"clause":d.clause,"before":d.before,"after":d.after,"obligations":d.obligations,"notice":lib::NOTICE,"deadline":match d.deadline{lib::Deadline::Undecided=>"Undecided",lib::Deadline::ProposeReminder(s)=>s}})).collect::<Vec<_>>();
         Outcome::of(&json!({"result":changes}))
     }
 }

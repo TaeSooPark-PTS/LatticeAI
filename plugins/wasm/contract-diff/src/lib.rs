@@ -60,7 +60,11 @@ pub fn compare<'a>(
         ]
         .into_iter()
         .filter(|(en, ko)| text.contains(en) || text.contains(ko))
-        .map(|(en, _)| en)
+        .map(|(en, _)| match en {
+            "terminat" => "termination",
+            "renew" => "renewal",
+            other => other,
+        })
         .collect();
         let mut dates: Vec<_> = source
             .split(|c: char| !c.is_ascii_digit() && c != '-')
@@ -119,7 +123,7 @@ fn valid_date(s: &str) -> bool {
 }
 pub fn clauses(input: &str) -> Option<BTreeMap<&str, &str>> {
     let header = regex::Regex::new(
-        r"(?m)^[ \t]*((?:제[0-9]+[조항호])+|[0-9]+(?:\.[0-9]+)*(?:\.|[ \t])|[①-⑳])\.?[ \t]*",
+        r"(?im)^[ \t]*((?:(?:Article|Section)[ \t]+[0-9]+(?:\.[0-9]+)*)|(?:제[0-9]+[조항호])+|[0-9]+(?:\.[0-9]+)*(?:\.|[ \t])|[①-⑳])\.?[ \t]*",
     )
     .ok()?;
     let mut starts = header.captures_iter(input).peekable();
@@ -127,7 +131,7 @@ pub fn clauses(input: &str) -> Option<BTreeMap<&str, &str>> {
     while let Some(h) = starts.next() {
         let m = h.get(0)?;
         if out.is_empty() && !input[..m.start()].trim().is_empty() {
-            return None;
+            out.insert("preamble", input[..m.start()].trim());
         }
         let end = starts
             .peek()

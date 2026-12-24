@@ -1,0 +1,32 @@
+{
+  "action": "clauses",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": {
+        "notice": "For review only. This is not legal advice.",
+        "review": [
+          {
+            "clause": "preamble",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제1조",
+            "obligations": [
+              "renewal"
+            ],
+            "reminder": "2027년 1월 1일"
+          }
+        ]
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "ko.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}
