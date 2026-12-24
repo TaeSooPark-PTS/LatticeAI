@@ -21,6 +21,8 @@ pub struct Quantity {
     pub ambiguous: bool,
     percent: bool,
     scale: Scale,
+    /// Dimensions of the factors, when this came from a product or a quotient.
+    factors: Vec<Dimension>,
 }
 
 fn overflow<T>(value: Option<T>) -> Result<T, Reason> {
@@ -39,6 +41,7 @@ impl Quantity {
             ambiguous: false,
             percent: false,
             scale: Scale::Plain,
+            factors: Vec::new(),
         }
     }
 
@@ -57,6 +60,7 @@ impl Quantity {
             ambiguous: unit.ambiguous,
             percent: unit.symbol == "%",
             scale,
+            factors: Vec::new(),
         })
     }
 
@@ -73,11 +77,27 @@ impl Quantity {
         }
     }
 
+    /// Whether this product matches `stated` once an unwritten "per" is supplied.
+    pub fn implies_rate(&self, stated: &Self) -> bool {
+        self.dimension
+            .leaves_out_a_rate(&self.factors, &stated.dimension)
+    }
+
+    fn all_factors(&self) -> Vec<Dimension> {
+        if self.factors.is_empty() && !self.dimension.is_dimensionless() {
+            vec![self.dimension.clone()]
+        } else {
+            self.factors.clone()
+        }
+    }
+
     fn add(&self, other: &Self, sign: Operator) -> Result<Self, Reason> {
         if self.dimension != other.dimension {
             return Err(
                 if self.dimension.has_calendar_month() != other.dimension.has_calendar_month() {
                     Reason::AmbiguousUnit
+                } else if self.implies_rate(other) || other.implies_rate(self) {
+                    Reason::ImpliedRate
                 } else {
                     Reason::DimensionMismatch {
                         left: self.dimension.to_string(),
@@ -108,6 +128,7 @@ impl Quantity {
             ambiguous: self.ambiguous || other.ambiguous,
             percent: self.percent,
             scale,
+            factors: Vec::new(),
         })
     }
 
@@ -129,6 +150,7 @@ impl Quantity {
             ambiguous: self.ambiguous || other.ambiguous,
             percent: false,
             scale: Scale::Plain,
+            factors: [self.all_factors(), other.all_factors()].concat(),
         })
     }
 
@@ -160,6 +182,7 @@ impl Quantity {
             ambiguous: self.ambiguous,
             percent: false,
             scale: Scale::Plain,
+            factors: Vec::new(),
         })
     }
 

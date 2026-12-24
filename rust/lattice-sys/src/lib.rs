@@ -1,18 +1,22 @@
 pub mod backoff;
 mod bandwidth;
 pub mod clock;
+mod events;
 mod facts;
 mod fingerprint;
 pub mod parse;
 mod platform;
 mod process;
 pub mod qos;
+mod slack;
 mod storage;
 mod storage_read;
+pub use events::{SystemChange, SystemEvents};
 pub use process::{
     current_process_memory, process_footprint, MemoryMetric, ProcessFootprint, ProcessMemorySample,
 };
 pub use qos::{set_current_thread_qos, trim_allocator_memory, ThreadQos};
+pub use slack::sleep_with_slack;
 pub use storage::storage_id;
 pub use storage_read::{measure_uncached_read, ReadPlan, StorageReadMeasurement};
 
@@ -65,6 +69,10 @@ pub fn detect_for(model_storage: Option<&std::path::Path>) -> HardwareProfile {
 
 pub fn memory() -> MemoryFacts {
     platform::memory()
+}
+
+pub fn power() -> PowerFacts {
+    platform::power()
 }
 
 pub fn total_memory_bytes() -> Option<u64> {

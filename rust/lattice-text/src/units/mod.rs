@@ -64,6 +64,8 @@ pub enum Reason {
     AbsoluteTemperature,
     /// The claim sets an exchange rate, price or pack size, which arithmetic cannot check.
     DeclaredRate,
+    /// The units fit only if a price or rate is read as "per" something the text leaves out.
+    ImpliedRate,
     /// The difference may come from rounding, but it is too large to accept.
     Rounding,
     UnknownUnit(String),

@@ -121,23 +121,62 @@ pub fn isa() -> IsaFeatures {
 }
 
 pub fn power() -> PowerFacts {
-    let mut on_ac = None;
-    if let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let kind = std::fs::read_to_string(path.join("type")).unwrap_or_default();
-            if kind.trim() != "Mains" {
-                continue;
+    PowerFacts {
+        on_ac: on_ac(),
+        low_power_mode: std::fs::read_to_string("/sys/firmware/acpi/platform_profile")
+            .ok()
+            .map(|profile| profile.trim() == "low-power"),
+        thermal_state: thermal_state(),
+    }
+}
+
+/// A mains supply decides; without one, the state of a system battery does.
+fn on_ac() -> Option<bool> {
+    let mut mains = None;
+    let mut battery = None;
+    for entry in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
+        let path = entry.path();
+        let read = |name: &str| std::fs::read_to_string(path.join(name)).unwrap_or_default();
+        match read("type").trim() {
+            "Mains" => {
+                let online = read("online");
+                if !online.is_empty() {
+                    mains = Some(mains.unwrap_or(false) || online.trim() == "1");
+                }
             }
-            if let Ok(online) = std::fs::read_to_string(path.join("online")) {
-                let online = online.trim() == "1";
-                on_ac = Some(on_ac.unwrap_or(false) || online);
-            }
+            "Battery" if read("scope").trim() != "Device" => match read("status").trim() {
+                "Discharging" => battery = Some(false),
+                "Charging" | "Full" | "Not charging" if battery.is_none() => {
+                    battery = Some(true);
+                }
+                _ => {}
+            },
+            _ => {}
         }
     }
-    PowerFacts {
-        on_ac,
-        low_power_mode: None,
-        thermal_state: None,
-    }
+    mains.or(battery)
+}
+
+fn thermal_state() -> Option<String> {
+    let number = |path: std::path::PathBuf| -> Option<i64> {
+        std::fs::read_to_string(path).ok()?.trim().parse().ok()
+    };
+    let zones = std::fs::read_dir("/sys/class/thermal").ok()?.flatten();
+    zones
+        .filter_map(|zone| {
+            let path = zone.path();
+            let temperature = number(path.join("temp"))?;
+            let trips: Vec<(String, i64)> = (0..16)
+                .map_while(|index| {
+                    let kind =
+                        std::fs::read_to_string(path.join(format!("trip_point_{index}_type")))
+                            .ok()?;
+                    let limit = number(path.join(format!("trip_point_{index}_temp")))?;
+                    Some((kind.trim().to_owned(), limit))
+                })
+                .collect();
+            crate::parse::thermal_level(temperature, &trips)
+        })
+        .max()
+        .map(|level| crate::parse::THERMAL_STATES[level].to_owned())
 }

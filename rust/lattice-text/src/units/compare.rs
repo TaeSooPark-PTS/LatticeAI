@@ -64,6 +64,8 @@ pub fn mismatch(left: &Quantity, right: &Quantity) -> Option<Outcome> {
     let calendar = left.dimension.has_calendar_month() != right.dimension.has_calendar_month();
     Some(Outcome::failed(if calendar {
         Reason::AmbiguousUnit
+    } else if left.implies_rate(right) || right.implies_rate(left) {
+        Reason::ImpliedRate
     } else {
         Reason::DimensionMismatch {
             left: left.dimension.to_string(),

@@ -104,6 +104,7 @@ fn bsd_info(pid: u32) -> Option<libc::proc_bsdinfo> {
     (read == size).then(|| unsafe { info.assume_init() })
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 fn uuid_bytes(text: &str) -> Option<[u8; 16]> {
     let digits: String = text
         .chars()
