@@ -1,0 +1,85 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "budget-simulator",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "budget-simulator",
+    "ko": "budget-simulator"
+  },
+  "description": {
+    "en": "Forecast (budget-simulator)",
+    "ko": "월별 잔액 예측"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "forecast",
+      "title": {
+        "en": "Forecast (budget-simulator)",
+        "ko": "월별 잔액 예측"
+      },
+      "description": {
+        "en": "Forecast (budget-simulator)",
+        "ko": "월별 잔액 예측"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "integer"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "income, fixed, subscriptions, loan, annual_bps, foreign, fx_ppm",
+              "minItems": 7,
+              "maxItems": 7
+            }
+          }
+        },
+        "required": [
+          "opening",
+          "months"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "balances",
+              "runway"
+            ],
+            "properties": {
+              "balances": {
+                "type": "array"
+              },
+              "runway": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
