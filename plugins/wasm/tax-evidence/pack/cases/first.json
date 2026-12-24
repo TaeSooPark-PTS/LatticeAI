@@ -1,0 +1,27 @@
+{
+  "action": "classify",
+  "input": {
+    "required": [
+      "receipt",
+      "medical"
+    ],
+    "evidence": "p1"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "category": "receipt",
+        "missing": [
+          "medical"
+        ]
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

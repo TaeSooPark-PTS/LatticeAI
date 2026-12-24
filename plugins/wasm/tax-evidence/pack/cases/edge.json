@@ -1,0 +1,20 @@
+{
+  "action": "classify",
+  "input": {
+    "required": [
+      "receipt",
+      "medical"
+    ],
+    "evidence": ""
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}
