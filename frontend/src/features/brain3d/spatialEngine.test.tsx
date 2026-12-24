@@ -48,6 +48,19 @@ it("maps Rust positions, string memberships and explicit indices while dropping 
   });
 });
 
+it("brings the wide layout of the app into the reach of the camera", () => {
+  const growth = computeBrainGrowth(2, 0);
+  const node = { label: "A", type: "Concept" };
+  const { points, hulls } = spatialLayout([
+    { ...node, id: "a", raw: { position3d: { x: 0, y: -1200, z: 0 } } },
+    { ...node, id: "b", raw: { position3d: { x: 600, y: 0, z: 300 } } },
+  ], growth, { community_hulls: [{ community_id: "c", radius: 100, center: { x: 300, y: 0, z: 0 } }] });
+  expect(points.map(({ x, y, z }) => [x, y, z].map((value) => value / growth.scale))).toEqual([
+    [0, expect.closeTo(-2.4, 3), 0], [expect.closeTo(1.2, 3), 0, expect.closeTo(0.6, 3)],
+  ]);
+  expect(hulls[0]).toMatchObject({ radius: expect.closeTo(0.2), center: { x: expect.closeTo(0.6) } });
+});
+
 it("shares a parse, retries HTTP errors, and ignores completions after disposal", async () => {
   const assets = new SceneAssetLoader();
   const host = new Group();
