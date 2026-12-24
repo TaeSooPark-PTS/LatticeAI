@@ -133,3 +133,50 @@ fn harmony() {
     assert_ne!(a, progression(60, &sequence, true).unwrap());
     assert_eq!(Smf::parse(&a).unwrap().tracks[0].len(), 25);
 }
+
+pub fn swing(sketch: &mut Sketch, percent: u8) -> Option<()> {
+    let midly::Timing::Metrical(ppq) = sketch.smf.header.timing else {
+        return None;
+    };
+    let beat = u64::from(ppq.as_int());
+    if beat < 2 || !(50..=75).contains(&percent) {
+        return None;
+    }
+    let split = beat / 2;
+    let target = beat * u64::from(percent) / 100;
+    for track in &mut sketch.smf.tracks {
+        let mut time = 0;
+        let mut prev = 0;
+        for event in track {
+            time += u64::from(event.delta.as_int());
+            let phase = time % beat;
+            let next = time - phase
+                + if phase <= split {
+                    phase * target / split
+                } else {
+                    target + (phase - split) * (beat - target) / (beat - split)
+                };
+            let delta = next.checked_sub(prev)?;
+            if delta >= 1 << 28 {
+                return None;
+            }
+            event.delta = (delta as u32).into();
+            prev = next
+        }
+    }
+    Some(())
+}
+#[test]
+fn swing_timing() {
+    let data = progression(60, &[1], true).unwrap();
+    let mut song = arrange(&data, String::new(), 0, (1, 1)).unwrap();
+    swing(&mut song, 65).unwrap();
+    assert_eq!(song.smf.tracks[0][1].delta.as_int(), 688);
+    assert_eq!(
+        song.smf.tracks[0]
+            .iter()
+            .map(|e| e.delta.as_int())
+            .sum::<u32>(),
+        1920
+    );
+}

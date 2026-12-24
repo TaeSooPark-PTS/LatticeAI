@@ -1,0 +1,19 @@
+{
+  "action": "arrange",
+  "input": {
+    "stretch": [
+      0,
+      1
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "one.mid",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}
