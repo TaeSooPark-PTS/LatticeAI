@@ -1,16 +1,37 @@
 use super::*;
 #[derive(Default)]
 pub struct Flow {
+    pub warnings: Vec<String>,
     direction: String,
     nodes: BTreeMap<String, (String, String, String)>,
-    edges: BTreeMap<(String, String), String>,
+    edges: BTreeMap<(String, String), (String, bool)>,
 }
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
 }
+fn split_outer(text: &str, delimiter: char) -> impl Iterator<Item = &str> {
+    let mut depth = 0usize;
+    let mut label = false;
+    text.split(move |c| {
+        match c {
+            '|' if depth == 0 => label = !label,
+            '[' | '(' | '{' if !label => depth += 1,
+            ']' | ')' | '}' if !label => depth = depth.saturating_sub(1),
+            _ => (),
+        }
+        depth == 0 && !label && c == delimiter
+    })
+}
 impl Flow {
+    fn nodes(&mut self, raw: &str, group: &str) -> Option<Vec<String>> {
+        let names = split_outer(raw, '&')
+            .take(513)
+            .map(|s| self.node(s, group))
+            .collect::<Option<Vec<_>>>()?;
+        (names.len() <= 512 && self.nodes.len() <= 512).then_some(names)
+    }
     fn node(&mut self, raw: &str, group: &str) -> Option<String> {
         let raw = raw.trim();
         let at = raw.find(['[', '(', '{']).unwrap_or(raw.len());
@@ -34,12 +55,23 @@ impl Flow {
             ..Self::default()
         };
         let mut group = "";
-        for line in source.lines().map(str::trim) {
+        for line in source
+            .lines()
+            .filter(|s| !s.trim_start().starts_with("%%"))
+            .flat_map(|s| split_outer(s, ';'))
+            .map(str::trim)
+        {
             if line.is_empty()
                 || line.starts_with("%%")
                 || line.starts_with("click ")
                 || line.to_lowercase().contains("<script")
             {
+                continue;
+            }
+            if let Some(kind @ ("style" | "classDef" | "class" | "linkStyle")) =
+                line.split_whitespace().next()
+            {
+                flow.warnings.push(format!("ignored {kind}"));
                 continue;
             }
             if let Some(dir) = line
@@ -61,21 +93,42 @@ impl Flow {
                 continue;
             }
             let line = line.replace("==>", "-->").replace("-.->", "-->");
-            let mut parts = line.split("-->");
-            let mut a = flow.node(parts.next()?, group)?;
-            for b in parts {
+            let mut rest = line.as_str();
+            let mut a: Option<Vec<String>> = None;
+            let mut arrow = true;
+            loop {
+                let at = rest
+                    .match_indices("--")
+                    .find(|(i, _)| rest[*i..].starts_with("-->") || rest[*i..].starts_with("---"))
+                    .map(|(i, _)| i);
+                let b = &rest[..at.unwrap_or(rest.len())];
                 let (label, b) = if let Some(rest) = b.trim().strip_prefix('|') {
                     rest.split_once('|')?
                 } else {
                     ("", b)
                 };
 
-                let b = flow.node(b, group)?;
-                flow.edges.insert((a, b.clone()), label.into());
-                a = b;
+                let b = flow.nodes(b, group)?;
+                if let Some(previous) = a.take() {
+                    if flow.edges.len() + previous.len() * b.len() > 8192 {
+                        return None;
+                    }
+                    for from in previous {
+                        for to in &b {
+                            flow.edges
+                                .insert((from.clone(), to.clone()), (label.into(), arrow));
+                        }
+                    }
+                }
+                a = Some(b);
+                let Some(at) = at else {
+                    break;
+                };
+                arrow = rest[at..].starts_with("-->");
+                rest = &rest[at + 3..];
             }
         }
-        (!flow.nodes.is_empty() && flow.nodes.len() <= 512).then_some(flow)
+        (!flow.nodes.is_empty() || !flow.warnings.is_empty()).then_some(flow)
     }
     pub fn layout(&self) -> BTreeMap<String, (usize, usize)> {
         let graph = Graph(self.edges.keys().cloned().collect());
@@ -108,7 +161,7 @@ impl Flow {
             positions.values().map(|p| p.0 + 160).max().unwrap_or(0),
             positions.values().map(|p| p.1 + 70).max().unwrap_or(0)
         );
-        for (i, ((a, b), label)) in self.edges.iter().enumerate() {
+        for (i, ((a, b), (label, arrow))) in self.edges.iter().enumerate() {
             let (x, y) = positions[a];
             let (u, v) = positions[b];
             let (x, y, u, v) = match self.direction.as_str() {
@@ -117,8 +170,14 @@ impl Flow {
                 "RL" => (x, y + 22, u + 140, v + 22),
                 _ => (x + 140, y + 22, u, v + 22),
             };
-            elements.push(json!({"id":format!("edge-{i}"),"type":"arrow","x":x,"y":y,"points":[[0,0],[u as i64-x as i64,v as i64-y as i64]],"startBinding":{"elementId":a},"endBinding":{"elementId":b},"label":label}));
-            svg.push_str(&format!(r#"<path d="M{x} {y}L{u} {v}" stroke="black" marker-end="url(#tip)"/><text x="{}" y="{}">{}</text>"#,(x+u)/2,(y+v)/2-3,escape(label)));
+            let kind = if *arrow { "arrow" } else { "line" };
+            let marker = if *arrow {
+                r#" marker-end="url(#tip)""#
+            } else {
+                ""
+            };
+            elements.push(json!({"id":format!("edge-{i}"),"type":kind,"x":x,"y":y,"points":[[0,0],[u as i64-x as i64,v as i64-y as i64]],"startBinding":{"elementId":a},"endBinding":{"elementId":b},"label":label}));
+            svg.push_str(&format!(r#"<path d="M{x} {y}L{u} {v}" stroke="black"{marker}/><text x="{}" y="{}">{}</text>"#,(x+u)/2,(y+v)/2-3,escape(label)));
         }
         for (name, (kind, label, group)) in &self.nodes {
             let (x, y) = positions[name];
@@ -198,7 +257,10 @@ pub fn to_mermaid(value: &Value) -> Option<String> {
             result.push_str("end\n")
         }
     }
-    for edge in nodes.iter().filter(|n| n["type"] == "arrow") {
+    for edge in nodes
+        .iter()
+        .filter(|n| n["type"] == "arrow" || n["type"] == "line")
+    {
         let a = id(edge["startBinding"]["elementId"].as_str()?)?;
         let b = id(edge["endBinding"]["elementId"].as_str()?)?;
         let label = edge["label"].as_str().unwrap_or_default();
@@ -210,7 +272,8 @@ pub fn to_mermaid(value: &Value) -> Option<String> {
         } else {
             format!("|{label}|")
         };
-        result.push_str(&format!("{a} -->{label} {b}\n"))
+        let connector = if edge["type"] == "line" { "---" } else { "-->" };
+        result.push_str(&format!("{a} {connector}{label} {b}\n"))
     }
     Flow::parse(&result)?;
     Some(result)

@@ -53,6 +53,9 @@
         "properties": {
           "result": {
             "type": "object"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [

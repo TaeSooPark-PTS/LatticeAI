@@ -46,20 +46,20 @@ impl Pack for DiagramEngine {
                 16000000,
             )?;
             let text = std::str::from_utf8(&bytes).map_err(|_| bad())?;
+            let mut output = json!({"result":1});
+            let mut render = || {
+                let flow = lib::flow::Flow::parse(text).ok_or_else(bad)?;
+                if !flow.warnings.is_empty() {
+                    output["warnings"] = json!(flow.warnings);
+                }
+                Ok::<_, PackError>(flow.draw())
+            };
             let (name, mime, data) = match request.action.as_str() {
-                "svg" => (
-                    "diagram.svg",
-                    "image/svg+xml",
-                    lib::flow::Flow::parse(text).ok_or_else(bad)?.draw().1,
-                ),
+                "svg" => ("diagram.svg", "image/svg+xml", render()?.1),
                 "drawing" => (
                     "diagram.excalidraw",
                     "application/json",
-                    lib::flow::Flow::parse(text)
-                        .ok_or_else(bad)?
-                        .draw()
-                        .0
-                        .to_string(),
+                    render()?.0.to_string(),
                 ),
                 _ => (
                     "diagram.mmd",
@@ -68,7 +68,7 @@ impl Pack for DiagramEngine {
                         .ok_or_else(bad)?,
                 ),
             };
-            return Ok(Outcome::of(&json!({"result":1}))?.with_file(name, mime, data.into_bytes()));
+            return Ok(Outcome::json(output).with_file(name, mime, data.into_bytes()));
         }
 
         if request.action != "layout" {
@@ -76,8 +76,11 @@ impl Pack for DiagramEngine {
         }
         let Input { source } = input(request)?;
         let invalid = || PackError::invalid("invalid diagram-engine input");
-        Outcome::of(
-            &json!({"result":lib::flow::Flow::parse(&source).ok_or_else(invalid)?.layout()}),
-        )
+        let flow = lib::flow::Flow::parse(&source).ok_or_else(invalid)?;
+        let mut output = json!({"result":flow.layout()});
+        if !flow.warnings.is_empty() {
+            output["warnings"] = json!(flow.warnings);
+        }
+        Ok(Outcome::json(output))
     }
 }
