@@ -1,0 +1,125 @@
+use nalgebra::{DMatrix, DVector};
+pub type Point = [f64; 2];
+#[derive(Clone, Copy)]
+pub enum Constraint {
+    Horizontal(usize, usize),
+    Vertical(usize, usize),
+    Concentric(usize, usize),
+    Distance(usize, usize, f64),
+    Tangent(usize, usize, f64, f64),
+    Fixed(usize, Point),
+}
+pub struct Solution {
+    pub points: Vec<Point>,
+    pub freedom: usize,
+    pub redundant: usize,
+}
+fn residual(p: &[Point], rules: &[Constraint]) -> Option<DVector<f64>> {
+    use Constraint::*;
+    let mut r = vec![];
+    for &rule in rules {
+        match rule {
+            Fixed(i, [x, y]) => {
+                let a = p.get(i)?;
+                r.extend([a[0] - x, a[1] - y])
+            }
+            Horizontal(i, j)
+            | Vertical(i, j)
+            | Concentric(i, j)
+            | Distance(i, j, _)
+            | Tangent(i, j, _, _) => {
+                let a = p.get(i)?;
+                let b = p.get(j)?;
+                let x = a[0] - b[0];
+                let y = a[1] - b[1];
+                match rule {
+                    Horizontal(..) => r.push(y),
+                    Vertical(..) => r.push(x),
+                    Concentric(..) => r.extend([x, y]),
+                    Distance(_, _, d) if d > 0. => r.push(x.hypot(y) - d),
+                    Tangent(_, _, u, v) if u > 0. && v > 0. => r.push(x.hypot(y) - u - v),
+                    _ => return None,
+                }
+            }
+        }
+    }
+    r.iter()
+        .all(|v| v.is_finite())
+        .then(|| DVector::from_vec(r))
+}
+pub fn solve(mut p: Vec<Point>, rules: &[Constraint]) -> Option<Solution> {
+    let n = p.len() * 2;
+    if n == 0 || p.iter().flatten().any(|v| !v.is_finite()) {
+        return None;
+    }
+    if rules.is_empty() {
+        return Some(Solution {
+            points: p,
+            freedom: n,
+            redundant: 0,
+        });
+    }
+    for _ in 0..64 {
+        let r = residual(&p, rules)?;
+        let m = r.len();
+        let mut j = DMatrix::zeros(m, n);
+        for i in 0..n {
+            let x = p[i / 2][i % 2];
+            let h = 1e-6 * x.abs().max(1.);
+            p[i / 2][i % 2] = x + h;
+            let plus = residual(&p, rules)?;
+            p[i / 2][i % 2] = x - h;
+            let minus = residual(&p, rules)?;
+            p[i / 2][i % 2] = x;
+            j.set_column(i, &((plus - minus) / (2. * h)))
+        }
+        let svd = j.svd(true, true);
+        let rank = svd.rank(1e-8);
+        if r.amax() < 1e-8 {
+            return Some(Solution {
+                points: p,
+                freedom: n - rank,
+                redundant: m - rank,
+            });
+        }
+        let dx = svd.solve(&r, 1e-9).ok()?;
+        for (a, d) in p.iter_mut().flatten().zip(dx.iter()) {
+            *a -= d
+        }
+    }
+    None
+}
+pub fn export(points: &[Point]) -> (String, String) {
+    let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
+    let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg">"#);
+    for s in points.windows(2) {
+        let [x, y] = s[0];
+        let [u, v] = s[1];
+        dxf.push_str(&format!(
+            "0\nLINE\n8\n0\n10\n{x}\n20\n{y}\n11\n{u}\n21\n{v}\n"
+        ));
+        svg.push_str(&format!(
+            r#"<line x1="{x}" y1="{y}" x2="{u}" y2="{v}" stroke="black"/>"#
+        ))
+    }
+    dxf.push_str("0\nENDSEC\n0\nEOF\n");
+    svg.push_str("</svg>");
+    (dxf, svg)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn behavior() {
+        use Constraint::*;
+        let p = vec![[0., 0.], [3., 1.]];
+        let s = solve(
+            p.clone(),
+            &[Horizontal(0, 1), Distance(0, 1, 5.), Horizontal(0, 1)],
+        )
+        .unwrap();
+        assert_eq!((s.freedom, s.redundant), (2, 1));
+        assert!((s.points[1][0] - s.points[0][0] - 5.).abs() < 1e-6);
+        assert!(solve(p, &[Distance(0, 1, 2.), Distance(0, 1, 3.)]).is_none());
+    }
+}
