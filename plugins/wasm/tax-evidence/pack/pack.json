@@ -113,6 +113,9 @@
           },
           "originals": {
             "type": "object"
+          },
+          "redact": {
+            "type": "boolean"
           }
         },
         "required": [

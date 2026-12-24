@@ -26,6 +26,7 @@ impl Pack for TaxEvidence {
                 required,
                 documents,
             } = input(request)?;
+            let redact = request.input["redact"].as_bool().unwrap_or(true);
             let mut texts = vec![];
             let mut warnings = vec![];
             for (index, id) in documents.iter().enumerate() {
@@ -48,8 +49,10 @@ impl Pack for TaxEvidence {
                     } else {
                         host.document_open(id, "original")
                     };
-                    match original.and_then(|b| lattice_pack_sdk::read_all(host, &b, 16000000)) {
-                        Ok(bytes) if !bytes.is_empty() => texts.push((id, t, bytes)),
+                    match original.and_then(|b| {
+                        lattice_pack_sdk::read_all(host, &b, 16000000).map(|bytes| (bytes, b.name))
+                    }) {
+                        Ok((bytes, name)) if !bytes.is_empty() => texts.push((id, t, bytes, name)),
                         _ => warnings.push(json!({"index":index,"reason":"missing original"})),
                     }
                 } else {
@@ -58,7 +61,7 @@ impl Pack for TaxEvidence {
             }
             let docs = texts
                 .iter()
-                .map(|(id, t, bytes)| lib::Document {
+                .map(|(id, t, bytes, _)| lib::Document {
                     bytes,
                     text: t,
                     evidence: id,
@@ -68,11 +71,21 @@ impl Pack for TaxEvidence {
                 return Err(PackError::invalid("missing evidence"));
             }
             let keys = required.iter().map(String::as_str).collect::<Vec<_>>();
-            let packet = lib::prepare(&docs, &keys, true)
+            let packet = lib::prepare(&docs, &keys, redact)
                 .ok_or_else(|| PackError::invalid("invalid evidence"))?;
-            let out = Outcome::of(
-                &json!({"result":{"redacted_index":packet.redacted_index(),"missing":packet.missing},"warnings":warnings}),
-            )?;
+            let hex =
+                |bytes: [u8; 32]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            let mut result = json!({"missing":packet.missing});
+            if redact {
+                result["redacted_index"] = json!(packet
+                    .redacted_index()
+                    .into_iter()
+                    .map(|(category, hash, id)| (category, hex(hash), hex(id)))
+                    .collect::<Vec<_>>());
+            } else {
+                result["index"]=json!(packet.index.iter().zip(&texts).map(|(item,(_,_,_,name))|json!({"category":item.category,"hash":hex(item.hash),"filename":name,"evidence":item.evidence})).collect::<Vec<_>>());
+            }
+            let out = Outcome::json(json!({"result":result,"warnings":warnings}));
             let data = serde_json::to_vec_pretty(&out.output)
                 .map_err(|_| PackError::invalid("index encoding"))?;
             return Ok(out.with_file("tax-index.json", "application/json", data));
