@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_model_manifest::{ArchSpec, KvDtype, ModelManifest};
+use lattice_model_manifest::{ArchSpec, KvDtype, ModelManifest, SwaCells};
 use serde::{Deserialize, Serialize};
 
 use super::{FitEngine, FitRequest, SpeculativeChoice, WorkloadKind};
@@ -12,9 +12,9 @@ pub struct DrafterBudget {
 }
 
 impl DrafterBudget {
-    pub fn resident_bytes(&self, context: u32, kv_k: KvDtype, kv_v: KvDtype) -> u64 {
+    pub fn resident_bytes(&self, context: u32, kv_k: KvDtype, kv_v: KvDtype, swa: SwaCells) -> u64 {
         self.weights_bytes
-            .saturating_add(self.arch.kv_bytes(context, kv_k, kv_v, false))
+            .saturating_add(self.arch.kv_bytes(context, kv_k, kv_v, swa))
             .saturating_add(self.arch.recurrent_state_bytes())
     }
 }
@@ -45,10 +45,10 @@ impl CompanionBudget {
         }
     }
 
-    pub fn drafter_bytes(&self, context: u32, kv_k: KvDtype, kv_v: KvDtype) -> u64 {
-        self.drafter
-            .as_ref()
-            .map_or(0, |drafter| drafter.resident_bytes(context, kv_k, kv_v))
+    pub fn drafter_bytes(&self, context: u32, kv_k: KvDtype, kv_v: KvDtype, swa: SwaCells) -> u64 {
+        self.drafter.as_ref().map_or(0, |drafter| {
+            drafter.resident_bytes(context, kv_k, kv_v, swa)
+        })
     }
 
     pub(super) fn resident_bytes(
@@ -57,9 +57,10 @@ impl CompanionBudget {
         context: u32,
         kv_k: KvDtype,
         kv_v: KvDtype,
+        swa: SwaCells,
     ) -> u64 {
         let drafter = match mode {
-            SpecMode::DFlash2 => self.drafter_bytes(context, kv_k, kv_v),
+            SpecMode::DFlash2 => self.drafter_bytes(context, kv_k, kv_v, swa),
             SpecMode::Standard => 0,
         };
         self.mmproj_bytes.saturating_add(drafter)

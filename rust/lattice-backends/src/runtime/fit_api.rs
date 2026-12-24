@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use lattice_harness_api::actionable::{ActionCode, ActionableError};
-use lattice_model_manifest::ModelManifest;
+use lattice_model_manifest::{ModelManifest, SwaCells};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -163,13 +163,16 @@ fn fit_response(
     let field = |key: &str| entry.as_ref().and_then(|entry| entry.get(key)).cloned();
     let (ctx, kv_k, kv_v) = (plan.context_tokens, plan.kv_k, plan.kv_v);
     let slots = u64::from(plan.slots);
+    let swa = SwaCells::Window {
+        ubatch: plan.n_ubatch,
+    };
     let kv_bytes = artifact
         .arch
-        .kv_bytes(ctx, kv_k, kv_v, false)
+        .kv_bytes(ctx, kv_k, kv_v, swa)
         .saturating_add(artifact.arch.recurrent_state_bytes())
         .saturating_mul(slots);
     let drafter_bytes = match plan.speculative {
-        SpeculativeChoice::DFlash2 => request.companions.drafter_bytes(ctx, kv_k, kv_v),
+        SpeculativeChoice::DFlash2 => request.companions.drafter_bytes(ctx, kv_k, kv_v, swa),
         _ => 0,
     };
     let mut multimodal_json = json!(multimodal);

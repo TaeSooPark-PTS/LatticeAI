@@ -8,6 +8,9 @@ use lattice_sys::MemoryPressure as OsMemoryPressure;
 use serde::{Deserialize, Serialize};
 
 use crate::resource::budget::MemoryBudgetPlan;
+use crate::resource::companion::{
+    HostMemoryProbe, MemoryProbe, ReclaimEvidence, ReclaimReceipt, ResourceVector,
+};
 use crate::resource::pressure::{PressureLadder, PressureLevel};
 
 pub const CONSUMER_CLASSES: usize = 11;
@@ -33,17 +36,19 @@ impl ConsumerClass {
         self as usize
     }
 
+    /// Rebuildable index caches first, then the fixed order from idle
+    /// recognition sessions to textures, and model weights last.
     pub const fn reclaim_order() -> [Self; CONSUMER_CLASSES] {
         [
-            Self::RenderBuffers,
-            Self::IngestBuffers,
             Self::LexicalIndex,
             Self::VectorIndex,
             Self::SqliteCache,
+            Self::OnnxSession,
+            Self::IngestBuffers,
             Self::DraftModel,
             Self::ExpertCache,
             Self::KvCache,
-            Self::OnnxSession,
+            Self::RenderBuffers,
             Self::ModelWeights,
             Self::Misc,
         ]
@@ -255,7 +260,7 @@ impl MemoryLedger {
                     bytes,
                     counters: Some(Arc::clone(&self.reserved)),
                 },
-                reclaimed,
+                reclaimed: reclaimed.confirmed().ram,
             };
         }
 
@@ -273,10 +278,13 @@ impl MemoryLedger {
         }
     }
 
-    pub fn reclaim_bytes(&self, target: u64, level: PressureLevel) -> u64 {
+    /// Asks consumers for memory. What they report is only a claim; the
+    /// receipt confirms what this process measurably gave back.
+    pub fn reclaim_bytes(&self, target: u64, level: PressureLevel) -> ReclaimReceipt {
         if target == 0 {
-            return 0;
+            return ReclaimReceipt::new(ResourceVector::default(), ReclaimEvidence::Unconfirmed);
         }
+        let before = HostMemoryProbe.sample();
         let active: Vec<Arc<dyn MemoryConsumer>> = {
             let guard = self
                 .consumers
@@ -303,7 +311,7 @@ impl MemoryLedger {
         if level >= PressureLevel::L1Caution {
             let _ = lattice_sys::trim_allocator_memory();
         }
-        reclaimed
+        before.receipt(&HostMemoryProbe.sample(), ResourceVector::ram(reclaimed))
     }
 
     pub fn reconcile(
@@ -487,7 +495,8 @@ mod tests {
         });
         ledger.register(&consumer);
         let reclaimed = ledger.reclaim_bytes(100 * 1024 * 1024, PressureLevel::L1Caution);
-        assert_eq!(reclaimed, 100 * 1024 * 1024);
+        assert_eq!(reclaimed.claimed().ram, 100 * 1024 * 1024);
+        assert!(reclaimed.confirmed().ram <= reclaimed.claimed().ram);
 
         let now = Instant::now();
         let s1 = ledger.reconcile(200 * 1024 * 1024, None, now);
@@ -503,27 +512,33 @@ mod tests {
             available: Some(6 * 1024 * 1024 * 1024),
             ..MemoryFacts::default()
         };
-        let critical = Some(OsMemoryPressure::Critical);
         let t0 = Instant::now();
-        let later = t0 + std::time::Duration::from_secs(6);
+        let later = t0 + std::time::Duration::from_secs(16);
+        let full = || {
+            let ledger = MemoryLedger::new(MemoryBudgetPlan::compute(&facts, 0));
+            let all = ledger.reserve(
+                ConsumerClass::ModelWeights,
+                ledger.total_allowance(),
+                Priority::Interactive,
+            );
+            assert!(matches!(all, Admission::Granted(_)));
+            assert_eq!(
+                ledger.reconcile(900, None, t0).pressure,
+                PressureLevel::L3Severe
+            );
+            (ledger, all)
+        };
 
-        let recovering = MemoryLedger::new(MemoryBudgetPlan::compute(&facts, 0));
+        let (recovering, _held) = full();
         assert_eq!(
-            recovering.reconcile(900, critical, t0).pressure,
+            recovering.reconcile(600, None, later).pressure,
             PressureLevel::L3Severe
         );
+        let (stalled, _held) = full();
         assert_eq!(
-            recovering.reconcile(600, critical, later).pressure,
-            PressureLevel::L3Severe
+            stalled.reconcile(900, None, later).pressure,
+            PressureLevel::L4Critical
         );
-
-        let stalled = MemoryLedger::new(MemoryBudgetPlan::compute(&facts, 0));
-        assert_eq!(
-            stalled.reconcile(900, critical, t0).pressure,
-            PressureLevel::L3Severe
-        );
-        let snapshot = stalled.reconcile(900, critical, later);
-        assert_eq!(snapshot.pressure, PressureLevel::L4Critical);
         assert!(stalled.pressure_notice().is_some());
     }
 

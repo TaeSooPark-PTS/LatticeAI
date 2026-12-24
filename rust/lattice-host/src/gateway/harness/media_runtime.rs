@@ -352,7 +352,7 @@ impl MediaRuntime {
         kind: ModelKind,
     ) -> MediaResult<Arc<T>> {
         loaded.map_err(|error| {
-            self.slots.forget(model);
+            self.slots.cancel(model);
             Box::new(match error {
                 HarnessError::Unsupported { .. } => {
                     model_error(kind).with_detail(error.to_string())
@@ -434,15 +434,14 @@ impl MediaRuntime {
         let evicted = {
             let mut guard = lock(cache);
             match guard.as_ref() {
-                Some(resident) if resident.in_flight == 0 && idle(resident) => {
-                    guard.take().map(|resident| resident.model)
-                }
+                Some(resident) if resident.in_flight == 0 && idle(resident) => guard.take(),
                 _ => None,
             }
         };
         match evicted {
-            Some(model) => {
-                self.slots.forget(&model);
+            Some(resident) => {
+                let model = resident.model.clone();
+                self.slots.retire(&model, move || drop(resident));
                 true
             }
             None => false,
