@@ -46,7 +46,7 @@ flowchart TB
 | --- | --- | --- | ---: | ---: | ---: | --- |
 | L0 | `lattice-harness-api` | 공용 계약, `ExecContext`, `ActionableError`, 샌드박스·모델 트레이트 | 0 | 23 | **31개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-sys` | OS 하드웨어 프로브, 통합/GPU 메모리 압력, CPU·디스크·프로세스 텔레메트리 | 0 | 10 | **27개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
-| L0 | `lattice-base` | SQLite 저장소 런타임과 테이블 소유권, 메모리 원장, 압력 단계, 전력 스케줄러, 태스크 등록부 | 2 | 22 | **22개 크레이트** | `rust-core`, `rust-windows` |
+| L0 | `lattice-base` | SQLite 저장소 런타임과 테이블 소유권, 메모리 원장, 압력 단계, 전력 스케줄러, 태스크 등록부 | 2 | 23 | **23개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-text` | 결정적 LLM 액션 파서, 쓰기 정화, 비신뢰 문서 격리 처리 | 1 | 10 | **15개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-store-api` | 그래프 저장소의 약속: 레코드, 타입이 있는 변경, 에폭, 답변 재사용 규칙(저장 엔진 없음) | 0 | 11 | **14개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-ipc-proto` | 로컬 역할 IPC 및 네이티브 엔진 사이드카 와이어 프로토콜 | 1 | 8 | **17개 크레이트** | `rust-runtime`, `rust-windows` |
@@ -55,7 +55,7 @@ flowchart TB
 | L0 | `lattice-model-manifest` | GGUF·Safetensors 헤더 파서(`muse-glimmer`, `dflash`, `mmproj`), SHA-256 검증 | 1 | 1 | **3개 크레이트** | `rust-core`, `rust-fuzz`, `rust-windows` |
 | L0 | `lattice-plugin-api` | 팩 계약, 서명된 번들, 투명성 검사, 팩 레지스트리, 플러그인 호스트 클라이언트 | 0 | 3 | **4개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-auth` | 인증/인가, RBAC, CSRF, 설치 토큰, SQLite 감사 로그, 변경 제안 기반 | 2 | 11 | **13개 크레이트** | `rust-core`, `rust-windows` |
-| L1 | `lattice-egress` | 외부 연결을 여는 유일한 크레이트. 용도마다 고정 규칙 하나 | 4 | 11 | **11개 크레이트** | `rust-core`, `rust-windows` |
+| L1 | `lattice-egress` | 외부 연결을 여는 유일한 크레이트. 용도마다 고정 규칙 하나 | 4 | 12 | **12개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-knowledge` | 개념 추출, 업무 명세, 가정 분석, 아카이브 한도. 저장은 맡지 않음 | 3 | 9 | **11개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-graph-store` | 단일 라이터 `GraphWriter`, SQLite 그래프 스키마, 커밋 로그, 범위 제한 읽기, 이력, 복구, 답변 캐시 | 3 | 10 | **10개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-control-core` | 데스크톱 제어 루프의 판단: 리스, 허가, 프레임 차이, 긴급 중단(네트워크·DB·OS 호출 없음) | 1 | 6 | **7개 크레이트** | `rust-core`, `rust-windows` |
@@ -72,7 +72,7 @@ flowchart TB
 | L2 | `lattice-engine` | 독립 네이티브 추론 엔진 사이드카, 시퀀스, 샘플러, 전문가 캐시 | 3 | 0 | **0개 크레이트** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-plugin-host` | WASM 팩을 실행하며 자체 권한이 없는 별도 `lattice-pluginhostd` 프로세스 | 1 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-inferd` | 로컬 음성: 음성 감지, 끼어들기, 인식, 합성. 네트워크 연결 없음 | 4 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
-| L2 | `lattice-sync` | 기기 간 직접 동기화: 페어링, 암호화 봉투, 편집 복제본, 오프라인 꾸러미, QUIC 작업 위임 | 0 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
+| L2 | `lattice-sync` | 기기 간 직접 동기화: 페어링, 암호화 봉투, 편집 복제본, 오프라인 꾸러미, 중계 접속, QUIC 작업 위임 | 2 | 1 | **2개 크레이트** | `rust-core`, `rust-windows` |
 | L3 | `lattice-platform` | 에이전트 비의존 워크스페이스·관리·공유 라우트, 정적 UI MIME(`.glb`), `.latticebrain` 이식성 | 10 | 2 | **3개 크레이트** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-chat` | 대화 저장소, 근거 기반 채팅 파이프라인, SSE 스트리밍(`event: retrieval_edges`) | 12 | 2 | **2개 크레이트** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-computer` | 네이티브 화면 캡처, 접근성 트리, 입력 제어 및 긴급 중단(Kill Switch) | 5 | 1 | **2개 크레이트** | `rust-runtime`, `rust-macos`, `rust-windows` |
@@ -81,7 +81,7 @@ flowchart TB
 | L3 | `lattice-retrieval` | 브레인·기억·크로니클·가든·검색 및 3D 지식 그래프 HTTP 라우트 | 9 | 1 | **2개 크레이트** | `rust-core`, `rust-windows` |
 | L3 | `lattice-packs` | 서명된 팩 설치, 샌드박스 실행, 승인 요청, 암호화한 기록 보관 | 3 | 1 | **2개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L4 | `lattice-platform-agent` | 에이전트 의존 거버넌스, 도구 표면 투영, MCP 및 자동화 라우트 | 13 | 1 | **2개 크레이트** | `rust-runtime`, `rust-windows` |
-| L4 | `lattice-host` | 메인 `lattice-host` 바이너리, CLI, 봉인 `HarnessRouter`, `/api/spatial/*`, Blender 브리지, 슈퍼바이저 | 25 | 1 | **1개 크레이트** | `rust-runtime`, `rust-windows`, `docker-smoke` |
+| L4 | `lattice-host` | 메인 `lattice-host` 바이너리, CLI, 봉인 `HarnessRouter`, `/api/spatial/*`, Blender 브리지, 슈퍼바이저 | 26 | 1 | **1개 크레이트** | `rust-runtime`, `rust-windows`, `docker-smoke` |
 | Dev | `lattice-bench` | 결정적 성능 벤치마크 및 검색 품질 회귀 측정 도구 | 12 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
 | Dev | `lattice-xtask` | 워크스페이스 아키텍처 가드레일(`layers`, `harness-boundary`, `bump-version`, `check`, `release-check`) | 0 | 0 | **0개 크레이트** | `rust-core` |
 
@@ -91,10 +91,10 @@ flowchart TB
 
 1. **`lattice-harness-api` (28개 크레이트)** — `ExecContext`, `ActionableError`, `SandboxProfile`, `SandboxIsolation`, `ModelBackend`의 시그니처 변경은 워크스페이스 거의 전체에 영향을 줍니다.
 2. **`lattice-sys` (25개 크레이트)** — 메모리 압력(`MemoryPressure`), GPU 워킹셋 한도, OS 하드웨어 프로브 변경이 `lattice-base::resource`를 거쳐 모델 적합성 판정, 엔진 슬롯, BM25 캐시 전체로 전파됩니다.
-3. **`lattice-base` (22개 크레이트)** — `SqliteStore`, 테이블 소유권, `MemoryBudgetPlan`, `resource::tasks` 수정은 거의 모든 저장소·메모리·비동기 태스크 동작에 영향을 줍니다.
+3. **`lattice-base` (23개 크레이트)** — `SqliteStore`, 테이블 소유권, `MemoryBudgetPlan`, `resource::tasks` 수정은 거의 모든 저장소·메모리·비동기 태스크 동작에 영향을 줍니다.
 4. **`lattice-auth` (13개 크레이트)** — 세션 검증, 워크스페이스 RBAC, CSRF, `constant_time_eq` 변경은 모든 HTTP 라우트와 IPC 신뢰 경계에 영향을 줍니다.
 5. **`lattice-store-api` (13개 크레이트), `lattice-graph-store` (10개 크레이트)** — 형식화된 변경, 스키마, `GraphWriter` 메서드, `graph_revision()` 변경은 수집·검색·조회·채팅·공간 API 및 `.latticebrain` 백업/복원 호환성에 직결됩니다.
-6. **`lattice-egress` (11개 크레이트)** — 외부로 나가는 모든 HTTP 클라이언트와 허용 규칙. 규칙을 느슨하게 바꾸면 기기 밖으로 나가는 길이 열립니다.
+6. **`lattice-egress` (12개 크레이트)** — 외부로 나가는 모든 HTTP 클라이언트와 허용 규칙. 규칙을 느슨하게 바꾸면 기기 밖으로 나가는 길이 열립니다.
 7. **`lattice-ipc-proto` (10개 크레이트)** — 와이어 프로토콜 변경 시 `lattice-ipc`, `lattice-backends`, `lattice-engine`, `lattice-sandbox`, `lattice-host` 간 호환성을 함께 검증해야 합니다.
 
 ---
@@ -122,8 +122,8 @@ flowchart TB
 #### `lattice-base`
 - **역할**: 공용 런타임 코어. SQLite 저장소 풀·테이블 소유권·체크포인트(`store`), `MemoryBudgetPlan`·압력 단계·KV 예산·전력에 맞춘 작업 배치(`resource`), 이름 기반 비동기 태스크·스레드 등록부(`resource::tasks`), 경로 정규화(`paths`), 민감 정보 마스킹(`redact`), JSON/시간 유틸리티를 제공합니다.
 - **직접 의존**: `lattice-harness-api`, `lattice-sys`.
-- **직접 참조자 (22개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-packs`, `lattice-platform`, `lattice-platform-agent`, `lattice-plugin-api`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
-- **전이 파급 반경 (22개 크레이트)**: 직접 참조자와 같습니다.
+- **직접 참조자 (23개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-packs`, `lattice-platform`, `lattice-platform-agent`, `lattice-plugin-api`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-sync`, `lattice-text`.
+- **전이 파급 반경 (23개 크레이트)**: 직접 참조자와 같습니다.
 - **영향 표면**: 모든 SQLite DB 핸들, 메모리 승인, 백그라운드 작업 시점, `/host/metrics` 태스크 지표.
 - **수정 시 검증**: `cargo test -p lattice-base`, `cargo test --workspace`, `cargo xtask harness-boundary`.
 
@@ -198,8 +198,8 @@ flowchart TB
 #### `lattice-egress`
 - **역할**: 모든 HTTP 클라이언트를 용도가 적힌 `HttpClientSpec`으로 만들고, 요청과 리다이렉트마다 연결 전에 그 용도의 규칙으로 판정합니다. 워커 클라이언트, LLM HTTP 클라이언트, 임베딩·재랭킹 클라이언트도 여기 있습니다.
 - **직접 의존**: `lattice-base`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-sys`.
-- **직접 참조자 (11개)**: `lattice-agent`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-search`.
-- **전이 파급 반경 (11개 크레이트)**: 직접 참조자와 같습니다.
+- **직접 참조자 (12개)**: `lattice-agent`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-search`, `lattice-sync`.
+- **전이 파급 반경 (12개 크레이트)**: 직접 참조자와 같습니다.
 - **영향 표면**: 모델 제공자, MCP 서버, 카탈로그, 웹훅, Python 워커, 로컬 모델 서버. 제공자·MCP·워커는 인터넷 주소로 가는 평문 HTTP를 거부합니다.
 - **수정 시 검증**: `cargo test -p lattice-egress -p lattice-backends -p lattice-chat`와 `cargo xtask harness-boundary`.
 
@@ -336,12 +336,12 @@ flowchart TB
 - **수정 시 검증**: `cargo test -p lattice-inferd`.
 
 #### `lattice-sync`
-- **역할**: 본인의 기기끼리 워크스페이스를 직접 동기화하는 라이브러리입니다. 여섯 자리 숫자 비교 페어링, 암호화 봉투, 편집 복제본, 오프라인 꾸러미 내보내기와 가져오기, 컬렉션별 동기화 정책, 상호 인증 QUIC으로 신뢰한 기기에 작은 작업을 맡기는 기능이 있습니다. 신뢰할 기기 목록과 하드웨어 키는 호출하는 쪽이 제공합니다.
-- **직접 의존**: 없음.
-- **직접 참조자 (0개)**: 없음.
-- **전이 파급 반경 (0개 크레이트)**: 없음.
-- **영향 표면**: 기기 동기화. 애플리케이션은 아직 호출하지 않습니다.
-- **수정 시 검증**: `cargo test -p lattice-sync`.
+- **역할**: 본인의 기기끼리 워크스페이스를 동기화합니다. 여섯 자리 숫자 비교 페어링, 상호 인증 QUIC, 암호화 봉투, 인과 순서로 합치는 편집 복제본과 원장(`device_sync.sqlite`), 오프라인 교환 파일, 워크플로 실행 이전, 중계 서버 접속, 신뢰한 기기에 맡기는 색인 계산을 맡습니다. 그래프는 `Projection`을 통해 호스트가 읽고 씁니다.
+- **직접 의존**: `lattice-base`, `lattice-egress`.
+- **직접 참조자 (1개)**: `lattice-host`.
+- **전이 파급 반경 (2개 크레이트)**: 직접 참조자와 `lattice-bench`.
+- **영향 표면**: `/api/devices` 경로 22개, 설정의 내 기기 화면, 그래프의 공유 항목. 기본으로 꺼져 있습니다.
+- **수정 시 검증**: `cargo test -p lattice-sync`, `cargo test -p lattice-host --test paired_devices --test paired_binaries`.
 
 ---
 
@@ -417,7 +417,7 @@ flowchart TB
 
 #### `lattice-host`
 - **역할**: 최상위 실행 바이너리(`lattice-host`), CLI(`cli`), 봉인 `HarnessRouter` HTTP 게이트웨이(`gateway`, `exec_layer`), **16.0.0 Spatial Studio API(`gateway/spatial/{mod,exports,blender,export_graph.py}`: 12개 `/api/spatial/*` 라우트, 네이티브 GLB P0 + Blender 5.3.1 강제 샌드박스 TOFU 브리지 P1)**, **`POST /models/fit` 마운트(`worker_gateway/runtime_api.rs`)**, 선택적 Python MLX 워커 슈퍼바이저(`supervisor`), `/host/metrics`, `/host/diagnostics/export`, E2E 통합 테스트 스위트.
-- **직접 의존**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-egress`, `lattice-graph-store`, `lattice-harness`, `lattice-harness-api`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-knowledge`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-render`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-store-api`, `lattice-sys`.
+- **직접 의존**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-egress`, `lattice-graph-store`, `lattice-harness`, `lattice-harness-api`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-knowledge`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-render`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-store-api`, `lattice-sync`, `lattice-sys`.
 - **직접 참조자 (1개)**: `lattice-bench`.
 - **전이 파급 반경 (1개 크레이트)**: 직접 참조자와 같습니다.
 - **영향 표면**: 전체 HTTP API 표면, CLI, 데스크톱 호스트 구동, Docker 컨테이너 이미지(`docker-smoke`), OpenAPI 조각(`spatial.json`, `models_fit.json` 등).
