@@ -1,0 +1,534 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "hw-mqtt",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "MQTT guard and collector",
+    "ko": "MQTT 보호기와 수집기"
+  },
+  "description": {
+    "en": "Reads sensor values and commands from an MQTT broker and publishes to it, only on topics that you allowed. Stored (retained) and repeated commands are never handed on, and every publishing needs your confirmation.",
+    "ko": "MQTT 브로커에서 센서 값과 명령을 읽고 메시지를 보냅니다. 허용한 토픽만 쓰며, 브로커에 저장된(retained) 명령과 반복된 명령은 넘기지 않고, 보낼 때마다 확인을 받습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 256,
+    "timeout_ms": 3600000,
+    "output_mib": 64
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 64
+    },
+    "native": {
+      "streams": [
+        "mqtt"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "allow",
+      "title": {
+        "en": "Allow topics",
+        "ko": "토픽 허용"
+      },
+      "description": {
+        "en": "Saves which topics of a broker may be read and written, after your confirmation. It replaces what was allowed before.",
+        "ko": "확인을 받은 뒤 브로커에서 읽고 쓸 수 있는 토픽을 저장합니다. 이전 허용 목록을 대신합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Your name for the broker. / 브로커에 붙인 이름"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 260,
+            "description": "host:port of the broker. / 브로커 주소"
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of a stored sign-in. / 저장된 로그인 정보의 이름"
+          },
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 0,
+            "maxItems": 200,
+            "description": "Topics to read values from. + may stand for one level, # is refused. / 값을 읽을 토픽. +는 한 단계만 대신하며 #은 거부합니다."
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 0,
+            "maxItems": 200,
+            "description": "Exact topics that carry commands. / 명령이 오는 정확한 토픽"
+          },
+          "write": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 0,
+            "maxItems": 200,
+            "description": "Exact topics to write to. / 쓸 수 있는 정확한 토픽"
+          }
+        },
+        "required": [
+          "broker",
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Your name for the broker. / 브로커에 붙인 이름"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 260,
+            "description": "host:port of the broker. / 브로커 주소"
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of a stored sign-in. / 저장된 로그인 정보의 이름"
+          },
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 0,
+            "maxItems": 200,
+            "description": "Topics to read values from. + may stand for one level, # is refused. / 값을 읽을 토픽. +는 한 단계만 대신하며 #은 거부합니다."
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 0,
+            "maxItems": 200,
+            "description": "Exact topics that carry commands. / 명령이 오는 정확한 토픽"
+          },
+          "write": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 0,
+            "maxItems": 200,
+            "description": "Exact topics to write to. / 쓸 수 있는 정확한 토픽"
+          }
+        },
+        "required": [
+          "broker",
+          "address",
+          "read",
+          "commands",
+          "write"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "mqtt.allow"
+      ]
+    },
+    {
+      "name": "allowed",
+      "title": {
+        "en": "Allowed topics",
+        "ko": "허용된 토픽 보기"
+      },
+      "description": {
+        "en": "Shows the brokers and topics that are allowed.",
+        "ko": "허용된 브로커와 토픽을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "brokers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "broker": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Your name for the broker. / 브로커에 붙인 이름"
+                },
+                "address": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 260,
+                  "description": "host:port of the broker. / 브로커 주소"
+                },
+                "credential": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Name of a stored sign-in. / 저장된 로그인 정보의 이름"
+                },
+                "read": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "minItems": 0,
+                  "maxItems": 200,
+                  "description": "Topics to read values from. + may stand for one level, # is refused. / 값을 읽을 토픽. +는 한 단계만 대신하며 #은 거부합니다."
+                },
+                "commands": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "minItems": 0,
+                  "maxItems": 200,
+                  "description": "Exact topics that carry commands. / 명령이 오는 정확한 토픽"
+                },
+                "write": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "minItems": 0,
+                  "maxItems": 200,
+                  "description": "Exact topics to write to. / 쓸 수 있는 정확한 토픽"
+                }
+              },
+              "required": [
+                "broker",
+                "address",
+                "read",
+                "commands",
+                "write"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "brokers"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "collect",
+      "title": {
+        "en": "Collect values and commands",
+        "ko": "값과 명령 수집"
+      },
+      "description": {
+        "en": "Reads the allowed topics for a while. Values are summed up per topic and saved to a file. A command needs an `id` and is handed on once; retained, repeated and unnamed commands are only reported.",
+        "ko": "허용된 토픽을 일정 시간 읽습니다. 값은 토픽별로 요약해 파일로 저장합니다. 명령은 `id`가 있어야 하며 한 번만 넘깁니다. 저장된 명령, 반복된 명령, 이름 없는 명령은 보고만 합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Your name for the broker. / 브로커에 붙인 이름"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3000,
+            "default": 10,
+            "description": "How long to read. / 읽는 시간(초)"
+          },
+          "max_messages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 10000,
+            "description": "Stop after this many messages. / 최대 메시지 수"
+          }
+        },
+        "required": [
+          "broker"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ended": {
+            "type": "string",
+            "enum": [
+              "time",
+              "messages",
+              "size",
+              "cancelled",
+              "failed"
+            ]
+          },
+          "problem": {
+            "type": "string"
+          },
+          "values": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "uninvited": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string"
+                },
+                "messages": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "retained": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "first_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "last_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "last": {
+                  "type": "string"
+                },
+                "numbers": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "least": {
+                      "type": "number"
+                    },
+                    "most": {
+                      "type": "number"
+                    },
+                    "mean": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "least",
+                    "most",
+                    "mean"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "topic",
+                "messages",
+                "retained",
+                "first_ms",
+                "last_ms",
+                "last"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string"
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "retained",
+                    "duplicate",
+                    "no_id",
+                    "too_long"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": "object"
+                },
+                "at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "topic",
+                "verdict",
+                "at_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "ended",
+          "values",
+          "uninvited",
+          "topics",
+          "commands"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "publish",
+      "title": {
+        "en": "Publish messages",
+        "ko": "메시지 보내기"
+      },
+      "description": {
+        "en": "Sends messages to allowed topics after your confirmation and waits until the broker has them. Nothing is sent twice or stored in the broker.",
+        "ko": "확인을 받은 뒤 허용된 토픽으로 메시지를 보내고 브로커가 받을 때까지 기다립니다. 두 번 보내거나 브로커에 저장하지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Your name for the broker. / 브로커에 붙인 이름"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "An allowed topic to write to. / 쓰기가 허용된 토픽"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 65536,
+                  "description": "Content of the message. / 메시지 내용"
+                }
+              },
+              "required": [
+                "topic",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "broker",
+          "messages"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "arrived": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "arrived"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "mqtt.publish"
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "mqtt.allow",
+      "grade": "a4",
+      "title": {
+        "en": "Allow topics of a broker",
+        "ko": "브로커의 토픽 허용"
+      }
+    },
+    {
+      "kind": "mqtt.publish",
+      "grade": "a4",
+      "title": {
+        "en": "Publish to a broker",
+        "ko": "브로커에 메시지 보내기"
+      }
+    }
+  ]
+}
