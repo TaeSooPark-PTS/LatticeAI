@@ -51,10 +51,20 @@ pub fn export(
         if chars.len() as u128 * 1000 > (b - a) * u128::from(max_cps) {
             warnings.push(i)
         }
-        let body = chars
-            .chunks(width)
-            .map(|ch| ch.iter().collect::<String>())
-            .collect::<Vec<_>>()
+        let mut lines = vec![];
+        let mut rest = chars.as_slice();
+        while rest.len() > width {
+            let at = rest[..=width]
+                .iter()
+                .rposition(|c| *c == ' ')
+                .filter(|n| *n > 0)
+                .unwrap_or(width);
+            lines.push(rest[..at].iter().collect::<String>());
+            rest = &rest[at..];
+            rest = rest.strip_prefix(&[' ']).unwrap_or(rest);
+        }
+        lines.push(rest.iter().collect());
+        let body = lines
             .join("\n")
             .replace('&', "&amp;")
             .replace('<', "&lt;")
@@ -108,4 +118,31 @@ mod tests {
         assert_eq!(w, [0]);
         assert_eq!(cea608_pairs("A").unwrap()[0], [193, 128]);
     }
+}
+
+pub fn pop_on(lines: &[&str]) -> Option<Vec<[u8; 2]>> {
+    if lines.is_empty() || lines.len() > 2 {
+        return None;
+    }
+    let mut out = vec![[0x94, 0x20]; 2];
+    for (i, line) in lines.iter().enumerate() {
+        if line.is_empty() || line.len() > 32 {
+            return None;
+        }
+        let row = if i + 1 == lines.len() {
+            [0x94, 0xe0]
+        } else {
+            [0x94, 0x40]
+        };
+        out.extend([row; 2]);
+        out.extend(cea608_pairs(line)?);
+    }
+    out.extend([[0x94, 0x2f]; 2]);
+    Some(out)
+}
+#[test]
+fn captions() {
+    let pairs = pop_on(&["one", "two"]).unwrap();
+    assert!(pairs.iter().flatten().all(|b| b.count_ones() % 2 == 1));
+    assert!(pop_on(&["a", "b", "c"]).is_none());
 }
