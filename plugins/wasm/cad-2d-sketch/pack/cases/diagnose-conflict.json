@@ -38,7 +38,11 @@
       "result": {
         "state": "inconsistent_or_unsolved",
         "freedom": null,
-        "redundant": null
+        "redundant": null,
+        "conflicts": [
+          0,
+          1
+        ]
       }
     }
   }

@@ -14,6 +14,7 @@ impl Pack for Cad2dSketch {
             #[derive(serde::Deserialize)]
             struct Sketch {
                 points: Vec<lib::Point>,
+                segments: Option<Vec<[usize; 2]>>,
                 unit: String,
                 #[serde(default)]
                 constraints: Vec<lib::Constraint>,
@@ -24,6 +25,7 @@ impl Pack for Cad2dSketch {
             }
             let Sketch {
                 mut points,
+                segments,
                 unit,
                 constraints,
                 mut circles,
@@ -39,7 +41,7 @@ impl Pack for Cad2dSketch {
                 return Err(PackError::invalid("invalid sketch size"));
             }
             if request.action == "diagnose" {
-                let (state, freedom, redundant) = match lib::solve(points, &constraints) {
+                let (state, freedom, redundant) = match lib::solve(points.clone(), &constraints) {
                     Some(v) => (
                         if v.redundant > 0 {
                             "redundant"
@@ -53,9 +55,22 @@ impl Pack for Cad2dSketch {
                     ),
                     None => ("inconsistent_or_unsolved", None, None),
                 };
-                return Outcome::of(
-                    &json!({"result":{"state":state,"freedom":freedom,"redundant":redundant}}),
-                );
+                let mut result = json!({"state":state,"freedom":freedom,"redundant":redundant});
+                if freedom.is_none() {
+                    let mut indices = (0..constraints.len()).collect::<Vec<_>>();
+                    for index in (0..constraints.len()).rev() {
+                        let subset = indices
+                            .iter()
+                            .filter(|&&i| i != index)
+                            .map(|&i| constraints[i])
+                            .collect::<Vec<_>>();
+                        if lib::solve(points.clone(), &subset).is_none() {
+                            indices.remove(index);
+                        }
+                    }
+                    result["conflicts"] = json!(indices);
+                }
+                return Outcome::of(&json!({"result":result}));
             }
             let solution = lib::solve(points, &constraints)
                 .ok_or_else(|| PackError::invalid("inconsistent constraints"))?;
@@ -86,8 +101,9 @@ impl Pack for Cad2dSketch {
             for a in &mut arcs {
                 a.1 *= scale
             }
-            let (dxf, svg) = lib::geometry(&points, &circles, &arcs)
-                .ok_or_else(|| PackError::invalid("invalid curve"))?;
+            let (dxf, svg) =
+                lib::geometry_with_segments(&points, &circles, &arcs, segments.as_deref())
+                    .ok_or_else(|| PackError::invalid("invalid curve"))?;
             return Ok(Outcome::of(&json!({"result":points.len()}))?
                 .with_file("sketch.dxf", "image/vnd.dxf", dxf.into_bytes())
                 .with_file("sketch.svg", "image/svg+xml", svg.into_bytes()));

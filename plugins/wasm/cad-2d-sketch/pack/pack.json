@@ -137,6 +137,9 @@
           },
           "constraints": {
             "type": "array"
+          },
+          "segments": {
+            "type": "array"
           }
         },
         "required": [

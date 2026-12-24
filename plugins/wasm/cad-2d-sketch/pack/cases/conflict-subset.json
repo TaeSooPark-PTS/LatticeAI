@@ -1,0 +1,58 @@
+{
+  "action": "diagnose",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "constraints": [
+      {
+        "Fixed": [
+          0,
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "Fixed": [
+          1,
+          [
+            1,
+            0
+          ]
+        ]
+      },
+      {
+        "Fixed": [
+          0,
+          [
+            1,
+            1
+          ]
+        ]
+      }
+    ],
+    "unit": "mm"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "state": "inconsistent_or_unsolved",
+        "freedom": null,
+        "redundant": null,
+        "conflicts": [
+          0,
+          2
+        ]
+      }
+    }
+  }
+}

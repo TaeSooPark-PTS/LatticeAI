@@ -90,11 +90,12 @@ pub fn solve(mut p: Vec<Point>, rules: &[Constraint]) -> Option<Solution> {
     None
 }
 pub fn export(points: &[Point]) -> (String, String) {
+    render_lines(points.windows(2).map(|s| (s[0], s[1])))
+}
+fn render_lines(lines: impl Iterator<Item = (Point, Point)>) -> (String, String) {
     let mut dxf = String::from("0\nSECTION\n2\nENTITIES\n");
     let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg">"#);
-    for s in points.windows(2) {
-        let [x, y] = s[0];
-        let [u, v] = s[1];
+    for ([x, y], [u, v]) in lines {
         dxf.push_str(&format!(
             "0\nLINE\n8\n0\n10\n{x}\n20\n{y}\n11\n{u}\n21\n{v}\n"
         ));
@@ -181,7 +182,33 @@ pub fn geometry(
     circles: &[(usize, f64)],
     arcs: &[(usize, f64, f64, f64)],
 ) -> Option<(String, String)> {
-    let (mut dxf, mut svg) = export(points);
+    geometry_with_segments(points, circles, arcs, None)
+}
+pub fn geometry_with_segments(
+    points: &[Point],
+    circles: &[(usize, f64)],
+    arcs: &[(usize, f64, f64, f64)],
+    segments: Option<&[[usize; 2]]>,
+) -> Option<(String, String)> {
+    let (mut dxf, mut svg) = if let Some(segments) = segments {
+        let lines = segments
+            .iter()
+            .map(|&[i, j]| Some((*points.get(i)?, *points.get(j)?)))
+            .collect::<Option<Vec<_>>>()?;
+        render_lines(lines.into_iter())
+    } else {
+        let centers = circles
+            .iter()
+            .map(|c| c.0)
+            .chain(arcs.iter().map(|a| a.0))
+            .collect::<std::collections::BTreeSet<_>>();
+        let path = points
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (!centers.contains(&i)).then_some(*p))
+            .collect::<Vec<_>>();
+        export(&path)
+    };
     dxf.truncate(dxf.len() - "0\nENDSEC\n0\nEOF\n".len());
     svg.truncate(svg.len() - 6);
     for &(i, r) in circles {
