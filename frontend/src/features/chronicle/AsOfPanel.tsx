@@ -35,8 +35,10 @@ function Answer({ found, language }: { found: AsOfAnswer; language: Language }) 
   const recorded = (fact: AsOfFact) => t(language, "asOf.recorded", { day: day(fact.recorded_at) });
   const held = (fact: AsOfFact) =>
     [fact.valid_from ? t(language, "asOf.since", { day: day(fact.valid_from) }) : "", recorded(fact)].filter(Boolean).join(" · ");
-  const why = ({ why, fact }: AsOfLeftOut) =>
-    t(language, `asOf.why.${why}`, { day: day(why === "ended" ? fact.valid_until : fact.valid_from) });
+  const why = ({ why, fact }: AsOfLeftOut) => {
+    if (why === "not_yet_valid" && !fact.valid_from) return t(language, "asOf.why.undated", { day: day(fact.recorded_at) });
+    return t(language, `asOf.why.${why}`, { day: day(why === "ended" ? fact.valid_until : fact.valid_from) });
+  };
   return (
     <div data-testid="as-of-answer" aria-live="polite" className="flex flex-col gap-4">
       <p className="text-sm font-medium">

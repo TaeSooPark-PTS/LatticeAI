@@ -4,9 +4,9 @@
 //! transaction time is when the graph learned it. A replacement that was recorded after the day
 //! asked about does not count yet, so the same question about the same two days keeps its answer.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, params_from_iter, Connection};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -105,6 +105,7 @@ fn visible_rows(conn: &Connection, asker: Asker<'_>) -> Result<Vec<Row>, CoreErr
          WHERE COALESCE(NULLIF(TRIM(v.workspace_id), ''),
                         NULLIF(TRIM(json_extract(n.metadata_json, '$.workspace_id')), ''),
                         'personal') = ?1
+           AND n.type <> 'Chunk'
          ORDER BY n.id",
     )?;
     let mut rows: Vec<Row> = statement
@@ -167,7 +168,8 @@ fn retired_at(metadata: &Value) -> Option<f64> {
     parse_temporal_iso(entry["timestamp"].as_str())
 }
 
-/// Reads what held at `at` in the workspace of the asker.
+/// Reads what held at `at` in the workspace of the asker. Parts of a document are not facts of
+/// their own; [`passages`] finds words in them.
 pub fn snapshot(conn: &Connection, asker: Asker<'_>, at: AsOf) -> Result<Snapshot, CoreError> {
     let rows = visible_rows(conn, asker)?;
     let ids: Vec<String> = rows.iter().map(|row| row.fact.node_id.clone()).collect();
@@ -303,7 +305,9 @@ fn links(
 ) -> Result<Vec<Link>, CoreError> {
     let mut statement = conn.prepare(
         "SELECT e.from_node, e.to_node,
-                UPPER(COALESCE(NULLIF(json_extract(e.metadata_json, '$.legacy_label'), ''), e.type)),
+                CASE WHEN e.type IN ('CONTRADICTS', 'CONFLICTS_WITH') THEN e.type
+                     ELSE UPPER(COALESCE(NULLIF(json_extract(e.metadata_json, '$.legacy_label'), ''), e.type))
+                END,
                 e.created_at,
                 COALESCE(v.valid_from, json_extract(e.metadata_json, '$.valid_from')),
                 COALESCE(v.valid_to, json_extract(e.metadata_json, '$.valid_to'),
@@ -340,4 +344,51 @@ fn links(
     held.sort();
     held.dedup();
     Ok(held)
+}
+
+/// The part of a longer document that holds most words of a question.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Passage {
+    /// The words found anywhere in the document, by their place in the question.
+    pub words: BTreeSet<usize>,
+    pub text: String,
+}
+
+/// Finds the words of a question in the stored parts of the documents, as far as the graph had
+/// learned them. Words are expected in lower case.
+pub fn passages(
+    conn: &Connection,
+    words: &[String],
+    at: AsOf,
+) -> Result<HashMap<String, Passage>, CoreError> {
+    let mut found: HashMap<String, (Passage, usize)> = HashMap::new();
+    if words.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let any = vec!["instr(LOWER(text), ?) > 0"; words.len()].join(" OR ");
+    let mut statement = conn.prepare(&format!(
+        "SELECT source_node, text, created_at FROM chunks WHERE {any} ORDER BY source_node, id"
+    ))?;
+    let mut rows = statement.query(params_from_iter(words))?;
+    while let Some(row) = rows.next()? {
+        let created: String = row.get(2)?;
+        if !at.had_learned(parse_temporal_iso(Some(&created))) {
+            continue;
+        }
+        let text: String = row.get(1)?;
+        let lower = text.to_lowercase();
+        let here: BTreeSet<usize> = (0..words.len())
+            .filter(|place| lower.contains(&words[*place]))
+            .collect();
+        let (passage, best) = found.entry(row.get(0)?).or_default();
+        if here.len() > *best {
+            *best = here.len();
+            passage.text = text;
+        }
+        passage.words.extend(here);
+    }
+    Ok(found
+        .into_iter()
+        .map(|(id, (passage, _))| (id, passage))
+        .collect())
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use lattice_base::pytext::parse_iso;
 use lattice_base::store::Store;
-use lattice_graph_store::as_of::{snapshot, AsOf};
+use lattice_graph_store::as_of::{passages, snapshot, AsOf};
 use lattice_graph_store::decision_store::Asker;
 use lattice_graph_store::graph_write::GraphWriter;
 use lattice_graph_store::temporal::stamp_temporal_fact;
@@ -79,7 +79,13 @@ impl Graph {
         let terms: Vec<String> = words.iter().map(|word| word.to_string()).collect();
         self.writer
             .store()
-            .with_read_conn(|conn| Ok(reason(&snapshot(conn, ME, at)?, &terms)))
+            .with_read_conn(|conn| {
+                Ok(reason(
+                    &snapshot(conn, ME, at)?,
+                    &terms,
+                    &passages(conn, &terms, at)?,
+                ))
+            })
             .expect("answer")
     }
 }
@@ -105,6 +111,7 @@ fn a_question_names_its_day_in_the_words_people_use() {
     for (text, day) in [
         ("2026년 12월 24일 기준 계약 금액은?", "2026-12-24T23:59:59"),
         ("12월 24일 기준 계약 금액은?", "2026-12-24T23:59:59"),
+        ("12월 26일 기준 계약 금액은?", "2026-12-26T23:59:59"),
         ("12월 31일 당시 계약 금액은?", "2025-12-31T23:59:59"),
         ("2025년 기준 계약 금액은?", "2025-12-31T23:59:59"),
         ("작년 계약 금액은?", "2025-12-31T23:59:59"),
@@ -248,6 +255,63 @@ fn claims_that_disagree_at_the_same_time_are_shown_together() {
     );
     let later = pairs(graph.ask(&["금액"], "2026-04-01", None));
     assert!(later.iter().all(|(ids, _)| !ids.contains('b')), "{later:?}");
+}
+
+#[test]
+fn ordinary_documents_that_give_other_numbers_for_the_same_thing_disagree() {
+    let graph = Graph::new();
+    let note = |title: &str, text: &str| {
+        let request = serde_json::from_value(json!({
+            "source_type": "note", "title": title, "text": text, "workspace_id": "personal",
+            "chunks": [{"index": 0, "text": text}]
+        }))
+        .expect("note");
+        graph.writer.ingest_content(&request).expect("ingest");
+    };
+    let filler = "회의에서 나온 다른 이야기를 길게 적어 둔다. ".repeat(80);
+    note(
+        "견적서",
+        &format!("{filler}한빛번역 주식회사의 번역 계약 금액은 1,250만 원이다. {filler}"),
+    );
+    note(
+        "견적서 2차",
+        "한빛-번역 주식회사의 번역 계약 금액은 1,400만 원입니다.",
+    );
+    note(
+        "다른 견적",
+        "새길번역 주식회사의 번역 계약 금액은 900만 원이다.",
+    );
+    let words = ["한빛번역", "계약", "금액"].map(str::to_string);
+    let at = AsOf {
+        valid: at("2099-01-01"),
+        asked: false,
+        known: None,
+    };
+    let answer = graph
+        .writer
+        .store()
+        .with_read_conn(|conn| {
+            Ok(reason(
+                &snapshot(conn, ME, at)?,
+                &words,
+                &passages(conn, &words, at)?,
+            ))
+        })
+        .expect("answer");
+    assert_eq!(
+        answer.direct[0].title, "견적서",
+        "found deep inside a long document"
+    );
+    assert_eq!(
+        answer.direct[0].summary,
+        "한빛번역 주식회사의 번역 계약 금액은 1,250만 원이다."
+    );
+    let pairs: Vec<BTreeSet<&str>> = answer
+        .conflicts
+        .iter()
+        .map(|pair| BTreeSet::from([pair.left.title.as_str(), pair.right.title.as_str()]))
+        .collect();
+    assert_eq!(pairs, [BTreeSet::from(["견적서", "견적서 2차"])]);
 }
 
 /// Compares every answer with a plain reading of the days, and asks again after more was written.

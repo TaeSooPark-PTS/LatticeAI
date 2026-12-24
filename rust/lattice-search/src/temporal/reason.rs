@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-use lattice_graph_store::as_of::{Fact, LeftOut, Link, Snapshot, Why};
+use lattice_graph_store::as_of::{Fact, LeftOut, Link, Passage, Snapshot, Why};
 use lattice_graph_store::entity_resolution::canonical_entity_key;
 use lattice_text::numeric::parse_numbers;
 use serde::Serialize;
@@ -18,6 +18,10 @@ pub const MAX_STEPS: usize = 3;
 pub const MAX_PATHS: usize = 6;
 pub const MAX_FACTS: usize = 8;
 const MAX_NEIGHBOURS: usize = 60;
+const MAX_EXCERPT: usize = 300;
+/// Two documents must share this many words around a number before it counts as the same claim.
+const SAME_CLAIM_WORDS: usize = 3;
+const ENDINGS: [&str; 6] = ["이다", "입니다", "였다", "이었다", "했다", "합니다"];
 const QUESTION_WORDS: [&str; 16] = [
     "기준",
     "당시",
@@ -70,7 +74,8 @@ pub struct Question {
 }
 
 /// Reads the words and the day of a question. A day without a year is the latest one before
-/// `now`, because a question about a state looks back.
+/// `now`, because a question about a state looks back. One day ahead still counts, since the clock
+/// of the app keeps UTC and may be a day behind the reader.
 pub fn read_question(text: &str, now: f64) -> Question {
     static DAY: OnceLock<Regex> = OnceLock::new();
     let day = DAY.get_or_init(|| build_pattern(r"(?<![년\d])(?<!년 )(\d{1,2})월\s*(\d{1,2})일"));
@@ -86,7 +91,7 @@ pub fn read_question(text: &str, now: f64) -> Question {
             number(1)
                 .zip(number(2))
                 .and_then(|(month, day)| super::calendar::date_epoch(*year, month, day))
-                .is_some_and(|start| start <= now)
+                .is_some_and(|start| start <= now + DAY_SECS)
         });
         if let (Some(whole), Some(year)) = (found.get(0), recent) {
             text.insert_str(whole.start(), &format!("{year}년 "));
@@ -123,7 +128,7 @@ pub struct Path {
 pub enum ConflictKind {
     /// A relationship in the graph says that the two disagree.
     Stated,
-    /// Both speak of the same subject in the same words with other numbers.
+    /// Both say the same in the same words with other numbers.
     Numbers,
 }
 
@@ -145,7 +150,65 @@ pub struct Reasoning {
     pub learned_later: Vec<Fact>,
 }
 
-fn matched(fact: &Fact, terms: &[String]) -> BTreeSet<usize> {
+/// The words of a question and where longer documents hold them.
+struct Search<'a> {
+    terms: &'a [String],
+    passages: &'a HashMap<String, Passage>,
+}
+
+fn matched(fact: &Fact, search: &Search<'_>) -> BTreeSet<usize> {
+    let mut found = matched_in_itself(fact, search.terms);
+    if let Some(passage) = search.passages.get(&fact.node_id) {
+        found.extend(&passage.words);
+    }
+    found
+}
+
+/// The fact with the passage that answers best in place of its summary.
+fn quoted(fact: &Fact, search: &Search<'_>) -> Fact {
+    let mut fact = fact.clone();
+    if let Some(passage) = search.passages.get(&fact.node_id) {
+        if passage.words.len() > matched_in_itself(&fact, search.terms).len() {
+            fact.summary = excerpt(&passage.text, search.terms);
+        }
+    }
+    fact
+}
+
+/// The sentences of a passage with the most words of the question.
+fn excerpt(text: &str, terms: &[String]) -> String {
+    let score = |sentence: &str| {
+        let lower = sentence.to_lowercase();
+        terms.iter().filter(|term| lower.contains(*term)).count()
+    };
+    let sentences = sentences(text);
+    let best = sentences.iter().map(|line| score(line)).max().unwrap_or(0);
+    let chosen: Vec<&str> = sentences
+        .into_iter()
+        .filter(|line| score(line) == best)
+        .take(2)
+        .collect();
+    chosen.join(" ").chars().take(MAX_EXCERPT).collect()
+}
+
+fn sentences(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut from = 0;
+    let mut letters = text.char_indices().peekable();
+    while let Some((at, letter)) = letters.next() {
+        let spaced = letters.peek().is_none_or(|(_, next)| next.is_whitespace());
+        if letter == '\n' || (matches!(letter, '.' | '!' | '?') && spaced) {
+            let to = at + letter.len_utf8();
+            found.push(&text[from..to]);
+            from = to;
+        }
+    }
+    found.push(&text[from..]);
+    found.retain(|line| !line.trim().is_empty());
+    found.into_iter().map(str::trim).collect()
+}
+
+fn matched_in_itself(fact: &Fact, terms: &[String]) -> BTreeSet<usize> {
     let text = format!(
         "{} {} {}",
         fact.title,
@@ -161,10 +224,10 @@ fn matched(fact: &Fact, terms: &[String]) -> BTreeSet<usize> {
 /// Facts by how many words of the question they hold, best first.
 fn ranked<'a>(
     facts: impl Iterator<Item = &'a Fact>,
-    terms: &[String],
+    search: &Search<'_>,
 ) -> Vec<(&'a Fact, BTreeSet<usize>)> {
     let mut found: Vec<_> = facts
-        .map(|fact| (fact, matched(fact, terms)))
+        .map(|fact| (fact, matched(fact, search)))
         .filter(|(_, hits)| !hits.is_empty())
         .collect();
     found.sort_by(|(a, left), (b, right)| {
@@ -241,12 +304,12 @@ fn walks_from<'a>(
     found
 }
 
-fn paths(snapshot: &Snapshot, seeds: &[&Fact], terms: &[String]) -> Vec<Path> {
+fn paths(snapshot: &Snapshot, seeds: &[&Fact], search: &Search<'_>) -> Vec<Path> {
     let around = neighbours(snapshot);
     let hits: HashMap<&str, BTreeSet<usize>> = snapshot
         .facts
         .values()
-        .map(|fact| (fact.node_id.as_str(), matched(fact, terms)))
+        .map(|fact| (fact.node_id.as_str(), matched(fact, search)))
         .collect();
     let mut walks: Vec<Walk<'_>> = seeds
         .iter()
@@ -273,20 +336,22 @@ fn paths(snapshot: &Snapshot, seeds: &[&Fact], terms: &[String]) -> Vec<Path> {
             facts: walk
                 .nodes
                 .iter()
-                .filter_map(|id| snapshot.facts.get(*id).cloned())
+                .filter_map(|id| snapshot.facts.get(*id))
+                .map(|fact| quoted(fact, search))
                 .collect(),
             links: walk.links.into_iter().cloned().collect(),
         })
         .collect()
 }
 
-/// The numbers of a text by unit, and its other words.
-fn numbers_and_words(fact: &Fact) -> (BTreeMap<&'static str, BTreeSet<String>>, BTreeSet<String>) {
-    let text = format!("{} {}", fact.title, fact.summary);
+type Claim = (BTreeMap<&'static str, BTreeSet<String>>, BTreeSet<String>);
+
+/// The numbers of a sentence by unit, and its other words.
+fn claim(text: &str) -> Claim {
     let mut numbers: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
     let mut words = String::new();
     let mut from = 0;
-    for mention in parse_numbers(&text) {
+    for mention in parse_numbers(text) {
         words.push_str(text.get(from..mention.start).unwrap_or(""));
         words.push(' ');
         from = mention.end;
@@ -302,23 +367,43 @@ fn numbers_and_words(fact: &Fact) -> (BTreeMap<&'static str, BTreeSet<String>>, 
     words.push_str(text.get(from..).unwrap_or(""));
     let words = content_terms(&words)
         .into_iter()
-        .map(|word| word.to_lowercase())
+        .map(|word| canonical_entity_key(&word))
+        .filter(|word| !word.is_empty() && !ENDINGS.contains(&word.as_str()))
         .collect();
     (numbers, words)
 }
 
-/// Whether two facts say the same thing about one subject with other numbers.
-fn numbers_disagree(a: &Fact, b: &Fact) -> bool {
-    let ((left, left_words), (right, right_words)) = (numbers_and_words(a), numbers_and_words(b));
-    let differs = left
-        .iter()
-        .any(|(unit, values)| right.get(unit).is_some_and(|other| values != other));
-    let shared = left_words.intersection(&right_words).count();
-    let all = left_words.union(&right_words).count();
-    differs && shared * 2 >= all
+fn claims(fact: &Fact) -> Vec<Claim> {
+    let mut lines = sentences(&fact.summary);
+    if !lines.contains(&fact.title.trim()) {
+        lines.push(&fact.title);
+    }
+    lines
+        .into_iter()
+        .map(claim)
+        .filter(|(numbers, _)| !numbers.is_empty())
+        .collect()
 }
 
-fn conflicts(snapshot: &Snapshot, cited: &BTreeSet<&str>) -> Vec<Conflict> {
+/// Whether two facts say the same thing with other numbers. Facts filed under one subject need
+/// half of their words in common. Others must agree in every word that one of them has.
+fn numbers_disagree(a: &[Claim], b: &[Claim], same_subject: bool) -> bool {
+    a.iter().any(|(left, left_words)| {
+        b.iter().any(|(right, right_words)| {
+            let differs = left
+                .iter()
+                .any(|(unit, values)| right.get(unit).is_some_and(|other| values != other));
+            let shared = left_words.intersection(right_words).count();
+            let all = left_words.union(right_words).count();
+            let fewer = left_words.len().min(right_words.len());
+            differs
+                && (same_subject && shared > 0 && shared * 2 >= all
+                    || shared >= SAME_CLAIM_WORDS && shared == fewer)
+        })
+    })
+}
+
+fn conflicts(snapshot: &Snapshot, cited: &BTreeSet<&str>, search: &Search<'_>) -> Vec<Conflict> {
     let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut found = Vec::new();
     let mut add = |kind: ConflictKind, a: &'_ str, b: &'_ str| {
@@ -327,8 +412,8 @@ fn conflicts(snapshot: &Snapshot, cited: &BTreeSet<&str>) -> Vec<Conflict> {
             if !seen.contains(&(pair.1, pair.0)) && seen.insert(pair) {
                 found.push(Conflict {
                     kind,
-                    left: left.clone(),
-                    right: right.clone(),
+                    left: quoted(left, search),
+                    right: quoted(right, search),
                 });
             }
         }
@@ -339,19 +424,29 @@ fn conflicts(snapshot: &Snapshot, cited: &BTreeSet<&str>) -> Vec<Conflict> {
             add(ConflictKind::Stated, &link.from, &link.to);
         }
     }
-    let mut subjects: BTreeMap<String, Vec<&Fact>> = BTreeMap::new();
-    for fact in snapshot.facts.values() {
-        if let Some(subject) = &fact.subject {
-            let key = canonical_entity_key(subject);
-            subjects.entry(key).or_default().push(fact);
-        }
-    }
-    for facts in subjects.values() {
-        for a in facts.iter().filter(|a| cited.contains(a.node_id.as_str())) {
-            for b in facts.iter().filter(|b| b.node_id != a.node_id) {
-                if numbers_disagree(a, b) {
-                    add(ConflictKind::Numbers, &a.node_id, &b.node_id);
-                }
+    let subject = |fact: &Fact| fact.subject.as_deref().map(canonical_entity_key);
+    let subjects: BTreeSet<String> = snapshot
+        .facts
+        .values()
+        .filter(|fact| cited.contains(fact.node_id.as_str()))
+        .filter_map(subject)
+        .collect();
+    let candidates: Vec<(&Fact, Option<String>, Vec<Claim>)> = snapshot
+        .facts
+        .values()
+        .map(|fact| (fact, subject(fact)))
+        .filter(|(fact, subject)| {
+            cited.contains(fact.node_id.as_str())
+                || subject.as_ref().is_some_and(|key| subjects.contains(key))
+        })
+        .map(|(fact, subject)| (fact, subject, claims(&quoted(fact, search))))
+        .collect();
+    for (at, (a, a_subject, a_claims)) in candidates.iter().enumerate() {
+        for (b, b_subject, b_claims) in &candidates[at + 1..] {
+            let relevant = cited.contains(a.node_id.as_str()) || cited.contains(b.node_id.as_str());
+            let same_subject = a_subject.is_some() && a_subject == b_subject;
+            if relevant && numbers_disagree(a_claims, b_claims, same_subject) {
+                add(ConflictKind::Numbers, &a.node_id, &b.node_id);
             }
         }
     }
@@ -360,27 +455,32 @@ fn conflicts(snapshot: &Snapshot, cited: &BTreeSet<&str>) -> Vec<Conflict> {
 
 /// Finds the facts, the ways between them and the claims that disagree. Only `snapshot.facts` is
 /// cited, so nothing that had ended or was replaced can support an answer.
-pub fn reason(snapshot: &Snapshot, terms: &[String]) -> Reasoning {
-    let direct: Vec<&Fact> = ranked(snapshot.facts.values(), terms)
+pub fn reason(
+    snapshot: &Snapshot,
+    terms: &[String],
+    passages: &HashMap<String, Passage>,
+) -> Reasoning {
+    let search = &Search { terms, passages };
+    let direct: Vec<&Fact> = ranked(snapshot.facts.values(), search)
         .into_iter()
         .map(|(fact, _)| fact)
         .take(MAX_FACTS)
         .collect();
-    let paths = paths(snapshot, &direct, terms);
+    let paths = paths(snapshot, &direct, search);
     let cited: BTreeSet<&str> = direct
         .iter()
         .copied()
         .chain(paths.iter().flat_map(|path| &path.facts))
         .map(|fact| fact.node_id.as_str())
         .collect();
-    let conflicts = conflicts(snapshot, &cited);
+    let conflicts = conflicts(snapshot, &cited, search);
     let others = |known: bool| {
         let fitting = snapshot
             .left_out
             .values()
             .filter(|left| (left.why == Why::NotYetKnown) != known)
             .map(|left| &left.fact);
-        ranked(fitting, terms)
+        ranked(fitting, search)
             .into_iter()
             .filter_map(|(fact, _)| snapshot.left_out.get(&fact.node_id).cloned())
             .take(MAX_FACTS)
@@ -390,7 +490,10 @@ pub fn reason(snapshot: &Snapshot, terms: &[String]) -> Reasoning {
         conflicts,
         left_out: others(true),
         learned_later: others(false).into_iter().map(|left| left.fact).collect(),
-        direct: direct.into_iter().cloned().collect(),
+        direct: direct
+            .into_iter()
+            .map(|fact| quoted(fact, search))
+            .collect(),
         paths,
     }
 }

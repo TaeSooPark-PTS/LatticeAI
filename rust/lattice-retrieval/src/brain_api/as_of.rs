@@ -3,7 +3,7 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_base::pytext::parse_iso;
-use lattice_graph_store::as_of::{snapshot, AsOf};
+use lattice_graph_store::as_of::{passages, snapshot, AsOf};
 use lattice_graph_store::decision_store::Asker;
 use lattice_knowledge::decision::parse_day;
 use lattice_search::state::shared::{detail_response, message_response, ok_json, BrainState};
@@ -31,10 +31,12 @@ struct AskInput {
 }
 
 /// The last second of a day a person wrote. A day without a year is the latest one up to today.
+/// Tomorrow still counts, since the clock of the app keeps UTC and may be a day behind the reader.
 fn end_of_day(text: &str, today: &str) -> Option<f64> {
     let text = text.trim();
     let mut day = parse_day(text, today)?;
-    if day.as_str() > today && text.contains('월') && !text.contains('년') {
+    let start = |day: &str| parse_iso(Some(day));
+    if start(&day)? > start(today)? + DAY_SECS && text.contains('월') && !text.contains('년') {
         let year: i64 = today.get(..4)?.parse().ok()?;
         day = parse_day(&format!("{}년 {text}", year - 1), today)?;
     }
@@ -84,7 +86,8 @@ async fn ask(State(state): State<BrainState>, req: Request) -> Response {
                 workspace: &workspace,
                 person: &email,
             };
-            Ok(reason(&snapshot(conn, asker, at)?, &terms))
+            let passages = passages(conn, &terms, at)?;
+            Ok(reason(&snapshot(conn, asker, at)?, &terms, &passages))
         })
         .await;
     match found {
