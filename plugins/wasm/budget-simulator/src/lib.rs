@@ -1,3 +1,4 @@
+#[derive(Clone)]
 pub struct Month {
     pub income: i64,
     pub fixed: i64,
@@ -55,4 +56,54 @@ mod tests {
         assert_eq!(f.balances, [-2]);
         assert_eq!(f.runway_months, 0);
     }
+}
+
+pub struct Shock {
+    pub from: usize,
+    pub rate_bps: i64,
+    pub fx_ppm: i64,
+    pub subscriptions: i64,
+}
+pub fn stress(opening: i64, months: &[Month], shocks: &[Shock]) -> Option<Forecast> {
+    let mut branch = months.to_vec();
+    for shock in shocks {
+        for m in branch.get_mut(shock.from..)? {
+            m.annual_bps = m.annual_bps.checked_add(shock.rate_bps)?;
+            m.fx_ppm = m.fx_ppm.checked_add(shock.fx_ppm)?;
+            m.subscriptions = m.subscriptions.checked_add(shock.subscriptions)?;
+            if m.subscriptions < 0 {
+                return None;
+            }
+        }
+    }
+    simulate(opening, &branch)
+}
+#[test]
+fn scenario() {
+    let months = vec![
+        Month {
+            income: 0,
+            fixed: 0,
+            subscriptions: 0,
+            loan: 120000,
+            annual_bps: 0,
+            foreign: 100,
+            fx_ppm: 1000000
+        };
+        2
+    ];
+    let f = stress(
+        300,
+        &months,
+        &[Shock {
+            from: 1,
+            rate_bps: 50,
+            fx_ppm: 500000,
+            subscriptions: 1,
+        }],
+    )
+    .unwrap();
+    assert_eq!(f.balances, [200, -1]);
+    assert_eq!(f.runway_months, 1);
+    assert_eq!(simulate(300, &months).unwrap().balances, [200, 100]);
 }
