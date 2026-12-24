@@ -64,13 +64,36 @@ impl Room {
             consumed: false,
         })
     }
-    pub fn join(&mut self, mut socket: TcpStream) -> io::Result<Option<(TcpStream, TcpStream)>> {
+    pub fn join(&mut self, socket: TcpStream) -> io::Result<Option<(TcpStream, TcpStream)>> {
+        self.join_until(
+            socket,
+            std::time::Instant::now() + std::time::Duration::from_secs(10),
+        )
+    }
+    pub fn join_until(
+        &mut self,
+        mut socket: TcpStream,
+        deadline: std::time::Instant,
+    ) -> io::Result<Option<(TcpStream, TcpStream)>> {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
-        socket.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+        let read = |socket: &mut TcpStream, mut buf: &mut [u8]| -> io::Result<()> {
+            while !buf.is_empty() {
+                let remaining = deadline
+                    .checked_duration_since(std::time::Instant::now())
+                    .ok_or(io::ErrorKind::TimedOut)?;
+                socket.set_read_timeout(Some(remaining.min(std::time::Duration::from_secs(10))))?;
+                let n = socket.read(buf)?;
+                if n == 0 {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+                buf = &mut buf[n..]
+            }
+            Ok(())
+        };
         let mut header = [0; 128];
         let mut proof = [0; 64];
-        socket.read_exact(&mut header)?;
-        socket.read_exact(&mut proof)?;
+        read(&mut socket, &mut header)?;
+        read(&mut socket, &mut proof)?;
         let i = self
             .peers
             .iter()
