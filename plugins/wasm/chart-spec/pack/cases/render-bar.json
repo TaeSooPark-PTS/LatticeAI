@@ -13,20 +13,26 @@
     }
   ],
   "expect": {
-    "output": {
-      "result": [
-        {
-          "label": "서울",
-          "value": 12000.0,
-          "evidence": "p1"
-        },
-        {
-          "label": "부산",
-          "value": 9000.0,
-          "evidence": "p2"
-        }
-      ],
-      "warnings": []
+    "files": {
+      "output": {
+        "result": [
+          {
+            "label": "서울",
+            "value": 12000.0,
+            "evidence": "p1"
+          },
+          {
+            "label": "부산",
+            "value": 9000.0,
+            "evidence": "p2"
+          }
+        ],
+        "warnings": []
+      },
+      "files": {
+        "chart.png": "bar.png",
+        "chart.svg": "bar.svg"
+      }
     }
   }
 }

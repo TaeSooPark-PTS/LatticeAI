@@ -6,3 +6,5 @@ publish=false
 [dependencies]
 serde_json="1"
 png="0.17"
+[build-dependencies]
+fontdue="0.9"

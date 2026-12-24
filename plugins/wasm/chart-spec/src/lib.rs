@@ -169,6 +169,60 @@ pub fn render(points: &[Point], mark: &str) -> Option<(Value, String, Vec<u8>)> 
         svg.push_str("</g>")
     }
     svg.push_str("</svg>");
+    let atlas = include_bytes!(concat!(env!("OUT_DIR"), "/glyphs"))
+        .as_chunks::<145>()
+        .0;
+    let mut label = |center: usize, baseline: usize, text: &str, color: [u8; 3]| {
+        let glyphs = text
+            .chars()
+            .take(6)
+            .map(|c| {
+                &atlas[match c {
+                    ' '..='~' => c as usize - 32,
+                    '가'..='힣' => 95 + c as usize - '가' as usize,
+                    _ => 31,
+                }]
+            })
+            .collect::<Vec<_>>();
+        let mut left = center as i32 - glyphs.iter().map(|g| i32::from(g[0])).sum::<i32>() / 2;
+        for glyph in glyphs {
+            for (i, &a) in glyph[1..].iter().enumerate() {
+                let x = left + (i % 12) as i32;
+                let y = baseline as i32 - 10 + (i / 12) as i32;
+                if a > 0 && (0..w as i32).contains(&x) && (0..260).contains(&y) {
+                    dot(
+                        x as usize,
+                        y as usize,
+                        color.map(|v| 255 - ((255 - u16::from(v)) * u16::from(a) / 255) as u8),
+                    )
+                }
+            }
+            left += i32::from(glyph[0])
+        }
+    };
+    for i in 0..=4 {
+        let tick = max * (1. - i as f64 / 2.);
+        let s = format!("{tick:.2}");
+        label(
+            29,
+            24 + 50 * i,
+            &if s.len() > 6 {
+                format!("{tick:.0e}")
+            } else {
+                s
+            },
+            black,
+        )
+    }
+    for (i, p) in points.iter().enumerate() {
+        label(100 + i * 72, 245, p.label, teal)
+    }
+    label(100, 14, "값", teal);
+    for x in 76..88 {
+        for y in 6..14 {
+            dot(x, y, teal)
+        }
+    }
     let mut png = vec![];
     let mut encoder = png::Encoder::new(&mut png, w as u32, 260);
     encoder.set_color(png::ColorType::Rgb);
