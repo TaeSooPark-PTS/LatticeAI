@@ -11,7 +11,7 @@ pub const GRAPH_SCHEMA_VERSION: i64 = 1;
 pub const KG_SCHEMA_V2_VERSION: i64 = 2;
 pub const EMBEDDER_FINGERPRINT_KEY: &str = "embedder_fingerprint";
 
-pub const GRAPH_VISIBLE_TYPES: [&str; 24] = [
+pub const GRAPH_VISIBLE_TYPES: [&str; 25] = [
     "Computer",
     "Drive",
     "Folder",
@@ -36,6 +36,7 @@ pub const GRAPH_VISIBLE_TYPES: [&str; 24] = [
     "Meeting",
     "Organization",
     "Workflow",
+    "ActionItem",
 ];
 
 fn scope_sql(allowed: Option<&BTreeSet<String>>) -> Option<(String, Vec<String>)> {

@@ -42,6 +42,10 @@ pub const SHAREABLE_NODE_TYPES: &[&str] = &[
     "WORKFLOW",
     "AUDIO",
     "VIDEO",
+    "ACTION_ITEM",
+    "FORMULA",
+    "LEGAL_CLAUSE",
+    "COURT_CASE",
 ];
 
 pub const UNSHAREABLE_NODE_LABELS: &[&str] = &[

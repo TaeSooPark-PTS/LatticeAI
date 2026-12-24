@@ -50,6 +50,7 @@ pub const GRAPH_VISIBLE_TYPES: &[&str] = &[
     "Organization",
     "Workflow",
     "Agent",
+    "ActionItem",
 ];
 
 pub fn parent_node_id(item: &Map<String, Value>) -> String {

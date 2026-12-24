@@ -1,4 +1,4 @@
-pub const NODE_TYPES: [&str; 43] = [
+pub const NODE_TYPES: [&str; 47] = [
     "CONVERSATION",
     "MESSAGE",
     "FILE",
@@ -42,6 +42,10 @@ pub const NODE_TYPES: [&str; 43] = [
     "RELATIONSHIP",
     "AUDIO",
     "VIDEO",
+    "ACTION_ITEM",
+    "FORMULA",
+    "LEGAL_CLAUSE",
+    "COURT_CASE",
 ];
 
 pub const EDGE_TYPES: [&str; 39] = [
@@ -156,6 +160,10 @@ const LEGACY_NODE_MAP: &[(&str, &str)] = &[
     ("video", "VIDEO"),
     ("영상", "VIDEO"),
     ("동영상", "VIDEO"),
+    ("actionitem", "ACTION_ITEM"),
+    ("formula", "FORMULA"),
+    ("legalclause", "LEGAL_CLAUSE"),
+    ("courtcase", "COURT_CASE"),
 ];
 
 const LEGACY_EDGE_MAP: &[(&str, &str)] = &[
@@ -274,6 +282,9 @@ mod tests {
         assert_eq!(node_type_from_legacy("CodeFile"), "CODE_FILE");
         assert_eq!(node_type_from_legacy("SlideDeck"), "SLIDE_DECK");
         assert_eq!(node_type_from_legacy("ImageText"), "IMAGE_TEXT");
+        assert_eq!(node_type_from_legacy("ActionItem"), "ACTION_ITEM");
+        assert_eq!(node_type_from_legacy("LegalClause"), "LEGAL_CLAUSE");
+        assert_eq!(node_type_from_legacy("CourtCase"), "COURT_CASE");
     }
 
     #[test]
