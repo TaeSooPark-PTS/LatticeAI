@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::read::NodeRow;
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
-use lattice_text::korean;
+use lattice_text::korean::{self, forms};
 
 const EN_STOPWORDS: [&str; 25] = [
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on",
@@ -103,6 +103,58 @@ pub fn is_cjk(c: char) -> bool {
     ('\u{4E00}'..='\u{9FFF}').contains(&c) || ('\u{3040}'..='\u{30FF}').contains(&c)
 }
 
+/// Terms of one Korean word: its stem, the nouns inside it and its near matches.
+fn push_hangul(terms: &mut Vec<QueryTerm>, raw: String, kind: TermKind) {
+    if (raw.chars().count() < 2 && !korean::is_noun(&raw)) || korean::is_filler(&raw) {
+        return;
+    }
+    let korean::Word { stem, parts } = korean::analyze(&raw);
+    if korean::is_filler(&stem) {
+        return;
+    }
+    push_other_names(terms, &stem);
+    terms.push(QueryTerm {
+        token: stem.clone(),
+        boost: 1.10,
+        kind,
+    });
+    if stem != raw && kind == TermKind::Word {
+        terms.push(QueryTerm {
+            token: raw,
+            boost: 0.85,
+            kind: TermKind::Written,
+        });
+    }
+    terms.extend(parts.into_iter().map(|token| QueryTerm {
+        token,
+        boost: 0.95,
+        kind: TermKind::Part,
+    }));
+    let stem_chars: Vec<char> = stem.chars().collect();
+    terms.extend(stem_chars.windows(2).map(|pair| QueryTerm {
+        token: format!("ko_bi:{}{}", pair[0], pair[1]),
+        boost: 0.65,
+        kind: TermKind::Gram,
+    }));
+}
+
+fn push_other_names(terms: &mut Vec<QueryTerm>, word: &str) {
+    terms.extend(forms::other_names(word).map(|name| QueryTerm {
+        token: name.to_owned(),
+        boost: 0.90,
+        kind: TermKind::Part,
+    }));
+}
+
+/// The word around a run of Chinese characters, read in Korean.
+fn reading_around(chars: &[char], start: usize, end: usize) -> Option<String> {
+    let in_word = |c: &&char| is_hangul(**c);
+    let before = chars[..start].iter().rev().take_while(in_word).count();
+    let after = chars[end..].iter().take_while(in_word).count();
+    let word: String = chars[start - before..end + after].iter().collect();
+    forms::reading(&word)
+}
+
 fn split_camel_case(text: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
@@ -145,6 +197,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
     if text.trim().is_empty() {
         return Vec::new();
     }
+    let text = &*forms::folded(text);
     let camel_parts = split_camel_case(text);
     let lowered = text.to_lowercase();
     let chars: Vec<char> = lowered.chars().collect();
@@ -190,6 +243,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                     boost: 1.0,
                     kind: TermKind::Word,
                 });
+                push_other_names(&mut terms, part);
                 if part.len() >= 5 && part.chars().any(|ch| ch.is_ascii_alphabetic()) {
                     let pchars: Vec<char> = part.chars().collect();
                     for j in 0..pchars.len().saturating_sub(3) {
@@ -209,41 +263,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                 i += 1;
             }
             let raw: String = chars[start..i].iter().collect();
-            if (i - start < 2 && !korean::is_noun(&raw)) || korean::is_filler(&raw) {
-                continue;
-            }
-            let korean::Word { stem, parts } = korean::analyze(&raw);
-            if korean::is_filler(&stem) {
-                continue;
-            }
-            terms.push(QueryTerm {
-                token: stem.clone(),
-                boost: 1.10,
-                kind: TermKind::Word,
-            });
-            if stem != raw {
-                terms.push(QueryTerm {
-                    token: raw,
-                    boost: 0.85,
-                    kind: TermKind::Written,
-                });
-            }
-            terms.extend(parts.into_iter().map(|token| QueryTerm {
-                token,
-                boost: 0.95,
-                kind: TermKind::Part,
-            }));
-            let stem_chars: Vec<char> = stem.chars().collect();
-            if stem_chars.len() >= 2 {
-                for j in 0..stem_chars.len() - 1 {
-                    let bg: String = stem_chars[j..j + 2].iter().collect();
-                    terms.push(QueryTerm {
-                        token: format!("ko_bi:{bg}"),
-                        boost: 0.65,
-                        kind: TermKind::Gram,
-                    });
-                }
-            }
+            push_hangul(&mut terms, raw, TermKind::Word);
         } else if is_cjk(c) {
             let start = i;
             i += 1;
@@ -252,6 +272,9 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
             }
             let raw: String = chars[start..i].iter().collect();
             let cjk_chars: Vec<char> = raw.chars().collect();
+            if let Some(word) = reading_around(&chars, start, i) {
+                push_hangul(&mut terms, word, TermKind::Part);
+            }
             if !raw.is_empty() {
                 terms.push(QueryTerm {
                     token: raw,

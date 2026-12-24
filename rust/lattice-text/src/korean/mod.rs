@@ -6,6 +6,7 @@
 //! dictionary is loaded.
 
 mod compound;
+pub mod forms;
 mod syllable;
 mod tail;
 
@@ -13,7 +14,7 @@ pub use compound::is_noun;
 pub use syllable::is_hangul;
 
 /// Identifies the rules and the noun list, so that stored index rows can name what built them.
-pub const ANALYZER_VERSION: u32 = 1;
+pub const ANALYZER_VERSION: u32 = 2;
 
 /// One written word, reduced to what it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
