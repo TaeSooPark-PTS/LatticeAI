@@ -1,0 +1,16 @@
+{
+  "action": "waterfall",
+  "input": {
+    "trace": "00000000000000000000000000000001"
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "traces.pb",
+      "media_type": "application/x-protobuf"
+    }
+  ],
+  "expect": {
+    "error": "not_found"
+  }
+}

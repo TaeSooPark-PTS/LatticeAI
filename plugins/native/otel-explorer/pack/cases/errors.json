@@ -1,0 +1,239 @@
+{
+  "action": "errors",
+  "input": {
+    "bars": 5
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "traces.pb",
+      "media_type": "application/x-protobuf"
+    },
+    {
+      "slot": "files",
+      "path": "logs.pb",
+      "media_type": "application/x-protobuf"
+    },
+    {
+      "slot": "files",
+      "path": "service.log",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "errors": 5,
+      "groups": 5,
+      "items": [
+        {
+          "count": 1,
+          "examples": [
+            {
+              "file": "traces.pb",
+              "message": "GET /checkout failed with 500",
+              "span": "a00000000000001f",
+              "time": "2027-01-01T00:03:00.400Z",
+              "trace": "4bf92f3577b34da60000000000000004"
+            }
+          ],
+          "first": "2027-01-01T00:03:00.400Z",
+          "frames": [],
+          "id": "4faa7a0a86f99f22",
+          "kind": "500",
+          "last": "2027-01-01T00:03:00.400Z",
+          "message": "GET /checkout failed with 500",
+          "operations": [
+            "GET /checkout"
+          ],
+          "services": [
+            "web"
+          ],
+          "traces": 1
+        },
+        {
+          "count": 1,
+          "examples": [
+            {
+              "file": "traces.pb",
+              "message": "upstream failed",
+              "span": "a000000000000023",
+              "time": "2027-01-01T00:03:00.390Z",
+              "trace": "4bf92f3577b34da60000000000000004"
+            }
+          ],
+          "first": "2027-01-01T00:03:00.390Z",
+          "frames": [],
+          "id": "103fcf4038ff6137",
+          "kind": "error",
+          "last": "2027-01-01T00:03:00.390Z",
+          "message": "upstream failed",
+          "operations": [
+            "POST payment"
+          ],
+          "services": [
+            "web"
+          ],
+          "traces": 1
+        },
+        {
+          "count": 1,
+          "examples": [
+            {
+              "file": "traces.pb",
+              "message": "card [masked:card_number] was declined for order 7",
+              "span": "a000000000000024",
+              "time": "2027-01-01T00:03:00.300Z",
+              "trace": "4bf92f3577b34da60000000000000004"
+            }
+          ],
+          "first": "2027-01-01T00:03:00.300Z",
+          "frames": [
+            {
+              "file": "/srv/app/payment/charge.py",
+              "function": "charge",
+              "line": 41,
+              "own": true
+            },
+            {
+              "file": "/srv/app/payment/server.py",
+              "function": "handle",
+              "line": 88,
+              "own": true
+            },
+            {
+              "file": "/usr/lib/python3.12/site-packages/requests/api.py",
+              "function": "post",
+              "line": 115,
+              "own": false
+            }
+          ],
+          "id": "537b700e3e0a4c7d",
+          "kind": "payment.errors.CardDeclined",
+          "last": "2027-01-01T00:03:00.300Z",
+          "message": "card [masked:card_number] was declined for order 7",
+          "operations": [
+            "Charge"
+          ],
+          "services": [
+            "payment"
+          ],
+          "stack": "Traceback (most recent call last):\n  File \"/srv/app/payment/server.py\", line 88, in handle\n    return charge(order)\n  File \"/srv/app/payment/charge.py\", line 41, in charge\n    gateway.post(order.card)\n  File \"/usr/lib/python3.12/site-packages/requests/api.py\", line 115, in post\n    return request(\"post\", url)\npayment.errors.CardDeclined: card [masked:card_number] was declined for order 7\n",
+          "traces": 1
+        },
+        {
+          "count": 1,
+          "examples": [
+            {
+              "file": "service.log",
+              "line": 9,
+              "message": "charge failed",
+              "time": "2026-12-31T00:00:05Z"
+            }
+          ],
+          "first": "2026-12-31T00:00:05Z",
+          "frames": [],
+          "id": "bc398eb3fbf8fa92",
+          "kind": "error",
+          "last": "2026-12-31T00:00:05Z",
+          "message": "charge failed",
+          "operations": [],
+          "services": [
+            "payment"
+          ],
+          "traces": 0
+        },
+        {
+          "count": 1,
+          "examples": [
+            {
+              "file": "service.log",
+              "line": 3,
+              "message": "order 17 has no items",
+              "time": "2026-12-31T00:00:03Z"
+            }
+          ],
+          "first": "2026-12-31T00:00:03Z",
+          "frames": [
+            {
+              "file": "com/shop/Cart.java",
+              "function": "com.shop.Cart.total",
+              "line": 42,
+              "own": true
+            },
+            {
+              "file": "com/shop/Checkout.java",
+              "function": "com.shop.Checkout.run",
+              "line": 18,
+              "own": true
+            },
+            {
+              "file": "java/lang/Thread.java",
+              "function": "java.lang.Thread.run",
+              "line": 840,
+              "own": false
+            }
+          ],
+          "id": "6d216188f2dedd71",
+          "kind": "java.lang.IllegalStateException",
+          "last": "2026-12-31T00:00:03Z",
+          "message": "order 17 has no items",
+          "operations": [],
+          "services": [],
+          "stack": "app.web - request 17 failed\njava.lang.IllegalStateException: order 17 has no items\n\tat com.shop.Cart.total(Cart.java:42)\n\tat com.shop.Checkout.run(Checkout.java:18)\n\tat java.base/java.lang.Thread.run(Thread.java:840)",
+          "traces": 0
+        }
+      ],
+      "masked": [
+        {
+          "count": 4,
+          "kind": "card_number"
+        },
+        {
+          "count": 15,
+          "kind": "named"
+        }
+      ],
+      "not_grouped": 0,
+      "over_time": {
+        "bars": [
+          {
+            "errors": 2,
+            "time": "2026-12-30T21:00:00Z"
+          },
+          {
+            "errors": 3,
+            "time": "2026-12-31T21:00:00Z"
+          }
+        ],
+        "width_ms": 21600000
+      },
+      "source_links": true,
+      "sources": [
+        {
+          "file": "traces.pb",
+          "format": "otlp_protobuf",
+          "logs": 0,
+          "metrics": 0,
+          "spans": 24,
+          "unreadable": 0
+        },
+        {
+          "file": "logs.pb",
+          "format": "otlp_protobuf",
+          "logs": 10,
+          "metrics": 0,
+          "spans": 0,
+          "unreadable": 0
+        },
+        {
+          "file": "service.log",
+          "format": "json_lines",
+          "logs": 6,
+          "metrics": 0,
+          "spans": 0,
+          "unreadable": 0
+        }
+      ]
+    }
+  }
+}

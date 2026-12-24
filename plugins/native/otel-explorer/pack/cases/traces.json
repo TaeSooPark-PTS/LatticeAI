@@ -1,0 +1,154 @@
+{
+  "action": "traces",
+  "input": {
+    "limit": 2,
+    "operations": 3,
+    "bars": 5
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "traces.pb",
+      "media_type": "application/x-protobuf"
+    }
+  ],
+  "expect": {
+    "output": {
+      "calls": [
+        {
+          "calls": 4,
+          "failed": 0,
+          "from": "web",
+          "p95_ms": 30.0,
+          "to": "cart"
+        },
+        {
+          "calls": 4,
+          "failed": 1,
+          "from": "web",
+          "p95_ms": 330.0,
+          "to": "payment"
+        }
+      ],
+      "items": [
+        {
+          "complete": true,
+          "failed": 3,
+          "ms": 400.0,
+          "name": "GET /checkout",
+          "service": "web",
+          "services": [
+            "cart",
+            "payment",
+            "web"
+          ],
+          "spans": 6,
+          "start": "2027-01-01T00:03:00Z",
+          "trace": "4bf92f3577b34da60000000000000004"
+        },
+        {
+          "complete": true,
+          "failed": 0,
+          "ms": 120.0,
+          "name": "GET /checkout",
+          "service": "web",
+          "services": [
+            "cart",
+            "payment",
+            "web"
+          ],
+          "spans": 6,
+          "start": "2027-01-01T00:00:00Z",
+          "trace": "4bf92f3577b34da60000000000000001"
+        }
+      ],
+      "masked": [
+        {
+          "count": 2,
+          "kind": "card_number"
+        },
+        {
+          "count": 8,
+          "kind": "named"
+        }
+      ],
+      "matching": 4,
+      "operations": [
+        {
+          "calls": 4,
+          "failed": 1,
+          "kind": "server",
+          "max_ms": 400.0,
+          "name": "GET /checkout",
+          "p50_ms": 120.0,
+          "p95_ms": 400.0,
+          "p99_ms": 400.0,
+          "service": "web",
+          "total_ms": 760.0
+        },
+        {
+          "calls": 4,
+          "failed": 1,
+          "kind": "client",
+          "max_ms": 340.0,
+          "name": "POST payment",
+          "p50_ms": 60.0,
+          "p95_ms": 340.0,
+          "p99_ms": 340.0,
+          "service": "web",
+          "total_ms": 520.0
+        },
+        {
+          "calls": 4,
+          "failed": 1,
+          "kind": "server",
+          "max_ms": 330.0,
+          "name": "Charge",
+          "p50_ms": 50.0,
+          "p95_ms": 330.0,
+          "p99_ms": 330.0,
+          "service": "payment",
+          "total_ms": 480.0
+        }
+      ],
+      "over_time": {
+        "bars": [
+          {
+            "failed": 0,
+            "time": "2027-01-01T00:00:00Z",
+            "traces": 1
+          },
+          {
+            "failed": 0,
+            "time": "2027-01-01T00:01:00Z",
+            "traces": 1
+          },
+          {
+            "failed": 0,
+            "time": "2027-01-01T00:02:00Z",
+            "traces": 1
+          },
+          {
+            "failed": 1,
+            "time": "2027-01-01T00:03:00Z",
+            "traces": 1
+          }
+        ],
+        "width_ms": 60000
+      },
+      "repeated": 0,
+      "sources": [
+        {
+          "file": "traces.pb",
+          "format": "otlp_protobuf",
+          "logs": 0,
+          "metrics": 0,
+          "spans": 24,
+          "unreadable": 0
+        }
+      ],
+      "spans": 24,
+      "traces": 4
+    }
+  }
+}

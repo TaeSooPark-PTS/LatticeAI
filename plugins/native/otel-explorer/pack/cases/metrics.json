@@ -1,0 +1,123 @@
+{
+  "action": "metrics",
+  "input": {
+    "name": "http.server.requests",
+    "group_by": [
+      "service.name"
+    ],
+    "bars": 5
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "metrics.pb",
+      "media_type": "application/x-protobuf"
+    }
+  ],
+  "expect": {
+    "output": {
+      "description": "Requests that were answered",
+      "groups": [
+        {
+          "group": {
+            "service.name": "web"
+          },
+          "over_time": {
+            "bars": [
+              {
+                "per_second": 0.166666666667,
+                "time": "2027-01-01T00:01:00Z",
+                "value": 10.0
+              },
+              {
+                "per_second": 0.333333333333,
+                "time": "2027-01-01T00:02:00Z",
+                "value": 20.0
+              },
+              {
+                "per_second": 0.5,
+                "time": "2027-01-01T00:03:00Z",
+                "value": 30.0
+              },
+              {
+                "per_second": 0.0833333333333,
+                "time": "2027-01-01T00:04:00Z",
+                "value": 5.0
+              },
+              {
+                "per_second": 0.333333333333,
+                "time": "2027-01-01T00:05:00Z",
+                "value": 20.0
+              }
+            ],
+            "width_ms": 60000
+          },
+          "series": 1,
+          "total": {
+            "per_second": 0.283333333333,
+            "value": 85.0
+          }
+        },
+        {
+          "group": {
+            "service.name": "payment"
+          },
+          "over_time": {
+            "bars": [
+              {
+                "per_second": 0.0166666666667,
+                "time": "2027-01-01T00:01:00Z",
+                "value": 1.0
+              },
+              {
+                "per_second": 0.0166666666667,
+                "time": "2027-01-01T00:02:00Z",
+                "value": 1.0
+              },
+              {
+                "per_second": 0.0166666666667,
+                "time": "2027-01-01T00:03:00Z",
+                "value": 1.0
+              },
+              {
+                "per_second": 0.0166666666667,
+                "time": "2027-01-01T00:04:00Z",
+                "value": 1.0
+              },
+              {
+                "per_second": 0.0166666666667,
+                "time": "2027-01-01T00:05:00Z",
+                "value": 1.0
+              }
+            ],
+            "width_ms": 60000
+          },
+          "series": 1,
+          "total": {
+            "per_second": 0.0166666666667,
+            "value": 5.0
+          }
+        }
+      ],
+      "groups_left_out": 0,
+      "kind": "counter",
+      "masked": [],
+      "name": "http.server.requests",
+      "points": 10,
+      "restarts": 1,
+      "series": 2,
+      "shows": "increase",
+      "sources": [
+        {
+          "file": "metrics.pb",
+          "format": "otlp_protobuf",
+          "logs": 0,
+          "metrics": 7,
+          "spans": 0,
+          "unreadable": 0
+        }
+      ],
+      "unit": "{request}"
+    }
+  }
+}

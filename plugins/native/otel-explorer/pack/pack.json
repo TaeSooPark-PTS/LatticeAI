@@ -1,0 +1,2955 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "otel-explorer",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Traces, logs and metrics",
+    "ko": "추적, 로그, 지표 탐색기"
+  },
+  "description": {
+    "en": "Explores OpenTelemetry data and logs on this computer: traces as waterfalls, errors in groups with their source code, metrics and logs. Secrets are hidden first, and nothing is sent anywhere.",
+    "ko": "OpenTelemetry 데이터와 로그를 이 컴퓨터 안에서 살펴봅니다. 추적 워터폴, 소스 코드와 연결된 오류 묶음, 지표와 로그 검색을 제공하며 비밀 값은 먼저 가리고 아무것도 밖으로 보내지 않습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 768,
+    "timeout_ms": 1900000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "graph": true,
+    "native": {
+      "loopback": true
+    }
+  },
+  "actions": [
+    {
+      "name": "traces",
+      "title": {
+        "en": "Find traces",
+        "ko": "추적 찾기"
+      },
+      "description": {
+        "en": "Lists traces with their duration and failures, the slowest operations, and which service calls which.",
+        "ko": "추적의 소요 시간과 실패, 느린 작업, 서비스 사이의 호출 관계를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "properties": {
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "maxItems": 100,
+                "description": "Only these services; all when left out."
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "Start, as 2026-01-31T09:00:00 or milliseconds since 1970. A time without a zone is in the zone of the user."
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "End, which does not belong to it any more."
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "op": {
+                      "enum": [
+                        "is",
+                        "is_not",
+                        "contains",
+                        "exists",
+                        "gt",
+                        "lt"
+                      ],
+                      "default": "is"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32,
+                "description": "Conditions on attributes of the record or its service; all have to hold."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What part of the data to look at."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Part of the name of a span."
+          },
+          "failed": {
+            "type": "boolean",
+            "default": false,
+            "description": "Only traces with a failed span."
+          },
+          "min_ms": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "order": {
+            "enum": [
+              "slowest",
+              "newest",
+              "oldest",
+              "failed",
+              "spans"
+            ],
+            "default": "slowest"
+          },
+          "skip": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 50
+          },
+          "operations": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 50
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 60,
+            "description": "Largest number of bars over time."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "empty",
+                    "text",
+                    "json",
+                    "json_lines",
+                    "otlp_json",
+                    "otlp_protobuf"
+                  ]
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "logs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "metrics": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unreadable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lines or messages that are damaged."
+                },
+                "cut_off": {
+                  "type": "boolean",
+                  "description": "The file ends in the middle of its compressed data."
+                }
+              },
+              "required": [
+                "file",
+                "format",
+                "spans",
+                "logs",
+                "metrics",
+                "unreadable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Secrets that were hidden, by kind."
+          },
+          "spans": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "repeated": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Spans that are in the files more than once."
+          },
+          "traces": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "matching": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "trace": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": "string"
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "In UTC."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ms": {
+                  "type": "number"
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "complete": {
+                  "type": "boolean",
+                  "description": "False when the span that everything started with is missing."
+                }
+              },
+              "required": [
+                "trace",
+                "name",
+                "service",
+                "start",
+                "ms",
+                "spans",
+                "failed",
+                "services",
+                "complete"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "service": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "total_ms": {
+                  "type": "number"
+                },
+                "p50_ms": {
+                  "type": "number"
+                },
+                "p95_ms": {
+                  "type": "number"
+                },
+                "p99_ms": {
+                  "type": "number"
+                },
+                "max_ms": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "service",
+                "name",
+                "kind",
+                "calls",
+                "failed",
+                "total_ms",
+                "p50_ms",
+                "p95_ms",
+                "p99_ms",
+                "max_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p95_ms": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "calls",
+                "failed",
+                "p95_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "over_time": {
+            "type": "object",
+            "properties": {
+              "width_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bars": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "In UTC."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "traces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "failed": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "traces",
+                    "failed"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Bars without anything in them are left out."
+              }
+            },
+            "required": [
+              "width_ms",
+              "bars"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "sources",
+          "masked",
+          "spans",
+          "repeated",
+          "traces",
+          "matching",
+          "items",
+          "operations",
+          "calls",
+          "over_time"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/x-protobuf",
+            "application/octet-stream",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/gzip",
+            "application/x-gzip",
+            "text/plain",
+            "text/x-log",
+            "text/csv"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "waterfall",
+      "title": {
+        "en": "Show a trace",
+        "ko": "추적 워터폴 보기"
+      },
+      "description": {
+        "en": "Shows the spans of one trace as a tree with their times, the path that the end waited for, their logs, and a picture.",
+        "ko": "한 추적의 구간을 시간과 함께 나무 모양으로 보여 주고, 끝나기까지 기다린 경로와 관련 로그, 그림을 함께 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "trace": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 32,
+            "description": "Id of a trace. Without it, a failed or else the slowest one."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 1000,
+            "description": "Largest number of spans in the answer."
+          },
+          "logs": {
+            "type": "boolean",
+            "default": true,
+            "description": "Also the logs of the trace."
+          },
+          "picture": {
+            "type": "boolean",
+            "default": true,
+            "description": "Also a picture as SVG."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "empty",
+                    "text",
+                    "json",
+                    "json_lines",
+                    "otlp_json",
+                    "otlp_protobuf"
+                  ]
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "logs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "metrics": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unreadable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lines or messages that are damaged."
+                },
+                "cut_off": {
+                  "type": "boolean",
+                  "description": "The file ends in the middle of its compressed data."
+                }
+              },
+              "required": [
+                "file",
+                "format",
+                "spans",
+                "logs",
+                "metrics",
+                "unreadable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Secrets that were hidden, by kind."
+          },
+          "trace": {
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "In UTC."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ms": {
+            "type": "number"
+          },
+          "span_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "self_ms": {
+                  "type": "number",
+                  "description": "Time in which no child was running."
+                },
+                "critical_ms": {
+                  "type": "number",
+                  "description": "Time that the end waited for this service."
+                }
+              },
+              "required": [
+                "name",
+                "spans",
+                "failed",
+                "self_ms",
+                "critical_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "spans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "depth": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "name": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "start_ms": {
+                  "type": "number"
+                },
+                "ms": {
+                  "type": "number"
+                },
+                "self_ms": {
+                  "type": "number"
+                },
+                "critical_ms": {
+                  "type": "number"
+                },
+                "failed": {
+                  "type": "boolean"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "hidden": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Children that are not shown."
+                },
+                "attributes": {
+                  "type": "object"
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at_ms": {
+                        "type": "number"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "attributes": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "at_ms",
+                      "name",
+                      "attributes"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "trace": {
+                        "type": "string"
+                      },
+                      "span": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "trace",
+                      "span"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string",
+                      "description": "Id of the symbol or file in the knowledge graph."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "start_line": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_line": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "same_parts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "How many folders of the path are the same, with the file itself."
+                    },
+                    "uncertain": {
+                      "type": "boolean",
+                      "description": "Another file fits as well."
+                    }
+                  },
+                  "required": [
+                    "node",
+                    "title",
+                    "path",
+                    "line",
+                    "same_parts"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "depth",
+                "name",
+                "service",
+                "kind",
+                "start_ms",
+                "ms",
+                "self_ms",
+                "critical_ms",
+                "failed",
+                "attributes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every parent before its children."
+          },
+          "critical_path": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "span": {
+                  "type": "string"
+                },
+                "from_ms": {
+                  "type": "number"
+                },
+                "to_ms": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "span",
+                "from_ms",
+                "to_ms"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "problems": {
+            "type": "object",
+            "properties": {
+              "missing_parents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "circles": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "repeated": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "clock_skew_ms": {
+                "type": "number",
+                "description": "The clocks of two computers differ by at least so much."
+              },
+              "not_shown": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "without_details": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "missing_parents",
+              "circles",
+              "repeated",
+              "clock_skew_ms",
+              "not_shown",
+              "without_details"
+            ],
+            "additionalProperties": false
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at_ms": {
+                  "type": "number"
+                },
+                "level": {
+                  "enum": [
+                    "unknown",
+                    "trace",
+                    "debug",
+                    "info",
+                    "warn",
+                    "error",
+                    "fatal"
+                  ]
+                },
+                "service": {
+                  "type": "string"
+                },
+                "span": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at_ms",
+                "level",
+                "service",
+                "span",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "source_links": {
+            "type": "boolean",
+            "description": "False when the graph could not be asked for source code."
+          }
+        },
+        "required": [
+          "sources",
+          "masked",
+          "trace",
+          "start",
+          "ms",
+          "span_count",
+          "failed",
+          "services",
+          "spans",
+          "critical_path",
+          "problems",
+          "logs",
+          "source_links"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/x-protobuf",
+            "application/octet-stream",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/gzip",
+            "application/x-gzip",
+            "text/plain",
+            "text/x-log",
+            "text/csv"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "errors",
+      "title": {
+        "en": "Group errors",
+        "ko": "오류 묶어 보기"
+      },
+      "description": {
+        "en": "Puts errors out of spans and logs into groups by their kind and place in the program, and links them to the source code in the knowledge graph.",
+        "ko": "구간과 로그의 오류를 종류와 코드 위치에 따라 묶고 지식 그래프의 소스 코드와 연결합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "properties": {
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "maxItems": 100,
+                "description": "Only these services; all when left out."
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "Start, as 2026-01-31T09:00:00 or milliseconds since 1970. A time without a zone is in the zone of the user."
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "End, which does not belong to it any more."
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "op": {
+                      "enum": [
+                        "is",
+                        "is_not",
+                        "contains",
+                        "exists",
+                        "gt",
+                        "lt"
+                      ],
+                      "default": "is"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32,
+                "description": "Conditions on attributes of the record or its service; all have to hold."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What part of the data to look at."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Part of the kind, message or stack trace."
+          },
+          "order": {
+            "enum": [
+              "frequent",
+              "newest",
+              "new"
+            ],
+            "default": "frequent",
+            "description": "`new` puts errors first that were first seen last."
+          },
+          "skip": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "default": 50
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 60,
+            "description": "Largest number of bars over time."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "empty",
+                    "text",
+                    "json",
+                    "json_lines",
+                    "otlp_json",
+                    "otlp_protobuf"
+                  ]
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "logs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "metrics": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unreadable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lines or messages that are damaged."
+                },
+                "cut_off": {
+                  "type": "boolean",
+                  "description": "The file ends in the middle of its compressed data."
+                }
+              },
+              "required": [
+                "file",
+                "format",
+                "spans",
+                "logs",
+                "metrics",
+                "unreadable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Secrets that were hidden, by kind."
+          },
+          "errors": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "traces": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "first": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "In UTC."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "last": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "In UTC."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "frames": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "function": {
+                        "type": "string"
+                      },
+                      "own": {
+                        "type": "boolean",
+                        "description": "False for code of libraries."
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "node": {
+                            "type": "string",
+                            "description": "Id of the symbol or file in the knowledge graph."
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "start_line": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "end_line": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "same_parts": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many folders of the path are the same, with the file itself."
+                          },
+                          "uncertain": {
+                            "type": "boolean",
+                            "description": "Another file fits as well."
+                          }
+                        },
+                        "required": [
+                          "node",
+                          "title",
+                          "path",
+                          "line",
+                          "same_parts"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "line",
+                      "function",
+                      "own"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "trace": {
+                        "type": "string"
+                      },
+                      "span": {
+                        "type": "string"
+                      },
+                      "time": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "In UTC."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "time",
+                      "message",
+                      "file"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "stack": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "message",
+                "count",
+                "traces",
+                "services",
+                "operations",
+                "first",
+                "last",
+                "frames",
+                "examples"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "not_grouped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "over_time": {
+            "type": "object",
+            "properties": {
+              "width_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bars": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "In UTC."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "errors": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Bars without anything in them are left out."
+              }
+            },
+            "required": [
+              "width_ms",
+              "bars"
+            ],
+            "additionalProperties": false
+          },
+          "source_links": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sources",
+          "masked",
+          "errors",
+          "groups",
+          "items",
+          "not_grouped",
+          "over_time",
+          "source_links"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/x-protobuf",
+            "application/octet-stream",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/gzip",
+            "application/x-gzip",
+            "text/plain",
+            "text/x-log",
+            "text/csv"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "metrics",
+      "title": {
+        "en": "Look at metrics",
+        "ko": "지표 보기"
+      },
+      "description": {
+        "en": "Lists all metrics, or turns one into series over time with sums, rates and quantiles. Restarts of programs are taken into account.",
+        "ko": "모든 지표를 나열하거나 한 지표를 합계, 초당 값, 분위수와 함께 시간별로 보여 줍니다. 프로그램 재시작도 반영합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "properties": {
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "maxItems": 100,
+                "description": "Only these services; all when left out."
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "Start, as 2026-01-31T09:00:00 or milliseconds since 1970. A time without a zone is in the zone of the user."
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "End, which does not belong to it any more."
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "op": {
+                      "enum": [
+                        "is",
+                        "is_not",
+                        "contains",
+                        "exists",
+                        "gt",
+                        "lt"
+                      ],
+                      "default": "is"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32,
+                "description": "Conditions on attributes of the record or its service; all have to hold."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What part of the data to look at."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Lists all metrics when left out."
+          },
+          "group_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 8,
+            "description": "Attributes of the points or of the service."
+          },
+          "quantiles": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "maxItems": 10,
+            "default": [
+              0.5,
+              0.95,
+              0.99
+            ]
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 60,
+            "description": "Largest number of bars over time."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "enum": [
+                        "empty",
+                        "text",
+                        "json",
+                        "json_lines",
+                        "otlp_json",
+                        "otlp_protobuf"
+                      ]
+                    },
+                    "spans": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "logs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "metrics": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "unreadable": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Lines or messages that are damaged."
+                    },
+                    "cut_off": {
+                      "type": "boolean",
+                      "description": "The file ends in the middle of its compressed data."
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "format",
+                    "spans",
+                    "logs",
+                    "metrics",
+                    "unreadable"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "masked": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Secrets that were hidden, by kind."
+              },
+              "metrics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "gauge",
+                        "counter",
+                        "up_down_counter",
+                        "histogram",
+                        "exponential_histogram",
+                        "summary"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "attributes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "series": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "first": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "In UTC."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "In UTC."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "unit",
+                    "description",
+                    "services",
+                    "attributes",
+                    "series",
+                    "points",
+                    "first",
+                    "last"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "sources",
+              "masked",
+              "metrics"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "enum": [
+                        "empty",
+                        "text",
+                        "json",
+                        "json_lines",
+                        "otlp_json",
+                        "otlp_protobuf"
+                      ]
+                    },
+                    "spans": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "logs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "metrics": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "unreadable": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Lines or messages that are damaged."
+                    },
+                    "cut_off": {
+                      "type": "boolean",
+                      "description": "The file ends in the middle of its compressed data."
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "format",
+                    "spans",
+                    "logs",
+                    "metrics",
+                    "unreadable"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "masked": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Secrets that were hidden, by kind."
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "gauge",
+                  "counter",
+                  "up_down_counter",
+                  "histogram",
+                  "exponential_histogram",
+                  "summary"
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "shows": {
+                "enum": [
+                  "average",
+                  "increase",
+                  "sum"
+                ],
+                "description": "What `value` stands for."
+              },
+              "points": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "series": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "group": {
+                      "type": "object"
+                    },
+                    "series": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "description": "A number, or null when it is not finite."
+                        },
+                        "per_second": {
+                          "description": "A number, or null when it is not finite."
+                        },
+                        "min": {
+                          "description": "A number, or null when it is not finite."
+                        },
+                        "max": {
+                          "description": "A number, or null when it is not finite."
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "average": {
+                          "description": "A number, or null when it is not finite."
+                        },
+                        "quantiles": {
+                          "type": "object",
+                          "description": "Estimated from the buckets, such as p95."
+                        }
+                      },
+                      "required": [
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "over_time": {
+                      "type": "object",
+                      "properties": {
+                        "width_ms": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "bars": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "time": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "In UTC."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "value": {
+                                "description": "A number, or null when it is not finite."
+                              },
+                              "per_second": {
+                                "description": "A number, or null when it is not finite."
+                              },
+                              "min": {
+                                "description": "A number, or null when it is not finite."
+                              },
+                              "max": {
+                                "description": "A number, or null when it is not finite."
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "average": {
+                                "description": "A number, or null when it is not finite."
+                              },
+                              "quantiles": {
+                                "type": "object",
+                                "description": "Estimated from the buckets, such as p95."
+                              }
+                            },
+                            "required": [
+                              "time",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Bars without anything in them are left out."
+                        }
+                      },
+                      "required": [
+                        "width_ms",
+                        "bars"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "group",
+                    "series",
+                    "total",
+                    "over_time"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "groups_left_out": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "restarts": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "sources",
+              "masked",
+              "name",
+              "kind",
+              "unit",
+              "description",
+              "shows",
+              "points",
+              "series",
+              "groups",
+              "groups_left_out",
+              "restarts"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/x-protobuf",
+            "application/octet-stream",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/gzip",
+            "application/x-gzip",
+            "text/plain",
+            "text/x-log",
+            "text/csv"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "logs",
+      "title": {
+        "en": "Search logs",
+        "ko": "로그 검색"
+      },
+      "description": {
+        "en": "Searches logs by text, level, time, service or trace, and shows which kinds of messages there are and how many over time.",
+        "ko": "로그를 글자, 수준, 시간, 서비스, 추적으로 찾고 메시지 유형과 시간별 개수를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "properties": {
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "maxItems": 100,
+                "description": "Only these services; all when left out."
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "Start, as 2026-01-31T09:00:00 or milliseconds since 1970. A time without a zone is in the zone of the user."
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "End, which does not belong to it any more."
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "op": {
+                      "enum": [
+                        "is",
+                        "is_not",
+                        "contains",
+                        "exists",
+                        "gt",
+                        "lt"
+                      ],
+                      "default": "is"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32,
+                "description": "Conditions on attributes of the record or its service; all have to hold."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What part of the data to look at."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "regex": {
+            "type": "boolean",
+            "default": false
+          },
+          "match_case": {
+            "type": "boolean",
+            "default": false
+          },
+          "level": {
+            "enum": [
+              "trace",
+              "debug",
+              "info",
+              "warn",
+              "error",
+              "fatal"
+            ],
+            "description": "This level and all above it."
+          },
+          "trace": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 32,
+            "description": "Id of a trace in hexadecimal digits."
+          },
+          "span": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16
+          },
+          "order": {
+            "enum": [
+              "newest",
+              "oldest"
+            ],
+            "default": "newest"
+          },
+          "skip": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 100
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 60,
+            "description": "Largest number of bars over time."
+          },
+          "patterns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "default": 20,
+            "description": "Kinds of messages to show."
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 16,
+            "description": "Attributes whose values are counted."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "empty",
+                    "text",
+                    "json",
+                    "json_lines",
+                    "otlp_json",
+                    "otlp_protobuf"
+                  ]
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "logs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "metrics": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unreadable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lines or messages that are damaged."
+                },
+                "cut_off": {
+                  "type": "boolean",
+                  "description": "The file ends in the middle of its compressed data."
+                }
+              },
+              "required": [
+                "file",
+                "format",
+                "spans",
+                "logs",
+                "metrics",
+                "unreadable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Secrets that were hidden, by kind."
+          },
+          "records": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "matching": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "In UTC."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "level": {
+                  "enum": [
+                    "unknown",
+                    "trace",
+                    "debug",
+                    "info",
+                    "warn",
+                    "error",
+                    "fatal"
+                  ]
+                },
+                "service": {
+                  "type": "string"
+                },
+                "logger": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "attributes": {
+                  "type": "object"
+                },
+                "trace": {
+                  "type": "string"
+                },
+                "span": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "0 when the file has no lines."
+                }
+              },
+              "required": [
+                "time",
+                "level",
+                "service",
+                "logger",
+                "message",
+                "attributes",
+                "file",
+                "line"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "Fewer rows than wanted fit into the answer."
+          },
+          "levels": {
+            "type": "object",
+            "properties": {
+              "unknown": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "trace": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "debug": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "info": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "warn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "error": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "fatal": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "value",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "facets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "records": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "values",
+                "records"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "shape": {
+                  "type": "string"
+                },
+                "level": {
+                  "enum": [
+                    "unknown",
+                    "trace",
+                    "debug",
+                    "info",
+                    "warn",
+                    "error",
+                    "fatal"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "first": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "In UTC."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "last": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "In UTC."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "example": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "shape",
+                "level",
+                "count",
+                "first",
+                "last",
+                "example"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "over_time": {
+            "type": "object",
+            "properties": {
+              "width_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bars": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "In UTC."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "warnings": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "errors": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "count",
+                    "warnings",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Bars without anything in them are left out."
+              }
+            },
+            "required": [
+              "width_ms",
+              "bars"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "sources",
+          "masked",
+          "records",
+          "matching",
+          "items",
+          "cut",
+          "levels",
+          "services",
+          "facets",
+          "patterns",
+          "over_time"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/x-protobuf",
+            "application/octet-stream",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/gzip",
+            "application/x-gzip",
+            "text/plain",
+            "text/x-log",
+            "text/csv"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Save without secrets",
+        "ko": "비밀 값 없이 저장"
+      },
+      "description": {
+        "en": "Writes a copy as OTLP JSON lines, which other OpenTelemetry tools read. Secrets are hidden in it.",
+        "ko": "다른 OpenTelemetry 도구가 읽는 OTLP JSON 줄 형식으로 사본을 만듭니다. 비밀 값은 가려집니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "object",
+            "properties": {
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "maxItems": 100,
+                "description": "Only these services; all when left out."
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "Start, as 2026-01-31T09:00:00 or milliseconds since 1970. A time without a zone is in the zone of the user."
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ],
+                "description": "End, which does not belong to it any more."
+              },
+              "attributes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "op": {
+                      "enum": [
+                        "is",
+                        "is_not",
+                        "contains",
+                        "exists",
+                        "gt",
+                        "lt"
+                      ],
+                      "default": "is"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32,
+                "description": "Conditions on attributes of the record or its service; all have to hold."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What part of the data to look at."
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "traces",
+                "logs",
+                "metrics"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "default": [
+              "traces",
+              "logs",
+              "metrics"
+            ]
+          },
+          "trace": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 32,
+            "description": "Id of a trace in hexadecimal digits."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "default": "telemetry",
+            "description": "Name of the new file, without its ending."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "empty",
+                    "text",
+                    "json",
+                    "json_lines",
+                    "otlp_json",
+                    "otlp_protobuf"
+                  ]
+                },
+                "spans": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "logs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "metrics": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unreadable": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lines or messages that are damaged."
+                },
+                "cut_off": {
+                  "type": "boolean",
+                  "description": "The file ends in the middle of its compressed data."
+                }
+              },
+              "required": [
+                "file",
+                "format",
+                "spans",
+                "logs",
+                "metrics",
+                "unreadable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Secrets that were hidden, by kind."
+          },
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "sources",
+          "masked",
+          "items",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/x-protobuf",
+            "application/octet-stream",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/gzip",
+            "application/x-gzip",
+            "text/plain",
+            "text/x-log",
+            "text/csv"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "collect",
+      "title": {
+        "en": "Receive telemetry",
+        "ko": "텔레메트리 받기"
+      },
+      "description": {
+        "en": "Listens for some time on this computer only and takes what programs send with their OpenTelemetry exporters over HTTP. The result is a file for the other actions.",
+        "ko": "정해진 시간 동안 이 컴퓨터 안에서만 기다리며 프로그램이 OpenTelemetry HTTP로 보내는 데이터를 받습니다. 결과 파일을 다른 동작에서 엽니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535,
+            "default": 4318,
+            "description": "0 takes any free port."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800,
+            "default": 60
+          },
+          "idle_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800,
+            "description": "Ends after so long without a message, once there was one."
+          },
+          "most_mib": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "default": 256
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "default": "collected"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ended": {
+            "enum": [
+              "time",
+              "idle",
+              "full"
+            ]
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "messages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "spans": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "logs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "metrics": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "masked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Secrets that were hidden, by kind."
+          }
+        },
+        "required": [
+          "addresses",
+          "ended",
+          "seconds",
+          "messages",
+          "refused",
+          "spans",
+          "logs",
+          "metrics",
+          "services",
+          "bytes",
+          "masked"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": []
+    }
+  ]
+}
