@@ -3,7 +3,6 @@
 mod common;
 
 use std::io::Write;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -47,10 +46,16 @@ impl Rogue {
     }
 }
 
+#[cfg(unix)]
 fn is_alive(process: u32) -> bool {
-    Path::new("/proc").join(process.to_string()).exists()
+    Command::new("kill")
+        .args(["-0", &process.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
+#[cfg(unix)]
 fn wait_until(what: impl Fn() -> bool) -> bool {
     let limit = Instant::now() + Duration::from_secs(20);
     while Instant::now() < limit {
@@ -335,7 +340,7 @@ fn many_runs_share_the_places_and_all_finish() -> Checked {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn the_process_ends_when_idle_and_starts_again() -> Checked {
     let mut run = Rogue::new()?;
@@ -353,7 +358,7 @@ fn the_process_ends_when_idle_and_starts_again() -> Checked {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn a_killed_process_fails_its_runs_and_is_replaced() -> Checked {
     let run = Rogue::new()?;
@@ -385,7 +390,7 @@ fn the_process_gets_no_environment_and_no_new_rights() -> Checked {
     let run = Rogue::new()?;
     assert_eq!(code(run.run("behave")?), None);
     let process = run.host.process_id().ok_or("no process")?;
-    let folder = Path::new("/proc").join(process.to_string());
+    let folder = std::path::Path::new("/proc").join(process.to_string());
     let status = std::fs::read_to_string(folder.join("status"))?;
     assert!(status.contains("NoNewPrivs:\t1"));
     let environment = std::fs::read(folder.join("environ")).unwrap_or_default();

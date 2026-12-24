@@ -109,9 +109,15 @@ impl Brain {
         query_fenced(&self.reader, MODEL, DIM, &query(vector), 5, scope)
     }
 
+    /// The key of the cached index, whose path is the one SQLite resolved.
+    fn key(&self) -> GraphKey {
+        let path = self.reader.path().unwrap();
+        (path.into(), MODEL.to_string(), DIM)
+    }
+
     /// Waits until no catch-up holds the index any more.
     fn rest(&self) {
-        let key = (self.dir.path().join("kg.sqlite"), MODEL.to_string(), DIM);
+        let key = self.key();
         let entry = crate::hnsw::cache().checkout(&key).entry;
         let deadline = Instant::now() + Duration::from_secs(60);
         while entry.catching_up.load(std::sync::atomic::Ordering::Acquire) {
@@ -203,7 +209,7 @@ fn more_missing_rows_than_one_reader_scores_is_reported_as_pending() {
     brain.fill("w1", LARGE);
     let _ = brain.read(&axis(0), "w1");
     brain.settle();
-    let key = (brain.dir.path().join("kg.sqlite"), MODEL.to_string(), DIM);
+    let key = brain.key();
     let entry = crate::hnsw::cache().checkout(&key).entry;
     entry
         .catching_up
@@ -246,7 +252,7 @@ fn a_held_index_makes_the_reader_scan_instead_of_waiting() {
     let brain = brain();
     brain.fill("w1", 10);
     brain.read(&axis(0), "w1").unwrap();
-    let key = (brain.dir.path().join("kg.sqlite"), MODEL.to_string(), DIM);
+    let key = brain.key();
     let entry = crate::hnsw::cache().checkout(&key).entry;
     let _held = entry.write();
     let started = Instant::now();

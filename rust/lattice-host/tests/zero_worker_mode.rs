@@ -114,14 +114,29 @@ async fn auto_defers_python_resolution_until_a_worker_request() {
     supervisor.stop().await;
 }
 
+/// A free port outside the range of outgoing connections, with none of the other tests near it,
+/// because the worker takes the next one.
+#[cfg(unix)]
+fn lonely_port() -> u16 {
+    const APART: u16 = 32;
+    const BLOCKS: u16 = 350;
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    let first = u16::try_from(std::process::id() % u32::from(BLOCKS)).unwrap();
+    loop {
+        let step = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        assert!(step < BLOCKS, "no free port");
+        let port = 20_000 + (first + step) % BLOCKS * APART;
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+}
+
 #[cfg(unix)]
 fn lazy_supervisor(dir: &std::path::Path, idle: std::time::Duration) -> Supervisor {
     let exe = std::env::current_exe().unwrap();
     std::os::unix::fs::symlink(&exe, dir.join("worker-test")).unwrap();
-    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = socket.local_addr().unwrap().port();
-    drop(socket);
-    let mut config = SupervisorConfig::new(port);
+    let mut config = SupervisorConfig::new(lonely_port());
     config.worker_idle = Some(idle);
     let probe = StaticProbe::new()
         .with_env("LATTICEAI_EMBEDDING_PROVIDER", "hash")
