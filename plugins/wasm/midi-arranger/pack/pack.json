@@ -117,7 +117,9 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "audio/midi",
+            "audio/x-midi"
           ],
           "required": true
         }
@@ -168,7 +170,9 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "audio/midi",
+            "audio/x-midi"
           ],
           "required": true
         }
@@ -219,7 +223,9 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "audio/midi",
+            "audio/x-midi"
           ],
           "required": true
         }
@@ -266,7 +272,9 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "audio/midi",
+            "audio/x-midi"
           ],
           "required": true
         }

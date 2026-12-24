@@ -180,3 +180,42 @@ fn swing_timing() {
         1920
     );
 }
+#[test]
+fn multitrack_meter_tempo_roundtrip() {
+    use midly::{Format, MetaMessage as M, TrackEvent};
+    let bytes = progression(60, &[1, 4, 5], false).unwrap();
+    let mut song = Smf::parse(&bytes).unwrap();
+    song.header.format = Format::Parallel;
+    let first = song.tracks[0].clone();
+    for ch in [1u8, 2, 9] {
+        let mut part = first.clone();
+        for event in &mut part {
+            if let TrackEventKind::Midi { channel, .. } = &mut event.kind {
+                *channel = ch.into()
+            }
+        }
+        song.tracks.push(part)
+    }
+    song.tracks.insert(
+        0,
+        [
+            (0, M::Tempo(500000.into())),
+            (0, M::TimeSignature(4, 2, 24, 8)),
+            (1920, M::Tempo(400000.into())),
+            (0, M::TimeSignature(3, 2, 24, 8)),
+            (2880, M::EndOfTrack),
+        ]
+        .into_iter()
+        .map(|(d, m)| TrackEvent {
+            delta: d.into(),
+            kind: TrackEventKind::Meta(m),
+        })
+        .collect(),
+    );
+    let mut raw = vec![];
+    song.write_std(&mut raw).unwrap();
+    let out = render(&arrange(&raw, String::new(), 0, (1, 1)).unwrap()).unwrap();
+    let decoded = Smf::parse(&out).unwrap();
+    assert_eq!(decoded.header, song.header);
+    assert_eq!(decoded.tracks, song.tracks)
+}
