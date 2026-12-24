@@ -183,6 +183,7 @@ async fn user_a_cannot_read_write_traverse_symlink_or_exec_user_b_files() {
             args: &args,
             policy: &policy,
             scope: &scope_a,
+            origin: lattice_auth::TrustLabel::UserDirect,
         })
         .await;
     match outcome {
@@ -201,6 +202,7 @@ async fn user_a_cannot_read_write_traverse_symlink_or_exec_user_b_files() {
             args: &vault_args,
             policy: &policy,
             scope: &scope_a,
+            origin: lattice_auth::TrustLabel::UserDirect,
         })
         .await
     {

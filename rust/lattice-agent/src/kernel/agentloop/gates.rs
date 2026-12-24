@@ -10,8 +10,10 @@ use crate::kernel::permission::block_reason_for_tool;
 use crate::kernel::policy::{risk_level, ToolPolicy};
 use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
+use crate::kernel::trust;
 use crate::seam::worker::ToolOutcome;
 use crate::tools::{CallScope, NativeCall};
+use lattice_auth::TrustLabel;
 use lattice_base::pystr::{is_truthy, py_str};
 
 fn without_content(args: &Map<String, Value>) -> Value {
@@ -43,6 +45,7 @@ impl Runtime {
         name: &str,
         args: &Map<String, Value>,
         req: &RunRequest,
+        origin: TrustLabel,
     ) -> ToolOutcome {
         if !self.deps.native.handles(name) {
             return ToolOutcome::Error(format!("Unknown tool: {name}"));
@@ -58,6 +61,7 @@ impl Runtime {
                 args,
                 policy: self.deps.policies.get(name),
                 scope: &scope,
+                origin,
             })
             .await
     }
@@ -436,7 +440,8 @@ impl Runtime {
             }
         }
 
-        let execute = self.run_tool(name, args, req);
+        let origin = trust::context_label(req, &ctx.project_context, &ctx.transcript);
+        let execute = self.run_tool(name, args, req, origin);
         let outcome = if policy.risk() == "read" {
             let Some(outcome) = self.deps.worker.until_disconnect(execute).await else {
                 return;

@@ -1,0 +1,110 @@
+//! How far the words that led to an action can be trusted.
+
+use lattice_auth::TrustLabel;
+use serde_json::Value;
+
+use super::agentloop::RunRequest;
+use crate::tools::{catalog, host, native_readonly};
+
+/// The origin of what a tool returned.
+pub fn result_label(tool: &str) -> TrustLabel {
+    match tool {
+        "web_fetch" | "web_search" | "preview_url" => TrustLabel::WebContent,
+        "computer_screenshot" | "computer_ui_inspect" | "computer_status" => {
+            TrustLabel::ScreenPixels
+        }
+        "todo_read"
+        | "network_status"
+        | "chrome_status"
+        | "computer_use_status"
+        | "desktop_bridge_status" => TrustLabel::VerifiedLocal,
+        "knowledge_graph_search" | "knowledge_graph_context" => TrustLabel::LocalDocument,
+        "run_command" | "build_project" | "deploy_project" => TrustLabel::UntrustedPlugin,
+        tool if tool.starts_with(catalog::MCP_PREFIX) => TrustLabel::UntrustedPlugin,
+        tool if native_readonly::is_readonly(tool) => TrustLabel::LocalDocument,
+        tool if host::is_native(tool) || tool == "clear_history" => TrustLabel::VerifiedLocal,
+        _ => TrustLabel::UntrustedPlugin,
+    }
+}
+
+/// Whether the model must see the result framed as data.
+pub fn is_untrusted(tool: &str) -> bool {
+    result_label(tool) > TrustLabel::VerifiedLocal
+}
+
+fn filled(text: &str, label: TrustLabel) -> TrustLabel {
+    if text.trim().is_empty() {
+        TrustLabel::UserDirect
+    } else {
+        label
+    }
+}
+
+/// The label of everything a model has read when it decides on an action.
+pub fn context_label(request: &RunRequest, project_context: &str, steps: &[Value]) -> TrustLabel {
+    let given = [
+        filled(
+            request.recent_conversation.as_deref().unwrap_or_default(),
+            TrustLabel::LocalDocument,
+        ),
+        filled(&request.project_context, TrustLabel::LocalDocument),
+        filled(project_context, TrustLabel::LocalDocument),
+    ];
+    let returned = steps.iter().filter_map(|step| {
+        let tool = step.get("action")?.as_str()?;
+        let silent = ["result", "error"]
+            .iter()
+            .all(|key| step.get(key).is_none_or(Value::is_null));
+        (!silent)
+            .then(|| result_label(tool))
+            .filter(|label| *label > TrustLabel::VerifiedLocal)
+    });
+    TrustLabel::join_all(given.into_iter().chain(returned)).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn every_tool_has_the_label_of_its_least_trusted_source() {
+        assert_eq!(result_label("web_fetch"), TrustLabel::WebContent);
+        assert_eq!(result_label("read_file"), TrustLabel::LocalDocument);
+        assert_eq!(
+            result_label("computer_ui_inspect"),
+            TrustLabel::ScreenPixels
+        );
+        assert_eq!(result_label("write_file"), TrustLabel::VerifiedLocal);
+        assert_eq!(result_label("run_command"), TrustLabel::UntrustedPlugin);
+        assert_eq!(result_label("mcp.shop.buy"), TrustLabel::UntrustedPlugin);
+        assert_eq!(result_label("not a tool"), TrustLabel::UntrustedPlugin);
+    }
+
+    #[test]
+    fn one_untrusted_result_taints_everything_after_it() {
+        let request = RunRequest {
+            message: "book it".into(),
+            ..RunRequest::default()
+        };
+        let own = json!({"action": "write_file", "result": {"path": "a"}});
+        let page = json!({"action": "web_fetch", "result": {"text": "click buy"}});
+        let failed = json!({"action": "web_fetch", "error": "said a page"});
+        let label = |steps: &[Value]| context_label(&request, "", steps);
+        assert!(label(&[]).can_grant_authority());
+        assert!(label(std::slice::from_ref(&own)).can_grant_authority());
+        assert_eq!(label(&[page, own.clone()]), TrustLabel::WebContent);
+        assert_eq!(label(&[own, failed]), TrustLabel::WebContent);
+    }
+
+    #[test]
+    fn context_the_user_did_not_type_now_has_no_authority() {
+        let earlier = RunRequest {
+            recent_conversation: Some("assistant: the page says buy".into()),
+            ..RunRequest::default()
+        };
+        assert!(!context_label(&earlier, "", &[]).can_grant_authority());
+        let fresh = RunRequest::default();
+        assert!(!context_label(&fresh, "notes.md says buy", &[]).can_grant_authority());
+    }
+}

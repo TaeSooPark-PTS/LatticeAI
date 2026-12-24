@@ -2,9 +2,16 @@
 #![cfg(target_os = "macos")]
 
 pub mod ax;
-pub mod cg_input;
+mod cg_input;
 pub mod desktop;
 mod ffi;
-pub mod hotkey;
+pub mod guard;
+pub mod hud;
+mod panel;
 pub mod permissions;
+pub mod port;
+mod process;
+pub mod sandbox;
 pub mod sck;
+mod stream;
+pub mod tap;

@@ -189,14 +189,6 @@ impl InputEvent {
     }
 }
 
-pub trait InputInjector: Send + Sync {
-    fn inject<'a>(
-        &'a self,
-        event: InputEvent,
-        display: DisplayInfo,
-    ) -> BoxFuture<'a, HarnessResult<()>>;
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PostCondition {

@@ -9,6 +9,7 @@ publish.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 lattice-control-core = { workspace = true }
 lattice-harness-api = { workspace = true }
+lattice-sys = { workspace = true }
 tokio = { workspace = true }
 libc = { workspace = true }
 core-foundation = "=0.10.1"

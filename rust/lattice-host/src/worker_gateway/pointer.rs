@@ -1,11 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use lattice_agent::tools::pointer::{PointerActuator, PointerFuture};
+use lattice_agent::tools::pointer::{OnBehalf, PointerActuator, PointerFuture, PointerRequest};
 use lattice_auth::governance::policy::DefaultPolicyEngine;
-use lattice_computer::ComputerUse;
+use lattice_auth::TrustLabel;
+use lattice_computer::control::{ControlClient, HelperProgram};
+use lattice_control_core::action::DataSource;
+use lattice_control_core::protocol::{CaptureQuery, ControlPort, ObserveQuery};
 use lattice_control_core::{AtomicKillSwitch, TccState};
-use lattice_harness::computer::ComputerUseDriver;
+use lattice_harness::computer::{ActingFor, ComputerUseDriver};
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::{ComputerStep, InputEvent, KillSwitch, PostCondition};
 use lattice_harness_api::ids::RunId;
@@ -16,14 +19,51 @@ use crate::worker_gateway::settings::HarnessSettings;
 
 pub const POINTER_RUN_ID: &str = "pointer";
 
-pub const CAPTURES_DIR: &str = "captures";
+/// The program that is the only one to touch the desktop.
+pub const CONTROL_PROGRAM: &str = "lattice-control";
+
+/// The control helper that lies beside the running program.
+pub fn control_client(kill_switch: AtomicKillSwitch) -> Arc<ControlClient> {
+    let name = format!("{CONTROL_PROGRAM}{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(&name)))
+        .unwrap_or_else(|| PathBuf::from(name));
+    ControlClient::new(HelperProgram { path }, kill_switch)
+}
+
+fn source_of(origin: TrustLabel) -> DataSource {
+    match origin {
+        TrustLabel::UserDirect => DataSource::UserDirect,
+        TrustLabel::ScreenPixels => DataSource::ScreenRegion { window: 0 },
+        TrustLabel::VerifiedLocal
+        | TrustLabel::LocalDocument
+        | TrustLabel::WebContent
+        | TrustLabel::UntrustedPlugin => DataSource::Evidence {
+            id: json!(origin).as_str().unwrap_or_default().to_string(),
+        },
+    }
+}
+
+fn acting_for(behalf: OnBehalf<'_>) -> ActingFor {
+    let named = |name: &Option<String>| {
+        name.clone()
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "local".into())
+    };
+    ActingFor {
+        principal: named(&behalf.scope.user_email),
+        workspace: named(&behalf.scope.workspace_id),
+        session: POINTER_RUN_ID.into(),
+        policy_epoch: lattice_harness::model_gateway::InferenceGovernor::policy_epoch(),
+        source: source_of(behalf.origin),
+    }
+}
 
 pub struct NativePointer {
-    captures_dir: PathBuf,
+    data_dir: PathBuf,
     policy: Arc<dyn PolicyEngine>,
-    kill_switch: AtomicKillSwitch,
-    platform: OnceLock<ComputerUse>,
-    frames: OnceLock<Arc<lattice_computer::RegionCapturer>>,
+    control: Arc<ControlClient>,
     hotkey: std::sync::Mutex<Option<lattice_computer::HotkeyGuard>>,
     audit: OnceLock<Result<Arc<lattice_harness::memory::JsonlTrajectorySink>, String>>,
 }
@@ -32,122 +72,102 @@ impl std::fmt::Debug for NativePointer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("NativePointer")
-            .field("captures_dir", &self.captures_dir)
-            .field("kill_switch", &self.kill_switch)
-            .field("platform_ready", &self.platform.get().is_some())
-            .finish()
+            .field("data_dir", &self.data_dir)
+            .field("kill_switch", self.kill_switch())
+            .finish_non_exhaustive()
     }
 }
 
 impl NativePointer {
     pub fn new(data_dir: &Path, workspace_root: &Path) -> Self {
-        let settings = HarnessSettings::new(data_dir, workspace_root);
-        Self::with_policy(
-            data_dir,
-            Arc::new(DefaultPolicyEngine::new(settings.policy_config())),
-        )
+        let control = control_client(AtomicKillSwitch::new());
+        Self::with_control(data_dir, workspace_root, control)
     }
 
-    pub fn with_policy(data_dir: &Path, policy: Arc<dyn PolicyEngine>) -> Self {
-        let kill_switch = AtomicKillSwitch::new();
-        let hotkey = lattice_computer::register_kill_hotkey(&kill_switch)
+    pub fn with_control(
+        data_dir: &Path,
+        workspace_root: &Path,
+        control: Arc<ControlClient>,
+    ) -> Self {
+        let settings = HarnessSettings::new(data_dir, workspace_root);
+        let hotkey = lattice_computer::register_kill_hotkey(control.switch())
             .map_err(|e| tracing::warn!("kill hotkey unavailable: {e}"))
             .ok();
         Self {
             hotkey: std::sync::Mutex::new(hotkey),
             audit: OnceLock::new(),
-            captures_dir: data_dir.to_path_buf(),
-            policy,
-            kill_switch,
-            platform: OnceLock::new(),
-            frames: OnceLock::new(),
+            data_dir: data_dir.to_path_buf(),
+            policy: Arc::new(DefaultPolicyEngine::new(settings.policy_config())),
+            control,
         }
-    }
-
-    pub fn with_platform(self, platform: ComputerUse) -> Self {
-        let _ = self.platform.set(platform);
-        self
     }
 
     pub fn kill_switch(&self) -> &AtomicKillSwitch {
-        &self.kill_switch
+        self.control.switch()
+    }
+
+    /// The one control helper of the application.
+    pub fn control(&self) -> &Arc<ControlClient> {
+        &self.control
     }
 
     async fn capture_window(&self) -> lattice_harness_api::HarnessResult<Value> {
-        use base64::Engine;
         use lattice_harness_api::{
-            computer::{CaptureRequest, InspectRequest, ScreenCapturer},
+            computer::CaptureRequest,
             security::{ActionKind, ActionRequest, PolicyDecision, ProcessRole},
             HarnessError,
         };
-        let epoch = self.kill_switch.engagements();
-        if self.kill_switch.aborted(epoch) {
+        let epoch = self.kill_switch().engagements();
+        if self.kill_switch().aborted(epoch) {
             return Err(HarnessError::denied("capture", "kill switch engaged"));
         }
-        let snapshot = self
-            .platform()
-            .inspector
-            .inspect(InspectRequest {
-                app_bundle_id: None,
-                max_elements: 600,
-                max_depth: 24,
-                roles: vec![],
-            })
-            .await?;
-        let bundle = snapshot.app_bundle_id;
+        let seen = self.control.observe(ObserveQuery { event: None }).await?;
         let decision = self.policy.evaluate(&ActionRequest {
             actor: ProcessRole::ComputerUseAgent,
             run_id: Some(RunId::new(POINTER_RUN_ID)),
             autonomy: AutonomyMode::Strict,
             kind: ActionKind::ScreenCapture {
-                app_bundle_id: bundle.clone(),
+                app_bundle_id: seen.app.clone(),
                 full_screen: false,
             },
             context: Value::Null,
         });
         if decision != PolicyDecision::Allow
-            || snapshot.truncated
-            || lattice_control_core::grab::sensitive_app(&bundle)
+            || !seen.complete
+            || lattice_control_core::grab::sensitive_app(&seen.app)
         {
             return Err(HarnessError::denied(
                 "capture",
                 "incomplete inspection or policy refusal",
             ));
         }
-        let frames = self
-            .frames
-            .get()
-            .ok_or_else(|| HarnessError::unsupported("governed capture is unavailable"))?;
-        let result = frames
-            .capture(CaptureRequest {
-                app_bundle_id: Some(bundle),
-                region: None,
-                max_edge_px: 1440,
-                previous: None,
-                redact_secure: true,
+        let picture = self
+            .control
+            .capture(CaptureQuery {
+                request: CaptureRequest {
+                    app_bundle_id: Some(seen.app),
+                    region: None,
+                    max_edge_px: 1440,
+                    previous: None,
+                    redact_secure: true,
+                },
+                picture: true,
             })
             .await?;
-        let handle = result
-            .handle
-            .ok_or_else(|| HarnessError::not_found("capture handle"))?;
-        let bytes = frames.png(&handle.id)?;
-        if self.kill_switch.aborted(epoch) {
+        let (Some(handle), Some(png)) = (&picture.result.handle, &picture.png_base64) else {
+            return Err(HarnessError::not_found("capture handle"));
+        };
+        if self.kill_switch().aborted(epoch) {
             return Err(HarnessError::denied("capture", "capture cancelled"));
         }
-        Ok(
-            json!({"screenshot_b64":base64::engine::general_purpose::STANDARD.encode(&bytes),"bytes":bytes.len(),"format":"png","screen_width":result.pixel_width,"screen_height":result.pixel_height,"mode":"governed"}),
-        )
-    }
-
-    fn platform(&self) -> &ComputerUse {
-        self.platform.get_or_init(|| {
-            let (platform, frames) = lattice_computer::platform_with_capture(
-                &self.captures_dir,
-                self.kill_switch.clone(),
-            );
-            let _ = self.frames.set(frames);
-            platform
-        })
+        Ok(json!({
+            "screenshot_b64": png,
+            "bytes": handle.bytes,
+            "format": "png",
+            "screen_width": picture.result.pixel_width,
+            "screen_height": picture.result.pixel_height,
+            "mode": "governed",
+        }))
     }
 }
 
@@ -177,7 +197,7 @@ impl PointerActuator for NativePointer {
     }
     fn status(&self) -> Value {
         let report = lattice_computer::tcc_report();
-        let reason = unavailable_reason(self.kill_switch.engaged(), report.accessibility);
+        let reason = unavailable_reason(self.kill_switch().engaged(), report.accessibility);
         let mut status = json!({
             "available": reason.is_none(),
             "mode":"native","hotkey_registered":self.hotkey.lock().is_ok_and(|g|g.is_some()),
@@ -189,44 +209,36 @@ impl PointerActuator for NativePointer {
         status
     }
 
-    fn actuate<'a>(&'a self, intent: &'a str, event: InputEvent) -> PointerFuture<'a> {
+    fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
         Box::pin(async move {
-            let platform = self.platform();
-            let kill_switch: Arc<dyn KillSwitch> = Arc::new(self.kill_switch.clone());
+            let PointerRequest {
+                intent,
+                event,
+                behalf,
+            } = request;
+            if self.kill_switch().engaged() {
+                return Err("kill switch engaged".into());
+            }
             let audit = self
                 .audit
                 .get_or_init(|| {
                     lattice_harness::memory::JsonlTrajectorySink::start(
-                        lattice_harness::memory::TrajectorySinkConfig::new(&self.captures_dir),
+                        lattice_harness::memory::TrajectorySinkConfig::new(&self.data_dir),
                     )
                     .map(Arc::new)
                     .map_err(|e| e.to_string())
                 })
                 .clone()?;
-            let driver = ComputerUseDriver::new(
-                Arc::clone(&platform.inspector),
-                Arc::clone(&platform.injector),
-                Arc::clone(&self.policy),
-                kill_switch,
-                Arc::new(TrajectoryRecorder::new(
-                    RunId::new(POINTER_RUN_ID),
-                    Some(audit),
-                )),
-                AutonomyMode::Strict,
-            )
-            .with_window_owner(lattice_computer::window_owner)
-            .with_capturer(Arc::clone(&platform.capturer));
             let point = match &event {
                 InputEvent::Click { at, .. } | InputEvent::Scroll { at, .. } => *at,
                 InputEvent::Drag { to, .. } | InputEvent::Move { to } => *to,
-                _ => platform
-                    .inspector
-                    .focused_element()
+                _ => self
+                    .control
+                    .observe(ObserveQuery { event: None })
                     .await
                     .map_err(|e| e.to_string())?
-                    .ok_or("no focused element")?
-                    .frame
-                    .center(),
+                    .focus
+                    .ok_or("denied: no ordinary element has the focus")?,
             };
             let region = lattice_harness_api::computer::LogicalRect {
                 x: point.x - 64.,
@@ -234,15 +246,25 @@ impl PointerActuator for NativePointer {
                 width: 128.,
                 height: 128.,
             };
-            let report = driver
-                .execute_step(ComputerStep {
-                    index: 0,
-                    intent: intent.to_string(),
-                    event,
-                    post: PostCondition::ScreenChanged { region },
-                    timeout_ms: 750,
-                })
-                .await;
+            let report = ComputerUseDriver::new(
+                self.control.clone(),
+                Arc::clone(&self.policy),
+                Arc::new(self.kill_switch().clone()),
+                Arc::new(TrajectoryRecorder::new(
+                    RunId::new(POINTER_RUN_ID),
+                    Some(audit),
+                )),
+                AutonomyMode::Strict,
+                acting_for(behalf),
+            )
+            .execute_step(ComputerStep {
+                index: 0,
+                intent: intent.to_string(),
+                event,
+                post: PostCondition::ScreenChanged { region },
+                timeout_ms: 750,
+            })
+            .await;
             if report.executed && report.post_satisfied {
                 Ok(())
             } else {
@@ -257,8 +279,10 @@ impl PointerActuator for NativePointer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_computer::capture::RegionCapturer;
-    use lattice_computer::stub::{ScriptedDesktop, UnsupportedFrameSource};
+    use lattice_agent::tools::CallScope;
+    use lattice_computer::stub::{ScriptedControl, SyntheticScreen};
+    use lattice_control_core::physical::InputOrigin;
+    use lattice_control_core::port::Question;
     use lattice_harness_api::computer::{
         DisplayInfo, LogicalPoint, LogicalRect, MouseButton, UiElement, UiSnapshot,
     };
@@ -270,9 +294,9 @@ mod tests {
             window_title: "Window".to_string(),
             elements: vec![UiElement {
                 id: "field".to_string(),
-                role: "AXTextField".to_string(),
+                role: "AXSearchField".to_string(),
                 label: "Field".to_string(),
-                value: None,
+                value: (!secure_focus).then(String::new),
                 frame: LogicalRect {
                     x: 10.0,
                     y: 10.0,
@@ -302,14 +326,34 @@ mod tests {
         }
     }
 
-    fn pointer(dir: &Path, desktop: Arc<ScriptedDesktop>) -> NativePointer {
-        let capturer = RegionCapturer::new(Arc::new(UnsupportedFrameSource), dir);
-        NativePointer::new(dir, &dir.join("work")).with_platform(ComputerUse {
-            inspector: desktop.clone(),
-            capturer: Arc::new(capturer),
-            injector: desktop,
-            kill_switch: AtomicKillSwitch::new(),
-        })
+    fn control(bundle_id: &str, secure_focus: bool) -> ScriptedControl {
+        let seen = snapshot(bundle_id, secure_focus);
+        let window = seen.display.logical;
+        let screen =
+            SyntheticScreen::new(seen.display, [10, 20, 30, 255]).with_window(bundle_id, window);
+        ScriptedControl::new(seen, screen).expect("control")
+    }
+
+    fn pointer(dir: &Path, control: &ScriptedControl) -> NativePointer {
+        let client = control.client(AtomicKillSwitch::new());
+        NativePointer::with_control(dir, &dir.join("work"), client)
+    }
+
+    async fn ask(
+        pointer: &NativePointer,
+        event: InputEvent,
+        origin: TrustLabel,
+    ) -> Result<(), String> {
+        pointer
+            .actuate(PointerRequest {
+                intent: "test",
+                event,
+                behalf: OnBehalf {
+                    scope: &CallScope::default(),
+                    origin,
+                },
+            })
+            .await
     }
 
     fn click() -> InputEvent {
@@ -320,54 +364,110 @@ mod tests {
         }
     }
 
+    fn typing() -> InputEvent {
+        InputEvent::Type {
+            text: "hunter2".into(),
+        }
+    }
+
+    fn paints(control: &ScriptedControl) {
+        let screen = control.screen.clone();
+        let shade = std::sync::atomic::AtomicU8::new(90);
+        control.desktop.on_event(move |_, _| {
+            let shade = shade.fetch_add(60, std::sync::atomic::Ordering::SeqCst);
+            let field = LogicalRect {
+                x: 10.0,
+                y: 10.0,
+                width: 100.0,
+                height: 20.0,
+            };
+            screen.paint(field, [shade, 0, shade, 255]);
+        });
+    }
+
     #[tokio::test]
-    async fn strict_click_requires_approval_before_injection() {
+    async fn only_words_of_the_user_let_a_lease_cover_the_next_step() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let desktop = Arc::new(ScriptedDesktop::new(snapshot("com.apple.Safari", false)));
-        let pointer = pointer(dir.path(), desktop.clone());
-        pointer
-            .actuate("computer_click", click())
-            .await
-            .expect_err("approval required");
-        assert!(desktop.injected().is_empty());
+        let own = control("com.apple.Safari", false);
+        let hands = pointer(dir.path(), &own);
+        paints(&own);
+        let refused = ask(&hands, typing(), TrustLabel::UserDirect).await;
+        assert!(refused
+            .expect_err("no answer")
+            .contains("approval required"));
+        own.desktop.answer(true, InputOrigin::Foreign);
+        for _ in 0..2 {
+            assert_eq!(ask(&hands, typing(), TrustLabel::UserDirect).await, Ok(()));
+        }
+        assert_eq!(own.desktop.questions().len(), 2);
+
+        for (seen, origin) in TrustLabel::ALL.into_iter().skip(1).enumerate() {
+            let refused = ask(&hands, typing(), origin).await;
+            assert!(
+                refused.expect_err("asked anew").contains("declined"),
+                "{origin:?}"
+            );
+            let asked = own.desktop.questions();
+            assert_eq!(asked.len(), 3 + seen);
+            let Some(Question::Lease(lease)) = asked.last() else {
+                panic!("no lease question: {asked:?}");
+            };
+            assert!(lease
+                .flows
+                .iter()
+                .any(|flow| flow.from == source_of(origin)));
+        }
+        assert_eq!(own.desktop.injected().len(), 2);
     }
 
     #[tokio::test]
     async fn secure_fields_credential_apps_and_the_kill_switch_refuse() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let secure = Arc::new(ScriptedDesktop::new(snapshot("com.apple.Safari", true)));
-        let refused = pointer(dir.path(), secure.clone())
-            .actuate(
-                "computer_type",
-                InputEvent::Type {
-                    text: "hunter2".into(),
-                },
-            )
-            .await
-            .expect_err("secure field");
+        let secure = control("com.apple.Safari", true);
+        let refused = ask(
+            &pointer(dir.path(), &secure),
+            typing(),
+            TrustLabel::UserDirect,
+        )
+        .await
+        .expect_err("secure field");
         assert!(refused.starts_with("denied"), "{refused}");
-        assert!(secure.injected().is_empty());
 
-        let keychain = Arc::new(ScriptedDesktop::new(snapshot(
-            "com.apple.keychainaccess",
-            false,
-        )));
-        assert!(pointer(dir.path(), keychain.clone())
-            .actuate("computer_click", click())
-            .await
-            .is_err());
-        assert!(keychain.injected().is_empty());
+        let keychain = control("com.apple.keychainaccess", false);
+        assert!(ask(
+            &pointer(dir.path(), &keychain),
+            click(),
+            TrustLabel::UserDirect
+        )
+        .await
+        .is_err());
 
-        let desktop = Arc::new(ScriptedDesktop::new(snapshot("com.apple.Safari", false)));
-        let halted = pointer(dir.path(), desktop.clone());
-        halted.kill_switch().engage("test");
+        let halted = control("com.apple.Safari", false);
+        let hands = pointer(dir.path(), &halted);
+        hands.kill_switch().engage("test");
         assert_eq!(
-            halted.actuate("computer_click", click()).await,
+            ask(&hands, click(), TrustLabel::UserDirect).await,
             Err("kill switch engaged".to_string())
         );
-        assert!(desktop.injected().is_empty());
-        assert_eq!(halted.status()["available"], false);
-        assert_eq!(halted.status()["reason"], "kill switch engaged");
+        assert_eq!(hands.status()["available"], false);
+        assert_eq!(hands.status()["reason"], "kill switch engaged");
+        for control in [secure, keychain, halted] {
+            assert!(control.desktop.injected().is_empty());
+            assert!(control.desktop.questions().is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn without_the_helper_program_nothing_is_done_in_this_process() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let helper = HelperProgram {
+            path: dir.path().join("no-such-helper"),
+        };
+        let client = ControlClient::new(helper, AtomicKillSwitch::new());
+        let hands = NativePointer::with_control(dir.path(), dir.path(), client);
+        let refused = ask(&hands, click(), TrustLabel::UserDirect).await;
+        assert!(refused.expect_err("no helper").contains("did not start"));
+        assert!(hands.screenshot().await.is_err());
     }
 
     #[test]
@@ -380,39 +480,27 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let pointer = NativePointer::new(dir.path(), dir.path());
         assert_eq!(pointer.status()["mode"], "native");
-        assert!(format!("{pointer:?}").contains("platform_ready: false"));
+        assert!(format!("{pointer:?}").contains("NativePointer"));
     }
 
     #[tokio::test]
     async fn governed_screenshot_blocks_sensitive_apps_and_tracks_the_kill_switch() {
         let dir = tempfile::tempdir().unwrap();
-        let desktop = Arc::new(ScriptedDesktop::new(snapshot("com.apple.Safari", false)));
-        let pointer = pointer(dir.path(), desktop.clone());
-        let screen = lattice_computer::stub::SyntheticScreen::new(
-            snapshot("com.apple.Safari", false).display,
-            [10, 20, 30, 255],
-        )
-        .with_window(
-            "com.apple.Safari",
-            LogicalRect {
-                x: 0.,
-                y: 0.,
-                width: 180.,
-                height: 100.,
-            },
-        );
-        assert!(pointer
-            .frames
-            .set(Arc::new(
-                RegionCapturer::new(Arc::new(screen), dir.path()).with_inspector(desktop.clone())
-            ))
-            .is_ok());
-        assert_eq!(pointer.screenshot().await.unwrap()["mode"], "governed");
-        desktop.set_snapshot(snapshot("org.keepassxc.keepassxc", false));
+        let control = control("com.apple.Safari", false);
+        let pointer = pointer(dir.path(), &control);
+        let taken = pointer.screenshot().await.expect("screenshot");
+        assert_eq!(taken["mode"], "governed");
+        assert!(taken["screenshot_b64"]
+            .as_str()
+            .is_some_and(|png| png.starts_with("iVBOR")));
+        control
+            .desktop
+            .set_snapshot(snapshot("org.keepassxc.keepassxc", false));
         assert!(pointer.screenshot().await.is_err());
-        desktop.set_snapshot(snapshot("com.apple.Safari", false));
+        control
+            .desktop
+            .set_snapshot(snapshot("com.apple.Safari", false));
         pointer.kill_switch().engage("stop");
         assert!(pointer.screenshot().await.is_err());
-        assert!(!dir.path().join("captures").exists());
     }
 }

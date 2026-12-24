@@ -1,4 +1,3 @@
-pub mod backoff;
 pub mod command;
 pub mod health;
 mod lazy;
@@ -20,7 +19,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::{oneshot, watch, Mutex as AsyncMutex};
 use tokio::task::JoinHandle;
 
-pub use backoff::BackoffPolicy;
+use lattice_sys::backoff::BackoffPolicy;
+
 pub use command::{
     resolve_worker_command, CommandOrigin, EnvOverlayProbe, HostProbe, ResolveError, StaticProbe,
     SystemProbe, WorkerCommand,

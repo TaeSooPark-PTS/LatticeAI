@@ -122,6 +122,7 @@ async fn a_hook_fired_by_a_native_tool_shows_up_on_the_runs_route() {
             args: &args,
             policy: &policy,
             scope: &scope,
+            origin: lattice_auth::TrustLabel::UserDirect,
         })
         .await;
     assert!(workspace.root().join("note.md").is_file());

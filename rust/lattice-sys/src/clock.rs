@@ -116,6 +116,29 @@ fn uuid_bytes(text: &str) -> Option<[u8; 16]> {
         .map(u128::to_be_bytes)
 }
 
+/// Ends a process if it is still the one that began at `started`, and reports
+/// whether it is gone.
+#[cfg(unix)]
+pub fn end_process(pid: u32, started: u64, limit: std::time::Duration) -> bool {
+    let same = || process_started(pid) == Some(started);
+    let Some(raw) = libc::pid_t::try_from(pid).ok().filter(|raw| *raw > 1) else {
+        return false;
+    };
+    if !same() {
+        return true;
+    }
+    // SAFETY: kill takes two integers, and the start time shows that the number still names the same process.
+    unsafe { libc::kill(raw, libc::SIGKILL) };
+    let deadline = std::time::Instant::now() + limit;
+    while same() {
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

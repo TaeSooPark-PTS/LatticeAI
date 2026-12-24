@@ -1,4 +1,5 @@
 mod boundary;
+mod closures;
 mod layers;
 mod move_proof;
 mod pins;
@@ -313,6 +314,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("layers") => {
             let strict = args.iter().skip(1).any(|arg| arg == "--strict");
             layers::run(&root, strict)?;
+            closures::run(&root)?;
             reexports::run(&root)
         }
         Some("harness-boundary") => {

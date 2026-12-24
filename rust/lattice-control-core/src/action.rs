@@ -52,6 +52,10 @@ macro_rules! bit_set {
                 self.0 & item.bit() != 0
             }
 
+            pub const fn union(self, other: Self) -> Self {
+                Self(self.0 | other.0)
+            }
+
             pub const fn is_subset(self, other: Self) -> bool {
                 self.0 & !other.0 == 0
             }

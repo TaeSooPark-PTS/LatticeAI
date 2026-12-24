@@ -205,6 +205,15 @@ fn sad(left: &[u8], right: &[u8]) -> u32 {
         .sum()
 }
 
+/// Whether one row of tiles is byte for byte what was sent last.
+fn band_is_same(reference: &Reference, frame: &Planes<'_>, top: usize, height: usize) -> bool {
+    let chroma_width = reference.width.div_ceil(2) * 2;
+    (top..top + height)
+        .all(|y| reference.luma[y * reference.width..][..reference.width] == *frame.luma_row(y))
+        && (top / 2..(top + height).div_ceil(2))
+            .all(|y| reference.chroma[y * chroma_width..][..chroma_width] == *frame.chroma_row(y))
+}
+
 fn edge_shift(before: &[u8], after: &[u8]) -> u32 {
     let gradients = |row: &[u8]| -> [i16; BLOCK - 1] {
         std::array::from_fn(|x| i16::from(row[x + 1]) - i16::from(row[x]))
@@ -319,6 +328,11 @@ impl DeltaGate {
         let columns = frame.width.div_ceil(TILE);
         let mut delta = Delta::default();
         for row in 0..frame.height.div_ceil(TILE) {
+            let top = row * TILE;
+            let in_scope = top < within.y + within.height && within.y < top + TILE;
+            let same = in_scope
+                && within.width >= frame.width / 2
+                && band_is_same(&reference, frame, top, TILE.min(frame.height - top));
             for column in 0..columns {
                 let tile = Region {
                     x: column * TILE,
@@ -335,7 +349,11 @@ impl DeltaGate {
                     delta.suppressed += 1;
                     continue;
                 }
-                let (measure, changed) = self.measure(&reference, frame, &tile);
+                let (measure, changed) = if same {
+                    (Measure::default(), false)
+                } else {
+                    self.measure(&reference, frame, &tile)
+                };
                 delta.compared_px += (tile.width * tile.height) as u64;
                 let activity = &mut self.activity[index];
                 let moved = changed && activity.unsent != Some(measure);

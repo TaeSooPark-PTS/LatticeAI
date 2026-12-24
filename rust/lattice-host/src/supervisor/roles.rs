@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_base::runtime::lock;
-use lattice_control_core::AtomicKillSwitch;
+use lattice_computer::ControlClient;
 use lattice_harness_api::security::{AuditSink, IpcHandler, PolicyEngine, ProcessRole};
 use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle, JsonlAuditSink};
 use lattice_ipc_proto::current_uid;
@@ -78,7 +78,7 @@ pub struct RoleServers {
     data_dir: PathBuf,
     workspace_root: PathBuf,
     policy: Arc<dyn PolicyEngine>,
-    kill_switch: AtomicKillSwitch,
+    control: Arc<ControlClient>,
     retrieval: Arc<RetrievalModels>,
     authenticator: Arc<UidPeerAuthenticator>,
     handles: tokio::sync::Mutex<BTreeMap<ProcessRole, IpcServerHandle>>,
@@ -90,7 +90,7 @@ impl RoleServers {
         data_dir: &Path,
         workspace_root: &Path,
         policy: Arc<dyn PolicyEngine>,
-        kill_switch: AtomicKillSwitch,
+        control: Arc<ControlClient>,
         retrieval: Arc<RetrievalModels>,
     ) -> Self {
         let authenticator = Arc::new(UidPeerAuthenticator::new(current_uid()));
@@ -99,7 +99,7 @@ impl RoleServers {
             data_dir: data_dir.to_path_buf(),
             workspace_root: workspace_root.to_path_buf(),
             policy,
-            kill_switch,
+            control,
             retrieval,
             authenticator,
             handles: tokio::sync::Mutex::new(BTreeMap::new()),
@@ -122,7 +122,7 @@ impl RoleServers {
             ProcessRole::ComputerUseAgent => Some(Arc::new(ComputerRoleHandler::new(
                 &self.data_dir,
                 Arc::clone(&self.policy),
-                self.kill_switch.clone(),
+                Arc::clone(&self.control),
             ))),
             _ => None,
         }

@@ -1,11 +1,13 @@
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 
 use core_foundation_sys::array::CFArrayRef;
-use core_foundation_sys::base::{CFTypeID, CFTypeRef};
+use core_foundation_sys::base::{CFOptionFlags, CFTypeID, CFTypeRef};
 use core_foundation_sys::dictionary::CFDictionaryRef;
 use core_foundation_sys::mach_port::CFMachPortRef;
+use core_foundation_sys::runloop::CFRunLoopRef;
 use core_foundation_sys::string::CFStringRef;
 use objc2::encode::{Encode, Encoding, RefEncode};
+use objc2::runtime::AnyObject;
 
 pub type AxElementRef = *const c_void;
 pub type AxError = i32;
@@ -45,8 +47,14 @@ pub const SESSION_EVENT_TAP: u32 = 1;
 pub const HEAD_INSERT: u32 = 0;
 pub const TAP_LISTEN_ONLY: u32 = 1;
 pub const SOURCE_USER_DATA: u32 = 42;
-pub const SYNTHETIC_MARKER: i64 = 0x4c415454494345;
+pub const SOURCE_UNIX_PID: u32 = 41;
 pub const SOURCE_PRIVATE: i32 = -1;
+pub const STATE_SESSION: i32 = 0;
+pub const STATE_HARDWARE: i32 = 1;
+pub const EVENT_SCROLL: u32 = 22;
+pub const WINDOW_LEVEL_DRAGGING: i64 = 500;
+pub const PIXEL_BGRA: u32 = 0x4247_5241;
+pub const LOCK_READ_ONLY: u64 = 1;
 pub const WINDOW_LIST_ON_SCREEN: u32 = 1;
 pub const WINDOW_LIST_EXCLUDE_DESKTOP: u32 = 16;
 pub const ALPHA_PREMULTIPLIED_LAST: u32 = 1;
@@ -71,6 +79,33 @@ pub struct CgSize {
 pub struct CgRect {
     pub origin: CgPoint,
     pub size: CgSize,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CmTime {
+    pub value: i64,
+    pub timescale: i32,
+    pub flags: u32,
+    pub epoch: i64,
+}
+
+#[repr(C)]
+pub struct CgColor {
+    _opaque: [u8; 0],
+}
+
+// SAFETY: `CmTime` is `#[repr(C)]` with the four fields of CMTime in order, whose struct has no tag name.
+unsafe impl Encode for CmTime {
+    const ENCODING: Encoding = Encoding::Struct(
+        "?",
+        &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING],
+    );
+}
+
+// SAFETY: `CgColor` is only used behind a pointer, and CGColorRef is a pointer to `struct CGColor`.
+unsafe impl RefEncode for CgColor {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGColor", &[]));
 }
 
 // SAFETY: `CgPoint` is `#[repr(C)]` with two f64 fields, exactly the CGPoint layout this encoding names.
@@ -112,6 +147,11 @@ unsafe extern "C" {
         element: AxElementRef,
         attribute: CFStringRef,
         value: *mut CFTypeRef,
+    ) -> AxError;
+    pub fn AXUIElementIsAttributeSettable(
+        element: AxElementRef,
+        attribute: CFStringRef,
+        settable: *mut u8,
     ) -> AxError;
     pub fn AXUIElementCopyActionNames(element: AxElementRef, names: *mut CFArrayRef) -> AxError;
     pub fn AXUIElementPerformAction(element: AxElementRef, action: CFStringRef) -> AxError;
@@ -157,6 +197,10 @@ unsafe extern "C" {
     pub fn CGEventSetIntegerValueField(event: CgEventRef, field: u32, value: i64);
     pub fn CGEventGetIntegerValueField(event: CgEventRef, field: u32) -> i64;
     pub fn CGEventPost(tap: u32, event: CgEventRef);
+    pub fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    pub fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
+    pub fn CGColorCreateGenericRGB(red: f64, green: f64, blue: f64, alpha: f64) -> *mut CgColor;
+    pub fn CGColorRelease(color: *mut CgColor);
     pub fn CGEventTapCreate(
         tap: u32,
         place: u32,
@@ -190,3 +234,66 @@ unsafe extern "C" {
 
 #[link(name = "ScreenCaptureKit", kind = "framework")]
 unsafe extern "C" {}
+
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {}
+
+#[link(name = "CoreMedia", kind = "framework")]
+unsafe extern "C" {
+    pub fn CMSampleBufferGetImageBuffer(sample: *mut c_void) -> *mut c_void;
+}
+
+#[link(name = "CoreVideo", kind = "framework")]
+unsafe extern "C" {
+    pub fn CVPixelBufferLockBaseAddress(buffer: *mut c_void, flags: u64) -> i32;
+    pub fn CVPixelBufferUnlockBaseAddress(buffer: *mut c_void, flags: u64) -> i32;
+    pub fn CVPixelBufferGetBaseAddress(buffer: *mut c_void) -> *mut c_void;
+    pub fn CVPixelBufferGetBytesPerRow(buffer: *mut c_void) -> usize;
+    pub fn CVPixelBufferGetWidth(buffer: *mut c_void) -> usize;
+    pub fn CVPixelBufferGetHeight(buffer: *mut c_void) -> usize;
+    pub fn CVPixelBufferGetPixelFormatType(buffer: *mut c_void) -> u32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    pub fn CFRunLoopPerformBlock(run_loop: CFRunLoopRef, mode: CFTypeRef, block: *const c_void);
+    pub fn CFLocaleCopyPreferredLanguages() -> CFArrayRef;
+    pub fn CFUserNotificationDisplayAlert(
+        timeout: f64,
+        flags: CFOptionFlags,
+        icon: CFTypeRef,
+        sound: CFTypeRef,
+        localization: CFTypeRef,
+        header: CFStringRef,
+        message: CFStringRef,
+        default_button: CFStringRef,
+        alternate_button: CFStringRef,
+        other_button: CFStringRef,
+        response: *mut CFOptionFlags,
+    ) -> i32;
+}
+
+#[link(name = "Security", kind = "framework")]
+unsafe extern "C" {
+    pub fn SecCodeCopyGuestWithAttributes(
+        host: *mut c_void,
+        attributes: CFDictionaryRef,
+        flags: u32,
+        guest: *mut *mut c_void,
+    ) -> i32;
+    pub fn SecCodeCheckValidity(code: *mut c_void, flags: u32, requirement: *mut c_void) -> i32;
+    pub fn SecCodeCopySigningInformation(
+        code: *mut c_void,
+        flags: u32,
+        information: *mut CFDictionaryRef,
+    ) -> i32;
+}
+
+unsafe extern "C" {
+    pub fn sandbox_init(profile: *const c_char, flags: u64, error: *mut *mut c_char) -> i32;
+    pub fn sandbox_free_error(error: *mut c_char);
+    pub fn dispatch_queue_create(
+        label: *const c_char,
+        attributes: *mut AnyObject,
+    ) -> *mut AnyObject;
+}

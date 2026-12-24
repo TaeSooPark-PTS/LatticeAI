@@ -239,7 +239,7 @@ pub fn load_workspace_graph(root: &Path) -> Result<WorkspaceGraph, String> {
     })
 }
 
-fn count_rs_lines(dir: &Path) -> usize {
+pub fn count_rs_lines(dir: &Path) -> usize {
     let mut total = 0;
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;

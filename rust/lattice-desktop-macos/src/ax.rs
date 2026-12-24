@@ -10,6 +10,7 @@ use core_foundation::number::CFNumber;
 use core_foundation::string::CFString;
 use core_foundation_sys::array::CFArrayRef;
 use core_foundation_sys::base::CFTypeRef;
+use lattice_control_core::port::TextSinkFacts;
 use lattice_harness_api::computer::{
     DisplayInfo, InspectRequest, LogicalPoint, LogicalRect, UiElement, UiInspector, UiSnapshot,
 };
@@ -21,6 +22,7 @@ use crate::permissions;
 
 pub const SECURE_TEXT_FIELD: &str = "AXSecureTextField";
 const VALUE_CHARS: usize = 512;
+const MAX_ANCESTORS: usize = 64;
 const MESSAGING_TIMEOUT_S: f32 = 1.0;
 
 struct AxRef(CFType);
@@ -69,6 +71,30 @@ impl ElementCache {
         self.len() == 0
     }
 
+    /// What the field says about taking text.
+    pub fn text_facts(&self, element_id: &str) -> HarnessResult<TextSinkFacts> {
+        let elements = self.guard();
+        let element = elements.get(element_id).ok_or_else(|| {
+            HarnessError::not_found(format!("element {element_id} in the latest UI snapshot"))
+        })?;
+        let raw = element.raw();
+        let key = CFString::from_static_string("AXValue");
+        let mut settable = 0u8;
+        // SAFETY: `raw` is a live AX element, `key` a live CFString and `settable` a writable Boolean.
+        let status = unsafe {
+            ffi::AXUIElementIsAttributeSettable(raw, key.as_concrete_TypeRef(), &mut settable)
+        };
+        let role = string_attr(raw, "AXRole").unwrap_or_default();
+        let searches = role == "AXComboBox"
+            || string_attr(raw, "AXSubrole").as_deref() == Some("AXSearchField");
+        Ok(TextSinkFacts {
+            value_settable: status == ffi::AX_SUCCESS && settable != 0,
+            readback_matches: copy_attr(raw, "AXValue")
+                .is_some_and(|value| value.instance_of::<CFString>()),
+            submits_while_typing: searches && inside_web_page(raw),
+        })
+    }
+
     pub fn perform(&self, element_id: &str, action: &str) -> HarnessResult<()> {
         if !action.starts_with("AX") || action.len() > 64 {
             return Err(HarnessError::invalid(format!(
@@ -92,6 +118,21 @@ impl ElementCache {
         }
         Ok(())
     }
+}
+
+/// Whether an ancestor is a web page. A chain that never ends counts as one.
+fn inside_web_page(element: ffi::AxElementRef) -> bool {
+    let mut parent = copy_attr(element, "AXParent");
+    for _ in 0..MAX_ANCESTORS {
+        let Some(current) = parent else {
+            return false;
+        };
+        if string_attr(current.as_CFTypeRef(), "AXRole").as_deref() == Some("AXWebArea") {
+            return true;
+        }
+        parent = copy_attr(current.as_CFTypeRef(), "AXParent");
+    }
+    true
 }
 
 fn copy_attr(element: ffi::AxElementRef, name: &str) -> Option<CFType> {

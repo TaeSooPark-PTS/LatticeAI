@@ -25,6 +25,24 @@ impl Frame {
         })
     }
 
+    /// Reads rows of BGRA pixels that are `stride` bytes apart.
+    pub fn from_bgra(width: u32, height: u32, stride: usize, bytes: &[u8]) -> HarnessResult<Self> {
+        let row = width as usize * 4;
+        let enough = (height as usize)
+            .checked_mul(stride)
+            .is_some_and(|size| stride >= row && row > 0 && bytes.len() >= size);
+        if !enough {
+            return Err(HarnessError::invalid("a pixel buffer that is too small"));
+        }
+        let rgba = bytes
+            .chunks_exact(stride)
+            .take(height as usize)
+            .flat_map(|line| line[..row].chunks_exact(4))
+            .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
+            .collect();
+        Self::new(width, height, rgba)
+    }
+
     pub fn solid(width: u32, height: u32, rgba: [u8; 4]) -> Self {
         let pixels = width as usize * height as usize;
         Self {
@@ -136,6 +154,52 @@ impl DiffReport {
     }
 }
 
+/// A frame as luma and half-size chroma, the form the delta gate compares.
+#[derive(Debug, Clone)]
+pub struct LumaChroma {
+    size: (usize, usize),
+    luma: Vec<u8>,
+    chroma: Vec<u8>,
+}
+
+impl LumaChroma {
+    pub fn planes(&self) -> Result<crate::delta::Planes<'_>, crate::delta::PlaneError> {
+        crate::delta::Planes::new(
+            self.size,
+            (&self.luma, self.size.0),
+            (&self.chroma, self.size.0.div_ceil(2) * 2),
+        )
+    }
+}
+
+impl From<&Frame> for LumaChroma {
+    fn from(frame: &Frame) -> Self {
+        let (width, height) = (frame.width as usize, frame.height as usize);
+        let pixels = frame.rgba.as_chunks::<4>().0;
+        let luma = pixels
+            .iter()
+            .map(|[r, g, b, _]| {
+                ((77 * u32::from(*r) + 150 * u32::from(*g) + 29 * u32::from(*b)) >> 8) as u8
+            })
+            .collect();
+        let mut chroma = Vec::with_capacity(width.div_ceil(2) * height.div_ceil(2) * 2);
+        for row in pixels.chunks(width.max(1)).step_by(2) {
+            for [r, g, b, _] in row.iter().step_by(2) {
+                let (r, g, b) = (i32::from(*r), i32::from(*g), i32::from(*b));
+                let blue = ((-43 * r - 85 * g + 128 * b) >> 8) + 128;
+                let red = ((128 * r - 107 * g - 21 * b) >> 8) + 128;
+                chroma.push(blue.clamp(0, 255) as u8);
+                chroma.push(red.clamp(0, 255) as u8);
+            }
+        }
+        Self {
+            size: (width, height),
+            luma,
+            chroma,
+        }
+    }
+}
+
 fn pixel_changed(left: [u8; 4], right: [u8; 4], delta: u8) -> bool {
     left.iter()
         .zip(right)
@@ -222,6 +286,15 @@ mod tests {
     use super::*;
 
     const GREY: [u8; 4] = [120, 120, 120, 255];
+
+    #[test]
+    fn padded_bgra_rows_become_opaque_rgba() {
+        let bytes = [1, 2, 3, 0, 9, 9, 4, 5, 6, 0, 9, 9];
+        let frame = Frame::from_bgra(1, 2, 6, &bytes).expect("frame");
+        assert_eq!(frame.rgba, [3, 2, 1, 255, 6, 5, 4, 255]);
+        assert!(Frame::from_bgra(1, 3, 6, &bytes).is_err());
+        assert!(Frame::from_bgra(2, 2, 6, &bytes).is_err());
+    }
 
     #[test]
     fn identical_frames_are_unchanged() {
@@ -332,5 +405,17 @@ mod tests {
         );
         let d = diff(&a, &b, DiffConfig::default());
         assert!(d.fraction() < 0.002 && !d.unchanged);
+    }
+
+    #[test]
+    fn a_frame_converts_to_planes_the_delta_gate_accepts() {
+        for (width, height) in [(1, 1), (5, 3), (64, 48)] {
+            let grey = LumaChroma::from(&Frame::solid(width, height, [90, 90, 90, 255]));
+            assert!(grey.planes().is_ok());
+            assert!(grey.luma.iter().all(|y| *y == 90));
+            assert!(grey.chroma.iter().all(|c| *c == 128));
+        }
+        let red = LumaChroma::from(&Frame::solid(2, 2, [255, 0, 0, 255]));
+        assert!(red.chroma[1] > 200);
     }
 }

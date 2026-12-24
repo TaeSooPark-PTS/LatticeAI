@@ -1926,12 +1926,16 @@ dependencies = [
 name = "lattice-computer"
 version = "16.0.0"
 dependencies = [
+ "base64 0.23.1",
  "flate2",
  "lattice-auth",
  "lattice-control-core",
  "lattice-desktop-macos",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-ipc-proto",
+ "lattice-sys",
+ "libc",
  "serde",
  "serde_json",
  "sha2",
@@ -1958,6 +1962,7 @@ dependencies = [
  "core-foundation-sys",
  "lattice-control-core",
  "lattice-harness-api",
+ "lattice-sys",
  "libc",
  "objc2",
  "tokio",
@@ -1984,6 +1989,7 @@ version = "16.0.0"
 dependencies = [
  "lattice-auth",
  "lattice-base",
+ "lattice-control-core",
  "lattice-harness-api",
  "rusqlite",
  "serde",

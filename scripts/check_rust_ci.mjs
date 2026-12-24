@@ -26,7 +26,7 @@ export function checkCoverage(workflow, metadata) {
   }
 }
 
-export const MACOS_PLATFORM_CRATES = ["lattice-sandbox", "lattice-computer", "lattice-sys", "lattice-ipc"];
+export const MACOS_PLATFORM_CRATES = ["lattice-sandbox", "lattice-computer", "lattice-desktop-macos", "lattice-sys", "lattice-ipc"];
 
 export function checkMacos(workflow, metadata) {
   const known = new Set(metadata.packages.map(pkg => pkg.name));

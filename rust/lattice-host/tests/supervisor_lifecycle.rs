@@ -6,9 +6,8 @@ use std::time::{Duration, Instant};
 
 use common::{wait_until, FakeWorker};
 use lattice_host::supervisor::process::is_alive;
-use lattice_host::supervisor::{
-    BackoffPolicy, StaticProbe, Supervisor, SupervisorConfig, SupervisorError,
-};
+use lattice_host::supervisor::{StaticProbe, Supervisor, SupervisorConfig, SupervisorError};
+use lattice_sys::backoff::BackoffPolicy;
 
 struct Scripted {
     _dir: tempfile::TempDir,

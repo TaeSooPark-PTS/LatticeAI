@@ -18,6 +18,10 @@ pub trait FrameSource: Send + Sync + 'static {
     fn displays(&self) -> HarnessResult<Vec<DisplayInfo>>;
     fn app_region(&self, bundle_id: &str) -> HarnessResult<LogicalRect>;
     fn grab(&self, plan: &GrabPlan) -> HarnessResult<Frame>;
+    /// The newest pixels of a small region that is read many times in a row.
+    fn glimpse(&self, plan: &GrabPlan) -> HarnessResult<Frame> {
+        self.grab(plan)
+    }
 }
 
 pub fn sensitive_app(name: &str) -> bool {

@@ -78,9 +78,8 @@ fn region() -> LogicalRect {
 
 #[tokio::test]
 async fn captures_are_downsized_retained_in_memory_and_diffed() {
-    let data = tempfile::tempdir().expect("tempdir");
     let screen = Arc::new(SyntheticScreen::new(display(), GREY));
-    let capturer = RegionCapturer::new(screen.clone(), data.path()).with_inspector(inspector());
+    let capturer = RegionCapturer::new(screen.clone()).with_inspector(inspector());
     let first = capturer
         .capture(request(Some(region()), None))
         .await
@@ -89,7 +88,6 @@ async fn captures_are_downsized_retained_in_memory_and_diffed() {
     assert_eq!((first.pixel_width, first.pixel_height), (300, 188));
     assert_eq!(first.estimated_vision_tokens, (300 * 188u32).div_ceil(750));
     let handle = first.handle.expect("handle");
-    let captures = data.path().join("captures");
     assert!(handle.path.starts_with("memory://"));
     let bytes = capturer.png(&handle.id).expect("stored png");
     assert_eq!(bytes.len() as u64, handle.bytes);
@@ -102,7 +100,6 @@ async fn captures_are_downsized_retained_in_memory_and_diffed() {
     assert!(same.unchanged);
     assert!(same.handle.is_none());
     assert_eq!(same.estimated_vision_tokens, 0);
-    assert!(!captures.exists());
 
     screen.paint(
         LogicalRect {
@@ -142,10 +139,9 @@ async fn captures_are_downsized_retained_in_memory_and_diffed() {
 
 #[tokio::test]
 async fn secure_elements_are_blacked_out_before_storage() {
-    let data = tempfile::tempdir().expect("tempdir");
     let screen = Arc::new(SyntheticScreen::new(display(), GREY));
     screen.paint(secret_frame(), [0, 200, 0, 255]);
-    let capturer = RegionCapturer::new(screen.clone(), data.path()).with_inspector(inspector());
+    let capturer = RegionCapturer::new(screen.clone()).with_inspector(inspector());
     let mut redacted = request(Some(region()), None);
     redacted.redact_secure = true;
     redacted.max_edge_px = 640;
@@ -160,7 +156,7 @@ async fn secure_elements_are_blacked_out_before_storage() {
         blacked.handle.expect("handle").sha256
     );
 
-    let blind = RegionCapturer::new(screen, data.path());
+    let blind = RegionCapturer::new(screen);
     let mut fail_closed = request(Some(region()), None);
     fail_closed.redact_secure = true;
     assert!(matches!(
@@ -171,7 +167,6 @@ async fn secure_elements_are_blacked_out_before_storage() {
 
 #[tokio::test]
 async fn app_captures_use_the_window_region_and_never_the_whole_display() {
-    let data = tempfile::tempdir().expect("tempdir");
     let window = LogicalRect {
         x: 300.0,
         y: 50.0,
@@ -180,7 +175,7 @@ async fn app_captures_use_the_window_region_and_never_the_whole_display() {
     };
     let screen =
         Arc::new(SyntheticScreen::new(display(), GREY).with_window("com.example.app", window));
-    let capturer = RegionCapturer::new(screen, data.path()).with_inspector(inspector());
+    let capturer = RegionCapturer::new(screen).with_inspector(inspector());
     let mut app = request(None, None);
     app.app_bundle_id = Some("com.example.app".to_string());
     let result = capturer.capture(app.clone()).await.expect("app capture");
@@ -194,11 +189,9 @@ async fn app_captures_use_the_window_region_and_never_the_whole_display() {
 
 #[tokio::test]
 async fn truncated_and_sensitive_snapshots_fail_even_without_redaction_flag() {
-    let data = tempfile::tempdir().unwrap();
     let desktop = inspector();
-    let capturer =
-        RegionCapturer::new(Arc::new(SyntheticScreen::new(display(), GREY)), data.path())
-            .with_inspector(desktop.clone());
+    let capturer = RegionCapturer::new(Arc::new(SyntheticScreen::new(display(), GREY)))
+        .with_inspector(desktop.clone());
     for (bundle, truncated) in [
         ("com.example.app", true),
         ("org.keepassxc.KeePassXC", false),
@@ -221,9 +214,8 @@ async fn truncated_and_sensitive_snapshots_fail_even_without_redaction_flag() {
 
 #[tokio::test]
 async fn only_the_two_latest_handles_remain_readable() {
-    let data = tempfile::tempdir().unwrap();
     let screen = Arc::new(SyntheticScreen::new(display(), GREY));
-    let capturer = RegionCapturer::new(screen.clone(), data.path()).with_inspector(inspector());
+    let capturer = RegionCapturer::new(screen.clone()).with_inspector(inspector());
     let mut ids = Vec::new();
     for color in [20, 80, 130] {
         screen.paint(region(), [color, 0, 0, 255]);
@@ -272,14 +264,12 @@ impl lattice_control_core::grab::FrameSource for SwitchingScreen {
 
 #[tokio::test]
 async fn window_change_during_grab_discards_frame() {
-    let dir = tempfile::tempdir().unwrap();
     let desktop = inspector();
-    let capturer = RegionCapturer::new(Arc::new(SwitchingScreen(desktop.clone())), dir.path())
-        .with_inspector(desktop);
+    let capturer =
+        RegionCapturer::new(Arc::new(SwitchingScreen(desktop.clone()))).with_inspector(desktop);
     let err = capturer
         .capture(request(Some(region()), None))
         .await
         .unwrap_err();
     assert!(err.to_string().contains("AX context changed"));
-    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
 }

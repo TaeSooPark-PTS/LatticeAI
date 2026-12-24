@@ -10,7 +10,7 @@ use core_foundation::number::CFNumber;
 use core_foundation::string::CFString;
 use core_foundation::url::CFURL;
 use core_foundation_sys::dictionary::CFDictionaryRef;
-use lattice_harness_api::computer::{DisplayInfo, LogicalRect};
+use lattice_harness_api::computer::{DisplayInfo, LogicalPoint, LogicalRect};
 use lattice_harness_api::{HarnessError, HarnessResult};
 
 use crate::ffi;
@@ -136,6 +136,7 @@ pub fn app_identity(pid: i32) -> AppIdentity {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowInfo {
+    pub id: u64,
     pub pid: i32,
     pub layer: i64,
     pub bounds: LogicalRect,
@@ -172,7 +173,8 @@ pub fn on_screen_windows() -> HarnessResult<Vec<WindowInfo>> {
         // SAFETY: `dict` is a live CFDictionary from the retained array, so the get rule adds its own reference.
         let dict: CFDictionary<CFString, CFType> =
             unsafe { CFDictionary::wrap_under_get_rule(dict.as_concrete_TypeRef()) };
-        let (Some(pid), Some(layer)) = (
+        let (Some(id), Some(pid), Some(layer)) = (
+            number(&dict, "kCGWindowNumber"),
             number(&dict, "kCGWindowOwnerPID"),
             number(&dict, "kCGWindowLayer"),
         ) else {
@@ -190,6 +192,7 @@ pub fn on_screen_windows() -> HarnessResult<Vec<WindowInfo>> {
             continue;
         }
         windows.push(WindowInfo {
+            id: id as u64,
             pid: pid as i32,
             layer,
             bounds: rect(frame),
@@ -213,12 +216,26 @@ pub fn pid_for_bundle(bundle_id: &str) -> HarnessResult<i32> {
     )))
 }
 
-pub fn frontmost_pid() -> HarnessResult<i32> {
+/// The window that a press at `point` reaches. Windows of this process let
+/// presses through.
+pub fn topmost_at(windows: &[WindowInfo], point: LogicalPoint) -> HarnessResult<&WindowInfo> {
+    let own = i32::try_from(std::process::id()).unwrap_or_default();
+    windows
+        .iter()
+        .find(|window| window.pid != own && window.bounds.contains(point))
+        .ok_or_else(|| HarnessError::not_found("a window at the target"))
+}
+
+/// The topmost ordinary window.
+pub fn frontmost_window() -> HarnessResult<WindowInfo> {
     on_screen_windows()?
         .into_iter()
         .find(|window| window.layer == 0 && window.bounds.width > 0.0)
-        .map(|window| window.pid)
         .ok_or_else(|| HarnessError::not_found("a frontmost application window"))
+}
+
+pub fn frontmost_pid() -> HarnessResult<i32> {
+    frontmost_window().map(|window| window.pid)
 }
 
 pub fn app_window_region(bundle_id: &str) -> HarnessResult<LogicalRect> {

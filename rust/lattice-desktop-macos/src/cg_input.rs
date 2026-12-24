@@ -1,22 +1,24 @@
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use core_foundation_sys::base::CFRelease;
-use lattice_harness_api::computer::{
-    DisplayInfo, InputEvent, InputInjector, LogicalPoint, MouseButton,
-};
-use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use lattice_harness_api::computer::{DisplayInfo, InputEvent, LogicalPoint, MouseButton};
+use lattice_harness_api::{HarnessError, HarnessResult};
 
 use crate::ax::ElementCache;
 use crate::desktop;
 use crate::ffi;
 use crate::permissions;
 use lattice_control_core::chord::{self as input, KeyChord};
-use lattice_control_core::{coords, AtomicKillSwitch};
+use lattice_control_core::coords;
+use lattice_control_core::held::Gesture;
+use lattice_control_core::port::Holds;
 
 const STEP_DELAY: Duration = Duration::from_millis(2);
 const DRAG_STEPS: u32 = 12;
+const ESCAPE_KEY: u16 = 53;
+const NOWHERE: LogicalPoint = LogicalPoint { x: 0.0, y: 0.0 };
+
 fn drag_steps(
     check: impl Fn() -> HarnessResult<()>,
     move_step: impl Fn(u32) -> HarnessResult<()>,
@@ -50,9 +52,14 @@ impl Drop for Owned {
     }
 }
 
-struct Poster {
+/// Creates and posts events that carry this process's marker.
+pub(crate) struct Poster {
     source: Owned,
+    marker: i64,
 }
+
+// SAFETY: the event source is only read when an event is created, which CoreGraphics allows from any one thread at a time, and `Poster` is not `Sync`.
+unsafe impl Send for Poster {}
 
 fn created(event: ffi::CgEventRef, what: &str) -> HarnessResult<Owned> {
     if event.is_null() {
@@ -66,17 +73,49 @@ fn created(event: ffi::CgEventRef, what: &str) -> HarnessResult<Owned> {
 }
 
 impl Poster {
-    fn new() -> Self {
+    pub(crate) fn new(marker: i64) -> Self {
         Self {
+            marker,
             // SAFETY: `CGEventSourceCreate` takes a plain state id and returns an owned source (or null), which `Owned` releases.
             source: Owned(unsafe { ffi::CGEventSourceCreate(ffi::SOURCE_PRIVATE) }),
         }
     }
 
+    pub(crate) fn is_ready(&self) -> bool {
+        !self.source.0.is_null()
+    }
+
+    pub(crate) fn escape(&self) -> HarnessResult<()> {
+        let chord = KeyChord {
+            key_code: ESCAPE_KEY,
+            flags: 0,
+        };
+        let up = self.key_event(chord, false)?;
+        self.post(self.key_event(chord, true)?);
+        self.post(up);
+        Ok(())
+    }
+
+    /// Lets go of a button or key at the position given.
+    pub(crate) fn let_go(&self, gesture: Gesture, code: u32, x: f64, y: f64) -> HarnessResult<()> {
+        if gesture == Gesture::Key {
+            let key_code = u16::try_from(code)
+                .map_err(|_| HarnessError::invalid(format!("key code {code}")))?;
+            self.post(self.key_event(KeyChord { key_code, flags: 0 }, false)?);
+            return Ok(());
+        }
+        let kind = match code {
+            ffi::MOUSE_BUTTON_LEFT => ffi::EVENT_LEFT_UP,
+            ffi::MOUSE_BUTTON_RIGHT => ffi::EVENT_RIGHT_UP,
+            _ => ffi::EVENT_OTHER_UP,
+        };
+        self.mouse(kind, ffi::CgPoint { x, y }, code, 1)
+    }
+
     fn post(&self, event: Owned) {
         // SAFETY: `event` is a non-null CGEvent owned by this frame; posting does not take ownership and it is released when `event` drops.
         unsafe {
-            ffi::CGEventSetIntegerValueField(event.0, ffi::SOURCE_USER_DATA, ffi::SYNTHETIC_MARKER);
+            ffi::CGEventSetIntegerValueField(event.0, ffi::SOURCE_USER_DATA, self.marker);
             ffi::CGEventPost(ffi::HID_EVENT_TAP, event.0)
         };
         thread::sleep(STEP_DELAY);
@@ -116,20 +155,33 @@ impl Poster {
         unsafe { ffi::CGEventSetFlags(event.0, chord.flags) };
         Ok(event)
     }
-    fn text(&self, chunk: &[u16]) -> HarnessResult<()> {
-        for down in [true, false] {
-            let event = created(
-                // SAFETY: `self.source` is a live event source (null is accepted by CG); the returned event is checked for null by `created`.
-                unsafe { ffi::CGEventCreateKeyboardEvent(self.source.0, 0, down) },
-                "keyboard",
-            )?;
-            // SAFETY: `event` is non-null and owned here; `chunk` is a live UTF-16 slice and its exact length is passed.
-            unsafe {
-                ffi::CGEventSetFlags(event.0, 0);
-                ffi::CGEventKeyboardSetUnicodeString(event.0, chunk.len(), chunk.as_ptr());
-            }
-            self.post(event);
+    fn text_event(&self, chunk: &[u16], down: bool) -> HarnessResult<Owned> {
+        let event = created(
+            // SAFETY: `self.source` is a live event source (null is accepted by CG); the returned event is checked for null by `created`.
+            unsafe { ffi::CGEventCreateKeyboardEvent(self.source.0, 0, down) },
+            "keyboard",
+        )?;
+        // SAFETY: `event` is non-null and owned here; `chunk` is a live UTF-16 slice and its exact length is passed.
+        unsafe {
+            ffi::CGEventSetFlags(event.0, 0);
+            ffi::CGEventKeyboardSetUnicodeString(event.0, chunk.len(), chunk.as_ptr());
         }
+        Ok(event)
+    }
+
+    /// Posts `down` and then `up`, which exists before anything is pressed.
+    fn tap(
+        &self,
+        holds: &Holds<'_>,
+        (gesture, code, at): (Gesture, u32, LogicalPoint),
+        down: Owned,
+        up: Owned,
+    ) -> HarnessResult<()> {
+        let press = holds.press(gesture, code, at, || {
+            self.post(down);
+            Ok(())
+        })?;
+        press.release(|| self.post(up));
         Ok(())
     }
 
@@ -203,10 +255,7 @@ pub fn secure_input_enabled() -> bool {
 fn check_owner(point: LogicalPoint) -> HarnessResult<()> {
     let pid = desktop::frontmost_pid()?;
     let windows = desktop::on_screen_windows()?;
-    if windows
-        .iter()
-        .find(|w| w.bounds.contains(point))
-        .is_none_or(|w| w.pid != pid)
+    if desktop::topmost_at(&windows, point).map_or(true, |window| window.pid != pid)
         || lattice_control_core::grab::sensitive_app(&desktop::app_identity(pid).bundle_id)
     {
         return Err(HarnessError::denied(
@@ -217,23 +266,92 @@ fn check_owner(point: LogicalPoint) -> HarnessResult<()> {
     Ok(())
 }
 
-fn inject_blocking(
-    switch: &AtomicKillSwitch,
-    epoch: u64,
+fn drag(
+    poster: &Poster,
+    holds: &Holds<'_>,
+    check: impl Fn() -> HarnessResult<()>,
+    display: &DisplayInfo,
+    (from, to): (LogicalPoint, LogicalPoint),
+) -> HarnessResult<()> {
+    let start = locate(display, from)?;
+    let end = locate(display, to)?;
+    let left = ffi::MOUSE_BUTTON_LEFT;
+    let last = std::cell::Cell::new(LogicalPoint {
+        x: start.x,
+        y: start.y,
+    });
+    poster.mouse(ffi::EVENT_MOUSE_MOVED, start, left, 0)?;
+    check_owner(from)?;
+    check_owner(to)?;
+    let down = poster.mouse_event(ffi::EVENT_LEFT_DOWN, start, left, 1)?;
+    let give_back = poster.mouse_event(ffi::EVENT_LEFT_UP, start, left, 1)?;
+    let drop_there = poster.mouse_event(ffi::EVENT_LEFT_UP, end, left, 1)?;
+    check()?;
+    let press = std::cell::RefCell::new(Some(holds.press(
+        Gesture::Drag,
+        left,
+        last.get(),
+        || {
+            poster.post(down);
+            Ok(())
+        },
+    )?));
+    let let_go = |event| {
+        if let Some(press) = press.borrow_mut().take() {
+            press.release(|| poster.post(event));
+        }
+    };
+    drag_steps(
+        &check,
+        |step| {
+            let t = f64::from(step) / f64::from(DRAG_STEPS);
+            let point = ffi::CgPoint {
+                x: start.x + (end.x - start.x) * t,
+                y: start.y + (end.y - start.y) * t,
+            };
+            last.set(LogicalPoint {
+                x: point.x,
+                y: point.y,
+            });
+            if let Some(press) = press.borrow().as_ref() {
+                press.beat(last.get());
+            }
+            poster.mouse(ffi::EVENT_LEFT_DRAGGED, point, left, 0)
+        },
+        || {
+            check_owner(to)?;
+            check()?;
+            let_go(drop_there);
+            Ok(())
+        },
+        || {
+            if !holds.aborted() {
+                let _ = poster.escape();
+            }
+        },
+        || let_go(give_back),
+    )
+}
+
+/// Performs one event. Whatever it presses is in `holds` before it is down.
+pub(crate) fn actuate(
+    marker: i64,
     cache: &ElementCache,
-    event: InputEvent,
-    display: DisplayInfo,
+    event: &InputEvent,
+    display: &DisplayInfo,
+    holds: &Holds<'_>,
+    still_allowed: &dyn Fn() -> bool,
 ) -> HarnessResult<()> {
     permissions::require_accessibility()?;
-    let poster = Poster::new();
-    if poster.source.0.is_null() {
+    let poster = Poster::new(marker);
+    if !poster.is_ready() {
         return Err(HarnessError::unsupported("private CGEvent source"));
     }
     let check = || {
-        if switch.aborted(epoch) || secure_input_enabled() {
+        if !still_allowed() || holds.aborted() || secure_input_enabled() {
             Err(HarnessError::denied(
                 "input",
-                "aborted or secure input active",
+                "stopped, or secure input is active",
             ))
         } else {
             Ok(())
@@ -242,132 +360,60 @@ fn inject_blocking(
     check()?;
     match event {
         InputEvent::Click { at, button, count } => {
-            if !(1..=3).contains(&count) {
+            if !(1..=3).contains(count) {
                 return Err(HarnessError::invalid(format!(
                     "click count {count} is not 1-3"
                 )));
             }
-            let point = locate(&display, at)?;
-            let (down, up, code) = button_codes(button);
+            let point = locate(display, *at)?;
+            let (down, up, code) = button_codes(*button);
             poster.mouse(ffi::EVENT_MOUSE_MOVED, point, ffi::MOUSE_BUTTON_LEFT, 0)?;
-            for click in 1..=i64::from(count) {
-                check_owner(at)?;
+            for click in 1..=i64::from(*count) {
+                check_owner(*at)?;
+                let down = poster.mouse_event(down, point, code, click)?;
+                let up = poster.mouse_event(up, point, code, click)?;
                 check()?;
-                let release = poster.mouse_event(up, point, code, click)?;
-                poster.mouse(down, point, code, click)?;
-                poster.post(release);
+                let at = LogicalPoint {
+                    x: point.x,
+                    y: point.y,
+                };
+                poster.tap(holds, (Gesture::Press, code, at), down, up)?;
             }
             Ok(())
         }
         InputEvent::Move { to } => {
-            let point = locate(&display, to)?;
+            let point = locate(display, *to)?;
             poster.mouse(ffi::EVENT_MOUSE_MOVED, point, ffi::MOUSE_BUTTON_LEFT, 0)
         }
-        InputEvent::Drag { from, to } => {
-            let start = locate(&display, from)?;
-            let end = locate(&display, to)?;
-            poster.mouse(ffi::EVENT_MOUSE_MOVED, start, ffi::MOUSE_BUTTON_LEFT, 0)?;
-            check_owner(from)?;
-            check_owner(to)?;
-            check()?;
-            let esc = KeyChord::parse("escape")?;
-            let escape_down = poster.key_event(esc, true)?;
-            let escape_up = poster.key_event(esc, false)?;
-            let release =
-                poster.mouse_event(ffi::EVENT_LEFT_UP, start, ffi::MOUSE_BUTTON_LEFT, 1)?;
-            check()?;
-            poster.mouse(ffi::EVENT_LEFT_DOWN, start, ffi::MOUSE_BUTTON_LEFT, 1)?;
-            drag_steps(
-                check,
-                |step| {
-                    let t = f64::from(step) / f64::from(DRAG_STEPS);
-                    let point = ffi::CgPoint {
-                        x: start.x + (end.x - start.x) * t,
-                        y: start.y + (end.y - start.y) * t,
-                    };
-                    poster.mouse(ffi::EVENT_LEFT_DRAGGED, point, ffi::MOUSE_BUTTON_LEFT, 0)
-                },
-                || {
-                    check_owner(to)?;
-                    check()?;
-                    poster.mouse(ffi::EVENT_LEFT_UP, end, ffi::MOUSE_BUTTON_LEFT, 1)
-                },
-                || {
-                    poster.post(escape_down);
-                    poster.post(escape_up)
-                },
-                || poster.post(release),
-            )
-        }
+        InputEvent::Drag { from, to } => drag(&poster, holds, check, display, (*from, *to)),
         InputEvent::Scroll { at, dx, dy } => {
-            let point = locate(&display, at)?;
+            let point = locate(display, *at)?;
             poster.mouse(ffi::EVENT_MOUSE_MOVED, point, ffi::MOUSE_BUTTON_LEFT, 0)?;
-            check_owner(at)?;
+            check_owner(*at)?;
             check()?;
-            poster.scroll(dx, dy)
+            poster.scroll(*dx, *dy)
         }
-        InputEvent::Type { text } => {
-            if secure_input_enabled() {
-                return Err(HarnessError::denied(
-                    "secure_input",
-                    "secure event input is enabled system-wide; typing is blocked",
-                ));
-            }
-            type_steps(&text, check, |chunk| poster.text(chunk))
-        }
+        InputEvent::Type { text } => type_steps(text, check, |chunk| {
+            let down = poster.text_event(chunk, true)?;
+            let up = poster.text_event(chunk, false)?;
+            poster.tap(holds, (Gesture::Key, 0, NOWHERE), down, up)
+        }),
         InputEvent::Key { chord } => {
-            let chord = input::parse_chord(&chord)?;
-            check()?;
+            let chord = input::parse_chord(chord)?;
+            let down = poster.key_event(chord, true)?;
             let up = poster.key_event(chord, false)?;
-            poster.post(poster.key_event(chord, true)?);
-            poster.post(up);
-            Ok(())
+            check()?;
+            let code = u32::from(chord.key_code);
+            poster.tap(holds, (Gesture::Key, code, NOWHERE), down, up)
         }
-        InputEvent::AxAction { element_id, action } => cache.perform(&element_id, &action),
-    }
-}
-
-#[derive(Clone)]
-pub struct CgInputInjector {
-    cache: Arc<ElementCache>,
-    switch: AtomicKillSwitch,
-}
-
-impl CgInputInjector {
-    pub fn new(cache: Arc<ElementCache>) -> Self {
-        Self {
-            cache,
-            switch: AtomicKillSwitch::new(),
-        }
-    }
-    pub fn with_switch(mut self, switch: AtomicKillSwitch) -> Self {
-        self.switch = switch;
-        self
-    }
-}
-
-impl InputInjector for CgInputInjector {
-    fn inject<'a>(
-        &'a self,
-        event: InputEvent,
-        display: DisplayInfo,
-    ) -> BoxFuture<'a, HarnessResult<()>> {
-        let cache = self.cache.clone();
-        let switch = self.switch.clone();
-        let epoch = switch.engagements();
-        Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                inject_blocking(&switch, epoch, &cache, event, display)
-            })
-            .await
-            .map_err(|error| HarnessError::internal(format!("input task failed: {error}")))?
-        })
+        InputEvent::AxAction { element_id, action } => cache.perform(element_id, action),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_control_core::AtomicKillSwitch;
     use lattice_harness_api::computer::KillSwitch;
     use std::cell::{Cell, RefCell};
     #[test]

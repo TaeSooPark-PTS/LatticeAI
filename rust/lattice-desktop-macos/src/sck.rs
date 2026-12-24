@@ -15,18 +15,20 @@ use crate::permissions;
 use lattice_control_core::frame::Frame;
 use lattice_control_core::grab::{FrameSource, GrabPlan};
 
+use crate::stream::LiveRegion;
+
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 
-struct Sendable<T>(T);
+pub(crate) struct Sendable<T>(pub(crate) T);
 
 // SAFETY: Sendable only carries retained Objective-C objects and CG images across the completion-handler channel; the receiver takes sole ownership and the sender never touches them again.
 unsafe impl<T> Send for Sendable<T> {}
 
-fn backend(detail: impl Into<String>, transient: bool) -> HarnessError {
+pub(crate) fn backend(detail: impl Into<String>, transient: bool) -> HarnessError {
     HarnessError::backend("screencapturekit", detail, transient)
 }
 
-fn class(name: &CStr) -> HarnessResult<&'static AnyClass> {
+pub(crate) fn class(name: &CStr) -> HarnessResult<&'static AnyClass> {
     AnyClass::get(name).ok_or_else(|| {
         HarnessError::unsupported(format!(
             "ScreenCaptureKit class {} on this macOS version",
@@ -50,7 +52,7 @@ fn ns_string(object: *mut AnyObject) -> String {
         .into_owned()
 }
 
-fn error_text(error: *mut AnyObject) -> String {
+pub(crate) fn error_text(error: *mut AnyObject) -> String {
     if error.is_null() {
         return "no result and no error".to_string();
     }
@@ -59,7 +61,10 @@ fn error_text(error: *mut AnyObject) -> String {
     ns_string(description)
 }
 
-fn wait<T>(receiver: mpsc::Receiver<Result<Sendable<T>, String>>, what: &str) -> HarnessResult<T> {
+pub(crate) fn wait<T>(
+    receiver: mpsc::Receiver<Result<Sendable<T>, String>>,
+    what: &str,
+) -> HarnessResult<T> {
     match receiver.recv_timeout(COMPLETION_TIMEOUT) {
         Ok(Ok(value)) => Ok(value.0),
         Ok(Err(detail)) => Err(backend(format!("{what}: {detail}"), false)),
@@ -70,7 +75,7 @@ fn wait<T>(receiver: mpsc::Receiver<Result<Sendable<T>, String>>, what: &str) ->
     }
 }
 
-fn shareable_content() -> HarnessResult<Retained<AnyObject>> {
+pub(crate) fn shareable_content() -> HarnessResult<Retained<AnyObject>> {
     let content_class = class(c"SCShareableContent")?;
     let (sender, receiver) = mpsc::channel();
     let block = RcBlock::new(move |content: *mut AnyObject, error: *mut AnyObject| {
@@ -123,7 +128,10 @@ fn find_application(content: &AnyObject, bundle_id: &str) -> HarnessResult<*mut 
         .ok_or_else(|| HarnessError::not_found(format!("shareable application {bundle_id}")))
 }
 
-fn content_filter(content: &AnyObject, plan: &GrabPlan) -> HarnessResult<Retained<AnyObject>> {
+pub(crate) fn content_filter(
+    content: &AnyObject,
+    plan: &GrabPlan,
+) -> HarnessResult<Retained<AnyObject>> {
     let display = find_display(content, plan.display.display_id)?;
     let array_class = class(c"NSArray")?;
     let filter_class = class(c"SCContentFilter")?;
@@ -168,7 +176,7 @@ pub fn source_rect(display: &DisplayInfo, region: LogicalRect) -> ffi::CgRect {
     }
 }
 
-fn configuration(plan: &GrabPlan) -> HarnessResult<Retained<AnyObject>> {
+pub(crate) fn configuration(plan: &GrabPlan) -> HarnessResult<Retained<AnyObject>> {
     let config_class = class(c"SCStreamConfiguration")?;
     // SAFETY: `config_class` is SCStreamConfiguration, whose `new` returns a +1 instance.
     let config: Retained<AnyObject> = unsafe { msg_send![config_class, new] };
@@ -247,8 +255,11 @@ fn rasterize(image: ffi::CgImageRef, width: u32, height: u32) -> HarnessResult<F
     Frame::new(width, height, rgba)
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ScreenCaptureKitSource;
+/// Reads the screen with ScreenCaptureKit.
+#[derive(Default)]
+pub struct ScreenCaptureKitSource {
+    live: LiveRegion,
+}
 
 impl FrameSource for ScreenCaptureKitSource {
     fn displays(&self) -> HarnessResult<Vec<DisplayInfo>> {
@@ -268,6 +279,11 @@ impl FrameSource for ScreenCaptureKitSource {
             let image = screenshot(&filter, &config)?;
             rasterize(image, plan.width, plan.height)
         })
+    }
+
+    fn glimpse(&self, plan: &GrabPlan) -> HarnessResult<Frame> {
+        permissions::require_screen_recording()?;
+        autoreleasepool(|_| self.live.newest(plan)).or_else(|_| self.grab(plan))
     }
 }
 
@@ -315,6 +331,7 @@ mod tests {
             c"SCContentFilter",
             c"SCStreamConfiguration",
             c"SCScreenshotManager",
+            c"SCStream",
         ] {
             assert!(class(name).is_ok(), "{name:?}");
         }

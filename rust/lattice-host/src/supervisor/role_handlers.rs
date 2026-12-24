@@ -1,9 +1,9 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use lattice_computer::ComputerUse;
-use lattice_control_core::AtomicKillSwitch;
-use lattice_harness::computer::ComputerUseDriver;
+use lattice_computer::ControlClient;
+use lattice_control_core::action::DataSource;
+use lattice_harness::computer::{ActingFor, ComputerUseDriver};
 use lattice_harness::memory::SqliteMemoryStore;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness::sandbox::GovernedSandbox;
@@ -302,34 +302,41 @@ impl IpcHandler for SandboxRoleHandler {
 }
 
 pub struct ComputerRoleHandler {
-    captures_dir: PathBuf,
+    data_dir: PathBuf,
     policy: Arc<dyn PolicyEngine>,
-    kill_switch: AtomicKillSwitch,
-    platform: OnceLock<ComputerUse>,
+    control: Arc<ControlClient>,
 }
 
 impl ComputerRoleHandler {
     pub fn new(
         data_dir: &Path,
         policy: Arc<dyn PolicyEngine>,
-        kill_switch: AtomicKillSwitch,
+        control: Arc<ControlClient>,
     ) -> Self {
         Self {
-            captures_dir: data_dir.to_path_buf(),
+            data_dir: data_dir.to_path_buf(),
             policy,
-            kill_switch,
-            platform: OnceLock::new(),
+            control,
         }
     }
 
-    fn platform(&self) -> &ComputerUse {
-        self.platform.get_or_init(|| {
-            lattice_computer::platform_with_switch(&self.captures_dir, self.kill_switch.clone())
-        })
+    /// A run cannot show that the user typed what it wants to do, so its text
+    /// counts as evidence and never as the user's own word.
+    fn acting_for(run: &RunId) -> ActingFor {
+        ActingFor {
+            principal: "local".into(),
+            workspace: "local".into(),
+            session: run.to_string(),
+            policy_epoch: lattice_harness::model_gateway::InferenceGovernor::policy_epoch(),
+            source: DataSource::Evidence {
+                id: run.to_string(),
+            },
+        }
     }
 
     async fn step(&self, envelope: &IpcEnvelope) -> HarnessResult<Value> {
-        if self.kill_switch.engaged() {
+        let kill_switch = self.control.switch();
+        if kill_switch.engaged() {
             return Err(HarnessError::denied("computer.step", "kill switch engaged"));
         }
         let step: ComputerStep = field(&envelope.payload, "step")?;
@@ -342,25 +349,21 @@ impl ComputerRoleHandler {
                 "a verifiable postcondition is required",
             ));
         }
-        let platform = self.platform();
-        let kill_switch: Arc<dyn KillSwitch> = Arc::new(self.kill_switch.clone());
+        let run = run_of(envelope);
+        let trajectory = lattice_harness::memory::JsonlTrajectorySink::start(
+            lattice_harness::memory::TrajectorySinkConfig::new(&self.data_dir),
+        )?;
         let driver = ComputerUseDriver::new(
-            Arc::clone(&platform.inspector),
-            Arc::clone(&platform.injector),
+            self.control.clone(),
             Arc::clone(&self.policy),
-            kill_switch,
+            Arc::new(kill_switch.clone()),
             Arc::new(TrajectoryRecorder::new(
-                run_of(envelope),
-                Some(Arc::new(
-                    lattice_harness::memory::JsonlTrajectorySink::start(
-                        lattice_harness::memory::TrajectorySinkConfig::new(&self.captures_dir),
-                    )?,
-                )),
+                run.clone(),
+                Some(Arc::new(trajectory)),
             )),
             autonomy_of(&envelope.payload),
-        )
-        .with_window_owner(lattice_computer::window_owner)
-        .with_capturer(Arc::clone(&platform.capturer));
+            Self::acting_for(&run),
+        );
         encode(&driver.execute_step(step).await)
     }
 }

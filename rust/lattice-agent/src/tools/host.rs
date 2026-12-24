@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use lattice_auth::TrustLabel;
 use serde_json::{Map, Value};
 
 use super::native_readonly::{self, ReadContext, ReadOutcome};
@@ -58,6 +59,8 @@ pub struct NativeCall<'a> {
     pub args: &'a Map<String, Value>,
     pub policy: &'a ToolPolicy,
     pub scope: &'a CallScope,
+    /// The least trusted text the decision to make this call rests on.
+    pub origin: TrustLabel,
 }
 
 pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = ToolOutcome> + Send + 'a>>;
@@ -239,7 +242,11 @@ impl NativeTools {
                 Ok(pointer::pointer_status(self.pointer.as_ref()))
             }
             pointer if crate::kernel::policy::in_set(&pointer::POINTER_TOOLS, pointer) => {
-                pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args).await
+                let behalf = pointer::OnBehalf {
+                    scope: call.scope,
+                    origin: call.origin,
+                };
+                pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args, behalf).await
             }
             reader if native_readonly::is_readonly(reader) => self.read_only(call).await,
             creator if render::is_creator(creator) => {
@@ -396,6 +403,7 @@ mod tests {
             args,
             policy,
             scope,
+            origin: TrustLabel::UserDirect,
         }
     }
 
@@ -458,8 +466,7 @@ mod tests {
 
         fn actuate<'a>(
             &'a self,
-            _intent: &'a str,
-            _event: lattice_harness_api::computer::InputEvent,
+            _request: pointer::PointerRequest<'a>,
         ) -> pointer::PointerFuture<'a> {
             Box::pin(async { Ok(()) })
         }

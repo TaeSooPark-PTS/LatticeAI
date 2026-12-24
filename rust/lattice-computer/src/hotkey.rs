@@ -5,14 +5,14 @@ use lattice_harness_api::HarnessResult;
 #[derive(Debug)]
 pub struct HotkeyGuard {
     #[cfg(target_os = "macos")]
-    _tap: lattice_desktop_macos::hotkey::HotkeyGuard,
+    _tap: lattice_desktop_macos::tap::TapGuard,
 }
 
 /// Listens for the default shortcut and engages `switch` when the person presses it.
 #[cfg(target_os = "macos")]
 pub fn register_kill_hotkey(switch: &AtomicKillSwitch) -> HarnessResult<HotkeyGuard> {
     let chord = AtomicKillSwitch::default_chord()?;
-    lattice_desktop_macos::hotkey::register_hotkey(switch.clone(), chord)
+    lattice_desktop_macos::tap::register_hotkey(switch.clone(), chord)
         .map(|_tap| HotkeyGuard { _tap })
 }
 

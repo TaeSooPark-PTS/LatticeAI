@@ -9,10 +9,12 @@ use lattice_agent::kernel::agentloop::{LoopDeps, RunRequest, Runtime};
 use lattice_agent::kernel::policy::PolicyTable;
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
 use lattice_agent::seam::worker::WorkerClient;
+use lattice_agent::tools::pointer::{PointerActuator, PointerFuture, PointerRequest};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::tools::{
     NativeCall, NativeTools, ToolConfig, ToolFuture, ToolHost, MUTATING_TOOLS, RENDER_TOOLS,
 };
+use lattice_auth::TrustLabel;
 use serde_json::{json, Value};
 
 #[derive(Debug, Default)]
@@ -429,4 +431,67 @@ async fn a_tool_no_host_handles_is_refused_without_a_worker_call() {
 
     assert_eq!(ctx.transcript[0]["error"], "Unknown tool: read_file");
     assert!(dispatched.lock().expect("lock").is_empty());
+}
+
+#[derive(Debug, Default)]
+struct RecordingPointer {
+    origins: Mutex<Vec<TrustLabel>>,
+}
+
+impl PointerActuator for RecordingPointer {
+    fn status(&self) -> Value {
+        json!({"available": true})
+    }
+
+    fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
+        self.origins
+            .lock()
+            .expect("lock")
+            .push(request.behalf.origin);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn what_the_run_read_decides_how_far_a_click_is_trusted() {
+    let click = json!({"thoughts": "t", "action": "computer_click", "args": {"x": 1, "y": 2}});
+    let command = json!({"thoughts": "t", "action": "run_command", "args": {"command": "pwd"}});
+    let runs = [
+        ("origin_user", vec![&click], TrustLabel::UserDirect),
+        (
+            "origin_plugin",
+            vec![&command, &click],
+            TrustLabel::UntrustedPlugin,
+        ),
+    ];
+    for (name, script, expected) in runs {
+        let server = start_worker().await;
+        let (dir, workspace) = scratch(name);
+        let pointer = Arc::new(RecordingPointer::default());
+        let (mut deps, _) = deps(&server, &dir, &workspace, "owner");
+        deps.native = Arc::new(
+            NativeTools::new(
+                workspace.clone(),
+                ToolConfig {
+                    brain_dir: dir.join("brain"),
+                    role: "owner".into(),
+                    ..ToolConfig::default()
+                },
+                WorkerClient::new(&server.origin),
+            )
+            .with_pointer(Arc::clone(&pointer) as Arc<dyn PointerActuator>),
+        );
+        *server.worker.completions.lock().expect("lock") = script
+            .iter()
+            .map(ToString::to_string)
+            .chain([FINAL.to_string()])
+            .collect();
+        let mut ctx = AgentRunContext::new();
+        ctx.state = AgentState::Executing;
+        Runtime::new(deps)
+            .execute(&mut ctx, &request())
+            .await
+            .expect("execute");
+        assert_eq!(*pointer.origins.lock().expect("lock"), [expected], "{name}");
+    }
 }

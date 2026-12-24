@@ -1,7 +1,6 @@
 use lattice_harness_api::computer::UiSnapshot;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use lattice_harness_api::computer::{
@@ -21,6 +20,7 @@ use lattice_control_core::grab::{
 
 const HISTORY: usize = 2;
 const LIMIT: usize = 64 * 1024 * 1024;
+const GLIMPSE_EDGE_PX: u32 = 512;
 const REDACT_ELEMENTS: usize = 600;
 const REDACT_DEPTH: u32 = 24;
 const BLACK: [u8; 4] = [0, 0, 0, 255];
@@ -34,34 +34,18 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hex
 }
 
-#[derive(Debug, Clone)]
-pub struct CaptureStore {
-    dir: PathBuf,
-}
-
-impl CaptureStore {
-    pub fn new(data_dir: impl AsRef<Path>) -> Self {
-        Self {
-            dir: data_dir.as_ref().join("captures"),
-        }
-    }
-
-    pub fn dir(&self) -> &Path {
-        &self.dir
-    }
-
-    pub fn store(&self, frame: &Frame) -> HarnessResult<OutputHandle> {
-        let bytes = png::encode(frame)?;
-        let sha256 = sha256_hex(&bytes);
-        let id = format!("capture-{}", &sha256[..24]);
-        Ok(OutputHandle {
-            id: HandleId::new(id.clone()),
-            path: format!("memory://{id}"),
-            bytes: bytes.len() as u64,
-            sha256,
-            media_type: "image/png".to_string(),
-        })
-    }
+/// Names a frame that stays in memory.
+fn describe(frame: &Frame) -> HarnessResult<OutputHandle> {
+    let bytes = png::encode(frame)?;
+    let sha256 = sha256_hex(&bytes);
+    let id = format!("capture-{}", &sha256[..24]);
+    Ok(OutputHandle {
+        id: HandleId::new(id.clone()),
+        path: format!("memory://{id}"),
+        bytes: bytes.len() as u64,
+        sha256,
+        media_type: "image/png".to_string(),
+    })
 }
 
 struct Stored {
@@ -73,7 +57,6 @@ struct Stored {
 pub struct RegionCapturer {
     source: Arc<dyn FrameSource>,
     inspector: Option<Arc<dyn UiInspector>>,
-    store: CaptureStore,
     diff: DiffConfig,
     history: Arc<Mutex<VecDeque<Stored>>>,
     pending: Arc<tokio::sync::Semaphore>,
@@ -86,11 +69,10 @@ fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl RegionCapturer {
-    pub fn new(source: Arc<dyn FrameSource>, data_dir: impl AsRef<Path>) -> Self {
+    pub fn new(source: Arc<dyn FrameSource>) -> Self {
         Self {
             source,
             inspector: None,
-            store: CaptureStore::new(data_dir),
             diff: DiffConfig::default(),
             pending: Arc::new(tokio::sync::Semaphore::new(1)),
             history: Arc::new(Mutex::new(VecDeque::new())),
@@ -100,10 +82,6 @@ impl RegionCapturer {
     pub fn with_inspector(mut self, inspector: Arc<dyn UiInspector>) -> Self {
         self.inspector = Some(inspector);
         self
-    }
-
-    pub fn store(&self) -> &CaptureStore {
-        &self.store
     }
 
     async fn bracket(&self, request: &CaptureRequest) -> HarnessResult<UiSnapshot> {
@@ -183,6 +161,25 @@ impl RegionCapturer {
                 frame.resized(plan.width, plan.height)
             };
             Ok((plan, frame))
+        })
+        .await
+        .map_err(|error| HarnessError::internal(format!("capture task failed: {error}")))?
+    }
+
+    /// Reads the pixels of `region` for comparison only. The frame is never
+    /// stored, described or handed out.
+    pub(crate) async fn glimpse(&self, region: LogicalRect) -> HarnessResult<Frame> {
+        let source = self.source.clone();
+        tokio::task::spawn_blocking(move || {
+            let displays = source.displays()?;
+            let request = CaptureRequest {
+                region: Some(region),
+                app_bundle_id: None,
+                max_edge_px: GLIMPSE_EDGE_PX,
+                previous: None,
+                redact_secure: true,
+            };
+            source.glimpse(&plan_capture(&displays, &request, None)?)
         })
         .await
         .map_err(|error| HarnessError::internal(format!("capture task failed: {error}")))?
@@ -276,10 +273,9 @@ impl RegionCapturer {
                     .collect();
             }
         }
-        let store = self.store.clone();
         let (handle, frame) = tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            store.store(&frame).map(|handle| (handle, frame))
+            describe(&frame).map(|handle| (handle, frame))
         })
         .await
         .map_err(|error| HarnessError::internal(format!("capture store task failed: {error}")))??;

@@ -7,8 +7,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_agent::tools::pointer::{self, PointerActuator};
-use lattice_auth::AuthState;
+use lattice_agent::tools::pointer::{self, OnBehalf, PointerActuator};
+use lattice_agent::tools::CallScope;
+use lattice_auth::{AuthState, TrustLabel};
 use lattice_base::pyjson::OrderedMap;
 use lattice_harness_api::actionable::{ActionCode, ActionableError};
 use serde_json::{json, Value};
@@ -121,7 +122,13 @@ async fn cu_screenshot(State(state): State<ComputerUseState>, headers: HeaderMap
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    dispatch(&state, "computer_screenshot", json!({})).await
+    dispatch(
+        &state,
+        CallScope::default(),
+        "computer_screenshot",
+        json!({}),
+    )
+    .await
 }
 
 async fn cu_open_app(
@@ -156,12 +163,14 @@ async fn cu_click(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = require_after_validation(&state, &headers, &body, &["x", "y"]) {
-        return refusal;
-    }
+    let user = match require_after_validation(&state, &headers, &body, &["x", "y"]) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let object = parse_json_object(&body).unwrap_or_default();
     dispatch(
         &state,
+        user,
         "computer_click",
         json!({
             "x": object.get("x"),
@@ -178,12 +187,14 @@ async fn cu_type(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = require_after_validation(&state, &headers, &body, &["text"]) {
-        return refusal;
-    }
+    let user = match require_after_validation(&state, &headers, &body, &["text"]) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let object = parse_json_object(&body).unwrap_or_default();
     dispatch(
         &state,
+        user,
         "computer_type",
         json!({
             "text": object.get("text"),
@@ -198,11 +209,18 @@ async fn cu_key(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = require_after_validation(&state, &headers, &body, &["key"]) {
-        return refusal;
-    }
+    let user = match require_after_validation(&state, &headers, &body, &["key"]) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let object = parse_json_object(&body).unwrap_or_default();
-    dispatch(&state, "computer_key", json!({"key": object.get("key")})).await
+    dispatch(
+        &state,
+        user,
+        "computer_key",
+        json!({"key": object.get("key")}),
+    )
+    .await
 }
 
 async fn cu_scroll(
@@ -210,12 +228,14 @@ async fn cu_scroll(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = require_after_validation(&state, &headers, &body, &["x", "y"]) {
-        return refusal;
-    }
+    let user = match require_after_validation(&state, &headers, &body, &["x", "y"]) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let object = parse_json_object(&body).unwrap_or_default();
     dispatch(
         &state,
+        user,
         "computer_scroll",
         json!({
             "x": object.get("x"),
@@ -232,12 +252,14 @@ async fn cu_move(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = require_after_validation(&state, &headers, &body, &["x", "y"]) {
-        return refusal;
-    }
+    let user = match require_after_validation(&state, &headers, &body, &["x", "y"]) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let object = parse_json_object(&body).unwrap_or_default();
     dispatch(
         &state,
+        user,
         "computer_move",
         json!({"x": object.get("x"), "y": object.get("y")}),
     )
@@ -249,14 +271,14 @@ async fn cu_drag(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) =
-        require_after_validation(&state, &headers, &body, &["x1", "y1", "x2", "y2"])
-    {
-        return refusal;
-    }
+    let user = match require_after_validation(&state, &headers, &body, &["x1", "y1", "x2", "y2"]) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let object = parse_json_object(&body).unwrap_or_default();
     dispatch(
         &state,
+        user,
         "computer_drag",
         json!({
             "x1": object.get("x1"),
@@ -291,7 +313,7 @@ fn require_after_validation(
     headers: &HeaderMap,
     body: &[u8],
     required: &[&str],
-) -> Result<(), Response> {
+) -> Result<CallScope, Response> {
     let object = parse_json_object(body)?;
     let missing: Vec<&str> = required
         .iter()
@@ -301,7 +323,10 @@ fn require_after_validation(
     if !missing.is_empty() {
         return Err(missing_fields(&object, &missing));
     }
-    state.auth.require_user(headers).map(|_| ())
+    state.auth.require_user(headers).map(|user| CallScope {
+        user_email: Some(user.email),
+        workspace_id: None,
+    })
 }
 
 fn unavailable() -> Response {
@@ -317,7 +342,7 @@ fn unavailable() -> Response {
         .into_response()
 }
 
-async fn dispatch(state: &ComputerUseState, tool: &str, args: Value) -> Response {
+async fn dispatch(state: &ComputerUseState, user: CallScope, tool: &str, args: Value) -> Response {
     let Some(pointer) = state
         .pointer
         .as_ref()
@@ -332,6 +357,10 @@ async fn dispatch(state: &ComputerUseState, tool: &str, args: Value) -> Response
             state.pointer.as_ref(),
             tool,
             &args.as_object().cloned().unwrap_or_default(),
+            OnBehalf {
+                scope: &user,
+                origin: TrustLabel::UserDirect,
+            },
         )
         .await
     };

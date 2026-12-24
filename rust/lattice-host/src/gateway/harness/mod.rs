@@ -23,6 +23,7 @@ use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_auth::governance::proposals::ProposalStore;
 use lattice_auth::AuthState;
 use lattice_base::resource::slots::UnifiedMemorySlots;
+use lattice_computer::ControlClient;
 use lattice_control_core::AtomicKillSwitch;
 use lattice_harness::memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_harness::orchestrator::OrchestratorConfig;
@@ -43,7 +44,7 @@ use crate::worker_gateway::settings::{physical_memory_mb, HarnessSettings};
 pub struct HarnessRuntime {
     settings: HarnessSettings,
     policy: Arc<DefaultPolicyEngine>,
-    kill_switch: AtomicKillSwitch,
+    control: Arc<ControlClient>,
     proposals: Arc<dyn ProposalStore>,
     auth: Arc<AuthState>,
     worker: WorkerClient,
@@ -82,18 +83,9 @@ impl HarnessRuntime {
         proposals: Arc<dyn ProposalStore>,
         worker: WorkerClient,
     ) -> Self {
-        Self::with_kill_switch(settings, auth, proposals, worker, AtomicKillSwitch::new())
-    }
-
-    pub fn with_kill_switch(
-        settings: HarnessSettings,
-        auth: Arc<AuthState>,
-        proposals: Arc<dyn ProposalStore>,
-        worker: WorkerClient,
-        kill_switch: AtomicKillSwitch,
-    ) -> Self {
+        let control = crate::worker_gateway::pointer::control_client(AtomicKillSwitch::new());
         let retrieval = Arc::new(RetrievalModels::new(&settings.data_dir));
-        Self::assemble(settings, auth, proposals, worker, kill_switch, retrieval)
+        Self::assemble(settings, auth, proposals, worker, control, retrieval)
     }
 
     fn assemble(
@@ -101,7 +93,7 @@ impl HarnessRuntime {
         auth: Arc<AuthState>,
         proposals: Arc<dyn ProposalStore>,
         worker: WorkerClient,
-        kill_switch: AtomicKillSwitch,
+        control: Arc<ControlClient>,
         retrieval: Arc<RetrievalModels>,
     ) -> Self {
         let policy = Arc::new(DefaultPolicyEngine::new(settings.policy_config()));
@@ -111,7 +103,7 @@ impl HarnessRuntime {
             &settings.data_dir,
             &settings.workspace_root,
             engine,
-            kill_switch.clone(),
+            Arc::clone(&control),
             Arc::clone(&retrieval),
         );
         let sandbox_client = Arc::new(IpcClient::new(
@@ -180,7 +172,7 @@ impl HarnessRuntime {
             retrieval,
             settings,
             policy,
-            kill_switch,
+            control,
             proposals,
             auth,
             worker,
@@ -217,7 +209,7 @@ impl HarnessRuntime {
             Arc::clone(&product.auth),
             Arc::new(product.governance.clone()),
             WorkerClient::with_client(worker_origin, client),
-            product.pointer.kill_switch().clone(),
+            Arc::clone(product.pointer.control()),
             Arc::clone(&product.retrieval_models),
         );
         runtime.resolver =
@@ -324,7 +316,7 @@ impl HarnessRuntime {
     }
 
     pub fn kill_switch(&self) -> &AtomicKillSwitch {
-        &self.kill_switch
+        self.control.switch()
     }
 
     pub fn proposals(&self) -> Arc<dyn ProposalStore> {

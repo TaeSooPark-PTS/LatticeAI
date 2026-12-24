@@ -1,6 +1,8 @@
+//! Listening to input events without being able to change them.
+
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicPtr, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -15,15 +17,28 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 
 use crate::ffi;
 use lattice_control_core::chord::KeyChord;
+use lattice_control_core::port::InputWatch;
 use lattice_control_core::AtomicKillSwitch;
 
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_POLL: Duration = Duration::from_millis(10);
 const STOP_ATTEMPTS: u32 = 200;
 
+/// What a tap reports about one input event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    pub kind: u32,
+    pub key: u16,
+    pub flags: u64,
+    pub marker: i64,
+    /// The process that posted it, which is 0 for a real device.
+    pub source: i64,
+}
+
+type Handler = Box<dyn Fn(Seen) + Send + Sync>;
+
 struct TapContext {
-    switch: AtomicKillSwitch,
-    chord: KeyChord,
+    handler: Handler,
     port: AtomicPtr<c_void>,
 }
 
@@ -32,6 +47,8 @@ struct LoopHandle(CFRunLoopRef);
 
 // SAFETY: CFRunLoopRef is only used from other threads to call CFRunLoopStop, which Apple documents as thread-safe.
 unsafe impl Send for LoopHandle {}
+// SAFETY: a shared reference offers only the same thread-safe CFRunLoopStop.
+unsafe impl Sync for LoopHandle {}
 
 extern "C" fn on_event(
     _proxy: ffi::CgEventTapProxy,
@@ -52,25 +69,23 @@ extern "C" fn on_event(
         }
         return event;
     }
-    if kind == ffi::EVENT_KEY_DOWN && !event.is_null() {
+    if !event.is_null() {
         // SAFETY: `event` was checked non-null and is borrowed for the duration of the callback.
-        let (code, marker) = unsafe {
-            (
-                ffi::CGEventGetIntegerValueField(event, ffi::FIELD_KEYBOARD_KEYCODE),
-                ffi::CGEventGetIntegerValueField(event, ffi::SOURCE_USER_DATA),
-            )
-        };
-        if marker == ffi::SYNTHETIC_MARKER {
-            return event;
-        }
+        let field = |field| unsafe { ffi::CGEventGetIntegerValueField(event, field) };
         // SAFETY: `event` was checked non-null and is borrowed for the duration of the callback.
         let flags = unsafe { ffi::CGEventGetFlags(event) };
-        context.switch.on_key(&context.chord, code as u16, flags);
+        (context.handler)(Seen {
+            kind,
+            key: field(ffi::FIELD_KEYBOARD_KEYCODE) as u16,
+            flags,
+            marker: field(ffi::SOURCE_USER_DATA),
+            source: field(ffi::SOURCE_UNIX_PID),
+        });
     }
     event
 }
 
-fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandle>>) {
+fn run_tap(context: Arc<TapContext>, mask: u64, ready: mpsc::Sender<HarnessResult<LoopHandle>>) {
     let info = Arc::as_ptr(&context) as *mut c_void;
     // SAFETY: `info` points at the TapContext kept alive by `context` until after the tap is invalidated at the end of this function, and `on_event` matches the CGEventTapCallBack signature.
     let port = unsafe {
@@ -78,7 +93,7 @@ fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandl
             ffi::SESSION_EVENT_TAP,
             ffi::HEAD_INSERT,
             ffi::TAP_LISTEN_ONLY,
-            1u64 << ffi::EVENT_KEY_DOWN,
+            mask,
             on_event,
             info,
         )
@@ -86,7 +101,7 @@ fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandl
     if port.is_null() {
         let _ = ready.send(Err(HarnessError::denied(
             "tcc",
-            "the kill-switch event tap was refused; grant Input Monitoring or Accessibility",
+            "watching the input was refused; grant Input Monitoring or Accessibility",
         )));
         return;
     }
@@ -112,7 +127,7 @@ fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandl
         ffi::CGEventTapEnable(port, true);
     }
     if ready.send(Ok(LoopHandle(run_loop))).is_ok() {
-        // SAFETY: The run loop belongs to this thread and has the tap source attached; it returns when HotkeyGuard stops it.
+        // SAFETY: The run loop belongs to this thread and has the tap source attached; it returns when TapGuard stops it.
         unsafe { CFRunLoopRun() };
     }
     context.port.store(ptr::null_mut(), Ordering::SeqCst);
@@ -127,12 +142,12 @@ fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandl
 }
 
 #[derive(Debug)]
-pub struct HotkeyGuard {
+pub struct TapGuard {
     run_loop: LoopHandle,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Drop for HotkeyGuard {
+impl Drop for TapGuard {
     fn drop(&mut self) {
         let Some(thread) = self.thread.take() else {
             return;
@@ -149,19 +164,24 @@ impl Drop for HotkeyGuard {
     }
 }
 
-pub fn register_hotkey(switch: AtomicKillSwitch, chord: KeyChord) -> HarnessResult<HotkeyGuard> {
+/// Calls `handler` for every event of `kinds` until the guard is dropped.
+pub fn listen(
+    name: &str,
+    kinds: &[u32],
+    handler: impl Fn(Seen) + Send + Sync + 'static,
+) -> HarnessResult<TapGuard> {
     let context = Arc::new(TapContext {
-        switch,
-        chord,
+        handler: Box::new(handler),
         port: AtomicPtr::new(ptr::null_mut()),
     });
+    let mask = kinds.iter().fold(0, |mask, kind| mask | 1u64 << kind);
     let (ready, started) = mpsc::channel();
     let thread = thread::Builder::new()
-        .name("lattice-kill-switch".to_string())
-        .spawn(move || run_tap(context, ready))
-        .map_err(|error| HarnessError::internal(format!("spawn kill-switch thread: {error}")))?;
+        .name(name.to_string())
+        .spawn(move || run_tap(context, mask, ready))
+        .map_err(|error| HarnessError::internal(format!("spawn {name}: {error}")))?;
     match started.recv_timeout(START_TIMEOUT) {
-        Ok(Ok(run_loop)) => Ok(HotkeyGuard {
+        Ok(Ok(run_loop)) => Ok(TapGuard {
             run_loop,
             thread: Some(thread),
         }),
@@ -170,8 +190,66 @@ pub fn register_hotkey(switch: AtomicKillSwitch, chord: KeyChord) -> HarnessResu
             Err(error)
         }
         Err(_) => Err(HarnessError::Timeout {
-            operation: "kill-switch event tap start".to_string(),
+            operation: format!("{name} start"),
             millis: START_TIMEOUT.as_millis() as u64,
         }),
+    }
+}
+
+/// Engages `switch` when `chord` is pressed by anyone.
+pub fn register_hotkey(switch: AtomicKillSwitch, chord: KeyChord) -> HarnessResult<TapGuard> {
+    listen("lattice-kill-switch", &[ffi::EVENT_KEY_DOWN], move |seen| {
+        switch.on_key(&chord, seen.key, seen.flags);
+    })
+}
+
+/// Presses and wheel turns. Moving the pointer or letting go is no sign that a
+/// person took over.
+const PERSON: [u32; 5] = [
+    ffi::EVENT_LEFT_DOWN,
+    ffi::EVENT_RIGHT_DOWN,
+    ffi::EVENT_OTHER_DOWN,
+    ffi::EVENT_KEY_DOWN,
+    ffi::EVENT_SCROLL,
+];
+
+/// Reports the marker of every press until the guard is dropped.
+pub fn watch_person(watch: InputWatch) -> HarnessResult<TapGuard> {
+    listen("lattice-input-watch", &PERSON, move |seen| {
+        watch(seen.marker)
+    })
+}
+
+/// Where the last press or release came from.
+pub struct LastInput {
+    source: Arc<AtomicI64>,
+    _tap: TapGuard,
+}
+
+const NOTHING: i64 = -1;
+
+impl LastInput {
+    pub fn watch() -> HarnessResult<Self> {
+        let source = Arc::new(AtomicI64::new(NOTHING));
+        let seen_by = source.clone();
+        let kinds = [
+            ffi::EVENT_LEFT_DOWN,
+            ffi::EVENT_LEFT_UP,
+            ffi::EVENT_KEY_DOWN,
+        ];
+        let tap = listen("lattice-panel-watch", &kinds, move |seen| {
+            let foreign = seen.source != 0 || seen.marker != 0;
+            seen_by.store(i64::from(foreign), Ordering::SeqCst);
+        })?;
+        Ok(Self { source, _tap: tap })
+    }
+
+    pub fn forget(&self) {
+        self.source.store(NOTHING, Ordering::SeqCst);
+    }
+
+    /// Whether the last event since [`Self::forget`] came from a real device.
+    pub fn was_hardware(&self) -> bool {
+        self.source.load(Ordering::SeqCst) == 0
     }
 }

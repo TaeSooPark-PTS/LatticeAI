@@ -427,6 +427,7 @@ mod tests {
                 args: &args,
                 policy: &policy,
                 scope: &scope,
+                origin: lattice_auth::TrustLabel::UserDirect,
             })
             .await
     }

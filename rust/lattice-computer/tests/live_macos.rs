@@ -8,11 +8,9 @@ use lattice_harness_api::computer::{CaptureRequest, LogicalRect, ScreenCapturer}
 #[tokio::test]
 #[ignore = "captures the live screen; needs the Screen Recording TCC grant"]
 async fn live_region_capture_is_memory_only() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let capturer = RegionCapturer::new(
-        Arc::new(lattice_desktop_macos::sck::ScreenCaptureKitSource),
-        dir.path(),
-    )
+    let capturer = RegionCapturer::new(Arc::new(
+        lattice_desktop_macos::sck::ScreenCaptureKitSource::default(),
+    ))
     .with_inspector(Arc::new(lattice_desktop_macos::ax::AxInspector::new()));
     let result = capturer
         .capture(CaptureRequest {

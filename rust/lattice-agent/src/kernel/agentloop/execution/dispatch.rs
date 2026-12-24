@@ -184,7 +184,9 @@ with its own path and its own content.";
             let keep_last = args.get("keep_last").cloned().unwrap_or(json!(0));
             let mut call = Map::new();
             call.insert("keep_last".into(), keep_last);
-            let outcome = self.run_tool("clear_history", &call, req).await;
+            let origin =
+                crate::kernel::trust::context_label(req, &ctx.project_context, &ctx.transcript);
+            let outcome = self.run_tool("clear_history", &call, req, origin).await;
             let mut step = json!({
                 "state": AgentState::Executing.as_str(),
                 "action": name, "thoughts": thoughts,

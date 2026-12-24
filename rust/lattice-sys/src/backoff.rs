@@ -1,4 +1,6 @@
-use std::time::Duration;
+//! How long to wait before a program that ended is started again.
+
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackoffPolicy {
@@ -33,6 +35,45 @@ impl BackoffPolicy {
 
     pub fn resets(&self, uptime: Duration) -> bool {
         uptime >= self.reset_after
+    }
+}
+
+/// When an on-demand program may be started again.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Restarts {
+    policy: BackoffPolicy,
+    failures: u32,
+    began: Option<Instant>,
+    wait_until: Option<Instant>,
+}
+
+impl Restarts {
+    pub fn new(policy: BackoffPolicy) -> Self {
+        Self {
+            policy,
+            ..Self::default()
+        }
+    }
+
+    /// The time left before the next start, or nothing if it may start now.
+    pub fn wait(&self, now: Instant) -> Option<Duration> {
+        self.wait_until
+            .map(|until| until.saturating_duration_since(now))
+            .filter(|left| !left.is_zero())
+    }
+
+    pub fn started(&mut self, now: Instant) {
+        self.began = Some(now);
+    }
+
+    /// The program ended or never came up.
+    pub fn ended(&mut self, now: Instant) {
+        let uptime = self.began.take().map(|began| now.duration_since(began));
+        if uptime.is_some_and(|uptime| self.policy.resets(uptime)) {
+            self.failures = 0;
+        }
+        self.failures = self.failures.saturating_add(1);
+        self.wait_until = Some(now + self.policy.delay_for(self.failures));
     }
 }
 
@@ -89,5 +130,23 @@ mod tests {
         let d = BackoffPolicy::default();
         assert_eq!(d.base, Duration::from_millis(500));
         assert_eq!(d.cap, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_program_that_keeps_failing_waits_longer_and_a_long_run_starts_over() {
+        let start = Instant::now();
+        let mut restarts = Restarts::new(policy());
+        assert_eq!(restarts.wait(start), None);
+        restarts.ended(start);
+        assert_eq!(restarts.wait(start), Some(Duration::from_millis(500)));
+        let later = start + Duration::from_millis(500);
+        assert_eq!(restarts.wait(later), None);
+        restarts.started(later);
+        restarts.ended(later);
+        assert_eq!(restarts.wait(later), Some(Duration::from_secs(1)));
+        restarts.started(later);
+        let much_later = later + Duration::from_secs(61);
+        restarts.ended(much_later);
+        assert_eq!(restarts.wait(much_later), Some(Duration::from_millis(500)));
     }
 }

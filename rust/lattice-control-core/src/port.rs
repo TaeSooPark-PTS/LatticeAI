@@ -75,7 +75,7 @@ pub trait DesktopPort: Send + Sync + 'static {
     fn ask(&self, question: &Question) -> HarnessResult<PanelAnswer>;
     fn cue(&self, cue: PointerCue);
     /// Reports input events until the returned value is dropped.
-    fn watch_input(&self, watch: InputWatch) -> HarnessResult<Box<dyn Any + Send>>;
+    fn watch_input(&self, watch: InputWatch) -> HarnessResult<Box<dyn Any + Send + Sync>>;
 }
 
 /// Records presses in the shared ledger around the moment they are posted.

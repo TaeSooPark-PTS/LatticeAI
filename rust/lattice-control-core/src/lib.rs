@@ -21,6 +21,7 @@ pub mod grab;
 pub mod held;
 pub mod kill_switch;
 pub mod lease;
+pub mod panel;
 pub mod permissions;
 pub mod permit;
 pub mod physical;

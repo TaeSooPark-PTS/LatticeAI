@@ -2,10 +2,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use lattice_auth::TrustLabel;
 use lattice_harness_api::computer::{InputEvent, LogicalPoint, MouseButton};
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
+use crate::tools::host::CallScope;
 use crate::tools::native_readonly::{bool_arg, int_arg, str_arg};
 use crate::tools::sandbox::ToolError;
 
@@ -24,12 +26,27 @@ const TYPED_PREVIEW_CHARS: usize = 60;
 
 pub type PointerFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
 
+/// For whom a desktop action runs, and what the decision to run it rests on.
+#[derive(Debug, Clone, Copy)]
+pub struct OnBehalf<'a> {
+    pub scope: &'a CallScope,
+    pub origin: TrustLabel,
+}
+
+/// One desktop action asked of the actuator.
+#[derive(Debug, Clone)]
+pub struct PointerRequest<'a> {
+    pub intent: &'a str,
+    pub event: InputEvent,
+    pub behalf: OnBehalf<'a>,
+}
+
 pub trait PointerActuator: std::fmt::Debug + Send + Sync {
     fn status(&self) -> Value;
     fn screenshot(&self) -> lattice_harness_api::BoxFuture<'_, Result<Value, ToolError>> {
         Box::pin(crate::tools::native_readonly::computer_screenshot())
     }
-    fn actuate<'a>(&'a self, intent: &'a str, event: InputEvent) -> PointerFuture<'a>;
+    fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a>;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,13 +156,18 @@ pub async fn pointer_tool(
     actuator: Option<&Arc<dyn PointerActuator>>,
     tool: &str,
     args: &Map<String, Value>,
+    behalf: OnBehalf<'_>,
 ) -> Result<Value, ToolError> {
     let action = pointer_action(tool, args)?;
     let Some(actuator) = actuator else {
         return Err(ToolError::tool(NO_POINTER_CONTROL));
     };
     actuator
-        .actuate(tool, action.event)
+        .actuate(PointerRequest {
+            intent: tool,
+            event: action.event,
+            behalf,
+        })
         .await
         .map_err(ToolError::tool)?;
     Ok(action.result)
@@ -167,6 +189,13 @@ mod tests {
         value.as_object().expect("object").clone()
     }
 
+    fn typed_by_the_user(scope: &CallScope) -> OnBehalf<'_> {
+        OnBehalf {
+            scope,
+            origin: TrustLabel::UserDirect,
+        }
+    }
+
     #[derive(Debug, Default)]
     struct Recording {
         events: Mutex<Vec<(String, InputEvent)>>,
@@ -178,7 +207,7 @@ mod tests {
             json!({"available": self.refuse.is_none()})
         }
 
-        fn actuate<'a>(&'a self, intent: &'a str, event: InputEvent) -> PointerFuture<'a> {
+        fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
             Box::pin(async move {
                 if let Some(reason) = &self.refuse {
                     return Err(reason.clone());
@@ -186,7 +215,7 @@ mod tests {
                 self.events
                     .lock()
                     .expect("lock")
-                    .push((intent.to_string(), event));
+                    .push((request.intent.to_string(), request.event));
                 Ok(())
             })
         }
@@ -272,26 +301,41 @@ mod tests {
     #[tokio::test]
     async fn the_two_typed_pointer_tools_read_their_argument_first() {
         assert_eq!(
-            pointer_tool(None, "computer_type", &Map::new())
-                .await
-                .expect_err("missing")
-                .message,
+            pointer_tool(
+                None,
+                "computer_type",
+                &Map::new(),
+                typed_by_the_user(&CallScope::default())
+            )
+            .await
+            .expect_err("missing")
+            .message,
             "'text'"
         );
         assert_eq!(
-            pointer_tool(None, "computer_key", &Map::new())
-                .await
-                .expect_err("missing")
-                .message,
+            pointer_tool(
+                None,
+                "computer_key",
+                &Map::new(),
+                typed_by_the_user(&CallScope::default())
+            )
+            .await
+            .expect_err("missing")
+            .message,
             "'key'"
         );
         for tool in POINTER_TOOLS {
             let filled = args(json!({"text": "hi", "key": "return", "x": 1, "y": 2}));
             assert_eq!(
-                pointer_tool(None, tool, &filled)
-                    .await
-                    .expect_err("unavailable")
-                    .message,
+                pointer_tool(
+                    None,
+                    tool,
+                    &filled,
+                    typed_by_the_user(&CallScope::default())
+                )
+                .await
+                .expect_err("unavailable")
+                .message,
                 NO_POINTER_CONTROL,
                 "{tool}"
             );
@@ -305,6 +349,7 @@ mod tests {
             Some(&recording),
             "computer_move",
             &args(json!({"x": 3, "y": 4})),
+            typed_by_the_user(&CallScope::default()),
         )
         .await
         .expect("moved");
@@ -318,7 +363,8 @@ mod tests {
             pointer_tool(
                 Some(&refusing),
                 "computer_type",
-                &args(json!({"text": "pw"}))
+                &args(json!({"text": "pw"})),
+                typed_by_the_user(&CallScope::default()),
             )
             .await
             .expect_err("refused")

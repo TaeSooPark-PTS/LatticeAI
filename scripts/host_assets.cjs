@@ -9,13 +9,20 @@ const runners = Object.freeze({
   "win32-x64": "windows-latest",
 });
 
+const helperPrograms = Object.freeze({
+  "darwin-arm64": ["lattice-control", "lattice-inputguard"],
+});
+
 function target(key) {
   if (!Object.hasOwn(runners, key)) return null;
   const ext = key.startsWith("win32-") ? ".exe" : "";
-  return { key, assetName: `lattice-host-${key}${ext}`, binaryName: `lattice-host${ext}` };
+  const program = name => ({ assetName: `${name}-${key}${ext}`, binaryName: `${name}${ext}` });
+  return { key, ...program("lattice-host"), helpers: (helperPrograms[key] ?? []).map(program) };
 }
 
 const targets = Object.keys(runners).map(target);
+const programs = asset => [asset, ...asset.helpers];
+const assetNames = targets.flatMap(asset => programs(asset).map(program => program.assetName));
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const manifestName = version => `lattice-hosts-${version}.json`;
 const publicKey = root => fs.readFileSync(path.join(root, "scripts", "host-public.pem"));
@@ -30,10 +37,13 @@ function verifyManifest(bytes, signature, pem, version) {
   if (manifest.version !== version || !Array.isArray(manifest.hosts) || manifest.hosts.length !== targets.length) {
     throw Error("Invalid host manifest version or target count");
   }
-  for (const { key, assetName } of targets) {
-    const entry = manifest.hosts.find(item => item.key === key);
-    if (entry?.assetName !== assetName || !Number.isSafeInteger(entry.size) || entry.size <= 0
-      || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error(`Invalid host entry for ${key}`);
+  for (const asset of targets) {
+    const entry = manifest.hosts.find(item => item.key === asset.key);
+    if ((entry?.helpers ?? []).length !== asset.helpers.length || !programs(asset).every((program, index) => {
+      const file = index === 0 ? entry : entry.helpers[index - 1];
+      return file?.assetName === program.assetName && Number.isSafeInteger(file.size) && file.size > 0
+        && /^[a-f0-9]{64}$/.test(file.sha256);
+    })) throw Error(`Invalid host entry for ${asset.key}`);
   }
   return manifest.hosts;
 }
@@ -46,16 +56,21 @@ function cachedHost(root, asset, version) {
     const manifest = path.join(dir, manifestName(version));
     const entries = verifyManifest(fs.readFileSync(manifest), fs.readFileSync(manifest + ".sig"), publicKey(root), version);
     const entry = entries.find(item => item.key === asset.key);
-    const stat = fs.lstatSync(file);
-    fs.accessSync(file, fs.constants.X_OK);
-    if (stat.isFile() && stat.size === entry.size && digest(fs.readFileSync(file)) === entry.sha256) return file;
+    const intact = programs(asset).every((program, index) => {
+      const expected = index === 0 ? entry : entry.helpers[index - 1];
+      const installed = path.join(dir, program.binaryName);
+      const stat = fs.lstatSync(installed);
+      fs.accessSync(installed, fs.constants.X_OK);
+      return stat.isFile() && stat.size === expected.size && digest(fs.readFileSync(installed)) === expected.sha256;
+    });
+    if (intact) return file;
   } catch {
     return null;
   }
   return null;
 }
 
-module.exports = { target, targets, digest, manifestName, publicKey, cacheDir, verifyManifest, cachedHost };
+module.exports = { target, targets, programs, assetNames, digest, manifestName, publicKey, cacheDir, verifyManifest, cachedHost };
 
 if (require.main === module) {
   console.log(JSON.stringify(targets.map(asset => ({ ...asset, runner: runners[asset.key] }))));

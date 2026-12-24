@@ -38,8 +38,7 @@ impl lattice_agent::tools::pointer::PointerActuator for GrantedPointer {
 
     fn actuate<'a>(
         &'a self,
-        _intent: &'a str,
-        _event: lattice_harness_api::computer::InputEvent,
+        _request: lattice_agent::tools::pointer::PointerRequest<'a>,
     ) -> lattice_agent::tools::pointer::PointerFuture<'a> {
         Box::pin(async { Ok(()) })
     }
@@ -515,8 +514,7 @@ impl lattice_agent::tools::pointer::PointerActuator for UnavailablePointer {
     }
     fn actuate<'a>(
         &'a self,
-        _: &'a str,
-        _: lattice_harness_api::computer::InputEvent,
+        _: lattice_agent::tools::pointer::PointerRequest<'a>,
     ) -> lattice_agent::tools::pointer::PointerFuture<'a> {
         panic!("unavailable actuator must not receive events")
     }
