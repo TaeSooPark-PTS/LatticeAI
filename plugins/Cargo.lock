@@ -810,6 +810,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "data-quality-pack"
+version = "1.0.0"
+dependencies = [
+ "arrow",
+ "data-parquet",
+ "lattice-pack-sdk",
+ "regex",
+ "serde",
+ "serde_json",
+ "twox-hash",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

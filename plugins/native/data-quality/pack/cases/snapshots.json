@@ -1,0 +1,9 @@
+{
+  "action": "snapshots",
+  "input": {},
+  "expect": {
+    "output": {
+      "snapshots": []
+    }
+  }
+}
