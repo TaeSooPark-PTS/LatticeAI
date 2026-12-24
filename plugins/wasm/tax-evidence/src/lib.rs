@@ -66,3 +66,34 @@ mod tests {
         assert_eq!(p.index[0].hash[0], 0xba);
     }
 }
+
+impl Packet<'_> {
+    pub fn redacted_index(&self) -> Vec<(&str, [u8; 32], [u8; 32])> {
+        self.index
+            .iter()
+            .map(|i| {
+                (
+                    i.category,
+                    i.hash,
+                    Sha256::digest(i.evidence.as_bytes()).into(),
+                )
+            })
+            .collect()
+    }
+}
+#[test]
+fn anonymize() {
+    let d = Document {
+        bytes: b"receipt",
+        text: "medical",
+        evidence: "name/file#page1",
+    };
+    let packet = prepare(&[d], &["medical", "receipt"], true).unwrap();
+    let index = packet.redacted_index();
+    assert_eq!(index[0].0, "medical");
+    assert_eq!(
+        index[0].2,
+        <[u8; 32]>::from(Sha256::digest(b"name/file#page1"))
+    );
+    assert!(packet.missing.contains("receipt"));
+}
