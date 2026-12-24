@@ -11,8 +11,8 @@ use lattice_knowledge::text_models::{
 };
 use lattice_rag::embed::IndexedEmbedder;
 use lattice_rag::onnx::{
-    active_dir, models_root, ModelKind, OrtEmbedder, OrtReranker, OrtVisionEncoder,
-    ProviderPreference, SessionReport, VisionEncoder,
+    active_dir, models_root, read_manifest, vision_model_id, ModelKind, OrtEmbedder, OrtReranker,
+    OrtVisionEncoder, ProviderPreference, SessionReport, VisionEncoder,
 };
 use lattice_rag::{
     GraphSource, HttpEmbedding, HybridRetriever, IndexedTextEmbedder, NativeTextReranker,
@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 
 pub const EMBEDDING_BACKEND_ENV: &str = "LATTICEAI_HARNESS_EMBEDDING";
 pub const ONNX_PROVIDER_ENV: &str = "LATTICEAI_ONNX_PROVIDER";
+const NOT_LOADED_YET: &str = "retrieval models have not been loaded yet";
 
 pub type EnvReader = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -97,6 +98,14 @@ impl BackendStatus {
     }
 }
 
+fn cold(backend: &str, model: Option<String>) -> BackendStatus {
+    BackendStatus {
+        model,
+        detail: Some(NOT_LOADED_YET.into()),
+        ..BackendStatus::new(backend, "unloaded")
+    }
+}
+
 #[derive(Clone)]
 pub struct LoadedModels {
     pub embedder: Option<Arc<dyn IndexedEmbedder>>,
@@ -110,10 +119,7 @@ pub struct LoadedModels {
 
 impl LoadedModels {
     pub fn unloaded() -> Self {
-        let pending = BackendStatus {
-            detail: Some("retrieval models have not been loaded yet".into()),
-            ..BackendStatus::new("none", "unloaded")
-        };
+        let pending = cold("none", None);
         Self {
             embedder: None,
             reranker: None,
@@ -223,6 +229,51 @@ impl RetrievalModels {
         lock(&self.cache)
             .clone()
             .unwrap_or_else(|| Arc::new(LoadedModels::unloaded()))
+    }
+
+    pub fn observed(&self) -> LoadedModels {
+        let mut models = (*self.loaded()).clone();
+        if !self.is_enabled() {
+            return models;
+        }
+        if models.embedding.state == "unloaded" {
+            models.embedding =
+                match EmbeddingBackend::parse(self.var(EMBEDDING_BACKEND_ENV).as_deref()) {
+                    EmbeddingBackend::Native => self.cold_status(ModelKind::Embedding),
+                    EmbeddingBackend::Http => match self.http_config() {
+                        Ok(_) => cold("http", None),
+                        Err(error) => BackendStatus::failed("http", &error),
+                    },
+                    EmbeddingBackend::Off => BackendStatus::new("none", "disabled"),
+                };
+        }
+        if models.rerank.state == "unloaded" {
+            models.rerank = self.cold_status(ModelKind::Reranker);
+        }
+        if models.vision.state == "unloaded" {
+            models.vision = self.cold_status(ModelKind::Vision);
+        }
+        models
+    }
+
+    fn cold_status(&self, kind: ModelKind) -> BackendStatus {
+        match active_dir(&self.data_dir, kind).and_then(|dir| read_manifest(&dir)) {
+            Ok(manifest) => cold("onnx", Some(manifest.name)),
+            Err(error) => BackendStatus::failed("onnx", &error),
+        }
+    }
+
+    pub fn vision_identity(&self) -> Option<(String, usize)> {
+        if let Some(encoder) = &self.loaded().vision_encoder {
+            return Some((encoder.model_id(), encoder.dimensions()));
+        }
+        if self.observed().vision.state != "unloaded" || !self.is_enabled() {
+            return None;
+        }
+        active_dir(&self.data_dir, ModelKind::Vision)
+            .and_then(|dir| read_manifest(&dir))
+            .ok()
+            .map(|manifest| (vision_model_id(&manifest), manifest.dimensions))
     }
 
     pub async fn current(self: &Arc<Self>) -> Arc<LoadedModels> {
@@ -459,4 +510,46 @@ async fn constructing_text_sources_leaves_models_cold() {
     let loaded = models.demand(true, false, false).await;
     assert_eq!(loaded.vision.state, "unloaded");
     assert_eq!(loaded.rerank.state, "unloaded");
+}
+
+#[cfg(test)]
+#[test]
+fn a_cold_status_tells_missing_models_from_installed_ones_without_loading() {
+    let dir = tempfile::tempdir().unwrap();
+    let models = RetrievalModels::new(dir.path()).with_env(Arc::new(|_: &str| None));
+    let missing = models.observed();
+    for status in [&missing.embedding, &missing.rerank, &missing.vision] {
+        assert_eq!(status.backend, "onnx");
+        assert_eq!(status.state, "not_installed");
+    }
+    assert!(models.vision_identity().is_none());
+
+    let root = models.models_root();
+    let installed = root.join("tiny-vision");
+    std::fs::create_dir_all(&installed).unwrap();
+    let digest = "a".repeat(64);
+    let manifest = json!({
+        "name": "tiny-vision", "kind": "vision", "dimensions": 3, "max_length": 16,
+        "image": {"size": 8, "resize": "squash", "mean": [0.5, 0.5, 0.5], "std": [0.5, 0.5, 0.5]},
+        "files": [
+            {"path": "model.onnx", "url": "https://example.com/model.onnx", "sha256": digest},
+            {"path": "text_model.onnx", "url": "https://example.com/text.onnx", "sha256": digest},
+            {"path": "tokenizer.json", "url": "https://example.com/t.json", "sha256": digest},
+        ],
+    });
+    std::fs::write(
+        installed.join(lattice_rag::onnx::MANIFEST_FILE),
+        manifest.to_string(),
+    )
+    .unwrap();
+    lattice_rag::onnx::activate(&root, ModelKind::Vision, "tiny-vision").unwrap();
+    let cold = models.observed();
+    assert_eq!(cold.vision.state, "unloaded", "{:?}", cold.vision);
+    assert_eq!(cold.vision.model.as_deref(), Some("tiny-vision"));
+    assert_eq!(cold.rerank.state, "not_installed");
+    assert_eq!(
+        models.vision_identity(),
+        Some(("onnx-vision:tiny-vision:3".to_string(), 3))
+    );
+    assert!(models.resident().is_none());
 }

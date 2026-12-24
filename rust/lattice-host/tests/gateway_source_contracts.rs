@@ -91,6 +91,13 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
         "the macOS Seatbelt launcher binary the sandbox executor spawns; a \
          filesystem path, never an HTTP request to the worker",
     ),
+    (
+        "/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin",
+        "lattice-platform-agent/src/isolated.rs",
+        "the fixed executable search path an isolated hook or MCP subprocess is \
+         resolved against and started with; a list of filesystem directories, \
+         never an HTTP request to the worker",
+    ),
 ];
 
 const KNOWN_STRANDED_SEAM_PATHS: &[(&str, usize, &str)] = &[];

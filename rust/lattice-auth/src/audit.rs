@@ -447,7 +447,9 @@ pub fn build_admin_audit_report(
         let email = event.get("user_email").and_then(Value::as_str);
         let nick = event.get("user_nickname").and_then(Value::as_str);
         let key = ensure(&mut per_user, email, nick);
-        let u = per_user.get_mut(&key).expect("just inserted");
+        let Some(u) = per_user.get_mut(&key) else {
+            continue;
+        };
         if let Some(ts) = event.get("timestamp").and_then(Value::as_str) {
             let last = u
                 .get("last_activity_at")

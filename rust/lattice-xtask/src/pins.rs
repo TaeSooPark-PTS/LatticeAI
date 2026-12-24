@@ -100,31 +100,57 @@ fn doc_builds(text: &str) -> Vec<u64> {
     builds
 }
 
-pub fn run(root: &Path) -> Result<(), String> {
-    let read = |path: &str| {
-        fs::read_to_string(root.join(path)).map_err(|error| format!("cannot read {path}: {error}"))
-    };
-    let pin = parse_pin(&read(PIN)?)?;
-    let problems = source_problems(&pin, &read(HELPER)?, &read(ENGINE)?, &read(ENGINE_BUILD)?);
-    if !problems.is_empty() {
-        return Err(format!("engine pin mismatch:\n  {}", problems.join("\n  ")));
+fn doc_commits(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| line.contains("llama.cpp"))
+        .flat_map(|line| ["commit `", "커밋 `"].map(|marker| line.split(marker).skip(1)))
+        .flatten()
+        .map(|rest| rest.chars().take_while(char::is_ascii_hexdigit).collect())
+        .filter(|commit: &String| commit.len() >= 7)
+        .collect()
+}
+
+fn doc_problems(pin: &Pin, path: &str, text: &str) -> Vec<String> {
+    let builds = doc_builds(text);
+    if builds.is_empty() {
+        return vec![format!("{path} names no pinned build")];
     }
-    let mut warnings = 0;
+    let drifted = builds
+        .into_iter()
+        .filter(|build| *build != pin.build)
+        .map(|build| format!("{path} names build {build}; the pin is {}", pin.build));
+    let commits = doc_commits(text)
+        .into_iter()
+        .filter(|commit| !pin.revision.starts_with(commit.as_str()))
+        .map(|commit| format!("{path} names commit {commit}; the pin is {}", pin.revision));
+    drifted.chain(commits).collect()
+}
+
+fn check(read: impl Fn(&str) -> Result<String, String>) -> Result<Pin, String> {
+    let pin = parse_pin(&read(PIN)?)?;
+    let mut problems = source_problems(&pin, &read(HELPER)?, &read(ENGINE)?, &read(ENGINE_BUILD)?);
     for path in DOCS {
-        let Ok(text) = read(path) else { continue };
-        for build in doc_builds(&text) {
-            if build != pin.build {
-                warnings += 1;
-                println!(
-                    "pin-check: warning: {path} names build {build}; the pin is {}",
-                    pin.build
-                );
-            }
+        match read(path) {
+            Ok(text) => problems.extend(doc_problems(&pin, path, &text)),
+            Err(error) => problems.push(error),
         }
     }
+    if problems.is_empty() {
+        Ok(pin)
+    } else {
+        Err(format!("engine pin mismatch:\n  {}", problems.join("\n  ")))
+    }
+}
+
+pub fn run(root: &Path) -> Result<(), String> {
+    let pin = check(|path| {
+        fs::read_to_string(root.join(path)).map_err(|error| format!("cannot read {path}: {error}"))
+    })?;
     println!(
-        "pin-check: ok (build {}, revision {}, {warnings} document warnings)",
-        pin.build, pin.revision
+        "pin-check: ok (build {}, revision {}, {} documents)",
+        pin.build,
+        pin.revision,
+        DOCS.len()
     );
     Ok(())
 }
@@ -173,5 +199,38 @@ mod tests {
         assert_eq!(doc_builds("**`llama.cpp 1.2.0` (`build 13368`)**"), [13368]);
         assert_eq!(doc_builds("`llama.cpp` 1.1.1(빌드 `12977`)"), [12977]);
         assert!(doc_builds("build 13368 of something else").is_empty());
+    }
+
+    #[test]
+    fn a_document_that_drifts_from_the_pin_is_reported() {
+        let pin = parse_pin(&json("12977", REVISION)).unwrap();
+        let problems = |text| doc_problems(&pin, "README.md", text).len();
+        assert_eq!(
+            problems("`llama.cpp` 1.1.1 (`build 12977`, commit `1579b0254`)"),
+            0
+        );
+        assert_eq!(problems("`llama.cpp` 1.2.0 (`build 13368`)"), 1);
+        assert_eq!(problems("`llama.cpp`(빌드 12977, 커밋 `7b923e60a`)"), 1);
+        assert_eq!(problems("no engine here"), 1);
+    }
+
+    #[test]
+    fn drifted_and_missing_documents_fail_the_check() {
+        let with_last_document = |last: Option<&'static str>| {
+            check(move |path| match path {
+                PIN => Ok(json("12977", REVISION)),
+                HELPER => Ok("include_str!(\"../../../data/llama_server_pin.json\")".into()),
+                ENGINE => Ok("pub const PINNED_LLAMA_BUILD: u32 = 12977;".into()),
+                ENGINE_BUILD => Ok("\"llama.cpp build 12977 not found\"".into()),
+                path if path == DOCS[5] => last
+                    .map(str::to_string)
+                    .ok_or_else(|| format!("cannot read {path}")),
+                _ => Ok("`llama.cpp` (`build 12977`)".into()),
+            })
+        };
+        assert!(with_last_document(Some("`llama.cpp` (`build 12977`)")).is_ok());
+        for last in [Some("`llama.cpp` (`build 13368`)"), None] {
+            assert!(with_last_document(last).unwrap_err().contains(DOCS[5]));
+        }
     }
 }

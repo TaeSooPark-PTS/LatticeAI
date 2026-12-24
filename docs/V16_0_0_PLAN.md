@@ -20,7 +20,7 @@
 1. **Empirical Environment Verification (Gemini Neon)**:
    - Confirmed Apple M5 / 32 GB Unified Memory / 532 GB free disk.
    - Installed **Blender 5.3.1** (`/Applications/Blender.app/Contents/MacOS/Blender`, `/opt/homebrew/bin/blender`).
-   - Upgraded **`llama.cpp 1.2.0` (`build 13368`, commit `7b923e60a`)** and confirmed native `--spec-type draft-dflash2`.
+   - Pinned engine: **`llama.cpp 1.1.1` (`build 12977`, commit `1579b0254`)**, set by `rust/lattice-backends/data/llama_server_pin.json`. The DFlash-2 and `mmproj` measurements below ran on a newer, separately installed `llama.cpp 1.2.0` that offers `--spec-type draft-dflash2`; they have not been repeated on the pinned build.
    - Downloaded and SHA-256 verified all three official **Muse Glimmer 1.5 (30B, Apache 2.0)** GGUF files into LatticeAI's native managed path (`~/.ltcai/hf-models/meta-models__Muse-Glimmer-1.5-30B-GGUF/revisions/916bf4e6737f6e99751310a7d4c569f21da516aa/`).
    - Live Apple M5 inference benchmark: `Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` + `dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (`--spec-type draft-dflash2`) ran at **75.41 tok/s prompt, 16.51 tok/s generation, 78.30% DFlash-2 draft acceptance (mean length 3.31)**.
    - Key empirical finding: `mmproj-Muse-Glimmer-1.5-30B-INT4.gguf` triggers `mtmd_init_from_file: error: load_hparams: unknown projector type: muse-glimmer-1.5` (GGUF header key `clip.vision.projector_type = "muse-glimmer-1.5"`) on `llama.cpp 1.2.0`, proving the need for an `mmproj` compatibility guard and one-shot text fallback in `lattice-backends`.
@@ -108,7 +108,7 @@
 - [x] **Phase 0 — Codebase Audit & Host Toolchain Setup** (2026-12-20 18:02-18:17 KST)
   - [x] Audited 28-crate architecture, bundle budget, 100% coverage, i18n, no-comments, and docs gates
   - [x] Installed **Blender 5.3.1** (`/Applications/Blender.app/Contents/MacOS/Blender`)
-  - [x] Upgraded **`llama.cpp 1.2.0` (`build 13368`)** and verified `--spec-type draft-dflash2`
+  - [x] Kept the engine pin at **`llama.cpp 1.1.1` (`build 12977`)** and verified `--spec-type draft-dflash2` on a separately installed `llama.cpp 1.2.0`
   - [x] Downloaded and SHA-256 verified all 3 **Muse Glimmer 1.5 (30B, Apache 2.0)** GGUF files
   - [x] Live M5 32 GB inference verified (**75.41 tok/s prompt, 16.51 tok/s eval, 78.30% DFlash-2 acceptance**)
 - [x] **Phase 1 — 3-Way Architecture Council (Round 1 + Cross-Review + Round 2 Convergence)** (2026-12-20 18:02-18:31 KST)

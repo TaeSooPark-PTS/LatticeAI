@@ -139,15 +139,13 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         Ok(identity) => identity,
         Err(response) => return response,
     };
-    let loaded = runtime.retrieval_models().loaded();
+    let models = runtime.retrieval_models();
+    let vision = models.observed().vision;
+    let (model_id, dimensions) = models.vision_identity().unzip();
     let index = match index_or_refuse(&runtime) {
         Ok(index) => index,
         Err(response) => return *response,
     };
-    let model_id = loaded
-        .vision_encoder
-        .as_ref()
-        .map(|encoder| encoder.model_id());
     let (indexed, stale) = match &model_id {
         Some(model_id) => (
             index.count(&identity.email, model_id).unwrap_or(0),
@@ -157,9 +155,9 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
     };
     Json(json!({
         "available": model_id.is_some(),
-        "vision": loaded.vision,
+        "vision": vision,
         "model_id": model_id,
-        "dimensions": loaded.vision_encoder.as_ref().map(|encoder| encoder.dimensions()),
+        "dimensions": dimensions,
         "indexed": indexed,
         "stale": stale,
         "max_images_per_request": MAX_IMAGES_PER_REQUEST,

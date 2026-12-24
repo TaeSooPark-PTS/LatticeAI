@@ -721,7 +721,6 @@ impl ModelRuntime {
                 }
             }
         };
-        drop(forward);
         if outcome.is_ok() {
             let tail = normalizer.finish();
             if !tail.is_empty() {

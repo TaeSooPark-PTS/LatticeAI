@@ -276,7 +276,7 @@ impl HarnessRuntime {
     }
 
     pub async fn modalities(&self) -> Vec<ModalityStatus> {
-        let loaded = self.retrieval.loaded();
+        let loaded = self.retrieval.observed();
         let mut bm25 = ModalityStatus::new(Modality::Bm25, ModalityState::Ready);
         bm25.model_id = Some("bm25".into());
         let text_model = loaded
@@ -491,7 +491,8 @@ pub fn search_status(
 ) -> ModalityStatus {
     let state = match backend.state.as_str() {
         "ready" => ModalityState::Ready,
-        "not_installed" | "unloaded" => ModalityState::NotInstalled,
+        "unloaded" => ModalityState::Installed,
+        "not_installed" => ModalityState::NotInstalled,
         "disabled" => ModalityState::Disabled,
         _ => ModalityState::Refused,
     };

@@ -370,5 +370,8 @@ pub struct AuditEvent {
 }
 
 pub trait AuditSink: Send + Sync {
+    /// Records without waiting. An implementation may drop the event under load if it counts it.
     fn record(&self, event: AuditEvent);
+    /// Returns `Ok` only once the event is stored. On an error the audited action must not run.
+    fn record_before_action(&self, event: AuditEvent) -> HarnessResult<()>;
 }

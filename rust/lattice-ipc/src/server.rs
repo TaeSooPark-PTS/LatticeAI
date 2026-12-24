@@ -219,6 +219,17 @@ async fn serve_connection(shared: Arc<Shared>, stream: Stream) {
     shared.leave(pid);
 }
 
+fn call_event(actor: ProcessRole, action: &str, decision: &str, detail: Value) -> AuditEvent {
+    AuditEvent {
+        at_ms: now_ms(),
+        actor,
+        run_id: None,
+        action: action.to_string(),
+        decision: decision.to_string(),
+        detail,
+    }
+}
+
 impl Shared {
     fn enter(&self, pid: u32) {
         let mut live = lock(&self.live);
@@ -239,15 +250,24 @@ impl Shared {
 
     fn audit_event(&self, actor: Option<ProcessRole>, action: &str, decision: &str, detail: Value) {
         if let Some(audit) = &self.audit {
-            audit.record(AuditEvent {
-                at_ms: now_ms(),
-                actor: actor.unwrap_or(self.role),
-                run_id: None,
-                action: action.to_string(),
-                decision: decision.to_string(),
+            audit.record(call_event(
+                actor.unwrap_or(self.role),
+                action,
+                decision,
                 detail,
-            });
+            ));
         }
+    }
+
+    async fn store_allowed_call(&self, actor: ProcessRole, detail: Value) -> HarnessResult<()> {
+        let audit = self
+            .audit
+            .clone()
+            .ok_or_else(|| HarnessError::denied("ipc", "the audit log is not available"))?;
+        let event = call_event(actor, "ipc_call", "allow", detail);
+        tokio::task::spawn_blocking(move || audit.record_before_action(event))
+            .await
+            .map_err(|error| HarnessError::internal(format!("audit write: {error}")))?
     }
 
     async fn dispatch(
@@ -286,7 +306,13 @@ impl Shared {
             );
             return (Err(error), close);
         }
-        self.audit_event(Some(peer.role), "ipc_call", "allow", detail);
+        if self.guard.requires_record(&envelope.method) {
+            if let Err(error) = self.store_allowed_call(peer.role, detail).await {
+                return (Err(error), false);
+            }
+        } else {
+            self.audit_event(Some(peer.role), "ipc_call", "allow", detail);
+        }
         let method = envelope.method.clone();
         let deadline = envelope.deadline_ms;
         let handled = self.handler.handle(peer, envelope);

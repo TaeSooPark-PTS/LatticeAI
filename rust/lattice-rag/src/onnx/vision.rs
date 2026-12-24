@@ -42,6 +42,10 @@ pub trait VisionEncoder: Send + Sync {
     fn embed_texts(&self, texts: Vec<String>) -> BoxFuture<'_, HarnessResult<Vec<Vec<f32>>>>;
 }
 
+pub fn vision_model_id(manifest: &ModelManifest) -> String {
+    format!("onnx-vision:{}:{}", manifest.name, manifest.dimensions)
+}
+
 struct VisionInner {
     image_session: OnnxSession,
     text_session: OnnxSession,
@@ -257,10 +261,7 @@ async fn blocking<T: Send + 'static>(
 
 impl VisionEncoder for OrtVisionEncoder {
     fn model_id(&self) -> String {
-        format!(
-            "onnx-vision:{}:{}",
-            self.inner.manifest.name, self.inner.manifest.dimensions
-        )
+        vision_model_id(&self.inner.manifest)
     }
 
     fn dimensions(&self) -> usize {

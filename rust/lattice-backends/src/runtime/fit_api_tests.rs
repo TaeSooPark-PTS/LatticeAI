@@ -94,8 +94,8 @@ fn job(dir: &Path, facts: Option<EngineFacts>, body: FitApiRequest) -> FitJob {
 fn dflash_engine() -> EngineFacts {
     EngineFacts {
         kind: "pinned",
-        version: Some("1.2.0".into()),
-        build: "13368:7b923e60a".into(),
+        version: Some("1.1.1".into()),
+        build: "12977:1579b0254".into(),
         supports_dflash2: true,
     }
 }

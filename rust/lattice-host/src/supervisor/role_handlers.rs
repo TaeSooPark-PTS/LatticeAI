@@ -328,6 +328,9 @@ impl ComputerRoleHandler {
     }
 
     async fn step(&self, envelope: &IpcEnvelope) -> HarnessResult<Value> {
+        if self.kill_switch.engaged() {
+            return Err(HarnessError::denied("computer.step", "kill switch engaged"));
+        }
         let step: ComputerStep = field(&envelope.payload, "step")?;
         if matches!(
             step.post,

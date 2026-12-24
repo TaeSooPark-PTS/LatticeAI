@@ -68,3 +68,34 @@ fn record_never_blocks_when_the_queue_is_full() {
     assert_eq!(written + sink.dropped(), 5_000);
     assert_eq!(sink.write_failures(), 0);
 }
+
+#[test]
+fn an_action_is_acknowledged_only_with_its_line_in_the_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sink = std::sync::Arc::new(JsonlAuditSink::with_capacity(dir.path(), 1).expect("open"));
+    let noise = std::sync::Arc::clone(&sink);
+    let writer = std::thread::spawn(move || {
+        for index in 0..5_000 {
+            noise.record(event(index));
+        }
+    });
+    let mut stored = Vec::new();
+    for index in 10_000..10_200 {
+        if sink.record_before_action(event(index)).is_ok() {
+            let written = std::fs::read_to_string(sink.path()).expect("read");
+            assert!(written.contains(&format!("\"index\":{index}")));
+            stored.push(index);
+        }
+    }
+    writer.join().expect("writer");
+    sink.close();
+    assert!(sink.record_before_action(event(1)).is_err());
+    let acknowledged = std::fs::read_to_string(sink.path())
+        .expect("read")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).expect("json line"))
+        .filter_map(|line| line["detail"]["index"].as_u64())
+        .filter(|index| *index >= 10_000)
+        .collect::<Vec<_>>();
+    assert_eq!(acknowledged, stored);
+}

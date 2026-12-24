@@ -252,8 +252,10 @@ pub fn next_available_path(root: &Path, target: &str) -> Result<String, String> 
         .and_then(|value| value.to_str())
         .map(|ext| format!(".{ext}"))
         .unwrap_or_default();
-    let numbered = Regex::new(r"_\d+$").expect("ported pattern must compile");
-    let base = numbered.replace(stem, "").into_owned();
+    let base = Regex::new(r"_\d+$").map_or_else(
+        |_| stem.to_string(),
+        |numbered| numbered.replace(stem, "").into_owned(),
+    );
     let base = if base.is_empty() {
         stem.to_string()
     } else {

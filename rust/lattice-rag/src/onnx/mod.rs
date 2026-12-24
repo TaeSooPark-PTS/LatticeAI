@@ -37,7 +37,7 @@ pub use setup::{
     ModelFetcher, ModelSpec, NoopObserver, SetupFile, SetupObserver, SetupPhase, SetupReport,
     PART_SUFFIX,
 };
-pub use vision::{OrtVisionEncoder, VisionEncoder};
+pub use vision::{vision_model_id, OrtVisionEncoder, VisionEncoder};
 
 use manifest::{storage_error, valid_name};
 

@@ -1,9 +1,51 @@
+use std::path::Path;
+
 use lattice_base::store::CoreError;
 use lattice_knowledge::graph_write::GraphWriter;
 use rusqlite::Connection;
 
+const CHANGE_EVENTS: [(&str, &str); 4] = [
+    ("INSERT", "NEW"),
+    ("UPDATE", "OLD"),
+    ("UPDATE", "NEW"),
+    ("DELETE", "OLD"),
+];
+
+fn trigger_bodies(table: &str) -> [(String, String); 4] {
+    CHANGE_EVENTS.map(|(event, reference)| {
+        let name = format!("bm25_{table}_{event}_{reference}");
+        let body = format!(
+            "{name} AFTER {event} ON {table}
+BEGIN
+UPDATE bm25_head SET seq=seq+1 WHERE singleton=1;
+INSERT INTO bm25_changes VALUES({reference}.id,(SELECT seq FROM bm25_head WHERE singleton=1)) ON CONFLICT(id) DO UPDATE SET seq=excluded.seq;
+END"
+        );
+        (name, body)
+    })
+}
+
+/// Reports whether a trigger is exactly one that `install` creates, by name and by body.
+pub fn is_change_trigger(name: &str, sql: &str) -> bool {
+    ["nodes", "nodes_v2"]
+        .into_iter()
+        .flat_map(trigger_bodies)
+        .any(|(known, body)| known == name && sql == format!("CREATE TRIGGER {body}"))
+}
+
 pub fn install(graph: &GraphWriter) -> Result<(), CoreError> {
     graph.write_txn(|txn| install_on(txn))
+}
+
+/// Installs the change journal on a database file that was just restored.
+///
+/// The restored copy may come from a version without the journal, and the graph writer cannot be
+/// used while the restore still holds the store for maintenance.
+pub fn install_at(path: &Path) -> Result<(), CoreError> {
+    let mut conn = lattice_base::store::open_read_write(path)?;
+    let txn = conn.transaction()?;
+    install_on(&txn)?;
+    Ok(txn.commit()?)
 }
 
 pub(super) fn install_on(conn: &Connection) -> Result<(), CoreError> {
@@ -15,17 +57,8 @@ CREATE INDEX IF NOT EXISTS bm25_changes_seq ON bm25_changes(seq);")?;
         if !conn.table_exists(None, table)? {
             continue;
         }
-        for (event, reference) in [
-            ("INSERT", "NEW"),
-            ("UPDATE", "OLD"),
-            ("UPDATE", "NEW"),
-            ("DELETE", "OLD"),
-        ] {
-            conn.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS bm25_{table}_{event}_{reference} AFTER {event} ON {table}
-BEGIN
-UPDATE bm25_head SET seq=seq+1 WHERE singleton=1;
-INSERT INTO bm25_changes VALUES({reference}.id,(SELECT seq FROM bm25_head WHERE singleton=1)) ON CONFLICT(id) DO UPDATE SET seq=excluded.seq;
-END;"))?;
+        for (_, body) in trigger_bodies(table) {
+            conn.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS {body};"))?;
         }
     }
     Ok(())

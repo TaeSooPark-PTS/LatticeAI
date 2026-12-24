@@ -431,18 +431,17 @@ pub fn resolve_entities_in_conn(
 
     let mut clusters: Vec<ResolvedEntityCluster> = Vec::with_capacity(groups.len());
     for members in groups.into_values() {
-        let leader_idx = *members
-            .iter()
-            .min_by(|&&a, &&b| {
-                let ca = &candidates[a];
-                let cb = &candidates[b];
-                cb.importance
-                    .total_cmp(&ca.importance)
-                    .then_with(|| ca.created_at.cmp(&cb.created_at))
-                    .then_with(|| ca.title.chars().count().cmp(&cb.title.chars().count()))
-                    .then_with(|| ca.id.cmp(&cb.id))
-            })
-            .expect("non-empty cluster");
+        let Some(&leader_idx) = members.iter().min_by(|&&a, &&b| {
+            let ca = &candidates[a];
+            let cb = &candidates[b];
+            cb.importance
+                .total_cmp(&ca.importance)
+                .then_with(|| ca.created_at.cmp(&cb.created_at))
+                .then_with(|| ca.title.chars().count().cmp(&cb.title.chars().count()))
+                .then_with(|| ca.id.cmp(&cb.id))
+        }) else {
+            continue;
+        };
 
         let leader = &candidates[leader_idx];
         let mut member_ids: Vec<String> =

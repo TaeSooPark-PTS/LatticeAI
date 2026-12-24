@@ -270,7 +270,13 @@ fn platform_router_with_files(
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
     portability_state.graph = Some(state.graph.clone());
-    portability_state.on_database_restored = Some(Arc::new(lattice_search::hnsw::invalidate_db));
+    portability_state.known_index_trigger = Some(lattice_search::bm25::changes::is_change_trigger);
+    portability_state.on_database_restored = Some(Arc::new(|path: &std::path::Path| {
+        lattice_search::hnsw::invalidate_db(path);
+        if let Err(error) = lattice_search::bm25::changes::install_at(path) {
+            tracing::error!("the BM25 change journal was not installed after a restore: {error}");
+        }
+    }));
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())

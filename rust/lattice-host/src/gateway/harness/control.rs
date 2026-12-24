@@ -20,7 +20,8 @@ pub fn kill_switch_json(runtime: &HarnessRuntime) -> Value {
     json!({
         "engaged": switch.engaged(),
         "reason": switch.reason(),
-        "engagements": switch.engagements(),"abort_epoch":switch.engagements(),
+        "engagements": switch.engagements(),
+        "abort_epoch": switch.engagements(),
     })
 }
 
@@ -57,7 +58,7 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
             })
         })
         .collect();
-    let retrieval = runtime.retrieval_models().loaded();
+    let retrieval = runtime.retrieval_models().observed();
     let sandbox = sandbox_report(&runtime.settings().workspace_root.to_string_lossy());
     let memory = runtime.memory_monitor().latest();
     let pressure_notice = runtime.ledger().pressure_notice();

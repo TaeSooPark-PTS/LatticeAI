@@ -19,6 +19,7 @@ pub const DEFAULT_AUDIT_CAPACITY: usize = 4096;
 
 enum Message {
     Event(Box<AuditEvent>),
+    Stored(Box<AuditEvent>, SyncSender<std::io::Result<()>>),
     Flush(SyncSender<()>),
 }
 
@@ -107,6 +108,32 @@ impl AuditSink for JsonlAuditSink {
             }
         }
     }
+
+    fn record_before_action(&self, event: AuditEvent) -> HarnessResult<()> {
+        let refused = |detail: &str| HarnessError::Storage {
+            detail: format!("{detail}; the action was not run"),
+        };
+        let sender = lock(&self.sender)
+            .clone()
+            .ok_or_else(|| refused("the audit log is closed"))?;
+        let (done, stored) = sync_channel(1);
+        sender
+            .try_send(Message::Stored(Box::new(event), done))
+            .map_err(|error| match error {
+                TrySendError::Full(_) => refused("the audit queue is full"),
+                TrySendError::Disconnected(_) => refused("the audit writer stopped"),
+            })?;
+        stored
+            .recv()
+            .map_err(|_| refused("the audit writer stopped"))?
+            .map_err(|error| refused(&format!("the audit event was not stored ({error})")))
+    }
+}
+
+fn append(writer: &mut BufWriter<File>, event: &AuditEvent) -> std::io::Result<()> {
+    let mut line = serde_json::to_vec(event).map_err(std::io::Error::other)?;
+    line.push(b'\n');
+    writer.write_all(&line)
 }
 
 impl Drop for JsonlAuditSink {
@@ -120,18 +147,21 @@ fn write_loop(file: File, receiver: Receiver<Message>, failed: Arc<AtomicU64>) {
     while let Ok(message) = receiver.recv() {
         match message {
             Message::Event(event) => {
-                let written = serde_json::to_vec(&event)
-                    .map_err(std::io::Error::other)
-                    .and_then(|mut line| {
-                        line.push(b'\n');
-                        writer.write_all(&line)
-                    });
-                if written.is_err() {
+                if append(&mut writer, &event).is_err() {
                     failed.fetch_add(1, Ordering::SeqCst);
                 }
                 if writer.flush().is_err() {
                     failed.fetch_add(1, Ordering::SeqCst);
                 }
+            }
+            Message::Stored(event, done) => {
+                let stored = append(&mut writer, &event)
+                    .and_then(|()| writer.flush())
+                    .and_then(|()| writer.get_ref().sync_data());
+                if stored.is_err() {
+                    failed.fetch_add(1, Ordering::SeqCst);
+                }
+                let _ = done.send(stored);
             }
             Message::Flush(done) => {
                 if writer

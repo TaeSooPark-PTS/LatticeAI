@@ -42,7 +42,9 @@ impl Node {
         state.graph = Some(graph);
         let restored = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&restored);
+        state.known_index_trigger = Some(lattice_search::bm25::changes::is_change_trigger);
         state.on_database_restored = Some(Arc::new(move |path: &Path| {
+            lattice_search::bm25::changes::install_at(path).unwrap();
             seen.lock().unwrap().push(path.to_path_buf());
         }));
         let server = portability::router(state);
@@ -328,4 +330,55 @@ async fn replace_archives_carry_ledgers_and_sidecar_databases() {
         node.scalar::<i64>("SELECT COUNT(*) FROM whatif_scenarios"),
         1
     );
+}
+
+const JOURNAL: &str =
+    "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'bm25!_%' ESCAPE '!'";
+const LINEAGE: &str = "SELECT value FROM kg_meta WHERE key='lineage'";
+
+#[tokio::test]
+async fn a_live_store_with_the_search_journal_restores_under_a_new_lineage() {
+    let node = Node::new().await;
+    let graph_db = node.path().join("knowledge_graph.sqlite");
+    lattice_search::bm25::changes::install_at(&graph_db).unwrap();
+    let installed: i64 = node.scalar(JOURNAL);
+    assert!(installed > 0);
+    let path = node.make_archive().await;
+    let archived: String = node.scalar(LINEAGE);
+    let mut body = archive_body(&path);
+    body["confirm"] = json!(true);
+    let (status, applied) = node.call(RESTORE, body).await;
+    assert_eq!(status, 200, "{applied}");
+    assert_eq!(node.scalar::<i64>(JOURNAL), installed);
+    assert_ne!(node.scalar::<String>(LINEAGE), archived);
+}
+
+#[tokio::test]
+async fn restoring_an_archive_without_the_search_journal_installs_it() {
+    let node = Node::new().await;
+    assert_eq!(node.scalar::<i64>(JOURNAL), 0);
+    let path = node.make_archive().await;
+    let mut body = archive_body(&path);
+    body["confirm"] = json!(true);
+    assert_eq!(node.call(RESTORE, body).await.0, 200);
+    assert!(node.scalar::<i64>(JOURNAL) > 0);
+}
+
+#[tokio::test]
+async fn a_trusted_trigger_name_with_other_code_is_refused() {
+    for name in ["lattice_touch_nodes_ai", "bm25_nodes_INSERT_NEW"] {
+        let node = Node::new().await;
+        node.sql(&format!(
+            "DROP TRIGGER IF EXISTS {name};
+             CREATE TRIGGER {name} AFTER INSERT ON nodes BEGIN DELETE FROM nodes; END;"
+        ));
+        let path = node.make_archive().await;
+        let mut body = archive_body(&path);
+        body["confirm"] = json!(true);
+        let (status, response) = node.call(RESTORE, body).await;
+        assert_eq!(status, 400, "{response}");
+        let detail = response["detail"].as_str().unwrap();
+        assert!(detail.contains(name), "{detail}");
+        assert!(node.restored.lock().unwrap().is_empty());
+    }
 }

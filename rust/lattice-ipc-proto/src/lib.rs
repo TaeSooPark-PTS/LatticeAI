@@ -118,6 +118,7 @@ where
 #[derive(Debug, Clone, Default)]
 pub struct RouteTable {
     routes: BTreeMap<String, BTreeSet<ProcessRole>>,
+    recorded: BTreeSet<String>,
 }
 
 impl RouteTable {
@@ -131,6 +132,16 @@ impl RouteTable {
             .or_default()
             .insert(caller);
         self
+    }
+
+    /// Allows a method that acts on the machine: a call runs only after its audit event is stored.
+    pub fn allow_recorded(mut self, method: &str, caller: ProcessRole) -> Self {
+        self.recorded.insert(method.to_string());
+        self.allow(method, caller)
+    }
+
+    pub fn requires_record(&self, method: &str) -> bool {
+        self.recorded.contains(method)
     }
 
     pub fn permits(&self, method: &str, caller: ProcessRole) -> bool {
@@ -228,6 +239,10 @@ impl IpcGuard {
         }
         sequences.insert(peer.pid, envelope.sequence);
         Ok(())
+    }
+
+    pub fn requires_record(&self, method: &str) -> bool {
+        self.routes.requires_record(method)
     }
 
     pub fn forget_peer(&self, pid: u32) {

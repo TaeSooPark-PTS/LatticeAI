@@ -56,9 +56,12 @@ pub struct PortabilityState {
     pub identity: Arc<DeviceIdentity>,
     pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
     pub on_database_restored: Option<RestoredDatabaseHook>,
+    /// Recognises triggers that a derived index adds to the graph store, by name and stored SQL.
+    pub known_index_trigger: Option<TriggerCheck>,
 }
 
 pub type RestoredDatabaseHook = Arc<dyn Fn(&Path) + Send + Sync>;
+pub type TriggerCheck = fn(&str, &str) -> bool;
 
 impl PortabilityState {
     pub fn new(auth: Arc<AuthState>, config: RuntimeConfig) -> Self {
@@ -71,6 +74,7 @@ impl PortabilityState {
             identity,
             graph: None,
             on_database_restored: None,
+            known_index_trigger: None,
         }
     }
 

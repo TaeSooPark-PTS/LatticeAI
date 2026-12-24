@@ -24,6 +24,9 @@ pub const HARNESS_ROLES: [ProcessRole; 3] = [
 
 pub const AUDIT_DIR: &str = "audit";
 
+/// Methods that change the machine. They are refused when their audit event cannot be stored.
+pub const RECORDED_METHODS: [&str; 3] = ["sandbox.exec", "patch.apply", "computer.step"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleServerState {
     pub role: ProcessRole,
@@ -63,7 +66,11 @@ pub fn routes_for(role: ProcessRole) -> RouteTable {
     methods_for(role)
         .iter()
         .fold(RouteTable::new(), |routes, method| {
-            routes.allow(method, ProcessRole::Orchestrator)
+            if RECORDED_METHODS.contains(method) {
+                routes.allow_recorded(method, ProcessRole::Orchestrator)
+            } else {
+                routes.allow(method, ProcessRole::Orchestrator)
+            }
         })
 }
 
@@ -217,5 +224,11 @@ mod tests {
             }
         }
         assert!(methods_for(ProcessRole::Ui).is_empty());
+        for method in RECORDED_METHODS {
+            assert!(HARNESS_ROLES
+                .into_iter()
+                .any(|role| routes_for(role).requires_record(method)));
+        }
+        assert!(!routes_for(ProcessRole::RagMemoryWorker).requires_record("rag.retrieve"));
     }
 }
