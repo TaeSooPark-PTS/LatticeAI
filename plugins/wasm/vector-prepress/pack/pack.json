@@ -176,7 +176,8 @@
         {
           "slot": "profile",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "application/vnd.iccprofile"
           ],
           "required": true
         }
@@ -223,7 +224,8 @@
         {
           "slot": "profile",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "application/vnd.iccprofile"
           ],
           "required": true
         }
@@ -264,7 +266,10 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "image/svg+xml",
+            "application/pdf",
+            "text/plain"
           ],
           "required": true
         }
