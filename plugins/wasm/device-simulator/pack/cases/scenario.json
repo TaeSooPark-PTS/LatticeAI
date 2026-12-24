@@ -1,0 +1,78 @@
+{
+  "action": "scenario",
+  "input": {
+    "steps": [
+      {
+        "protocol": "modbus",
+        "bytes": [
+          16,
+          0,
+          1,
+          0,
+          2,
+          4,
+          0,
+          5,
+          0,
+          7
+        ]
+      },
+      {
+        "protocol": "modbus",
+        "bytes": [
+          3,
+          0,
+          1,
+          0,
+          2
+        ]
+      },
+      {
+        "protocol": "modbus",
+        "bytes": [
+          3,
+          0,
+          4,
+          0,
+          1
+        ]
+      },
+      {
+        "protocol": "uart",
+        "bytes": [],
+        "fault": "timeout"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        [
+          16,
+          0,
+          1,
+          0,
+          2
+        ],
+        [
+          3,
+          4,
+          0,
+          5,
+          0,
+          7
+        ],
+        [
+          131,
+          2
+        ]
+      ],
+      "warnings": [
+        {
+          "index": 3,
+          "reason": "Timeout"
+        }
+      ]
+    }
+  }
+}

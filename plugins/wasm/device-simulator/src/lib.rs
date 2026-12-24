@@ -1,5 +1,6 @@
 #[derive(Default)]
 pub struct Device {
+    pub subscriptions: std::collections::BTreeMap<String, u8>,
     pub registers: std::collections::BTreeMap<u16, u16>,
     connected: bool,
     pending: Vec<u8>,
@@ -64,24 +65,64 @@ impl Device {
                         .insert(u16::from_be_bytes([*a, *b]), u16::from_be_bytes([*c, *d]));
                     Ok(data)
                 }
-                [3, a, b, 0, 1] => {
-                    let [x, y] = self
-                        .registers
-                        .get(&u16::from_be_bytes([*a, *b]))
-                        .ok_or(Malformed)?
-                        .to_be_bytes();
-                    Ok(vec![3, 2, x, y])
+
+                [3, a, b, 0, n] if (1..=125).contains(n) => {
+                    let start = u16::from_be_bytes([*a, *b]);
+                    let mut out = vec![3, 2 * n];
+                    for i in 0..*n {
+                        let Some(v) = start
+                            .checked_add(u16::from(i))
+                            .and_then(|k| self.registers.get(&k))
+                        else {
+                            return Ok(vec![131, 2]);
+                        };
+                        out.extend(v.to_be_bytes())
+                    }
+                    Ok(out)
                 }
-                _ => Err(Malformed),
+                [code @ (3 | 6 | 16), ..] => Ok(vec![code | 128, 3]),
+                [code, ..] => Ok(vec![code | 128, 1]),
+                [] => Err(Malformed),
             },
             Protocol::Mqtt => {
-                let [kind, len, body @ ..] = data.as_slice() else {
-                    return Err(Malformed);
-                };
-                if *len >= 128 || usize::from(*len) != body.len() {
+                let (&kind, mut body) = data.split_first().ok_or(Malformed)?;
+                let mut len = 0usize;
+                for i in 0..4 {
+                    let (&b, tail) = body.split_first().ok_or(Malformed)?;
+                    body = tail;
+                    len |= usize::from(b & 127) << (7 * i);
+                    if b < 128 {
+                        break;
+                    }
+                    if i == 3 {
+                        return Err(Malformed);
+                    }
+                }
+                if len != body.len() {
                     return Err(Malformed);
                 }
-                match (*kind, body) {
+                match (kind, body) {
+                    (130, [a, b, h, l, rest @ ..]) if (*a != 0 || *b != 0) && self.connected => {
+                        let size = usize::from(u16::from_be_bytes([*h, *l]));
+                        if size == 0 || rest.len() != size + 1 || rest[size] > 1 {
+                            return Err(Malformed);
+                        }
+                        self.subscriptions.insert(
+                            std::str::from_utf8(&rest[..size])
+                                .map_err(|_| Malformed)?
+                                .into(),
+                            rest[size],
+                        );
+                        Ok(vec![144, 3, *a, *b, rest[size]])
+                    }
+                    (50 | 58, [h, l, rest @ ..]) if self.connected => {
+                        let size = usize::from(u16::from_be_bytes([*h, *l]));
+                        if size == 0 || rest.len() < size + 2 || rest[size..size + 2] == [0, 0] {
+                            return Err(Malformed);
+                        }
+                        self.published.push(body.to_vec());
+                        Ok(vec![64, 2, rest[size], rest[size + 1]])
+                    }
                     (16, [0, 4, 77, 81, 84, 84, 4, 2, _, _, 0, n, id @ ..])
                         if usize::from(*n) == id.len() =>
                     {
