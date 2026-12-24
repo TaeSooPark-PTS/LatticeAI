@@ -45,17 +45,19 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 8] = [
+const SKIPPED: [&str; 10] = [
     "graph_outbox",
     "spatial_bookmarks",
     "spatial_export_jobs",
     "kgv2_nodes",
     "kgv2_edges",
     FTS_TABLE,
+    crate::node_terms::TERMS_TABLE,
+    crate::node_terms::DOCS_TABLE,
     "conversation_messages",
     "saved_collections",
 ];
-const SKIPPED_PREFIXES: [&str; 2] = ["node_fts_", "sqlite_"];
+const SKIPPED_PREFIXES: [&str; 3] = ["node_fts_", "node_terms_", "sqlite_"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Blobs {

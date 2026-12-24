@@ -11,6 +11,7 @@ pub mod entity_resolution_ext;
 pub mod graph_integrity;
 pub mod graph_write;
 pub mod learning_loop;
+pub mod node_terms;
 pub mod read;
 pub mod scenario_store;
 pub mod task_spec_store;

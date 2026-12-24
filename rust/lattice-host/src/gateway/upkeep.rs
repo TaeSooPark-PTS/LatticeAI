@@ -8,6 +8,7 @@ use lattice_base::resource::{grid_wait, EcoScheduler, WorkClass};
 use lattice_base::store::maintenance::Demand;
 use lattice_base::store::{CoreError, Store};
 use lattice_graph_store::graph_write::GraphWriter;
+use lattice_graph_store::node_terms;
 use tokio::task::JoinHandle;
 
 const CHECK: Duration = Duration::from_secs(30);
@@ -143,6 +144,7 @@ async fn indexes(graph: Option<GraphWriter>, schedule: Schedule) {
             Ok(Ok(_)) => {}
         }
         if let Some(graph) = &graph {
+            index_words(graph).await;
             vacuum(graph.store()).await;
         }
     }
@@ -161,6 +163,29 @@ async fn vacuum(store: &Arc<Store>) {
             }
             Err(error) => {
                 tracing::warn!("the vacuum stopped: {error}");
+                return;
+            }
+        }
+    }
+}
+
+/// Indexes the words of nodes that no commit has indexed yet, in short slices.
+///
+/// A store from an earlier version has all its nodes waiting here.
+async fn index_words(graph: &GraphWriter) {
+    loop {
+        let graph = graph.clone();
+        let slice =
+            move || graph.write_txn(|txn| node_terms::catch_up(txn, node_terms::PER_COMMIT));
+        match tokio::task::spawn_blocking(slice).await {
+            Ok(Ok(0)) => return,
+            Ok(Ok(_)) => tokio::time::sleep(SLICE_REST).await,
+            Ok(Err(error)) => {
+                tracing::warn!("the word index could not be filled in: {error}");
+                return;
+            }
+            Err(error) => {
+                tracing::warn!("filling in the word index stopped: {error}");
                 return;
             }
         }
@@ -205,6 +230,24 @@ mod tests {
         assert!(SCHEDULE.due(at(600), true));
         assert!(!SCHEDULE.due(at(3_599), false));
         assert!(SCHEDULE.due(at(3_600), false));
+    }
+
+    #[tokio::test]
+    async fn nodes_no_commit_has_indexed_are_indexed_in_slices() {
+        let (_dir, graph) = graph();
+        for id in 0..node_terms::PER_COMMIT + 40 {
+            add(&graph, &format!("n{id}"));
+        }
+        let waiting = |graph: &GraphWriter| graph.store().with_read_conn(node_terms::waiting);
+        graph
+            .write_txn(|txn| {
+                txn.execute("UPDATE node_term_docs SET rules = 0", [])?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(waiting(&graph).unwrap() > 0);
+        index_words(&graph).await;
+        assert_eq!(waiting(&graph).unwrap(), 0);
     }
 
     #[tokio::test]

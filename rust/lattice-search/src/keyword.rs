@@ -2,6 +2,8 @@ use std::collections::BTreeSet;
 
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
+use lattice_graph_store::bm25_stats::is_hangul;
+use lattice_graph_store::node_terms;
 use lattice_graph_store::read::{filter_scoped_nodes, read_tables, NodeRow};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
@@ -68,6 +70,7 @@ fn query_nodes(
 }
 
 pub const TITLE_WEIGHT: f64 = 2.0;
+pub const TAGS_WEIGHT: f64 = 1.5;
 pub const SUMMARY_WEIGHT: f64 = 1.0;
 pub const METADATA_WEIGHT: f64 = 0.3;
 const BM25_K1: f64 = 1.2;
@@ -227,6 +230,60 @@ fn as_match(row: &NodeRow) -> Map<String, Value> {
     item
 }
 
+/// The part of a node query that decides which nodes the caller may see.
+struct NodeSource<'a> {
+    table: &'a str,
+    join: &'a str,
+    condition: &'a str,
+    params: &'a [SqlValue],
+}
+
+fn distinct(rows: impl Iterator<Item = NodeRow>) -> Vec<NodeRow> {
+    let mut known: BTreeSet<String> = BTreeSet::new();
+    rows.filter(|row| known.insert(row.id.clone())).collect()
+}
+
+/// Nodes that share analyzed words with a Korean question, the best match first.
+///
+/// Empty for a question without Hangul, and for a store that has no word index yet.
+fn worded_nodes(
+    conn: &Connection,
+    query: &str,
+    source: &NodeSource<'_>,
+    limit: i64,
+) -> Result<Vec<NodeRow>, CoreError> {
+    if !query.chars().any(is_hangul) || !node_terms::exists(conn) {
+        return Ok(Vec::new());
+    }
+    let Some(expression) = node_terms::expression(query) else {
+        return Ok(Vec::new());
+    };
+    let NodeSource {
+        table,
+        join,
+        condition,
+        params,
+    } = source;
+    let within = if condition.is_empty() {
+        String::new()
+    } else {
+        format!(" AND ({condition})")
+    };
+    let sql = format!(
+        "SELECT {NODE_COLUMNS_N} FROM node_terms \
+         JOIN node_term_docs d ON d.doc = node_terms.rowid \
+         JOIN {table} n ON n.id = d.node_id {join} \
+         WHERE node_terms MATCH ?{within} \
+         ORDER BY bm25(node_terms, {TITLE_WEIGHT:?}, {TAGS_WEIGHT:?}, {SUMMARY_WEIGHT:?}), \
+                  n.updated_at DESC, n.id ASC LIMIT ?"
+    );
+    let bound = std::iter::once(SqlValue::Text(expression))
+        .chain(params.iter().cloned())
+        .chain(std::iter::once(SqlValue::Integer(limit)))
+        .collect();
+    query_nodes(conn, &sql, bound)
+}
+
 pub fn search(
     conn: &Connection,
     query: &str,
@@ -268,6 +325,13 @@ pub fn search_ranked(
         .unwrap_or("")
         .to_string();
     let join_clause = scope_parts.join_clause;
+
+    let word_source = NodeSource {
+        table: nodes_table,
+        join: join_clause,
+        condition: &scope_cond,
+        params: &scope_parts.params,
+    };
 
     let mut rows: Vec<NodeRow> = Vec::new();
     if !query.is_empty() {
@@ -318,6 +382,13 @@ pub fn search_ranked(
         }
     }
 
+    let worded = worded_nodes(conn, &query, &word_source, limit * 3)?;
+    let by_words = !worded.is_empty();
+    if by_words {
+        ranking.order(&mut rows, &query);
+    }
+    rows = distinct(rows.into_iter().chain(worded));
+
     if (rows.len() as i64) < limit {
         let terms = ranking.pool_terms(&query, 8);
         if !terms.is_empty() {
@@ -344,18 +415,13 @@ pub fn search_ranked(
             params.extend(scope_parts.params.iter().cloned());
             params.push(SqlValue::Integer(limit * 3));
             let extra = query_nodes(conn, &sql, params)?;
-            let mut merged: Vec<NodeRow> = Vec::new();
-            let mut known: BTreeSet<String> = BTreeSet::new();
-            for row in rows.into_iter().chain(extra) {
-                if known.insert(row.id.clone()) {
-                    merged.push(row);
-                }
-            }
-            rows = merged;
+            rows = distinct(rows.into_iter().chain(extra));
         }
     }
 
-    ranking.order(&mut rows, &query);
+    if !by_words {
+        ranking.order(&mut rows, &query);
+    }
 
     let matches: Vec<Map<String, Value>> = rows.iter().map(as_match).collect();
     let mut matches = filter_scoped_nodes(conn, matches, allowed, include_legacy_global, |item| {

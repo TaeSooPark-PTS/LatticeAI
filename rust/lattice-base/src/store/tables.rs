@@ -164,6 +164,20 @@ pub const TABLES: &[TableOwnership] = &[
     },
     TableOwnership {
         file: GRAPH_DB,
+        table: "node_terms",
+        owner: Owner::SharedRead,
+        written_by: "lattice-graph-store/src/node_terms.rs",
+        note: "contentless fts5 over the analyzed words of each node, keyed by node_term_docs.doc",
+    },
+    TableOwnership {
+        file: GRAPH_DB,
+        table: "node_term_docs",
+        owner: Owner::SharedRead,
+        written_by: "lattice-graph-store/src/node_terms.rs",
+        note: "maps node_terms rows to nodes and says which analyzer rules indexed them",
+    },
+    TableOwnership {
+        file: GRAPH_DB,
         table: "kgv2_nodes",
         owner: Owner::SharedRead,
         written_by: "lattice-graph-store/src/graph_write/schema.rs",

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
@@ -27,10 +28,15 @@ async fn audit_events_persist_to_sqlite_and_export_as_siem_ndjson() {
     let sqlite_file = dir.path().join("audit_events.sqlite");
     assert!(sqlite_file.exists(), "audit_events.sqlite created");
     let conn = Connection::open(&sqlite_file).unwrap();
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM audit_events", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(count, 1);
+    let stored = || -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM audit_events", [], |row| row.get(0))
+            .unwrap()
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while stored() == 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(stored(), 1, "a queued low-risk event reaches the store");
 
     let state = AdminState::new(auth, dir.path());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

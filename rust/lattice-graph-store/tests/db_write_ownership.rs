@@ -91,7 +91,13 @@ fn the_split_matches_the_plan() {
         .collect();
     assert_eq!(
         projections,
-        BTreeSet::from(["kgv2_edges", "kgv2_nodes", "node_fts"]),
+        BTreeSet::from([
+            "kgv2_edges",
+            "kgv2_nodes",
+            "node_fts",
+            "node_term_docs",
+            "node_terms"
+        ]),
         "the read-only half is the projection layer and nothing else"
     );
     let all: BTreeSet<&str> = TABLES.iter().map(|row| row.table).collect();

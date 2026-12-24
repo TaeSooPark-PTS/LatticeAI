@@ -34,6 +34,8 @@ use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{CoreError, Store};
 use rusqlite::{Transaction, TransactionBehavior};
 
+use crate::node_terms;
+
 pub use clock::{Clock, FrozenClock, SystemClock};
 pub use outbox::{
     capture_fence, migrate_ladder, prune_expired_outbox, prune_outbox, read_epoch, read_lineage,
@@ -168,6 +170,7 @@ impl GraphWriter {
             let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let backup = upgrade::set_aside(&txn)?;
             schema::bootstrap(&txn, &now)?;
+            node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
             let lineage = read_lineage(&txn)?;
             txn.commit()?;
             if let Some(backup) = backup {
@@ -198,6 +201,7 @@ impl GraphWriter {
                 None => None,
             };
             let value = work(&txn)?;
+            node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
             txn.commit()?;
             if let Some(backup) = backup {
                 backup.keep(lineage);

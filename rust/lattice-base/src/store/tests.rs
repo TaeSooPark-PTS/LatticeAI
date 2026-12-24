@@ -426,7 +426,13 @@ fn the_brain_is_rust_writable_and_the_projections_are_not() {
         );
         assert!(tables::rust_may_write(table));
     }
-    for view in ["kgv2_nodes", "kgv2_edges", "node_fts"] {
+    for view in [
+        "kgv2_nodes",
+        "kgv2_edges",
+        "node_fts",
+        "node_terms",
+        "node_term_docs",
+    ] {
         assert_eq!(tables::owner_of(view), Some(Owner::SharedRead));
         assert!(!tables::rust_may_write(view));
     }
@@ -439,7 +445,7 @@ fn the_brain_is_rust_writable_and_the_projections_are_not() {
     }
     assert_eq!(tables::owner_of("something_new"), None);
     assert!(!tables::rust_may_write("something_new"));
-    assert_eq!(tables::rust_owned().count(), TABLES.len() - 3);
+    assert_eq!(tables::rust_owned().count(), TABLES.len() - 5);
 }
 
 #[test]
