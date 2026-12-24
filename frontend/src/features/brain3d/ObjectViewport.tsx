@@ -3,6 +3,7 @@ import * as THREE from "three";
 import "@/i18n/spatial";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
+import { FrameLoop } from "@/lib/frameLoop";
 import type { Quality } from "../shell/useSpatialLayout";
 import { SceneAssetLoader } from "./SceneAssetLoader";
 import { StudioEnvironment } from "./StudioEnvironment";
@@ -53,16 +54,15 @@ export default function ObjectViewport({ asset, label, active = false, quality, 
     observer.observe(container);
     const lost = () => onFailure(true);
     canvas.addEventListener("webglcontextlost", lost);
-    let frame: number;
     function draw() {
       object.group.rotation.y += (angle.current - object.group.rotation.y) * 0.16;
       renderer.render(scene, camera);
-      frame = requestAnimationFrame(draw);
     }
     draw();
+    const loop = new FrameLoop(draw, Infinity, true);
     return () => {
       current.current = null;
-      cancelAnimationFrame(frame);
+      loop.stop();
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", lost);
       object.dispose();

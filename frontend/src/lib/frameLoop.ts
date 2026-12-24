@@ -9,7 +9,13 @@ export class FrameLoop {
     private fps = Infinity,
     private continuous = false,
   ) {
+    this.start();
+  }
+
+  start() {
+    this.stopped = false;
     document.addEventListener("visibilitychange", this.visibility);
+    this.schedule();
   }
 
   setRate(fps: number, continuous: boolean) {
@@ -47,6 +53,7 @@ export class FrameLoop {
 
   private tick = (now: number) => {
     this.handle = 0;
+    if (this.stopped) return;
     const interval = this.fps > 0 ? 1000 / this.fps : 0;
     const elapsed = now - this.last;
     // WHY: frame times jitter by about a millisecond, so an exact comparison would drop every other due frame.
