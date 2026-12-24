@@ -1,0 +1,35 @@
+[package]
+name = "lattice-desktop-linux"
+description = "Linux accessibility, screen capture and input for the control process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lattice-control-core = { workspace = true }
+lattice-harness-api = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lattice-sys = { workspace = true }
+libc = { workspace = true }
+serde = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+x11rb = { version = "=0.14.0", features = [
+  "composite",
+  "damage",
+  "randr",
+  "res",
+  "screensaver",
+  "shape",
+  "shm",
+  "xfixes",
+  "xinput",
+  "xkb",
+  "xtest",
+] }
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
