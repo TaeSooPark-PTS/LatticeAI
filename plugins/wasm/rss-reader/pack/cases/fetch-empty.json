@@ -1,0 +1,10 @@
+{
+  "action": "fetch",
+  "input": {
+    "urls": [],
+    "interests": []
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

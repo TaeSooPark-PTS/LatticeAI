@@ -74,7 +74,25 @@ pub fn digest(feeds: &[&str], interests: &[&str]) -> Option<Digest> {
             if let Some(link) =
                 field(&["link"]).and_then(|n| n.attribute("href").or_else(|| n.text()))
             {
-                let url = link.split(['?', '#']).next()?.trim();
+                let url = link.split('#').next()?.trim();
+                let mut clean = url.to_owned();
+                if let Some((base, q)) = url.split_once('?') {
+                    let params = q
+                        .split('&')
+                        .filter(|s| {
+                            let k = s.split('=').next().unwrap_or_default().to_ascii_lowercase();
+                            !k.starts_with("utm_")
+                                && !matches!(k.as_str(), "utm" | "fbclid" | "gclid" | "msclkid")
+                        })
+                        .collect::<Vec<_>>()
+                        .join("&");
+                    clean = base.into();
+                    if !params.is_empty() {
+                        clean.push('?');
+                        clean.push_str(&params)
+                    }
+                }
+                let url = clean.as_str();
                 if url.starts_with("https://") && !url.contains(['@', '<', '>', ' ']) {
                     article.sources.insert(url.to_owned());
                 }
@@ -141,4 +159,19 @@ fn isolated() {
         .len(),
         1
     );
+}
+
+pub fn issues(xml: &str) -> Vec<String> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else {
+        return vec!["invalid XML".into()];
+    };
+    doc.descendants()
+        .filter(|n| n.has_tag_name("item") || n.has_tag_name("entry"))
+        .enumerate()
+        .filter(|(_, n)| {
+            !n.children()
+                .any(|c| c.has_tag_name("title") && c.text().is_some_and(|s| !plain(s).is_empty()))
+        })
+        .map(|(i, _)| format!("missing title at item {i}"))
+        .collect()
 }

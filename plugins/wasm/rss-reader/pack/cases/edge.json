@@ -17,6 +17,16 @@
           "sources": [],
           "trust": "web"
         }
+      ],
+      "warnings": [
+        {
+          "index": 0,
+          "reason": "missing title at item 0"
+        },
+        {
+          "index": 1,
+          "reason": "invalid XML"
+        }
       ]
     }
   },

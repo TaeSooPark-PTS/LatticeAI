@@ -22,7 +22,16 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "graph": true,
+    "http": {
+      "methods": [
+        "GET"
+      ],
+      "hosts": [],
+      "user_hosts": true
+    }
+  },
   "actions": [
     {
       "name": "digest",
@@ -54,6 +63,9 @@
         "properties": {
           "result": {
             "type": "array"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [
@@ -71,6 +83,51 @@
           "required": true
         }
       ]
+    },
+    {
+      "name": "fetch",
+      "title": {
+        "en": "Collect and group HTTPS feeds",
+        "ko": "HTTPS 피드 수집 및 기사 묶기"
+      },
+      "description": {
+        "en": "Collect and group HTTPS feeds",
+        "ko": "HTTPS 피드 수집 및 기사 묶기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array"
+          },
+          "interests": {
+            "type": "array"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "urls",
+          "interests"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }
