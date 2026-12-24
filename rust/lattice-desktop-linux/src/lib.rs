@@ -2,11 +2,14 @@
 //!
 //! What can be decided without a desktop is built and tested everywhere.
 
+pub mod advice;
+pub mod caps;
 pub mod fit;
 pub mod geometry;
 pub mod keys;
 pub mod patches;
 pub mod pixels;
+pub mod report;
 pub mod ring;
 pub mod roles;
 pub mod trust;
@@ -19,6 +22,8 @@ mod bus;
 pub mod confine;
 #[cfg(target_os = "linux")]
 mod panel;
+#[cfg(target_os = "linux")]
+pub mod probe;
 #[cfg(target_os = "linux")]
 pub mod process;
 #[cfg(target_os = "linux")]

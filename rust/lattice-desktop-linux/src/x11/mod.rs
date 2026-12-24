@@ -10,7 +10,7 @@ mod hud;
 mod input;
 mod keymap;
 pub mod port;
-mod server;
+pub(crate) mod server;
 mod shared;
 pub mod watch;
 mod window;

@@ -25,9 +25,14 @@ pub(crate) fn runtime() -> HarnessResult<tokio::runtime::Runtime> {
 }
 
 pub(crate) async fn session() -> HarnessResult<Connection> {
+    session_within(ANSWER).await
+}
+
+/// The session bus, for programs that may take `limit` for one answer.
+pub(crate) async fn session_within(limit: Duration) -> HarnessResult<Connection> {
     connection::Builder::session()
         .map_err(failed("find the session bus"))?
-        .method_timeout(ANSWER)
+        .method_timeout(limit)
         .build()
         .await
         .map_err(failed("join the session bus"))
