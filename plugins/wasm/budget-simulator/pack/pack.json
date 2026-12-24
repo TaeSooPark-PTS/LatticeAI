@@ -80,6 +80,98 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "stress",
+      "title": {
+        "en": "Compare rate, FX and income shocks",
+        "ko": "금리·환율·소득 충격 비교"
+      },
+      "description": {
+        "en": "Compare rate, FX and income shocks",
+        "ko": "금리·환율·소득 충격 비교"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "integer"
+          },
+          "months": {
+            "type": "array"
+          },
+          "scenarios": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "opening",
+          "months",
+          "scenarios"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ledger",
+      "title": {
+        "en": "Forecast cash movements from balanced journal entries",
+        "ko": "균형 분개에서 현금 잔액 예측"
+      },
+      "description": {
+        "en": "Forecast cash movements from balanced journal entries",
+        "ko": "균형 분개에서 현금 잔액 예측"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "integer"
+          },
+          "account": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "opening",
+          "account",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

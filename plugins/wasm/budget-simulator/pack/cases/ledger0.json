@@ -1,0 +1,26 @@
+{
+  "action": "ledger",
+  "input": {
+    "account": "현금",
+    "opening": 20000,
+    "entries": [
+      [
+        [
+          "식비",
+          12000
+        ],
+        [
+          "현금",
+          -12000
+        ]
+      ]
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        8000
+      ]
+    }
+  }
+}
