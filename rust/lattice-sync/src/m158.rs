@@ -8,7 +8,30 @@ pub struct Delta {
 pub trait Importer {
     fn check_conflicts_and_commit_once(&mut self, pack_id: Id, delta: Delta) -> Result<()>;
 }
+fn validate(d: &Delta) -> Result<()> {
+    let mut clocks = std::collections::BTreeMap::new();
+    for edit in &d.edits {
+        if edit.clock.is_empty() || edit.clock.values().any(|v| *v == 0) {
+            return Err(Error::Invalid);
+        }
+        if clocks
+            .insert((edit.document, &edit.clock), &edit.value)
+            .is_some_and(|old| old != &edit.value)
+        {
+            return Err(Error::Conflict);
+        }
+    }
+    let mut ids = BTreeSet::new();
+    if d.blobs
+        .iter()
+        .any(|(id, b)| !ids.insert(id) || Id::from(Sha256::digest(b)) != *id)
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
 pub fn export(d: &Delta, key: &Id, device: &impl HardwareKey) -> Result<Vec<u8>> {
+    validate(d)?;
     let e = seal(
         key,
         b"latticepack.v1",
@@ -49,11 +72,8 @@ pub fn import(
     };
     let raw = open(key, b"latticepack.v1", &e)?;
     let d: Delta = serde_json::from_slice(&raw).map_err(|_| Error::Invalid)?;
-    if lineage != d.lineage
-        || d.blobs
-            .iter()
-            .any(|(id, b)| Id::from(Sha256::digest(b)) != *id)
-    {
+    validate(&d)?;
+    if lineage != d.lineage {
         return Err(Error::Invalid);
     }
     store.check_conflicts_and_commit_once(Sha256::digest(raw).into(), d)
@@ -78,7 +98,9 @@ mod tests {
         use ed25519_dalek::SigningKey;
         struct Store;
         impl Importer for Store {
-            fn check_conflicts_and_commit_once(&mut self, _: Id, _: Delta) -> Result<()> {
+            fn check_conflicts_and_commit_once(&mut self, _: Id, d: Delta) -> Result<()> {
+                assert_eq!(d.edits[0].value, b"offline");
+                assert_eq!(d.blobs[0].1, b"blob");
                 Ok(())
             }
         }
@@ -89,8 +111,12 @@ mod tests {
         let mut bytes = export(
             &Delta {
                 lineage: key,
-                edits: vec![],
-                blobs: vec![],
+                edits: vec![Edit {
+                    document: key,
+                    clock: std::collections::BTreeMap::from([(key, 1)]),
+                    value: b"offline".to_vec(),
+                }],
+                blobs: vec![(Sha256::digest(b"blob").into(), b"blob".to_vec())],
             },
             &key,
             &k,
@@ -101,4 +127,23 @@ mod tests {
         bytes[78] ^= 1;
         assert!(import(&bytes, &p, &key, key, &mut Store).is_err());
     }
+}
+#[test]
+fn reject_conflicting_pack() {
+    let mut edit = Edit {
+        document: [1; 32],
+        clock: std::collections::BTreeMap::from([([2; 32], 1)]),
+        value: vec![1],
+    };
+    let mut d = Delta {
+        lineage: [3; 32],
+        edits: vec![edit.clone()],
+        blobs: vec![],
+    };
+    edit.value = vec![2];
+    d.edits.push(edit);
+    assert_eq!(validate(&d), Err(Error::Conflict));
+    d.edits.pop();
+    d.blobs.push(([4; 32], vec![5]));
+    assert_eq!(validate(&d), Err(Error::Invalid));
 }
