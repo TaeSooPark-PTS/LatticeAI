@@ -25,7 +25,7 @@ impl Entry {
         Some(Self { evidence, lines })
     }
     pub fn receipt(source: &str, items: &[(&str, i64)], total: i64, payment: &str) -> Option<Self> {
-        if total <= 0 || items.iter().any(|(_, c)| *c <= 0) {
+        if total <= 0 || items.iter().any(|(_, c)| *c == 0) {
             return None;
         }
         let mut lines: Vec<_> = items
@@ -68,10 +68,12 @@ pub fn from_table(evidence: &str, rows: &[(&str, &str)], payment: &str) -> Optio
         evidence,
         rows,
         payment,
-        if rows
-            .iter()
-            .any(|(k, _)| matches!(k.trim(), "합계" | "총액"))
-        {
+        if rows.iter().any(|(k, _)| {
+            matches!(
+                k.trim(),
+                "합계" | "총액" | "합계금액" | "받을금액" | "결제금액"
+            )
+        }) {
             "KRW"
         } else {
             "USD"
@@ -104,6 +106,8 @@ pub fn from_currency(
         } else {
             amount
         };
+        let negative = amount.starts_with('-');
+        let amount = amount.strip_prefix('-').unwrap_or(amount);
         let (units, frac) = amount.split_once('.').unwrap_or((amount, ""));
         let mut groups = units.split(',');
         let first = groups.next()?;
@@ -119,8 +123,12 @@ pub fn from_currency(
         if !raw.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        let cents = raw.parse::<i64>().ok()?;
-        if label.trim().eq_ignore_ascii_case("total") || matches!(label.trim(), "합계" | "총액")
+        let cents = raw.parse::<i64>().ok()? * if negative { -1 } else { 1 };
+        if label.trim().eq_ignore_ascii_case("total")
+            || matches!(
+                label.trim(),
+                "합계" | "총액" | "합계금액" | "받을금액" | "결제금액"
+            )
         {
             if total.replace(cents).is_some() {
                 return None;
