@@ -71,8 +71,13 @@ pub fn digest(feeds: &[&str], interests: &[&str]) -> Option<Digest> {
                 trust: TrustLabel::WebContent,
             });
             article.topics.extend(topics);
-            if let Some(link) =
-                field(&["link"]).and_then(|n| n.attribute("href").or_else(|| n.text()))
+            if let Some(link) = item
+                .children()
+                .filter(|n| {
+                    n.has_tag_name("link") && matches!(n.attribute("rel"), None | Some("alternate"))
+                })
+                .min_by_key(|n| n.attribute("rel").is_none())
+                .and_then(|n| n.attribute("href").or_else(|| n.text()))
             {
                 let url = link.split('#').next()?.trim();
                 let mut clean = url.to_owned();

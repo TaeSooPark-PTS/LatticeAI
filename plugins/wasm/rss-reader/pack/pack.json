@@ -77,7 +77,10 @@
         {
           "slot": "feed",
           "media_types": [
-            "text/xml"
+            "text/xml",
+            "application/atom+xml",
+            "application/rss+xml",
+            "application/xml"
           ],
           "many": true,
           "required": true
