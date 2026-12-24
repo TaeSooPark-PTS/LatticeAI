@@ -1,0 +1,17 @@
+{
+  "action": "caldav",
+  "input": {
+    "url": "https://example.org/feed"
+  },
+  "http": [
+    {
+      "url": "https://example.org/feed",
+      "method": "REPORT",
+      "status": 207,
+      "body": "<bad"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

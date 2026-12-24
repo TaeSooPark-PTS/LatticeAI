@@ -22,7 +22,16 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "graph": true,
+    "http": {
+      "methods": [
+        "REPORT"
+      ],
+      "hosts": [],
+      "user_hosts": true
+    }
+  },
   "actions": [
     {
       "name": "expand",
@@ -69,6 +78,85 @@
           "slot": "calendar",
           "media_types": [
             "text/calendar"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "caldav",
+      "title": {
+        "en": "Read CalDAV events",
+        "ko": "CalDAV 일정 조회"
+      },
+      "description": {
+        "en": "Read CalDAV events",
+        "ko": "CalDAV 일정 조회"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "brief",
+      "title": {
+        "en": "Prepare meeting briefs 15 minutes ahead",
+        "ko": "회의 15분 전 브리핑"
+      },
+      "description": {
+        "en": "Prepare meeting briefs 15 minutes ahead",
+        "ko": "회의 15분 전 브리핑"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "calendar",
+          "media_types": [
+            "application/octet-stream"
           ],
           "required": true
         }

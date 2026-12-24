@@ -1,0 +1,21 @@
+{
+  "action": "brief",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "uid": "a",
+          "people": []
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "calendar",
+      "path": "meeting.ics",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

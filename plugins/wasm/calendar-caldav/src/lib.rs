@@ -183,19 +183,17 @@ fn expand(block: &str) -> Option<(Vec<Event>, Option<i64>, bool)> {
     Some((events, original, limited))
 }
 pub fn caldav(xml: &str) -> Option<Cache> {
+    Some(caldav_report(xml)?.events)
+}
+pub fn caldav_report(xml: &str) -> Option<Report> {
     let doc = roxmltree::Document::parse(xml).ok()?;
-    let mut cache = Cache::new();
-    for n in doc
+    let data = doc
         .descendants()
         .filter(|n| n.has_tag_name("calendar-data"))
-    {
-        for (k, v) in read_ics(n.text()?)? {
-            if cache.insert(k, v).is_some() {
-                return None;
-            }
-        }
-    }
-    Some(cache)
+        .filter_map(|n| n.text())
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(parse_ics(&data))
 }
 pub struct Context {
     pub name: String,
