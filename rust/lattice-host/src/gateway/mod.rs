@@ -5,7 +5,6 @@ pub mod discovery;
 pub mod harness;
 pub mod host_guard;
 pub mod isolation;
-mod maintenance;
 pub mod metrics;
 pub mod mounts;
 pub mod onedoor;
@@ -17,6 +16,7 @@ pub mod scopes;
 pub mod search;
 pub mod sinks;
 mod spatial;
+mod upkeep;
 
 use crate::worker_gateway::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
@@ -567,11 +567,7 @@ where
         }
     }
     let graph = state.product.as_ref().map(|product| product.graph.clone());
-    let maintenance = lattice_base::resource::tasks::spawn_service(
-        "host.index_maintenance",
-        lattice_base::resource::WorkClass::Background,
-        maintenance::run(graph, maintenance::INTERVAL),
-    );
+    let upkeep = upkeep::Upkeep::start(graph);
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
@@ -582,7 +578,7 @@ where
     if let Some(runtime) = roles {
         runtime.stop_roles().await;
     }
-    maintenance.abort();
+    upkeep.stop().await;
     if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {
         tracing::warn!("ANN shutdown flush failed: {error}")
     }

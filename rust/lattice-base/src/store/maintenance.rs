@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{open_read_write, CoreError, Store};
 
@@ -14,6 +14,13 @@ pub const FULL_LOG_BYTES: u64 = 64 * 1024 * 1024;
 
 /// How long a checkpoint waits for readers and writers to step aside.
 pub const CHECKPOINT_WAIT: Duration = Duration::from_millis(250);
+
+/// Longest time one vacuum slice may keep writers waiting.
+pub const VACUUM_SLICE: Duration = Duration::from_millis(20);
+const VACUUM_PAGES: u32 = 256;
+/// Free pages that stay in the file, because the next writes need them again.
+const SPARE_PAGES: u64 = 1024;
+const INCREMENTAL: i64 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Checkpoint {
@@ -102,6 +109,28 @@ impl Store {
         due(self.log_bytes(), demand)
             .map(|kind| self.checkpoint(kind))
             .transpose()
+    }
+
+    /// Gives free pages back to the file system for one [`VACUUM_SLICE`] and returns how many
+    /// are still to give back. A database that an older version created keeps its free pages.
+    pub fn vacuum_slice(&self) -> Result<u64, CoreError> {
+        let _guard = self.maintenance.read().map_err(|_| super::poisoned())?;
+        let conn = open_read_write(self.path())?;
+        conn.busy_timeout(CHECKPOINT_WAIT)?;
+        let mode: i64 = conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
+        if mode != INCREMENTAL {
+            return Ok(0);
+        }
+        let started = Instant::now();
+        loop {
+            let free: i64 = conn.query_row("PRAGMA freelist_count", [], |row| row.get(0))?;
+            let left = u64::try_from(free).unwrap_or(0).saturating_sub(SPARE_PAGES);
+            if left == 0 || started.elapsed() >= VACUUM_SLICE {
+                return Ok(left);
+            }
+            let pages = left.min(u64::from(VACUUM_PAGES));
+            conn.execute_batch(&format!("PRAGMA incremental_vacuum({pages});"))?;
+        }
     }
 
     /// Checkpoints on a connection of its own, so no pool slot is held.
@@ -253,5 +282,27 @@ mod tests {
             })
             .unwrap();
         assert!(pages > 0);
+    }
+
+    #[test]
+    fn free_pages_go_back_in_slices_and_a_spare_part_stays() {
+        let (_dir, store) = store();
+        fill(&store, 24);
+        store
+            .with_write_txn(|txn| Ok(txn.execute("DELETE FROM t", [])?))
+            .unwrap();
+        let size = |store: &Store| {
+            store.checkpoint(Checkpoint::Truncate).unwrap();
+            std::fs::metadata(store.path()).unwrap().len()
+        };
+        let before = size(&store);
+        let mut slices = 0;
+        while store.vacuum_slice().unwrap() > 0 {
+            slices += 1;
+            assert!(slices < 1_000);
+        }
+        let after = size(&store);
+        assert!(before > 20 * 1024 * 1024, "{before}");
+        assert!(after <= (SPARE_PAGES + 64) * 4096, "{after}");
     }
 }

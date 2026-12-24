@@ -3,8 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use lattice_base::pyjson::OrderedMap;
+use lattice_base::runtime::lock;
 use lattice_graph_store::graph_write::{Clock, SystemClock};
 use serde_json::{json, Map, Value};
+use tokio::sync::{watch, Notify};
 
 use super::LocalFilesState;
 use crate::worker::NoteIngestor;
@@ -12,6 +14,8 @@ use lattice_ingest_pipeline::watch::{interval_from_env, Snapshot, WatchConfig, W
 
 #[path = "watch_deliver.rs"]
 mod watch_deliver;
+#[path = "watch_follow.rs"]
+mod watch_follow;
 use watch_deliver::{deliver, Delivered};
 
 fn watch_path(data_dir: &Path) -> PathBuf {
@@ -139,6 +143,9 @@ pub(super) fn set_desired(
                 },
             );
         }
+    }
+    if changed && !enabled {
+        wake_poller(data);
     }
     Ok(json!({
         "status": "ok",
@@ -340,6 +347,8 @@ pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Opti
     write_watch_state(data_dir, &state);
     if stored_watches(data_dir).is_empty() {
         stop_poller(data_dir);
+    } else {
+        wake_poller(data_dir);
     }
     Some(json!({"status": "ok", "watch": merged_watch(&removed, &runtime)}))
 }
@@ -355,181 +364,64 @@ pub(super) fn vault_watch_on() -> bool {
     )
 }
 
-fn pollers() -> &'static Mutex<HashMap<PathBuf, tokio::sync::watch::Sender<bool>>> {
-    static POLLERS: OnceLock<Mutex<HashMap<PathBuf, tokio::sync::watch::Sender<bool>>>> =
-        OnceLock::new();
+struct Poller {
+    stop: watch::Sender<bool>,
+    wake: Arc<Notify>,
+}
+
+fn pollers() -> &'static Mutex<HashMap<PathBuf, Poller>> {
+    static POLLERS: OnceLock<Mutex<HashMap<PathBuf, Poller>>> = OnceLock::new();
     POLLERS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn polling_now(data_dir: &Path) -> bool {
-    pollers()
-        .lock()
-        .map(|live| {
-            live.get(data_dir)
-                .is_some_and(|stop| stop.receiver_count() > 0)
-        })
-        .unwrap_or(false)
+    lock(pollers())
+        .get(data_dir)
+        .is_some_and(|poller| poller.stop.receiver_count() > 0)
 }
 
 fn stop_poller(data_dir: &Path) {
-    if let Ok(mut live) = pollers().lock() {
-        if let Some(stop) = live.remove(data_dir) {
-            let _ = stop.send(true);
-        }
+    if let Some(poller) = lock(pollers()).remove(data_dir) {
+        let _ = poller.stop.send(true);
+    }
+}
+
+/// Has a running loop take up a changed list of folders now.
+fn wake_poller(data_dir: &Path) {
+    if let Some(poller) = lock(pollers()).get(data_dir) {
+        poller.wake.notify_one();
     }
 }
 
 pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
-    let data_dir = state.config.data_dir().to_path_buf();
     if tokio::runtime::Handle::try_current().is_err() {
         return false;
     }
-    let Ok(mut live) = pollers().lock() else {
-        return false;
-    };
-    if live
+    let data_dir = state.config.data_dir().to_path_buf();
+    let mut live = lock(pollers());
+    if let Some(poller) = live
         .get(&data_dir)
-        .is_some_and(|stop| stop.receiver_count() > 0)
+        .filter(|poller| poller.stop.receiver_count() > 0)
     {
+        poller.wake.notify_one();
         return true;
     }
-    let (stop, mut stop_rx) = tokio::sync::watch::channel(false);
-    live.insert(data_dir, stop);
+    let (stop, stopped) = watch::channel(false);
+    let wake = Arc::new(Notify::new());
+    live.insert(
+        data_dir,
+        Poller {
+            stop,
+            wake: Arc::clone(&wake),
+        },
+    );
     drop(live);
-    let state = Arc::clone(state);
-    let interval = interval_from_env();
-    let event_tick = std::time::Duration::from_secs(2).min(interval);
     lattice_base::resource::tasks::spawn_service(
         "ingest.watch",
         lattice_base::resource::WorkClass::Background,
-        async move {
-            let engines: Arc<
-                Mutex<
-                    HashMap<
-                        String,
-                        lattice_ingest_pipeline::incremental_watch::DebouncedWatchEngine,
-                    >,
-                >,
-            > = Arc::new(Mutex::new(HashMap::new()));
-            let mut last_reconcile = std::time::Instant::now();
-            loop {
-                tokio::select! {
-                    changed = stop_rx.changed() => {
-                        if changed.is_err() || *stop_rx.borrow() {
-                            return;
-                        }
-                    }
-                    () = tokio::time::sleep(event_tick) => {
-                        let data_dir = state.config.data_dir().to_path_buf();
-                        let engines_ref = Arc::clone(&engines);
-                        let batches: Vec<(String, lattice_ingest_pipeline::incremental_watch::WatchBatch)> =
-                            tokio::task::spawn_blocking(move || {
-                                let now_ms = std::time::SystemTime::now()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .map(|d| d.as_millis() as u64)
-                                    .unwrap_or(0);
-                                let Ok(mut guard) = engines_ref.lock() else {
-                                    return Vec::new();
-                                };
-                                sync_os_watch_engines(&data_dir, &mut guard);
-                                let mut out = Vec::new();
-                                for (watch_id, engine) in guard.iter_mut() {
-                                    let batch = engine.poll_batch(now_ms, false);
-                                    if !batch.is_empty() {
-                                        out.push((watch_id.clone(), batch));
-                                    }
-                                }
-                                out
-                            })
-                            .await
-                            .unwrap_or_default();
-                        if !batches.is_empty() {
-                            if let Some(graph) = state.graph().cloned() {
-                                let mut ingestor = NoteIngestor::new(graph).with_text_models(state.text_models().clone());
-                                if let Some(seam) = state.seam() {
-                                    ingestor = ingestor.with_seam(seam.clone());
-                                }
-                                let watches = stored_watches(state.config.data_dir());
-                                for (wid, batch) in &batches {
-                                    if let Some(entry) = watches.iter().find(|w| w.get("id").and_then(Value::as_str) == Some(wid.as_str())) {
-                                        if !scheduled(state.config.data_dir(), entry) {
-                                            continue;
-                                        }
-                                        let root = entry.get("path").and_then(Value::as_str).unwrap_or("");
-                                        let owner = entry.get("owner").and_then(Value::as_str);
-                                        let ws = entry.get("workspace_id").and_then(Value::as_str);
-                                        for mv in &batch.moves {
-                                            if !scheduled(state.config.data_dir(), entry) {
-                                                break;
-                                            }
-                                            let _ = watch_deliver::deliver_moved_file(
-                                                &ingestor,
-                                                state.seam(),
-                                                Path::new(root),
-                                                &mv.to,
-                                                &mv.from,
-                                                owner,
-                                                ws,
-                                            )
-                                            .await;
-                                        }
-                                    }
-                                }
-                            }
-                            scan_watches(&state).await;
-                            last_reconcile = std::time::Instant::now();
-                        } else if last_reconcile.elapsed() >= interval {
-                            scan_watches(&state).await;
-                            last_reconcile = std::time::Instant::now();
-                        }
-                    }
-                }
-            }
-        },
+        watch_follow::follow(Arc::clone(state), stopped, wake, interval_from_env()),
     );
     true
-}
-
-fn sync_os_watch_engines(
-    data_dir: &Path,
-    engines: &mut HashMap<String, lattice_ingest_pipeline::incremental_watch::DebouncedWatchEngine>,
-) {
-    let active_watches = stored_watches(data_dir);
-    let mut active_ids = std::collections::BTreeSet::new();
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    for entry in &active_watches {
-        if !scheduled(data_dir, entry) {
-            continue;
-        }
-        let id = entry.get("id").and_then(Value::as_str).unwrap_or_default();
-        let root = entry
-            .get("path")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if id.is_empty() || root.is_empty() {
-            continue;
-        }
-        active_ids.insert(id.to_string());
-        if !engines.contains_key(id) {
-            let recursive = entry
-                .get("recursive")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            let cfg = lattice_ingest_pipeline::incremental_watch::DebouncedWatchConfig {
-                watch: watch_config(recursive),
-                ..lattice_ingest_pipeline::incremental_watch::DebouncedWatchConfig::default()
-            };
-            let mut engine = lattice_ingest_pipeline::incremental_watch::DebouncedWatchEngine::new(
-                root, cfg, now_ms,
-            );
-            let _ = engine.start_os_watcher();
-            engines.insert(id.to_string(), engine);
-        }
-    }
-    engines.retain(|id, _| active_ids.contains(id));
 }
 
 pub fn resume_watches(state: &Arc<LocalFilesState>) -> bool {

@@ -13,7 +13,7 @@ use super::fit_planner::{
 use super::hf;
 use super::hf_gguf::{installed_llamacpp_dir, GgufSelection};
 use super::servers::llama_mmproj::{MmprojCompatCache, MultimodalStatus};
-use super::servers::{llama_bundle, EngineFacts, LaunchEngine};
+use super::servers::{drafting_pays, llama_bundle, EngineFacts, LaunchEngine};
 use super::{ModelRuntime, RuntimeError, SharedEnv};
 
 const LLAMACPP: &str = "llamacpp";
@@ -244,7 +244,8 @@ fn run_fit(job: FitJob) -> Result<Value, RuntimeError> {
     let outcome = match job.target.engine {
         FitEngine::LlamaCpp => {
             let engine = LaunchEngine {
-                supports_dflash2: job.facts.as_ref().is_some_and(|f| f.supports_dflash2),
+                supports_dflash2: drafting_pays()
+                    && job.facts.as_ref().is_some_and(|f| f.supports_dflash2),
                 build: job.facts.as_ref().map_or("", |f| f.build.as_str()),
                 mmproj_cache: job.cache.as_ref(),
             };

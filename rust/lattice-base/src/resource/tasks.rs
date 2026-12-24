@@ -25,10 +25,32 @@ pub struct TaskStat {
     pub started: u64,
 }
 
+/// How a task counts towards what the process is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Load {
+    /// Somebody waits for it.
+    Demand,
+    /// Real work that nobody waits for.
+    Quiet,
+    /// A loop or thread that mostly waits.
+    Service,
+}
+
+impl Load {
+    fn of(class: WorkClass) -> Self {
+        if class.is_demand() {
+            Self::Demand
+        } else {
+            Self::Quiet
+        }
+    }
+}
+
 /// Work that somebody waits for, and when the last of it ended.
 #[derive(Debug)]
 struct Demand {
     live: usize,
+    quiet_live: usize,
     ended: Instant,
 }
 
@@ -36,6 +58,7 @@ impl Default for Demand {
     fn default() -> Self {
         Self {
             live: 0,
+            quiet_live: 0,
             ended: Instant::now(),
         }
     }
@@ -54,7 +77,7 @@ pub struct TaskRegistry {
 
 pub struct TaskGuard {
     name: &'static str,
-    demand: bool,
+    load: Load,
     books: Arc<Books>,
 }
 
@@ -63,10 +86,14 @@ impl Drop for TaskGuard {
         if let Some(entry) = lock(&self.books.counts).get_mut(self.name) {
             entry.live = entry.live.saturating_sub(1);
         }
-        if self.demand {
-            let mut demand = lock(&self.books.demand);
-            demand.live = demand.live.saturating_sub(1);
-            demand.ended = Instant::now();
+        let mut demand = lock(&self.books.demand);
+        match self.load {
+            Load::Demand => {
+                demand.live = demand.live.saturating_sub(1);
+                demand.ended = Instant::now();
+            }
+            Load::Quiet => demand.quiet_live = demand.quiet_live.saturating_sub(1),
+            Load::Service => {}
         }
     }
 }
@@ -120,19 +147,21 @@ impl TaskRegistry {
         PROCESS.get_or_init(TaskRegistry::default)
     }
 
-    fn enter(&self, name: &'static str, demand: bool) -> TaskGuard {
+    fn enter(&self, name: &'static str, load: Load) -> TaskGuard {
         {
             let mut counts = lock(&self.books.counts);
             let entry = counts.entry(name).or_default();
             entry.live = entry.live.saturating_add(1);
             entry.started = entry.started.saturating_add(1);
         }
-        if demand {
-            lock(&self.books.demand).live += 1;
+        match load {
+            Load::Demand => lock(&self.books.demand).live += 1,
+            Load::Quiet => lock(&self.books.demand).quiet_live += 1,
+            Load::Service => {}
         }
         TaskGuard {
             name,
-            demand,
+            load,
             books: Arc::clone(&self.books),
         }
     }
@@ -152,6 +181,11 @@ impl TaskRegistry {
         }
     }
 
+    /// Whether work runs that nobody waits for.
+    pub fn works_quietly(&self) -> bool {
+        lock(&self.books.demand).quiet_live > 0
+    }
+
     pub fn spawn<F>(
         &self,
         name: &'static str,
@@ -162,7 +196,7 @@ impl TaskRegistry {
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        let guard = self.enter(name, class.is_demand());
+        let guard = self.enter(name, Load::of(class));
         tokio::spawn(class.scope(async move {
             let _guard = guard;
             future.await
@@ -183,7 +217,7 @@ impl TaskRegistry {
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        let guard = self.enter(name, false);
+        let guard = self.enter(name, Load::Service);
         tokio::spawn(class.scope(async move {
             let _guard = guard;
             future.await
@@ -248,7 +282,7 @@ impl TaskRegistry {
         F: FnOnce() -> T + Send + 'static,
         T: Send + 'static,
     {
-        let guard = self.enter(name, false);
+        let guard = self.enter(name, Load::Service);
         std::thread::Builder::new()
             .name(format!("lattice-{name}"))
             .spawn(move || {

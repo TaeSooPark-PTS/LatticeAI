@@ -274,6 +274,9 @@ async fn observe(
         .headers()
         .get(header::UPGRADE)
         .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    if !request.method().is_safe() {
+        lattice_base::resource::tasks::TaskRegistry::process().touch();
+    }
     let route = metrics.route(&request);
     let start = Instant::now();
     let mut response = next.run(request).await;

@@ -300,7 +300,7 @@ impl Scheduler {
                     let delay = self.next_delay();
                     tokio::select! {
                         _ = &mut shutdown => break,
-                        _ = tokio::time::sleep(delay) => {}
+                        () = lattice_base::resource::grid_wait(delay) => {}
                     }
                 }
                 self.running.store(false, Ordering::SeqCst);

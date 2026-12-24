@@ -12,6 +12,9 @@ use super::process::{spawn_worker, WorkerDirs};
 use super::status::{origin_for, WorkerStatus};
 use super::{SupervisorConfig, SupervisorError};
 
+/// How soon a worker that missed a probe is asked again.
+const REPROBE: Duration = Duration::from_secs(5);
+
 async fn wait_while_stopping(
     child: &mut tokio::process::Child,
     grace: Duration,
@@ -141,6 +144,16 @@ impl Shared {
     }
 }
 
+/// The rest between two probes: the shared clock while the worker is well, and short probes of
+/// its own after one that failed.
+async fn rest_between_probes(config: &SupervisorConfig, failures: u32) {
+    if failures == 0 {
+        lattice_base::resource::grid_wait(config.health_poll_interval).await;
+    } else {
+        tokio::time::sleep(config.health_poll_interval.min(REPROBE)).await;
+    }
+}
+
 pub(crate) async fn sleep_or_stop(stop_rx: &mut watch::Receiver<bool>, delay: Duration) -> bool {
     let signalled = tokio::select! {
         _ = tokio::time::sleep(delay) => false,
@@ -150,12 +163,21 @@ pub(crate) async fn sleep_or_stop(stop_rx: &mut watch::Receiver<bool>, delay: Du
 }
 
 pub(crate) async fn run_health_poller(shared: Arc<Shared>, mut stop_rx: watch::Receiver<bool>) {
-    let interval = shared.config.health_poll_interval;
+    let mut failures = u32::from(!shared.state().healthy);
     loop {
-        if sleep_or_stop(&mut stop_rx, interval).await {
+        tokio::select! {
+            () = rest_between_probes(&shared.config, failures) => {}
+            _ = stop_rx.changed() => {}
+        }
+        if *stop_rx.borrow() {
             return;
         }
         let healthy = check_health(&shared.client, &shared.origin()).await;
+        failures = if healthy {
+            0
+        } else {
+            failures.saturating_add(1)
+        };
         shared.observe_health(healthy);
     }
 }
@@ -273,7 +295,6 @@ pub(crate) async fn run_monitor(
         }
 
         const MAX_CONSECUTIVE_HEALTH_FAILURES: u32 = 3;
-        let poll_interval = shared.config.health_poll_interval;
         let mut consecutive_failures: u32 = 0;
         let exit = loop {
             if *stop_rx.borrow() {
@@ -284,7 +305,7 @@ pub(crate) async fn run_monitor(
                 _ = stop_rx.changed() => {
                     break wait_while_stopping(&mut child, shared.config.stop_grace).await;
                 }
-                _ = tokio::time::sleep(poll_interval) => {
+                () = rest_between_probes(&shared.config, consecutive_failures) => {
                     if *stop_rx.borrow() {
                         break wait_while_stopping(&mut child, shared.config.stop_grace).await;
                     }
@@ -313,7 +334,7 @@ pub(crate) async fn run_monitor(
             state.pid = None;
             state.started_at = None;
             match &exit {
-                Ok(status) if status.success() && stopping => {}
+                Ok(_) if stopping => {}
                 Ok(status) => {
                     state.last_error = Some(format!("worker exited with {status}"));
                 }

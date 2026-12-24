@@ -13472,7 +13472,7 @@
       },
       "response_body": {
         "running": true,
-        "tick_seconds": 5.0,
+        "tick_seconds": 30.0,
         "tz": "UTC",
         "armed": []
       }

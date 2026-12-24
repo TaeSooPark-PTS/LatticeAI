@@ -100,7 +100,7 @@ impl WorkflowDesignerState {
     pub fn new(auth: Arc<AuthState>, data_dir: impl AsRef<Path>) -> Self {
         let path = data_dir.as_ref().join(state_files::WORKSPACE_OS);
         let store = Arc::new(WorkflowStore::open(path));
-        let tick = 5.0;
+        let tick = 30.0;
         let triggers = Arc::new(TriggerEngine::new(Arc::clone(&store), tick));
         Self {
             auth,

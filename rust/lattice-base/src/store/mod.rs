@@ -108,6 +108,7 @@ pub fn open_read_write(path: &Path) -> Result<Connection, CoreError> {
     )?;
     conn.set_prepared_statement_cache_capacity(64);
     conn.busy_timeout(Duration::from_millis(WRITE_BUSY_TIMEOUT_MS as u64))?;
+    conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
     let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
     conn.execute_batch(&format!(
         "PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON; \

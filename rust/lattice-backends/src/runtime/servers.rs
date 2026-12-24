@@ -22,6 +22,7 @@ pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};
 use lmstudio::{lmstudio_auth, LmStudioCache};
 
+pub(crate) use llama::drafting_pays;
 pub(crate) use llama::llama_bundle;
 pub use llama::{
     free_loopback_port, parse_version, random_key, ready_timeout, EngineFacts, LaunchEngine,

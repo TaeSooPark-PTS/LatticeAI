@@ -98,6 +98,16 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
          resolved against and started with; a list of filesystem directories, \
          never an HTTP request to the worker",
     ),
+    (
+        "/proc/pressure/memory",
+        "lattice-sys/src/events/linux.rs",
+        "the kernel's memory pressure file, watched for a shortage",
+    ),
+    (
+        "/sys/firmware/acpi/platform_profile",
+        "lattice-sys/src/events/linux.rs",
+        "the firmware's power profile file, watched for a change",
+    ),
 ];
 
 const KNOWN_STRANDED_SEAM_PATHS: &[(&str, usize, &str)] = &[];

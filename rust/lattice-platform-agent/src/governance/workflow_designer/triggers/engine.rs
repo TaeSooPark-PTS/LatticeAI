@@ -370,21 +370,17 @@ impl TriggerEngine {
             "workflow.triggers",
             lattice_base::resource::WorkClass::Background,
             async move {
-                let mut interval = tokio::time::interval(period);
-                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 tokio::pin!(shutdown);
                 loop {
+                    let engine = Arc::clone(&self);
+                    let _ =
+                        tokio::task::spawn_blocking(move || engine.tick_once(now_epoch())).await;
                     tokio::select! {
                         _ = &mut shutdown => {
                             self.set_running(false);
                             break;
                         }
-                        _ = interval.tick() => {
-                            let engine = Arc::clone(&self);
-                            let _ = tokio::task::spawn_blocking(move || {
-                                engine.tick_once(now_epoch())
-                            }).await;
-                        }
+                        () = lattice_base::resource::grid_wait(period) => {}
                     }
                 }
             },

@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use lattice_auth::{BackendDescriptor, ExecutionLocation};
 use lattice_base::resource::slots::UnifiedMemorySlots;
+use lattice_base::resource::EcoScheduler;
 use lattice_base::runtime::lock;
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::modality::{
@@ -16,6 +17,7 @@ use lattice_rag::onnx::{
     OrtCaptioner, OrtImageGenerator,
 };
 
+use super::idle::{sweep_while_resident, Shelf};
 use super::retrieval_models::{provider_preference, EnvReader, ONNX_PROVIDER_ENV};
 
 pub type MediaResult<T> = Result<T, Box<ActionableError>>;
@@ -466,8 +468,9 @@ impl MediaRuntime {
     }
 
     pub fn sweep(&self, now: Instant) -> usize {
-        let caption_ttl = self.caption_ttl;
-        let generator_ttl = self.generator_ttl;
+        let allowed = EcoScheduler::process().profile().onnx_idle;
+        let caption_ttl = self.caption_ttl.min(allowed);
+        let generator_ttl = self.generator_ttl.min(allowed);
         let caption = self.evict_if(&self.captioner, |resident| {
             now.saturating_duration_since(resident.last_used) >= caption_ttl
         });
@@ -478,29 +481,23 @@ impl MediaRuntime {
     }
 
     fn start_sweeper(self: &Arc<Self>) {
-        let mut started = lock(&self.sweeper);
-        if *started {
-            return;
-        }
-        let Ok(handle) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        *started = true;
-        let weak = Arc::downgrade(self);
         let period = self
             .caption_ttl
             .min(self.generator_ttl)
             .max(Duration::from_secs(2))
             / 2;
-        handle.spawn(async move {
-            loop {
-                tokio::time::sleep(period).await;
-                let Some(runtime) = weak.upgrade() else {
-                    return;
-                };
-                runtime.sweep(Instant::now());
-            }
-        });
+        sweep_while_resident("host.media_idle", self, period);
+    }
+}
+
+impl Shelf for MediaRuntime {
+    fn sweeping(&self) -> &Mutex<bool> {
+        &self.sweeper
+    }
+
+    fn sweep_idle(&self) -> bool {
+        self.sweep(Instant::now());
+        !self.resident_models().is_empty()
     }
 }
 

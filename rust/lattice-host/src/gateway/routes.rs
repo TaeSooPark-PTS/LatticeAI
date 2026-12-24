@@ -37,6 +37,7 @@ pub async fn host_health(State(state): State<Arc<GatewayState>>) -> Response {
 }
 
 pub async fn host_status(State(state): State<Arc<GatewayState>>) -> Response {
+    let eco = lattice_base::resource::EcoScheduler::process();
     Json(serde_json::json!({
         "gateway": {
             "version": VERSION,
@@ -44,6 +45,7 @@ pub async fn host_status(State(state): State<Arc<GatewayState>>) -> Response {
             "worker_mode": state.worker_mode().as_str(),
         },
         "worker": state.status(),
+        "energy": {"state": eco.state(), "profile": eco.profile()},
     }))
     .into_response()
 }

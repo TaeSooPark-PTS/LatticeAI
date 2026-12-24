@@ -1,16 +1,17 @@
 //! Adapts background work to the battery, the temperature and what the person is doing.
 
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Once, OnceLock};
 use std::time::Duration;
 
-use lattice_sys::PowerFacts;
+use lattice_sys::{PowerFacts, SystemEvents};
 use serde::Serialize;
 use tokio::sync::watch;
 
+use crate::resource::class::WorkClass;
 use crate::resource::cpu::CpuGovernor;
 use crate::resource::pressure::PressureLevel;
-use crate::resource::tasks::TaskRegistry;
+use crate::resource::tasks::{self, TaskRegistry};
 use crate::resource::timers::grid_wait;
 
 /// How long nobody may have asked for anything before upkeep starts.
@@ -112,6 +113,7 @@ pub struct DraftGain {
 pub struct EcoScheduler {
     state: watch::Sender<EcoState>,
     pressure: AtomicU8,
+    memory: watch::Sender<u64>,
 }
 
 impl Default for EcoScheduler {
@@ -119,6 +121,7 @@ impl Default for EcoScheduler {
         Self {
             state: watch::Sender::new(EcoState::default()),
             pressure: AtomicU8::new(PressureLevel::L0Normal as u8),
+            memory: watch::Sender::new(0),
         }
     }
 }
@@ -151,6 +154,40 @@ impl EcoScheduler {
             *state = next;
             changed
         })
+    }
+
+    /// Reads the power source and the temperature now.
+    pub fn refresh(&self) -> bool {
+        self.observe(&lattice_sys::power(), CpuGovernor::process())
+    }
+
+    /// Changes whenever the system reports that memory ran short or recovered.
+    pub fn memory_notices(&self) -> watch::Receiver<u64> {
+        self.memory.subscribe()
+    }
+
+    /// Starts listening to the system once per process. Where the system sends no notices, the
+    /// state follows [`EcoScheduler::refresh`] alone.
+    pub fn follow_system(&'static self) {
+        static STARTED: Once = Once::new();
+        STARTED.call_once(|| {
+            let follow = move || {
+                self.refresh();
+                let Some(mut events) = SystemEvents::open() else {
+                    return;
+                };
+                while let Some(change) = events.wait() {
+                    if change.power {
+                        self.refresh();
+                    }
+                    if change.memory {
+                        self.memory
+                            .send_modify(|count| *count = count.wrapping_add(1));
+                    }
+                }
+            };
+            let _detached = tasks::spawn_thread("system_events", WorkClass::Realtime, follow);
+        });
     }
 
     pub fn observe_pressure(&self, level: PressureLevel) {
