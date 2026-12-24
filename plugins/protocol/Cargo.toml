@@ -1,0 +1,15 @@
+[package]
+name = "lattice-plugin-protocol"
+description = "The contract between Lattice AI and its packs: WIT world, manifest, call types and wire messages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

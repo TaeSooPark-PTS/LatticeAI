@@ -1,0 +1,1 @@
+{ "action": "count", "input": {}, "expect": { "error": "invalid_input" } }

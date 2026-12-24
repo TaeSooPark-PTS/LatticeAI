@@ -1,0 +1,5 @@
+{
+  "action": "count",
+  "input": { "text": "안녕 세상\nhello world" },
+  "expect": { "output": { "words": 4, "characters": 16, "lines": 2 } }
+}

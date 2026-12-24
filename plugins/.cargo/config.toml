@@ -1,0 +1,2 @@
+[alias]
+pack = "run --quiet --package lattice-pack-tool --bin pack --"

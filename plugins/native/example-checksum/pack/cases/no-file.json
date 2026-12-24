@@ -1,0 +1,1 @@
+{ "action": "sum", "input": {}, "expect": { "error": "invalid_input" } }

@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "example-checksum",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": { "major": 3, "minor": 0 },
+  "name": { "en": "Checksum example", "ko": "체크섬 예시" },
+  "description": {
+    "en": "Computes SHA-256 checksums of files. Shows how a native pack is made.",
+    "ko": "파일의 SHA-256 체크섬을 계산합니다. 네이티브 팩을 만드는 방법을 보여 주는 예시입니다."
+  },
+  "license": "MIT",
+  "example": true,
+  "limits": { "memory_mib": 64, "timeout_ms": 60000, "output_mib": 1 },
+  "actions": [
+    {
+      "name": "sum",
+      "title": { "en": "Compute checksums", "ko": "체크섬 계산" },
+      "description": {
+        "en": "Computes the SHA-256 of every file and writes a checksum list.",
+        "ko": "모든 파일의 SHA-256을 계산하고 체크섬 목록 파일을 만듭니다."
+      },
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "size": { "type": "integer", "minimum": 0 },
+                "sha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+              },
+              "required": ["name", "size", "sha256"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["files"],
+        "additionalProperties": false
+      },
+      "inputs": [
+        { "slot": "files", "media_types": ["text/*", "image/*", "audio/*", "video/*", "application/*"], "required": true, "many": true }
+      ]
+    }
+  ]
+}

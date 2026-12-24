@@ -1,0 +1,32 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "{{id}}",
+  "version": "1.0.0",
+  {{kind}},
+  "protocol": { "major": 3, "minor": 0 },
+  "name": { "en": "{{id}}", "ko": "{{id}}" },
+  "description": { "en": "What the pack does for people.", "ko": "이 팩이 사람에게 해 주는 일." },
+  "license": "MIT",
+  "limits": { "memory_mib": 64, "timeout_ms": 5000, "output_mib": 16 },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "greet",
+      "title": { "en": "Greet", "ko": "인사" },
+      "description": { "en": "Greets somebody by name.", "ko": "이름을 불러 인사합니다." },
+      "input": {
+        "type": "object",
+        "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 100 } },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": { "greeting": { "type": "string" } },
+        "required": ["greeting"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
