@@ -22,7 +22,11 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "documents": [
+      "text"
+    ]
+  },
   "actions": [
     {
       "name": "classify",
@@ -86,6 +90,48 @@
           "required": true
         }
       ]
+    },
+    {
+      "name": "index",
+      "title": {
+        "en": "Prepare redacted evidence index with SHA-256",
+        "ko": "SHA-256 가림 증빙 색인 작성"
+      },
+      "description": {
+        "en": "Prepare redacted evidence index with SHA-256",
+        "ko": "SHA-256 가림 증빙 색인 작성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "array"
+          },
+          "documents": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "required",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

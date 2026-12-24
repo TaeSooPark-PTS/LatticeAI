@@ -26,11 +26,15 @@ pub fn prepare<'a>(
         if d.bytes.is_empty() || d.evidence.trim().is_empty() {
             return None;
         }
-        let text = d.text.to_lowercase();
+        let text = d.text.to_lowercase().split_whitespace().collect::<String>();
         let category = [
             ("donation", "기부금"),
             ("medical", "의료비"),
             ("invoice", "세금계산서"),
+            ("cash_receipt", "현금영수증"),
+            ("card", "카드전표"),
+            ("education", "교육비"),
+            ("insurance", "보험료"),
             ("receipt", "영수증"),
         ]
         .into_iter()

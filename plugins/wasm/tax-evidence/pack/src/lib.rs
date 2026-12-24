@@ -16,6 +16,51 @@ struct Input {
 impl Pack for TaxEvidence {
     const MANIFEST: &'static str = include_str!("../pack.json");
     fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        if request.action == "index" {
+            #[derive(Deserialize)]
+            struct Batch {
+                required: Vec<String>,
+                documents: Vec<String>,
+            }
+            let Batch {
+                required,
+                documents,
+            } = input(request)?;
+            let mut texts = vec![];
+            let mut warnings = vec![];
+            for (index, id) in documents.iter().enumerate() {
+                let raw = host
+                    .document_open(id, "text")
+                    .and_then(|b| lattice_pack_sdk::read_all(host, &b, 16000000));
+                if let Some(t) = raw
+                    .ok()
+                    .and_then(|b| String::from_utf8(b).ok())
+                    .filter(|s| !s.trim().is_empty() && !id.trim().is_empty())
+                {
+                    texts.push((id, t))
+                } else {
+                    warnings.push(json!({"index":index,"reason":"missing or invalid text"}))
+                }
+            }
+            let docs = texts
+                .iter()
+                .map(|(id, t)| lib::Document {
+                    bytes: t.as_bytes(),
+                    text: t,
+                    evidence: id,
+                })
+                .collect::<Vec<_>>();
+            if docs.is_empty() {
+                return Err(PackError::invalid("missing evidence"));
+            }
+            let keys = required.iter().map(String::as_str).collect::<Vec<_>>();
+            let packet = lib::prepare(&docs, &keys, true)
+                .ok_or_else(|| PackError::invalid("invalid evidence"))?;
+            return Outcome::of(
+                &json!({"result":{"redacted_index":packet.redacted_index(),"missing":packet.missing},"warnings":warnings}),
+            );
+        }
+
         if request.action != "classify" {
             return Err(PackError::invalid("unknown action"));
         }
