@@ -12,11 +12,19 @@ pub struct Difference<'a> {
     pub obligations: Vec<&'static str>,
     pub deadline: Deadline<'a>,
 }
-pub fn compare<'a>(
+pub fn compare<'a, K: Ord + AsRef<str>>(
+    base: &'a BTreeMap<K, &'a str>,
+    draft: &'a BTreeMap<K, &'a str>,
+) -> Vec<Difference<'a>> {
+    let flatten = |m: &'a BTreeMap<K, &'a str>| m.iter().map(|(k, v)| (k.as_ref(), *v)).collect();
+    compare_flat(&flatten(base), &flatten(draft))
+}
+fn compare_flat<'a>(
     base: &BTreeMap<&'a str, &'a str>,
     draft: &BTreeMap<&'a str, &'a str>,
 ) -> Vec<Difference<'a>> {
     let mut out = vec![];
+    let dotted = regex::Regex::new(r"\b[0-9]{4}\.[0-9]{2}\.[0-9]{2}\b").ok();
     let korean = regex::Regex::new(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일").ok();
     let mut aligned = BTreeMap::new();
     let mut remaining = base.clone();
@@ -72,6 +80,13 @@ pub fn compare<'a>(
                 d.len() == 10 && d.as_bytes()[4] == b'-' && d.as_bytes()[7] == b'-' && valid_date(d)
             })
             .collect();
+        if let Some(re) = &dotted {
+            dates.extend(
+                re.find_iter(source)
+                    .map(|m| m.as_str())
+                    .filter(|s| valid_date(&s.replace('.', "-"))),
+            )
+        }
         if let Some(re) = &korean {
             dates.extend(
                 re.captures_iter(source)
@@ -98,10 +113,9 @@ mod tests {
     use super::*;
     #[test]
     fn behavior() {
-        let d = compare(
-            &BTreeMap::new(),
-            &BTreeMap::from([("1", "갱신 불명"), ("2", "terminate by 2027-01-01")]),
-        );
+        let empty = BTreeMap::new();
+        let draft = BTreeMap::from([("1", "갱신 불명"), ("2", "terminate by 2027-01-01")]);
+        let d = compare(&empty, &draft);
         assert_eq!(d[0].deadline, Deadline::Undecided);
         assert_eq!(d[1].deadline, Deadline::ProposeReminder("2027-01-01"));
     }
@@ -121,17 +135,18 @@ fn valid_date(s: &str) -> bool {
     };
     y > 0 && d > 0 && d <= max && parts.next().is_none()
 }
-pub fn clauses(input: &str) -> Option<BTreeMap<&str, &str>> {
+pub fn clauses(input: &str) -> Option<BTreeMap<String, &str>> {
     let header = regex::Regex::new(
-        r"(?im)^[ \t]*((?:(?:Article|Section)[ \t]+[0-9]+(?:\.[0-9]+)*)|(?:제[0-9]+[조항호])+|[0-9]+(?:\.[0-9]+)*(?:\.|[ \t])|[①-⑳])\.?[ \t]*",
+        r"(?im)^[ \t]*((?:(?:Article|Section)[ \t]+[0-9]+(?:\.[0-9]+)*)|(?:제[ \t]*[0-9]+[ \t]*[조항호])+(?:의[0-9]+)?|[0-9]+(?:\.[0-9]+)*(?:\.|[ \t])|[①-⑳])\.?[ \t]*",
     )
     .ok()?;
+    let mut parent = String::new();
     let mut starts = header.captures_iter(input).peekable();
     let mut out = BTreeMap::new();
     while let Some(h) = starts.next() {
         let m = h.get(0)?;
         if out.is_empty() && !input[..m.start()].trim().is_empty() {
-            out.insert("preamble", input[..m.start()].trim());
+            out.insert("preamble".into(), input[..m.start()].trim());
         }
         let end = starts
             .peek()
@@ -139,6 +154,17 @@ pub fn clauses(input: &str) -> Option<BTreeMap<&str, &str>> {
             .map_or(input.len(), |x| x.start());
         let body = input[m.end()..end].trim();
         let key = h.get(1)?.as_str().trim().trim_end_matches('.');
+        let key = if key.starts_with('제') && key.contains('조') {
+            parent = key.split_whitespace().collect();
+            parent.clone()
+        } else if !parent.is_empty() {
+            format!("{parent} {}", h.get(1)?.as_str().trim())
+        } else {
+            key.to_owned()
+        };
+        if body.is_empty() && key == parent {
+            continue;
+        }
         if body.is_empty() || out.insert(key, body).is_some() {
             return None;
         }

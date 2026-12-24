@@ -104,7 +104,8 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain"
           ],
           "required": true
         }
