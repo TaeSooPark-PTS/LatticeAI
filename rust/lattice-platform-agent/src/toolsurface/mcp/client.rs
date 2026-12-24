@@ -456,7 +456,11 @@ async fn http_rpc_post(
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream");
     for (k, v) in extra_headers {
-        builder = builder.header(k.as_str(), v.as_str());
+        builder = if k.eq_ignore_ascii_case("authorization") {
+            builder.secret(lattice_egress::header::AUTHORIZATION, "", v)
+        } else {
+            builder.header(k.as_str(), v.as_str())
+        };
     }
     let resp = builder.json(payload).send().await.map_err(|e| {
         if e.is_timeout() {

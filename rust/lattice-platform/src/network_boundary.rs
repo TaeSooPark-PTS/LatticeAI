@@ -251,7 +251,10 @@ async fn set_network_boundary(
         .boundary
         .set_mode(mode, user.as_deref(), ws.as_deref(), ack)
     {
-        Ok(payload) => json_ok(payload),
+        Ok(payload) => {
+            lattice_base::runtime::epoch::advance_policy();
+            json_ok(payload)
+        }
         Err(message) => detail(StatusCode::BAD_REQUEST, &message),
     }
 }
@@ -473,6 +476,7 @@ async fn set_policy(
         Ok(ws) => ws,
         Err(err) => return detail(StatusCode::FORBIDDEN, &err),
     };
+    lattice_base::runtime::epoch::advance_policy();
     json_ok(
         state
             .policy

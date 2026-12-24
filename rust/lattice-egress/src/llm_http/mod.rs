@@ -8,6 +8,8 @@ mod wire_tests;
 use std::fmt;
 use std::time::Duration;
 
+use reqwest::header::HeaderName;
+
 use crate::{Client, RequestBuilder, Response, Url};
 use serde_json::Value;
 
@@ -154,9 +156,11 @@ impl LlmHttp {
         match self.provider {
             Provider::OpenAi if !self.key.is_empty() => request.bearer_auth(&self.key),
             Provider::Anthropic => request
-                .header("x-api-key", &self.key)
+                .secret(HeaderName::from_static("x-api-key"), "", &self.key)
                 .header("anthropic-version", "2023-06-01"),
-            Provider::Gemini => request.header("x-goog-api-key", &self.key),
+            Provider::Gemini => {
+                request.secret(HeaderName::from_static("x-goog-api-key"), "", &self.key)
+            }
             Provider::OpenAi => request,
         }
     }

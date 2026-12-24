@@ -274,6 +274,17 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   `lattice-egress`. Requests and redirects outside that purpose's rule are
   refused before a connection opens, and a redirect never carries content to
   another origin.
+- **One way out (unreleased):** `lattice-host` and the desktop app install one
+  outbound proxy at startup. Each request to another machine is stored in the
+  audit chain as `egress_send` before it is sent, and is not sent when that
+  fails. API keys wait in the proxy's vault and join a request only for their
+  own origin. A tool request is refused when the run has read both private
+  documents and a web page, a screen or an MCP answer. Changing a permission,
+  the network mode or a boundary policy starts a new policy epoch, which closes
+  open connections. Connections belong to `lattice-egressd` when the build
+  carries the SHA-256 of that program, and otherwise to the host itself, which
+  the log says at startup. Child programs such as `git`, `npm` and cloud CLIs
+  do not pass the proxy yet.
 - **Dual cloud credentials:** `api_key` (OpenAI-compatible, zero-billing
   `GET /models` live probe) and `cli_oauth` (locally authenticated `agy`/`grok`
   in a neutral temp dir with 120s timeout).

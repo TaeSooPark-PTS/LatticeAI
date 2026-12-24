@@ -15,6 +15,7 @@ use crate::seam::worker::ToolOutcome;
 use crate::tools::{CallScope, NativeCall};
 use lattice_auth::TrustLabel;
 use lattice_base::pystr::{is_truthy, py_str};
+use lattice_egress::proxy::with_carried;
 
 fn without_content(args: &Map<String, Value>) -> Value {
     Value::Object(
@@ -441,7 +442,8 @@ impl Runtime {
         }
 
         let origin = trust::context_label(req, &ctx.project_context, &ctx.transcript);
-        let execute = self.run_tool(name, args, req, origin);
+        let carried = trust::carried(&ctx.transcript);
+        let execute = with_carried(carried, self.run_tool(name, args, req, origin));
         let outcome = if policy.risk() == "read" {
             let Some(outcome) = self.deps.worker.until_disconnect(execute).await else {
                 return;

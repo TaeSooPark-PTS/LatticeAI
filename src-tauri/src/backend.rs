@@ -397,6 +397,12 @@ impl DesktopBackend {
         if let Some(Err(err)) = lattice_host::supervisor::roles::bootstrap_socket_dir_from_env() {
             tracing::warn!("the harness socket directory could not be prepared: {err}");
         }
+        if let Err(err) = lattice_host::egress::start() {
+            let message = format!("the outbound proxy could not start: {err}");
+            tracing::warn!("{message}");
+            *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
+            return;
+        }
         let mut state = match GatewayState::with_client(
             Arc::new(self.supervisor.clone()),
             self.supervisor.client(),

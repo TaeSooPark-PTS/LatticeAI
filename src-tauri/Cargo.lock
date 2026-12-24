@@ -2849,9 +2849,9 @@ name = "lattice-ai-desktop"
 version = "16.0.0"
 dependencies = [
  "lattice-auth",
+ "lattice-egress",
  "lattice-host",
  "lattice-ingest",
- "reqwest",
  "serde",
  "serde_json",
  "tauri",

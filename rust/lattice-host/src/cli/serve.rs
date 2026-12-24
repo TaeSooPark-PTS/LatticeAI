@@ -277,6 +277,19 @@ async fn run(options: Options) -> Result<(), String> {
     }
     config.gateway_port = Some(gateway_port);
     let agent_root = config.agent_root();
+    match lattice_host::egress::start()? {
+        lattice_host::egress::Route::Daemon(path) => {
+            log(&format!(
+                "outside connections go through {}",
+                path.display()
+            ));
+        }
+        lattice_host::egress::Route::Direct => {
+            tracing::warn!(
+                "no lattice-egressd belongs to this build; this process connects itself"
+            );
+        }
+    }
     let supervisor = Supervisor::with_probe(config, Arc::clone(&probe))
         .map_err(|err| format!("cannot create the supervisor: {err}"))?;
 

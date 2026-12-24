@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+use lattice_egress::header::HeaderName;
 use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, Constraint, ContentPart, GenerationRequest, GenerationResponse,
@@ -336,7 +337,7 @@ impl AnthropicBackend {
     async fn request(&self, builder: RequestBuilder) -> HarnessResult<RequestBuilder> {
         let secret = self.api_key.resolve().await?;
         Ok(builder
-            .header("x-api-key", secret.expose())
+            .secret(HeaderName::from_static("x-api-key"), "", secret.expose())
             .header("anthropic-version", API_VERSION_HEADER))
     }
 

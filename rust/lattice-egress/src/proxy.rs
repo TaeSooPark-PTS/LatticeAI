@@ -13,6 +13,7 @@ mod open;
 mod socket;
 
 use std::fmt;
+use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -51,6 +52,30 @@ const SEARCHED_IN_PLACE: usize = 64 * 1024;
 pub struct Carried {
     pub private_data: bool,
     pub tainted_input: bool,
+}
+
+impl Carried {
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self {
+            private_data: self.private_data || other.private_data,
+            tainted_input: self.tainted_input || other.tainted_input,
+        }
+    }
+}
+
+tokio::task_local! {
+    static CARRIED: Carried;
+}
+
+/// Declares what every request of `work` is made from, so that code in between need not pass it on.
+///
+/// Work that `work` starts on another task is not covered.
+pub async fn with_carried<T>(carried: Carried, work: impl Future<Output = T>) -> T {
+    CARRIED.scope(carried.and(carried_here()), work).await
+}
+
+pub(crate) fn carried_here() -> Carried {
+    CARRIED.try_with(|carried| *carried).unwrap_or_default()
 }
 
 /// One request with all that the proxy judges it by.

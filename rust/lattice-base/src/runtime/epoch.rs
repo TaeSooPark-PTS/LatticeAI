@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
 
@@ -14,6 +14,10 @@ static POLICY: AtomicU64 = AtomicU64::new(0);
 static LINEAGE: Mutex<[u8; 16]> = Mutex::new([0; 16]);
 static EVERY_WORKSPACE: AtomicU64 = AtomicU64::new(0);
 static WORKSPACES: Mutex<BTreeMap<u64, u64>> = Mutex::new(BTreeMap::new());
+
+type PolicyListener = Arc<dyn Fn(u64) + Send + Sync>;
+
+static LISTENERS: Mutex<Vec<PolicyListener>> = Mutex::new(Vec::new());
 
 /// The policy epoch and graph lineage a cached prompt belongs to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -36,8 +40,22 @@ pub fn policy() -> u64 {
 }
 
 /// Starts a new policy epoch. Call after a role, membership or governance policy changes.
+///
+/// Every listener has returned when this does.
 pub fn advance_policy() -> u64 {
-    POLICY.fetch_add(1, Ordering::SeqCst) + 1
+    let epoch = POLICY.fetch_add(1, Ordering::SeqCst) + 1;
+    let listeners = super::lock(&LISTENERS).clone();
+    for listener in listeners {
+        listener(epoch);
+    }
+    epoch
+}
+
+/// Calls `listener` with every new policy epoch, for as long as the process runs.
+///
+/// Epochs that begin at the same moment may arrive out of order, so a listener keeps the highest.
+pub fn on_policy_change(listener: impl Fn(u64) + Send + Sync + 'static) {
+    super::lock(&LISTENERS).push(Arc::new(listener));
 }
 
 /// Records the lineage of the graph now being served. Call when it is opened or restored.
@@ -228,6 +246,19 @@ mod tests {
             &format!("{text}.0"),
         ] {
             assert_eq!(ScopedKey::parse(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_listener_has_heard_of_a_new_epoch_when_the_change_returns() {
+        let _guard = hold();
+        let heard = Arc::new(AtomicU64::new(0));
+        let writer = Arc::clone(&heard);
+        on_policy_change(move |epoch| {
+            writer.fetch_max(epoch, Ordering::SeqCst);
+        });
+        for _ in 0..3 {
+            assert_eq!(advance_policy(), heard.load(Ordering::SeqCst));
         }
     }
 

@@ -2,15 +2,16 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION};
 use reqwest::{IntoUrl, Method, Response, Url};
 use serde::Serialize;
 
+use crate::credentials::{Credential, CredentialError};
 use crate::fault::{Fault, FaultKind};
 use crate::http_client::{HttpPurpose, Shape};
 use crate::permit::EgressPermit;
 use crate::policy::{self, EgressDenied, Outgoing, Reach};
-use crate::proxy::{self, Carried, EgressSocket, OutboundProxy, Passage};
+use crate::proxy::{self, carried_here, Carried, EgressSocket, OutboundProxy, Passage};
 
 pub const NETWORK_MODE_ENV: &str = "LATTICEAI_NETWORK_MODE";
 
@@ -128,8 +129,9 @@ impl Client {
     async fn execute(
         &self,
         mut request: reqwest::Request,
-        extras: Box<Extras>,
+        mut extras: Box<Extras>,
     ) -> Result<Response, Error> {
+        self.settle(&mut request, &mut extras)?;
         if let Err(denied) = self.judge(&request) {
             return Err(self.turned_away(request, extras, denied).await);
         }
@@ -147,6 +149,28 @@ impl Client {
         }
         let proxy = self.proxy()?;
         proxy.send(self.passage(request, *extras)).await
+    }
+
+    /// Moves a secret of the caller into the vault, so that only its name travels on.
+    fn settle(&self, request: &mut reqwest::Request, extras: &mut Extras) -> Result<(), Error> {
+        let Some(secret) = extras.secret.take() else {
+            return Ok(());
+        };
+        if Reach::of_url(request.url()) != Reach::Loopback {
+            match secret.credential(request.url()) {
+                Ok(credential) => {
+                    extras.credential = Some(self.proxy()?.vault().keep(credential));
+                    return Ok(());
+                }
+                Err(CredentialError::Header) => return Err(Error::Header),
+                Err(_) => {}
+            }
+        }
+        let mut value = HeaderValue::from_str(&format!("{}{}", secret.prefix, secret.value))
+            .map_err(|_| Error::Header)?;
+        value.set_sensitive(true);
+        request.headers_mut().insert(secret.header, value);
+        Ok(())
     }
 
     /// Records a request that the rule of its purpose refused.
@@ -171,7 +195,7 @@ impl Client {
             request,
             credential: extras.credential,
             permit: extras.permit,
-            carried: extras.carried,
+            carried: extras.carried.and(carried_here()),
         }
     }
 }
@@ -179,9 +203,36 @@ impl Client {
 /// What a request brings along that is not part of HTTP.
 #[derive(Debug, Default)]
 struct Extras {
+    secret: Option<Secret>,
     credential: Option<String>,
     permit: Option<EgressPermit>,
     carried: Carried,
+}
+
+/// A header value of the caller that must not be seen by anyone but its origin.
+struct Secret {
+    header: HeaderName,
+    prefix: &'static str,
+    value: String,
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Secret({})", self.header)
+    }
+}
+
+impl Secret {
+    fn credential(&self, url: &Url) -> Result<Credential, CredentialError> {
+        let name = lattice_base::runtime::sha256_hex(&[
+            &policy::origin(url),
+            self.header.as_str(),
+            self.prefix,
+            &self.value,
+        ]);
+        let header = self.header.as_str();
+        Credential::header(&name, url.as_str(), header, self.prefix, &self.value)
+    }
 }
 
 /// A request that has not been judged yet; [`RequestBuilder::send`] judges it.
@@ -216,7 +267,24 @@ impl RequestBuilder {
     }
 
     pub fn bearer_auth(self, token: impl fmt::Display) -> Self {
-        self.map(|inner| inner.bearer_auth(token))
+        self.secret(AUTHORIZATION, "Bearer ", token)
+    }
+
+    /// Sends a secret in this header, after `prefix`.
+    ///
+    /// It goes to the vault of the proxy and joins the request at the last step before it leaves.
+    pub fn secret(
+        mut self,
+        header: HeaderName,
+        prefix: &'static str,
+        value: impl fmt::Display,
+    ) -> Self {
+        self.extras.secret = Some(Secret {
+            header,
+            prefix,
+            value: value.to_string(),
+        });
+        self
     }
 
     pub fn query<T: Serialize + ?Sized>(self, query: &T) -> Self {
@@ -260,13 +328,15 @@ impl RequestBuilder {
 
     /// Opens a WebSocket at this address, whose scheme is `http` or `https`.
     pub async fn open_socket(self) -> Result<EgressSocket, Error> {
-        let request = self.inner?.build()?;
+        let mut request = self.inner?.build()?;
+        let mut extras = self.extras;
+        self.client.settle(&mut request, &mut extras)?;
         if let Err(denied) = self.client.judge(&request) {
-            let error = Box::pin(self.client.turned_away(request, self.extras, denied)).await;
+            let error = Box::pin(self.client.turned_away(request, extras, denied)).await;
             return Err(error);
         }
         let proxy = self.client.proxy()?;
-        let passage = self.client.passage(request, *self.extras);
+        let passage = self.client.passage(request, *extras);
         Box::pin(proxy.open_socket(passage)).await
     }
 }

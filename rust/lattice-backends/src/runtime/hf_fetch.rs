@@ -1,7 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::Instant;
 
-use lattice_egress::header::{AUTHORIZATION, LINK};
+use lattice_egress::header::LINK;
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -186,7 +186,7 @@ impl HfFetcher {
     fn request(&self, url: &str) -> lattice_egress::RequestBuilder {
         let request = self.client.get(url);
         match &self.token {
-            Some(token) => request.header(AUTHORIZATION, format!("Bearer {token}")),
+            Some(token) => request.bearer_auth(token),
             None => request,
         }
     }

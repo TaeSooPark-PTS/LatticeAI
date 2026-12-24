@@ -1,5 +1,6 @@
 #![warn(clippy::all)]
 
+pub mod egress;
 pub mod gateway;
 pub mod harness_support;
 pub mod logging;

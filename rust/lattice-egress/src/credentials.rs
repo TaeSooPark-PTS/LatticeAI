@@ -143,6 +143,19 @@ impl Vault {
         );
     }
 
+    /// Keeps a credential whose name stands for its value, and returns the name.
+    pub(crate) fn keep(&self, credential: Credential) -> String {
+        let name = credential.name.clone();
+        let known = lock(&self.kept)
+            .1
+            .get(&name)
+            .is_some_and(|kept| kept.credential == credential);
+        if !known {
+            self.put(credential);
+        }
+        name
+    }
+
     /// Forgets a credential and reports whether there was one.
     pub fn remove(&self, name: &str) -> bool {
         lock(&self.kept).1.remove(name).is_some()

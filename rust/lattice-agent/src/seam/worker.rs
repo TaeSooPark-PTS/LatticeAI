@@ -270,7 +270,7 @@ impl CompletionTransport for OpenAiCompatTransport {
                 .header("content-type", "application/json")
                 .body(payload);
             if let Some(key) = &self.api_key {
-                call = call.header("authorization", format!("Bearer {key}"));
+                call = call.bearer_auth(key);
             }
             let response = call
                 .send()

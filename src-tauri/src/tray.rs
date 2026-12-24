@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use lattice_egress::header::{COOKIE, ORIGIN};
 use lattice_host::supervisor::proxy_client;
-use reqwest::header::{COOKIE, ORIGIN};
 use serde_json::Value;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
