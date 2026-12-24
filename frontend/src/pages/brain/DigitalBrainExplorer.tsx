@@ -1,3 +1,4 @@
+import "@/i18n/manipulate";
 import "@/i18n/studio";
 import { CameraPresetBar } from "@/features/spatial/CameraPresetBar";
 import { SpatialBookmarksBar } from "@/features/spatial/SpatialBookmarksBar";
@@ -22,6 +23,7 @@ import { buildExplorerModel, nodeDisplayLabels, parseGraph, type LabelMode } fro
 import { graphTypeLabel } from "./sourceMeta";
 
 const BlenderExportStudio = React.lazy(() => import("@/features/spatial/BlenderExportStudio"));
+const GraphManipulator = React.lazy(() => import("@/features/spatial/GraphManipulator"));
 const Brain3DCanvas = React.lazy(() =>
   import("@/features/brain3d/Brain3DCanvas").then((module) => ({ default: module.Brain3DCanvas })),
 );
@@ -61,6 +63,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [showCommunities, setShowCommunities] = React.useState(false);
+  const [manipulating, setManipulating] = React.useState(false);
   const [fitSignal, setFitSignal] = React.useState(0);
   React.useEffect(() => {
     if (saved?.angles && saved.center) camera.current?.restore({ angles: saved.angles, center: saved.center });
@@ -217,14 +220,19 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
 
       {graph.truncated === true && <span className="studio-pill">{t(language, "studio.truncated")}</span>}
       {graphViewMode === "3d" && <div className="studio-card graph-tools">
-        <CameraPresetBar language={language} preset={preset} choose={choosePreset} />
-        <SpatialBookmarksBar language={language} restore={restore} capture={() => ({
-          snapshot_id: graph.snapshot_id,
-          camera: { preset, ...camera.current?.snapshot() },
-          focus_node_ids: selectedId ? [selectedId] : [],
-          filters: { search, group: groupFilter, importance: minImportance, conflicts: conflictsOnly, superseded: showSuperseded },
-        })} />
+        {manipulating ? null : <>
+          <CameraPresetBar language={language} preset={preset} choose={choosePreset} />
+          <SpatialBookmarksBar language={language} restore={restore} capture={() => ({
+            snapshot_id: graph.snapshot_id,
+            camera: { preset, ...camera.current?.snapshot() },
+            focus_node_ids: selectedId ? [selectedId] : [],
+            filters: { search, group: groupFilter, importance: minImportance, conflicts: conflictsOnly, superseded: showSuperseded },
+          })} />
+        </>}
         <div className="studio-row">
+          <button aria-pressed={manipulating} onClick={() => setManipulating(!manipulating)}>
+            {t(language, "manipulate.toggle")}
+          </button>
           <button disabled={!graph.snapshot_id} aria-expanded={exportOpen} onClick={() => setExportOpen(!exportOpen)}>
             {t(language, "studio.export")}
           </button>
@@ -236,7 +244,18 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
 
       <div className="graph-explorer-stage" data-testid="brain-graph-stage">
         <div className="graph-explorer-canvas-col">
-          {graphViewMode === "3d" ? (
+          {graphViewMode === "3d" && manipulating ? (
+            <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
+              <GraphManipulator
+                nodes={parsed.nodes}
+                edges={parsed.edges}
+                spatialData={data}
+                showSuperseded={showSuperseded}
+                onSelect={setSelectedId}
+                language={language}
+              />
+            </React.Suspense>
+          ) : graphViewMode === "3d" ? (
             <React.Suspense
               fallback={
                 <CytoscapeGraph

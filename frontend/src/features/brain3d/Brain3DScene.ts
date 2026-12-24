@@ -9,6 +9,7 @@ import {
   type BrainGrowthMetrics,
   type FiringTrace,
 } from "./brainGrowth";
+import { FrameLoop } from "@/lib/frameLoop";
 import { LabelOverlay } from "./labelOverlay";
 import { DustLayer } from "./DustLayer";
 import { GraphLayer, DENSE_GRAPH_MIN_NODES } from "./GraphLayer";
@@ -58,7 +59,8 @@ export class Brain3DSceneController {
   private onSelectNode?: Brain3DSceneOptions["onSelectNode"];
   private overlay: LabelOverlay | null = null;
   private labels: ReadonlyMap<string, string> = new Map();
-  private rafId = 0;
+  private loop: FrameLoop;
+  private contextLost = false;
   private destroyed = false;
   private clock = new THREE.Timer();
   private raycaster = new THREE.Raycaster();
@@ -134,7 +136,7 @@ export class Brain3DSceneController {
       this.resizeObserver.observe(this.container);
     }
 
-    this.startLoop();
+    this.loop = new FrameLoop(() => this.draw(), this.studio.software ? 24 : Infinity, true);
   }
 
   private bindEvents(canvas: HTMLCanvasElement): void {
@@ -149,16 +151,17 @@ export class Brain3DSceneController {
 
   private handleContextLost = (event: Event): void => {
     event.preventDefault();
-    window.cancelAnimationFrame(this.rafId);
-    this.rafId = 0;
+    this.contextLost = true;
+    this.loop.stop();
     this.handleHoverEnd();
     this.options.onContextLost?.();
   };
 
   private handleContextRestored = (): void => {
-    if (this.destroyed || this.rafId) return;
+    if (!this.contextLost) return;
+    this.contextLost = false;
     this.clock.reset();
-    this.startLoop();
+    this.loop.start();
     this.options.onContextRestored?.();
   };
 
@@ -311,51 +314,43 @@ export class Brain3DSceneController {
     this.orbit.preset("overview", undefined, this.ambientOnly);
   }
 
-  private startLoop(): void {
-    let nextFrame = 0;
-    const tick = (now: number) => {
-      if (this.destroyed) return;
-      this.rafId = window.requestAnimationFrame(tick);
-      if (now < nextFrame) return;
-      if (this.studio.software) nextFrame = now + 1000 / 24;
-      this.clock.update();
-      const dt = Math.min(0.05, this.clock.getDelta());
-      const elapsed = this.clock.getElapsed();
+  private draw(): void {
+    this.clock.update();
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const elapsed = this.clock.getElapsed();
 
-      this.orbit.update(dt, (this.ambientOnly ? 0.14 : 0.065) * this.activityIntensity);
+    this.orbit.update(dt, (this.ambientOnly ? 0.14 : 0.065) * this.activityIntensity);
 
-      if (!this.reducedMotion) {
-        const baseScale = this.growth.scale;
-        const breathe = 1 + Math.sin(elapsed * (1.2 + this.activityIntensity * 0.6)) * 0.018;
-        this.graph.brainGroup.scale.setScalar(baseScale * breathe);
-        if (this.dust.points) {
-          this.dust.points.rotation.y = elapsed * 0.025;
-        }
-        this.graph.tick(elapsed, this.activityIntensity);
+    if (!this.reducedMotion) {
+      const baseScale = this.growth.scale;
+      const breathe = 1 + Math.sin(elapsed * (1.2 + this.activityIntensity * 0.6)) * 0.018;
+      this.graph.brainGroup.scale.setScalar(baseScale * breathe);
+      if (this.dust.points) {
+        this.dust.points.rotation.y = elapsed * 0.025;
       }
-      if (this.composer && this.isDark && !this.dense) {
-        this.composer.render();
-      } else {
-        this.renderer.render(this.scene, this.camera);
-      }
-      this.flushHover();
-      if (this.overlay) {
-        const { clientWidth, clientHeight } = this.renderer.domElement;
-        this.overlay.update(
-          this.camera,
-          this.graph.brainGroup.matrixWorld,
-          clientWidth || this.container.clientWidth,
-          clientHeight || this.container.clientHeight,
-        );
-      }
-    };
-    this.rafId = window.requestAnimationFrame(tick);
+      this.graph.tick(elapsed, this.activityIntensity);
+    }
+    if (this.composer && this.isDark && !this.dense) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    this.flushHover();
+    if (this.overlay) {
+      const { clientWidth, clientHeight } = this.renderer.domElement;
+      this.overlay.update(
+        this.camera,
+        this.graph.brainGroup.matrixWorld,
+        clientWidth || this.container.clientWidth,
+        clientHeight || this.container.clientHeight,
+      );
+    }
   }
 
   public dispose(): void {
     this.destroyed = true;
     this.clock.dispose();
-    window.cancelAnimationFrame(this.rafId);
+    this.loop.stop();
     this.resizeObserver?.disconnect();
     const canvas = this.renderer.domElement;
     canvas.removeEventListener("pointerdown", this.handlePointerDown);

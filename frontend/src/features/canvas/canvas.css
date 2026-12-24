@@ -1,0 +1,21 @@
+.knowledge-canvas {
+  display: grid;
+  gap: var(--lt-space-3);
+  font-size: var(--lt-type-small);
+}
+
+.knowledge-canvas canvas {
+  display: block;
+  width: 100%;
+  height: clamp(24rem, 68vh, 52rem);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-stage-radius);
+  background: hsl(var(--surface-sunken));
+  cursor: grab;
+  touch-action: none;
+}
+
+.knowledge-canvas canvas:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}

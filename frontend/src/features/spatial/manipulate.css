@@ -1,0 +1,20 @@
+.graph-manipulator {
+  display: grid;
+  gap: var(--lt-space-3);
+  font-size: var(--lt-type-small);
+}
+
+.graph-manipulator label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lt-space-2);
+}
+
+.graph-manipulator .brain-3d-host {
+  touch-action: none;
+}
+
+.graph-manipulator .brain-3d-host:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}

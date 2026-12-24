@@ -69,6 +69,10 @@ export class FakeRenderer {
     this.pixelRatio = ratio;
   }
 
+  getPixelRatio() {
+    return this.pixelRatio;
+  }
+
   setSize(width: number, height: number) {
     this.sizeCalls += 1;
     this.size = [width, height];
