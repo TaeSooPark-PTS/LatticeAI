@@ -183,3 +183,27 @@ fn an_endless_recursion_stays_small() {
     assert_eq!(traces.len(), 1);
     assert_eq!(traces[0].frames.len(), pack_trace::MOST_FRAMES);
 }
+
+/// Printed on macOS, where the lines of a program are in a file that may be missing.
+#[test]
+fn a_program_without_its_debug_file_still_has_a_place() {
+    let overflow = "==4821==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x602000000018 at pc 0x000104abcbbc\n\
+        WRITE of size 21 at 0x602000000018 thread T0\n    \
+        #0 0x000105112a34 in __asan_memcpy (libclang_rt.asan_osx_dynamic.dylib:arm64e+0x42a34)\n    \
+        #1 0x000104abcbbc in copy_name (target:arm64+0x100000bbc)\n    \
+        #2 0x000104abcd10 in parse (target:arm64+0x100000d10)\n\n";
+    let panic = "thread 'main' (7001) panicked at order.rs:4:60:\n\
+        called `Option::unwrap()` on a `None` value\n\
+        stack backtrace:\n   \
+        0: __rustc::rust_begin_unwind\n   \
+        1: core::panicking::panic_fmt\n   \
+        2: order::main\n";
+    for (text, expected) in [
+        (overflow, "heap-buffer-overflow at copy_name"),
+        (panic, "panic at order.rs:4:60"),
+    ] {
+        let traces = read(text);
+        let crash = main_crash(&traces).map(Trace::signature);
+        assert_eq!(crash.as_deref(), Some(expected));
+    }
+}

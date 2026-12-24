@@ -51,12 +51,14 @@ fn host() -> PackResult<MemoryHost> {
 }
 
 fn with_target(name: &str, path: &Path) -> Result<MemoryHost, Box<dyn std::error::Error>> {
-    Ok(host()?.file(
-        "target",
-        name,
-        "application/octet-stream",
-        &std::fs::read(path)?,
-    ))
+    let kind = "application/octet-stream";
+    let host = host()?.file("target", name, kind, &std::fs::read(path)?);
+    // WHY: compilers on macOS keep the lines of a program in a file next to it.
+    let lines = path.with_file_name(format!("{name}.dSYM/Contents/Resources/DWARF/{name}"));
+    Ok(match std::fs::read(lines) {
+        Ok(bytes) => host.file("support", "order.dwarf", kind, &bytes),
+        Err(_) => host,
+    })
 }
 
 fn shop() -> Result<MemoryHost, Box<dyn std::error::Error>> {
@@ -112,7 +114,13 @@ fn a_heap_overflow_is_found_by_its_place_and_cut_down() -> TestResult {
     assert_eq!(seen["crashed"], true, "{seen:#}");
     assert_eq!(seen["same_every_time"], true);
     assert_eq!(seen["crash"]["kind"], "heap-buffer-overflow");
-    assert_eq!(seen["crash"]["place"], "order.c:13", "{seen:#}");
+    // WHY: clang, which macOS calls gcc, also tells the column.
+    let place = if cfg!(target_os = "macos") {
+        "order.c:13:5"
+    } else {
+        "order.c:13"
+    };
+    assert_eq!(seen["crash"]["place"], place, "{seen:#}");
     assert_eq!(seen["crash"]["frames"][1]["function"], "copy_name");
 
     let small = host.run::<FuzzRepro>("minimize", json!({"seconds": 100}))?;
