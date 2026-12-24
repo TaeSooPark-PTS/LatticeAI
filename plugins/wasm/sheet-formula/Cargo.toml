@@ -3,6 +3,5 @@ name="sheet-formula"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
-[dependencies]
+[target.'cfg(not(target_arch="wasm32"))'.dependencies]
 ironcalc_base={version="0.9.1",features=["mock_time"]}

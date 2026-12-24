@@ -1,0 +1,17 @@
+{
+  "action": "calculate",
+  "input": {
+    "function": "SUM",
+    "values": [
+      1,
+      2
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        3.0
+      ]
+    }
+  }
+}
