@@ -1,0 +1,50 @@
+{
+  "action": "import",
+  "input": {
+    "format": "edl",
+    "fps": 24
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "fps": 24.0,
+        "drop_frame": false,
+        "items": [
+          {
+            "track": "V",
+            "kind": "Clip",
+            "source": 0,
+            "position": 0,
+            "name": "AX",
+            "length": 24,
+            "speed": 2.0
+          },
+          {
+            "track": "A",
+            "kind": "Transition",
+            "source": 0,
+            "position": 0,
+            "name": "",
+            "length": 6
+          },
+          {
+            "track": "A",
+            "kind": "Clip",
+            "source": 0,
+            "position": 0,
+            "name": "BX",
+            "length": 24
+          }
+        ],
+        "losses": []
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "multi.edl",
+      "media_type": "text/plain"
+    }
+  ]
+}

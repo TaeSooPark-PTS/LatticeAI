@@ -86,7 +86,11 @@
         {
           "slot": "document",
           "media_types": [
-            "text/plain"
+            "text/plain",
+            "application/json",
+            "application/xml",
+            "text/xml",
+            "application/vnd.apple.fcpxml"
           ],
           "required": true
         }
@@ -186,7 +190,12 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/xml",
+            "text/xml",
+            "application/vnd.apple.fcpxml"
           ],
           "required": true
         }

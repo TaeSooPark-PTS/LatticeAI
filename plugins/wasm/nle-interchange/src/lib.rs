@@ -187,6 +187,8 @@ pub struct Timeline {
 }
 #[derive(Serialize, Default)]
 pub struct Item {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
     pub track: String,
     pub kind: String,
     pub name: String,
@@ -246,6 +248,18 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                     continue;
                 }
                 let p: Vec<_> = l.split_whitespace().collect();
+                if let ["M2", reel, speed, _] = p.as_slice() {
+                    if let Some(item) = t.items.last_mut().filter(|i| i.name == *reel) {
+                        item.speed = speed
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|n| n.is_finite())
+                            .map(|v| v / fps);
+                        if item.speed.is_some() {
+                            continue;
+                        }
+                    }
+                }
                 let parse = || {
                     let [_, reel, track, op, extra @ .., a, b, c, d] = p.as_slice() else {
                         return None;
@@ -268,6 +282,7 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                             position,
                             length,
                             track: track.to_string(),
+                            speed: None,
                             name: reel.to_string(),
                             kind: if *reel == "BL" { "Gap" } else { "Clip" }.into(),
                         },
@@ -358,6 +373,14 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                         t.losses.push(format!("{index}/{kind}"));
                         continue;
                     };
+                    let speed = child["effects"]
+                        .as_array()
+                        .and_then(|effects| {
+                            effects.first().filter(|e| {
+                                effects.len() == 1 && e["OTIO_SCHEMA"] == "LinearTimeWarp.1"
+                            })
+                        })
+                        .and_then(|e| e["time_scalar"].as_f64());
                     for k in [
                         "effects",
                         "markers",
@@ -365,6 +388,9 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                         "media_reference",
                         "metadata",
                     ] {
+                        if k == "effects" && speed.is_some() {
+                            continue;
+                        }
                         if child.get(k).is_some_and(|v| {
                             !v.is_null()
                                 && v != &serde_json::json!([])
@@ -376,6 +402,7 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                     t.items.push(Item {
                         source,
                         length,
+                        speed,
                         position: if kind == "Transition" {
                             pos.saturating_sub(source)
                         } else {
@@ -437,6 +464,30 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                     source,
                     name: node.attribute("name").unwrap_or_default().into(),
                     track: lane.into(),
+                    speed: if let Some(map) = node.children().find(|n| n.has_tag_name("timeMap")) {
+                        let pts = map
+                            .children()
+                            .filter(|n| n.has_tag_name("timept"))
+                            .collect::<Vec<_>>();
+                        if let [a, b] = pts.as_slice() {
+                            let diff = |key| {
+                                Some(
+                                    f64::from(time(b.attribute(key)?)?)
+                                        - f64::from(time(a.attribute(key)?)?),
+                                )
+                            };
+                            let dt = diff("time")?;
+                            if dt <= 0. {
+                                return None;
+                            }
+                            Some(diff("value")? / dt)
+                        } else {
+                            t.losses.push("timeMap".into());
+                            None
+                        }
+                    } else {
+                        None
+                    },
                     kind: kind.into(),
                 });
                 if kind != "Transition" {
