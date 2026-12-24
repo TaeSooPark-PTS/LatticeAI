@@ -5,7 +5,7 @@
 [workspace]
 resolver = "2"
 exclude = ["fuzz"]
-members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-text", "lattice-engine", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-pipeline", "lattice-agent", "lattice-auth", "lattice-platform-agent", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask", "lattice-control-core", "lattice-desktop-macos", "lattice-egress"]
+members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-text", "lattice-engine", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-pipeline", "lattice-agent", "lattice-auth", "lattice-platform-agent", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask", "lattice-control-core", "lattice-desktop-macos", "lattice-egress", "lattice-sync"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
