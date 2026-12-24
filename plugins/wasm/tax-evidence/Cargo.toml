@@ -1,0 +1,8 @@
+[package]
+name="tax-evidence"
+version="16.1.0"
+edition="2021"
+publish=false
+[workspace]
+[dependencies]
+sha2="0.10"
