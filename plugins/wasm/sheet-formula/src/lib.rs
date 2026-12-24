@@ -60,7 +60,13 @@ mod tests {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
+#[path = "portable.rs"]
 mod workbook;
 #[cfg(not(target_arch = "wasm32"))]
+mod workbook;
+#[cfg(target_arch = "wasm32")]
+pub use workbook::Value;
 pub use workbook::{evaluate, table, Cell};
+#[cfg(not(target_arch = "wasm32"))]
+pub type Value = ironcalc_base::cell::CellValue;

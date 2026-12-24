@@ -1,0 +1,18 @@
+{
+  "action": "calculate",
+  "input": {
+    "function": "PMT",
+    "values": [
+      0,
+      2,
+      12000
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        -6000.0
+      ]
+    }
+  }
+}

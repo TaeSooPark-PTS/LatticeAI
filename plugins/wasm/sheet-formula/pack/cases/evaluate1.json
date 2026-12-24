@@ -1,0 +1,23 @@
+{
+  "action": "evaluate",
+  "input": {
+    "cells": [
+      [
+        [
+          1,
+          1
+        ],
+        "=NOW()"
+      ]
+    ],
+    "outputs": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}
