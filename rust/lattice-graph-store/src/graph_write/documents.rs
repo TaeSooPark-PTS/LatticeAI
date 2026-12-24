@@ -15,6 +15,7 @@ pub(crate) fn delete_node_subgraph(
     node_id: &str,
     clean_provenance: bool,
 ) -> Result<(bool, usize), CoreError> {
+    crate::decision_store::refuse_if_recorded(txn, node_id)?;
     let existed = txn
         .query_row(
             "SELECT 1 FROM nodes WHERE id=?",

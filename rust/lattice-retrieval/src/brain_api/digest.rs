@@ -246,11 +246,8 @@ pub async fn graph_duplicates(
     if !sample.available {
         return duplicates_unavailable(&now);
     }
-    let mut result = proactive::find_duplicates(
-        &sample.nodes,
-        proactive::NEAR_THRESHOLD,
-        proactive::MAX_PAIRS,
-    );
+    let mut result =
+        proactive::find_duplicates(&sample, proactive::NEAR_THRESHOLD, proactive::MAX_PAIRS);
     result.insert("available", Value::Bool(true));
     result.insert("generated_at", Value::String(now));
     result
@@ -396,6 +393,7 @@ mod tests {
             ],
             edges: vec![edge("a", "b"), edge("b", "c"), edge("a", "c")],
             available: true,
+            ..Sample::default()
         }
     }
 
@@ -436,6 +434,7 @@ mod tests {
             nodes: vec![node("lonely", "Concept", "   ", &stamp(1.0))],
             edges: Vec::new(),
             available: true,
+            ..Sample::default()
         };
         let digest = build_insights(
             &sample,

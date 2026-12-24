@@ -80,11 +80,17 @@ export type EntityMergeCandidate = {
   rationale: string;
 };
 
+export type EntityPairRequest = components["schemas"]["EntityPairRequest"];
+export type RejectedEntityPair = components["schemas"]["RejectedEntityPair"];
+type RejectedEntityPairs = components["schemas"]["RejectedEntityPairs"];
+
 export type EntityMergeAuditRecord = {
   merge_id: string;
   workspace_id: string;
   canonical_id: string;
   duplicate_id: string;
+  canonical_title?: string;
+  duplicate_title?: string;
   actor: string;
   rationale: string;
   created_at: string;
@@ -95,6 +101,7 @@ export type EntityCandidatesResponse = {
   workspace_id: string;
   candidates: EntityMergeCandidate[];
   recent_merges: EntityMergeAuditRecord[];
+  rejected?: RejectedEntityPair[];
 };
 
 export type KnowledgeCorrectionRecord = {
@@ -239,6 +246,10 @@ export const brainGovernanceApi = {
       body,
       {} as EntityMergeAuditRecord,
     ),
+  entityReject: (body: EntityPairRequest): Promise<ApiResult<RejectedEntityPairs>> =>
+    post<RejectedEntityPairs>("/api/brain/entities/reject", body, { rejected: [] }),
+  entityWithdrawRejection: (body: EntityPairRequest): Promise<ApiResult<RejectedEntityPairs>> =>
+    post<RejectedEntityPairs>("/api/brain/entities/reject/withdraw", body, { rejected: [] }),
   listCorrections: (status?: string): Promise<ApiResult<CorrectionsResponse>> =>
     get<CorrectionsResponse>(
       status ? `/api/brain/corrections?status=${encodeURIComponent(status)}` : "/api/brain/corrections",

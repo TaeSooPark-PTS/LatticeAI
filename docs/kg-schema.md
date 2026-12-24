@@ -289,6 +289,10 @@ switching and record `PRAGMA user_version=4` and
   revision's chunks. Note, browser-tab, and upload re-ingest keep older versions
   and mark them superseded.
 
+### Reading a past day
+
+`lattice_graph_store::as_of::snapshot` reads the graph for two times without writing. The valid time is the day a fact holds on. The transaction time is the day up to which the graph had learned it. A replacement or an end that was recorded later does not count yet, so an earlier answer stays the same. A fact without a stated start counts from the day it was saved, except for the entity types in `ENTITY_NODE_TYPES`, such as people, organizations and projects, which have no start. `Chunk` nodes are read as passages of their document. `POST /api/brain/as-of/ask` takes `question`, `valid_at` and `known_at`.
+
 ---
 
 ## Embeddings
@@ -345,11 +349,41 @@ fact:
   with target kind `task_spec`.
 - `whatif_scenarios`: saved what-if calculations with their inputs and
   computed receipts (`lattice-knowledge::scenario_store`).
+  Rows with `branch_json` are branches: changed values, formulas, a schedule
+  and nodes assumed wrong, with `parent_id` naming the branch they came from
+  (`lattice-knowledge::branch`). `lattice-graph-store::impact` follows what rests
+  on such a node. Both compute on a read-only connection.
+- `entity_merge_audit`, `entity_do_not_merge`: which relationships each merge
+  moved (with the edge table and the earlier SAME_AS link), and the pairs a
+  person marked as different. `entity_resolution_ext::Separations` reads both
+  for every proposal, link and merge.
 - `collection_runs`: per-owner collection run history with result-id hashes
   and watermarks (128 runs per owner).
 
 `.latticebrain` archives record row counts for these ledgers in the manifest
 `ledgers` map.
+
+## Decision Ledger
+
+- `decision_records`: one row per decision with its options, choice, reason,
+  assumptions, expected result, review day and pinned evidence
+  (`lattice-graph-store::decision_store`, rules in `lattice-knowledge::decision`).
+- `decision_outcomes`: the reported results. The last one counts, and earlier
+  ones stay.
+
+SQLite triggers refuse to change or delete a row of either table, and each row
+carries a hash that is checked when it is read. An archive restore accepts only
+triggers whose text matches those of the app. Pinned evidence holds
+the title and an excerpt, a hash of the whole text, the valid time, the time it
+was recorded and the graph revision. The detail view compares that with today.
+
+A decision is also a `Decision` node with `REFERENCES` edges to its evidence.
+The node is flagged `local_only`, so shares, paired devices and cloud answers
+leave it out, and it never holds the stated probability.
+`GET /api/brain/calibration` computes how well those probabilities matched each
+time it is asked and stores nothing. Only the owner adds a
+result or replaces a decision. Members of the workspace read it when the owner
+shares it, without the text of evidence that they may not see.
 
 ### v4 Columns (T3b/T3c)
 

@@ -271,6 +271,10 @@ legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 �
 - `SUPERSEDES` 엣지는 새 버전에서 이전 버전을 가리킵니다. 검색은 노드 메타데이터, 수명주기, 들어오는 엣지에서 `status`(`active` / `superseded`), `valid_from`, `valid_until`, `superseded_by`를 읽습니다.
 - 감시 폴더 문서는 `document_version`을 기록하고 교체된 리비전의 청크를 삭제합니다. 노트, 브라우저 탭, 업로드 재수집은 이전 버전을 보존하고 superseded로 표시합니다.
 
+### 지난 날의 상태 읽기
+
+`lattice_graph_store::as_of::snapshot`은 아무것도 쓰지 않고 두 가지 시간으로 그래프를 읽습니다. 유효 시간은 그 내용이 사실인 날이고, 기록 시간은 그래프가 그 내용을 언제까지 알게 되었는지입니다. 나중에 저장한 교체나 종료는 아직 반영하지 않으므로 예전 답이 그대로 유지됩니다. 시작일이 적혀 있지 않은 내용은 저장한 날부터로 봅니다. 사람, 조직, 프로젝트처럼 `ENTITY_NODE_TYPES`에 있는 유형은 시작일이 없는 것으로 다룹니다. `Chunk` 노드는 해당 문서의 대목으로 읽습니다. `POST /api/brain/as-of/ask`는 `question`, `valid_at`, `known_at`을 받습니다.
+
 ---
 
 ## 임베딩
@@ -322,10 +326,35 @@ lattice-host search --port 14825 --mode keyword Aurora
   `knowledge_corrections`에 대상 종류 `task_spec`으로 기록된다.
 - `whatif_scenarios`: 입력과 계산 영수증을 포함한 ‘만약에’ 계산
   (`lattice-knowledge::scenario_store`).
+  `branch_json`이 있는 행은 갈라진 시나리오로, 바꾼 값, 계산식, 일정, 틀렸다고 가정한
+  노드를 담고 `parent_id`로 어디서 갈라졌는지 남긴다(`lattice-knowledge::branch`).
+  `lattice-graph-store::impact`가 그 노드에 기대는 것을 따라간다. 둘 다 읽기 전용 연결에서
+  계산한다.
+- `entity_merge_audit`, `entity_do_not_merge`: 병합마다 어느 연결을 옮겼는지(간선 테이블과
+  예전 SAME_AS 링크 포함), 그리고 사람이 다르다고 표시한 쌍. 제안, 연결, 병합은 모두
+  `entity_resolution_ext::Separations`로 이 둘을 읽는다.
 - `collection_runs`: 결과 ID 해시와 기준 시점이 담긴 소유자별 컬렉션 실행 기록
   (소유자당 128건).
 
 `.latticebrain` 아카이브는 이 장부들의 행 수를 매니페스트 `ledgers`에 기록한다.
+
+## 결정 장부
+
+- `decision_records`: 결정마다 한 행. 선택지, 고른 것, 이유, 가정, 기대 결과, 확인할 날,
+  고정한 근거를 담는다(`lattice-graph-store::decision_store`, 규칙은
+  `lattice-knowledge::decision`).
+- `decision_outcomes`: 보고한 실제 결과. 마지막 결과가 유효하고 이전 결과도 남는다.
+
+두 테이블의 행은 SQLite 트리거가 수정과 삭제를 거부하며, 행마다 해시가 있어 읽을 때
+확인한다. 아카이브 복원은 앱의 트리거와 내용이 똑같은 것만 받아들인다. 고정한 근거에는 제목과
+발췌, 전체 글의 해시, 유효 시간, 기록한 시각, 그래프 리비전이 들어 있고 상세 화면이 이를
+현재 상태와 비교한다.
+
+결정은 근거로 이어지는 `REFERENCES` 엣지를 가진 `Decision` 노드이기도 하다. 노드에
+`local_only` 표시가 있어 공유, 연결된 기기, 클라우드 답변에서 빠지고, 적어 둔 확률은 노드에
+넣지 않는다. `GET /api/brain/calibration`은 확률이 얼마나 맞았는지 물을 때마다
+계산하며 저장하지 않는다. 결과를 적거나 결정을 바꾸는 것은 본인만 할 수 있다. 본인이 공유하면 작업 공간
+구성원이 읽을 수 있지만, 볼 권한이 없는 근거의 글은 빠진다.
 
 ### v4 컬럼 (T3b/T3c)
 

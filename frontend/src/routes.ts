@@ -66,6 +66,7 @@ export const compatibilityRouteAliases: Record<string, RouteTarget> = {
   "review-center": { primary: "act", tab: "review" },
   workflows: { primary: "act", tab: "workflows" },
   planning: { primary: "act", tab: "agents" },
+  decisions: { primary: "act", tab: "decisions" },
   hooks: { primary: "act", tab: "hooks" },
   tools: { primary: "act", tab: "tools" },
   skills: { primary: "library", tab: "skills" },

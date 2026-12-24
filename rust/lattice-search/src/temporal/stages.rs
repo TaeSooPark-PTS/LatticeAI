@@ -320,6 +320,72 @@ impl TemporalPlan {
         let matches = take_matches(report);
         let processed = self.pre_rerank(conn, matches, decay_in_engine, recency_class)?;
         put_matches(report, processed);
+        self.drop_outdated_paths(conn, report)
+    }
+
+    /// Takes away the reasoning paths and bridges that lead through knowledge that is replaced,
+    /// ended or, at the time asked about, not yet valid.
+    fn drop_outdated_paths(&self, conn: &Connection, report: &mut Value) -> Result<(), CoreError> {
+        if self.historical {
+            return Ok(());
+        }
+        let ends = |path: &Value| -> Vec<String> {
+            ["seed_id", "bridge_id", "target_id", "id"]
+                .iter()
+                .filter_map(|key| path.get(*key).and_then(Value::as_str))
+                .map(str::to_string)
+                .collect()
+        };
+        let lists = ["/reasoning_paths", "/synthesis/bridge_concepts"];
+        let on_matches = |report: &Value| -> Vec<Value> {
+            report["matches"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|item| item["reasoning_path"].clone())
+                .collect()
+        };
+        let mut ids: Vec<String> = on_matches(report).iter().flat_map(ends).collect();
+        for list in lists {
+            let entries = report.pointer(list).and_then(Value::as_array);
+            ids.extend(entries.into_iter().flatten().flat_map(ends));
+        }
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let as_of = self.as_of_epoch();
+        let states = node_temporal_states(conn, &ids, as_of.unwrap_or(self.now_secs))?;
+        let validity = match as_of {
+            Some(_) => explicit_validity(conn, &ids)?,
+            None => Default::default(),
+        };
+        let holds = |id: &String| {
+            let bounds = validity.get(id).copied().unwrap_or_default();
+            let outdated = match (as_of, bounds.until) {
+                (Some(at), Some(until)) => until <= at,
+                _ => states.get(id).is_some_and(|state| state.is_superseded()),
+            };
+            !outdated && self.valid_at_as_of(bounds)
+        };
+        for list in lists {
+            if let Some(entries) = report.pointer_mut(list).and_then(Value::as_array_mut) {
+                entries.retain(|entry| ends(entry).iter().all(holds));
+            }
+        }
+        let kept = report["reasoning_paths"].as_array().map(Vec::len);
+        if let (Some(kept), Some(count)) =
+            (kept, report.pointer_mut("/synthesis/reasoning_path_count"))
+        {
+            *count = json!(kept);
+        }
+        for list in ["matches", "results"] {
+            let items = report.get_mut(list).and_then(Value::as_array_mut);
+            for item in items.into_iter().flatten() {
+                if !ends(&item["reasoning_path"]).iter().all(holds) {
+                    item["reasoning_path"] = Value::Null;
+                }
+            }
+        }
         Ok(())
     }
 

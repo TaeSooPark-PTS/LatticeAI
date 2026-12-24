@@ -45,7 +45,7 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 13] = [
+const SKIPPED: [&str; 16] = [
     "graph_outbox",
     "canvas_boards",
     "meeting_records",
@@ -59,6 +59,9 @@ const SKIPPED: [&str; 13] = [
     crate::node_terms::DOCS_TABLE,
     "conversation_messages",
     "saved_collections",
+    "whatif_scenarios",
+    crate::decision_store::DECISIONS_TABLE,
+    crate::decision_store::OUTCOMES_TABLE,
 ];
 const SKIPPED_PREFIXES: [&str; 3] = ["node_fts_", "node_terms_", "sqlite_"];
 

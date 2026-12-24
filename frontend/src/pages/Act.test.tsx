@@ -81,7 +81,7 @@ describe("ActPage", () => {
     render({}, { mode: "basic" });
     await waitFor(() => expect(screen.getAllByRole("tab").length).toBeGreaterThan(0));
     const [top] = screen.getAllByRole("tablist");
-    expect(within(top!).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["실행", "목표", "레시피"]);
+    expect(within(top!).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["실행", "목표", "레시피", "결정"]);
   });
 
   it("captions every tab with its own panel, including the last one", async () => {
@@ -89,6 +89,7 @@ describe("ActPage", () => {
       ["실행", "지금 하는 일과 검토할 일"],
       ["목표", "새로 맡길 일 적기"],
       ["레시피", "자주 쓰는 작업 모음"],
+      ["결정", "결정과 그 결과"],
       ["훅", "보호 장치"],
       ["도구", "도구 사용 권한"],
     ];

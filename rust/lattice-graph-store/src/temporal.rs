@@ -9,7 +9,7 @@ use crate::read::{scoped_workspace_visible, workspace_is_default, DEFAULT_WORKSP
 use lattice_base::pytext::parse_iso;
 use lattice_base::store::CoreError;
 
-fn parse_temporal_iso(value: Option<&str>) -> Option<f64> {
+pub(crate) fn parse_temporal_iso(value: Option<&str>) -> Option<f64> {
     let raw = value?.trim();
     if raw.is_empty() {
         return None;

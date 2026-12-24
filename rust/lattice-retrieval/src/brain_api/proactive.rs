@@ -25,12 +25,36 @@ const EPISODIC_TYPES: [&str; 7] = [
     "chunk",
 ];
 
-pub fn find_duplicates(nodes: &[Value], near_threshold: f64, max_pairs: usize) -> OrderedMap {
+fn node_id(node: &Value) -> String {
+    pyutil::py_str(node.get("id").unwrap_or(&Value::Null))
+}
+
+/// Divides equal nodes so that no group holds two that a person said are different.
+fn split_rejected<'a>(members: &[&'a Value], sample: &Sample) -> Vec<Vec<&'a Value>> {
+    let mut groups: Vec<Vec<&'a Value>> = Vec::new();
+    for member in members {
+        let id = node_id(member);
+        let fits = groups.iter_mut().find(|group| {
+            !group
+                .iter()
+                .any(|other| sample.separations.keeps_apart(&id, &node_id(other)))
+        });
+        match fits {
+            Some(group) => group.push(member),
+            None => groups.push(vec![member]),
+        }
+    }
+    groups
+}
+
+/// Same or nearly the same nodes. A pair that a person rejected, or already merged, is left out.
+pub fn find_duplicates(sample: &Sample, near_threshold: f64, max_pairs: usize) -> OrderedMap {
+    let nodes = &sample.nodes;
     let mut by_key: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     let mut signatures: Vec<(&Value, BTreeSet<String>)> = Vec::new();
     for node in nodes {
         let text = sampling::node_text(node);
-        if text.chars().count() < 3 {
+        if text.chars().count() < 3 || sample.separations.is_merged_away(&node_id(node)) {
             continue;
         }
         by_key.entry(dedupe_key(&text)).or_default().push(node);
@@ -40,7 +64,12 @@ pub fn find_duplicates(nodes: &[Value], near_threshold: f64, max_pairs: usize) -
     let mut exact_groups: Vec<Value> = Vec::new();
     let mut exact_ids: BTreeSet<String> = BTreeSet::new();
     let mut grouped_together: BTreeSet<(String, String)> = BTreeSet::new();
-    for (key, members) in &by_key {
+    let groups = by_key.iter().flat_map(|(key, members)| {
+        split_rejected(members, sample)
+            .into_iter()
+            .map(move |group| (key, group))
+    });
+    for (key, members) in groups {
         if members.len() < 2 {
             continue;
         }
@@ -107,7 +136,9 @@ pub fn find_duplicates(nodes: &[Value], near_threshold: f64, max_pairs: usize) -
         } else {
             (right_id.clone(), left_id.clone())
         };
-        if grouped_together.contains(&pair_key) {
+        if grouped_together.contains(&pair_key)
+            || sample.separations.keeps_apart(&left_id, &right_id)
+        {
             continue;
         }
         let similarity = jaccard(left_sig, right_sig);
@@ -267,7 +298,7 @@ pub fn detect_contradictions(nodes: &[Value], edges: &[Value]) -> OrderedMap {
 }
 
 pub fn quality_report(sample: &Sample, generated_at: &str, now_utc: f64) -> OrderedMap {
-    let duplicates = find_duplicates(&sample.nodes, NEAR_THRESHOLD, MAX_PAIRS);
+    let duplicates = find_duplicates(sample, NEAR_THRESHOLD, MAX_PAIRS);
     let contradictions = detect_contradictions(&sample.nodes, &sample.edges);
 
     let cutoff = now_utc - (QUALITY_STALE_DAYS.max(1) * 86_400) as f64;
@@ -537,7 +568,7 @@ fn is_episodic(node: &Value) -> bool {
 }
 
 pub fn consolidate_duplicates(sample: &Sample, dry_run: bool) -> OrderedMap {
-    let duplicates = find_duplicates(&sample.nodes, NEAR_THRESHOLD, MAX_PAIRS);
+    let duplicates = find_duplicates(sample, NEAR_THRESHOLD, MAX_PAIRS);
     let groups: Vec<Value> = duplicates
         .get("exact_groups")
         .and_then(Value::as_array)

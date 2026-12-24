@@ -12,6 +12,7 @@ use lattice_search::state::shared::{
 use super::{consistency, digest, health, proposals};
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("POST", "/api/brain/as-of/ask"),
     ("GET", "/api/brain/communities"),
     ("GET", "/api/brain/clusters"),
     ("POST", "/api/brain/consolidate"),
@@ -22,6 +23,11 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/brain/corrections"),
     ("POST", "/api/brain/corrections/:correction_id/revert"),
     ("POST", "/api/brain/corrections/:correction_id/status"),
+    ("GET", "/api/brain/calibration"),
+    ("GET", "/api/brain/decisions"),
+    ("POST", "/api/brain/decisions"),
+    ("GET", "/api/brain/decisions/:decision_id"),
+    ("POST", "/api/brain/decisions/:decision_id/outcomes"),
     ("GET", "/api/brain/duplicates"),
     ("POST", "/api/brain/embeddings/cutover"),
     ("GET", "/api/brain/embeddings/registry"),
@@ -29,6 +35,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/brain/entities/:entity_id/timeline"),
     ("GET", "/api/brain/entities/candidates"),
     ("POST", "/api/brain/entities/merge"),
+    ("POST", "/api/brain/entities/reject"),
+    ("POST", "/api/brain/entities/reject/withdraw"),
     ("POST", "/api/brain/entities/rollback"),
     ("GET", "/api/brain/gaps"),
     ("GET", "/api/brain/garden"),
@@ -51,6 +59,10 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/brain/task-specs/:spec_id/rollback"),
     ("POST", "/api/brain/task-specs/:spec_id/trial"),
     ("GET", "/api/brain/vector-freshness"),
+    ("GET", "/api/brain/whatif/branches"),
+    ("POST", "/api/brain/whatif/branches"),
+    ("GET", "/api/brain/whatif/branches/:scenario_id"),
+    ("POST", "/api/brain/whatif/branches/simulate"),
     ("POST", "/api/brain/whatif/compute"),
     ("GET", "/api/brain/whatif/scenarios"),
     ("POST", "/api/brain/whatif/scenarios"),
@@ -60,7 +72,10 @@ pub const MOUNTED: &[(&str, &str)] = &[
 pub fn router(state: BrainState) -> Router {
     let ext = super::extensions::router(state.clone())
         .merge(super::task_specs::router(state.clone()))
-        .merge(super::whatif::router(state.clone()));
+        .merge(super::whatif::router(state.clone()))
+        .merge(super::as_of::router(state.clone()))
+        .merge(super::branches::router(state.clone()))
+        .merge(super::decisions::router(state.clone()));
     Router::new()
         .route("/api/brain/health", get(brain_health))
         .route("/api/brain/insights", get(brain_insights))
