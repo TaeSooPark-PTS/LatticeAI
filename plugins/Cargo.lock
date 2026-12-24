@@ -3245,6 +3245,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ocr-math-handwriting-pack"
+version = "1.0.0"
+dependencies = [
+ "lattice-pack-sdk",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "offline-maps"
 version = "16.1.0"
 dependencies = [
