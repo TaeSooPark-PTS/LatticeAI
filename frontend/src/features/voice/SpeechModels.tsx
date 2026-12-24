@@ -25,7 +25,7 @@ function Model({ model }: { model: SpeechModel }) {
   return (
     <li className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-1">
           <strong>{model.title}</strong>
           <p className="text-xs text-muted-foreground">{t(language, `voice.kind.${model.kind}`)} · {size(model.bytes)} · {model.license}</p>
         </div>
