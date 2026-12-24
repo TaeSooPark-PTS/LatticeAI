@@ -1,10 +1,16 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use lopdf::{content::Content, Dictionary, Document, Encoding, Object, ObjectId};
 
+use super::pdf_font::{font_encoding, Spans, Widths};
 use super::tables::pdf::PageGeometry;
 
 pub const MAX_FORM_DEPTH: usize = 8;
+/// Largest gap inside a word, as a fraction of the font size.
+const MAX_TEXT_GAP: f32 = 0.15;
 
 #[derive(Default)]
 struct TextPosition {
@@ -68,8 +74,8 @@ fn collect<'a>(
             if encodings.contains_key(name) {
                 continue;
             }
-            if let Some(encoding) = deref_dict(doc, value)
-                .and_then(|font| font.get_font_encoding_with_limit(doc, max_bytes).ok())
+            if let Some(encoding) =
+                deref_dict(doc, value).and_then(|font| font_encoding(doc, font, max_bytes))
             {
                 encodings.insert(name.clone(), encoding);
             }
@@ -85,6 +91,30 @@ fn collect<'a>(
                 xobjects.entry(name.clone()).or_insert(*id);
             }
         }
+    }
+}
+
+/// Widths by font name, with `None` for a font that was not remapped.
+type FontWidths = BTreeMap<Vec<u8>, Option<Arc<Widths>>>;
+
+fn collect_widths(
+    doc: &Document,
+    resources: &Dictionary,
+    encodings: &Encodings<'_>,
+    widths: &mut FontWidths,
+) {
+    let fonts = resources
+        .get(b"Font")
+        .ok()
+        .and_then(|font| deref_dict(doc, font));
+    for (name, value) in fonts.into_iter().flat_map(Dictionary::iter) {
+        if widths.contains_key(name) {
+            continue;
+        }
+        let found = encodings
+            .get(name)
+            .and_then(|encoding| Widths::of_remapped(doc, deref_dict(doc, value)?, encoding));
+        widths.insert(name.clone(), found.map(Arc::new));
     }
 }
 
@@ -138,6 +168,11 @@ pub struct Walker<'a> {
     new_object: bool,
     scan: PageScan,
     geometry: Option<PageGeometry>,
+    /// Widths of remapped fonts, for the page and every form being read.
+    widths: Vec<FontWidths>,
+    /// Where the last text ended, when the font's widths are known.
+    text_end: Option<f32>,
+    font_size: f32,
 }
 
 impl<'a> Walker<'a> {
@@ -152,7 +187,25 @@ impl<'a> Walker<'a> {
             new_object: false,
             scan: PageScan::default(),
             geometry: None,
+            widths: Vec::new(),
+            text_end: None,
+            font_size: 1.0,
         }
+    }
+
+    /// Lets text of remapped fonts join across positioning steps that leave no gap.
+    pub(super) fn use_page_widths(&mut self, page: ObjectId, encodings: &Encodings<'_>) {
+        let doc = self.doc;
+        let mut widths = FontWidths::new();
+        if let Ok((direct, inherited)) = doc.get_page_resources(page) {
+            let inherited = inherited
+                .into_iter()
+                .filter_map(|id| doc.get_dictionary(id).ok());
+            for resources in direct.into_iter().chain(inherited) {
+                collect_widths(doc, resources, encodings, &mut widths);
+            }
+        }
+        self.widths.push(widths);
     }
 
     pub(super) fn record_geometry(&mut self, geometry: PageGeometry) {
@@ -210,7 +263,7 @@ impl<'a> Walker<'a> {
         }
     }
 
-    fn place(&mut self, text: String) {
+    fn place(&mut self, text: String, advance: Option<f32>) {
         let position = &self.position;
         let starts_row = match self.scan.rows.last() {
             None => true,
@@ -223,11 +276,18 @@ impl<'a> Walker<'a> {
             });
         }
         let (x, moved) = (position.x, self.moved);
+        let continues = !starts_row
+            && advance.is_some()
+            && self
+                .text_end
+                .is_some_and(|end| (x - end).abs() <= self.font_size * MAX_TEXT_GAP);
+        let start = if moved { Some(x) } else { self.text_end };
+        self.text_end = start.zip(advance).map(|(start, advance)| start + advance);
         if let Some(row) = self.scan.rows.last_mut() {
             match row
                 .cells
                 .last_mut()
-                .filter(|(cell_x, _)| !moved || (x - *cell_x).abs() < 12.0)
+                .filter(|(cell_x, _)| !moved || continues || (x - *cell_x).abs() < 12.0)
             {
                 Some((_, previous)) => previous.push_str(&text),
                 None => row.cells.push((x, text)),
@@ -269,6 +329,7 @@ impl<'a> Walker<'a> {
         self.scan.forms += 1;
         let mut encodings = BTreeMap::new();
         let mut xobjects = BTreeMap::new();
+        let mut widths = FontWidths::new();
         if let Some(resources) = stream
             .dict
             .get(b"Resources")
@@ -282,7 +343,9 @@ impl<'a> Walker<'a> {
                 &mut encodings,
                 &mut xobjects,
             );
+            collect_widths(doc, resources, &encodings, &mut widths);
         }
+        self.widths.push(widths);
         let inner = Scope {
             encodings: &encodings,
             xobjects: &xobjects,
@@ -297,6 +360,8 @@ impl<'a> Walker<'a> {
         if self.walk(&bytes, &inner, depth + 1).is_err() {
             self.scan.broken_forms += 1;
         }
+        self.widths.pop();
+        self.text_end = None;
         if let (Some(geometry), Some(saved)) = (self.geometry.as_mut(), saved) {
             geometry.leave_form(saved);
         }
@@ -311,11 +376,20 @@ impl<'a> Walker<'a> {
     ) -> Result<(), lopdf::Error> {
         let content = Content::decode(bytes)?;
         let mut encoding: Option<&Encoding<'a>> = None;
+        let mut widths: Option<Arc<Widths>> = None;
+        let mut spans = Spans::default();
         for operation in &content.operations {
             let operands = &operation.operands;
             let operator = operation.operator.as_str();
             if let Some(geometry) = self.geometry.as_mut() {
                 geometry.operation(operator, operands);
+            }
+            let opens_blank = spans.operation(operator, operands);
+            if let Some(geometry) = self.geometry.as_mut().filter(|_| opens_blank) {
+                if widths.is_some() {
+                    // WHY: tables drop text that is only a space, so it has to end the text before it.
+                    geometry.show(" ", &[]);
+                }
             }
             match operator {
                 "BT" => {
@@ -325,10 +399,17 @@ impl<'a> Walker<'a> {
                     self.new_object = true;
                 }
                 "Tf" => {
-                    encoding = operands
-                        .first()
-                        .and_then(|value| value.as_name().ok())
-                        .and_then(|name| scope.encoding(name))
+                    let name = operands.first().and_then(|value| value.as_name().ok());
+                    encoding = name.and_then(|name| scope.encoding(name));
+                    widths = name.and_then(|name| {
+                        self.widths
+                            .iter()
+                            .rev()
+                            .find_map(|fonts| fonts.get(name))
+                            .cloned()
+                            .flatten()
+                    });
+                    self.font_size = number(operands, 1).abs();
                 }
                 "Tm" => {
                     self.position.x = number(operands, 4);
@@ -375,11 +456,20 @@ impl<'a> Walker<'a> {
             } else {
                 operands
             };
+            let counted = (self.scan.glyphs, self.scan.broken_glyphs);
             self.decode(text_operands, active, &mut text);
+            let advance = widths
+                .as_ref()
+                .map(|widths| widths.advance(text_operands) * self.font_size);
+            if let Some(replacement) = spans.replace(&text) {
+                let readable = replacement.chars().filter(|ch| !ch.is_whitespace()).count();
+                (self.scan.glyphs, self.scan.broken_glyphs) = (counted.0 + readable, counted.1);
+                text = replacement;
+            }
             if let Some(geometry) = self.geometry.as_mut() {
                 geometry.show(&text, text_operands);
             }
-            self.place(text);
+            self.place(text, advance);
         }
         Ok(())
     }
