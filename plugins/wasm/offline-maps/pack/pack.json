@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "offline-maps",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "offline-maps",
+    "ko": "offline-maps"
+  },
+  "description": {
+    "en": "Nearest (offline-maps)",
+    "ko": "가까운 위치 찾기"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "nearest",
+      "title": {
+        "en": "Nearest (offline-maps)",
+        "ko": "가까운 위치 찾기"
+      },
+      "description": {
+        "en": "Nearest (offline-maps)",
+        "ko": "가까운 위치 찾기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "pins": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "address, latitude, longitude",
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pins",
+          "lat",
+          "lon"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

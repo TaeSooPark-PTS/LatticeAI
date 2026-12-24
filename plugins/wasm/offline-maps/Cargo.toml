@@ -3,7 +3,6 @@ name="offline-maps"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
 [dependencies]
 prost="0.14"
 flate2="1"
