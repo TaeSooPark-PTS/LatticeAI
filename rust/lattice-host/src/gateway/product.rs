@@ -85,6 +85,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
     vec![
         ("host::metrics", super::metrics::MOUNTED),
         ("host::packs", super::packs::MOUNTED),
+        ("host::speech", super::speech::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
         ("platform::admin", admin::MOUNTED),
@@ -431,6 +432,7 @@ fn knowledge_router_with_files(
     );
 
     let packs = packs_state(state, &retrieval);
+    let spoken_retrieval = Arc::clone(&retrieval);
 
     let index = Arc::new(
         lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
@@ -501,7 +503,21 @@ fn knowledge_router_with_files(
         None => chat,
     };
 
+    let speech = super::speech::SpeechState::new(
+        super::speech::SpeechServices {
+            auth: auth(),
+            retrieval: spoken_retrieval,
+            resolver: Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>,
+            graph: state.graph.clone(),
+            publication: Arc::clone(&chat.publication),
+            interruptions: state.loop_config.interruptions.clone(),
+            switch: state.pointer.kill_switch().clone(),
+        },
+        &state.data_dir,
+    );
+
     Router::new()
+        .merge(super::speech::router(speech))
         .merge(lattice_retrieval::memory_api::router(brain.clone()))
         .merge(lattice_retrieval::brain_api::router(brain.clone()))
         .merge(lattice_retrieval::garden_api::router(brain.clone()))

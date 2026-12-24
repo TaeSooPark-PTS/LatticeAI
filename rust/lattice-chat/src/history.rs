@@ -13,6 +13,7 @@ use lattice_search::history::{
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
+use crate::publication::PublicationGate;
 use crate::state::ChatState;
 
 const ITEM_KEY_ORDER: [&str; 9] = [
@@ -361,6 +362,8 @@ pub async fn delete_conversation(
     };
     let scope = history_scope(&state, &identity.email);
     let started_at = query_param(query.as_deref(), "started_at");
+    let spoken = PublicationGate::conversation_scope(Some(&identity.email), &conversation_id);
+    state.publication.revoke(&spoken);
     state.forget_answers(scope.user_email.as_deref());
     let result = match state.write_conn() {
         Some(conn) => clear_conversation(&conn, &conversation_id, started_at.as_deref(), &scope),
@@ -414,6 +417,10 @@ pub async fn delete_history(
         None => 0,
     };
     let scope = history_scope(&state, &identity.email);
+    if keep_last == 0 {
+        let everything = PublicationGate::user_scope(Some(&identity.email));
+        state.publication.revoke(&everything);
+    }
     state.forget_answers(scope.user_email.as_deref());
     let result = match state.write_conn() {
         Some(conn) => clear_all(&conn, keep_last, &scope),

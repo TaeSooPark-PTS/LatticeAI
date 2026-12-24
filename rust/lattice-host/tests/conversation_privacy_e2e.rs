@@ -213,6 +213,7 @@ async fn a_signed_in_user_cannot_read_another_users_conversation_from_the_shared
         formats: None,
         code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
     };
     let product = OneDoorState::open_with_auth(
         config,

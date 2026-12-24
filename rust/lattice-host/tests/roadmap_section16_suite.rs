@@ -343,6 +343,7 @@ data: [DONE]
         formats: None,
         code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
     };
     let product = OneDoorState::open_with_config(
         config,
@@ -487,6 +488,7 @@ async fn section_16_4_fault_recovery_worker_down_interrupted_indexing_and_approv
         formats: None,
         code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
     };
     let product =
         OneDoorState::open_with_config(config, &dead_origin, client(), &agent_root, loop_config)

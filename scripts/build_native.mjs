@@ -13,6 +13,7 @@ const crates = Object.freeze({
   "lattice-pluginhostd": "lattice-plugin-host",
   "lattice-control": "lattice-computer",
   "lattice-inputguard": "lattice-computer",
+  "lattice-inferd": "lattice-inferd",
 });
 const pinned = Object.freeze({ "lattice-egressd": "LATTICE_EGRESSD_SHA256" });
 

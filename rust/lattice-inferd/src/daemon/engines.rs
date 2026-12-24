@@ -6,7 +6,13 @@ use super::wire::HeardModel;
 use crate::asr::{Moonshine, Recognizer, Whisper, WEIGHTS_FILE};
 use crate::models::{plain_name, InstalledModel, SpeechModelKind, KNOWN, VAD_FILE};
 use crate::tts::{Supertonic, Synthesizer};
-use crate::vad::{SileroDetector, SpeechDetector};
+use crate::vad::{LevelDetector, SileroDetector, SpeechDetector};
+
+/// Names the detector that only measures loudness. It needs no model, and is meant for people who
+/// hold a key while they talk.
+pub const LEVEL_DETECTOR: &str = "level";
+const LEVEL_WINDOW: usize = 512;
+const LEVEL_DECIBELS: f32 = 40.0;
 
 /// Opens models by their names.
 pub trait SpeechEngines: Send + Sync {
@@ -62,6 +68,12 @@ impl SpeechEngines for InstalledEngines {
     }
 
     fn detectors(&self, model: &str, count: usize) -> HarnessResult<Vec<Box<dyn SpeechDetector>>> {
+        if model == LEVEL_DETECTOR {
+            let level = LevelDetector::new(LEVEL_WINDOW, LEVEL_DECIBELS);
+            return Ok((0..count)
+                .map(|_| Box::new(level.clone()) as Box<dyn SpeechDetector>)
+                .collect());
+        }
         let bytes = self
             .open(model, SpeechModelKind::VoiceActivity)?
             .read(VAD_FILE)?;
@@ -105,6 +117,11 @@ mod tests {
             assert!(error.contains("not the name"), "{error}");
         }
         assert!(engines.recognizer("moonshine-tiny-en", None).is_err());
+        assert_eq!(
+            engines.detectors(LEVEL_DETECTOR, 2).expect("level").len(),
+            2
+        );
+        assert!(engines.detectors("silero-vad-6.3-16k", 1).is_err());
         let models = engines.models();
         assert_eq!(models.len(), KNOWN.len());
         assert!(models.iter().all(|model| !model.installed));

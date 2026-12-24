@@ -39,11 +39,7 @@ impl AtomicKillSwitch {
     }
 
     pub fn reason(&self) -> Option<String> {
-        self.state
-            .reason
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.lock_reason().clone()
     }
 
     pub fn engagements(&self) -> u64 {
@@ -52,6 +48,51 @@ impl AtomicKillSwitch {
 
     pub fn aborted(&self, epoch: u64) -> bool {
         self.engaged() || self.engagements() != epoch
+    }
+
+    /// Engages for `reason` and returns the engagement that [`Self::release`] can take back.
+    /// Nothing changes, and nothing is returned, when the switch was engaged already.
+    pub fn hold(&self, reason: &str) -> Option<u64> {
+        let mut slot = self.lock_reason();
+        if slot.is_some() || self.engaged() {
+            return None;
+        }
+        self.state.engaged.store(true, Ordering::SeqCst);
+        let epoch = self.state.abort_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        slot.replace(reason.to_string());
+        drop(slot);
+        self.tell(reason);
+        Some(epoch)
+    }
+
+    /// Takes a hold back, unless somebody engaged the switch after it.
+    pub fn release(&self, hold: u64) -> bool {
+        let mut slot = self.lock_reason();
+        if self.engagements() != hold || slot.is_none() {
+            return false;
+        }
+        self.state.engaged.store(false, Ordering::SeqCst);
+        slot.take();
+        true
+    }
+
+    fn lock_reason(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.state
+            .reason
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn tell(&self, reason: &str) {
+        let hooks = self
+            .state
+            .hooks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        for hook in hooks {
+            hook(reason);
+        }
     }
 
     /// Runs `hook` on every engagement, on the thread that engaged.
@@ -83,35 +124,19 @@ impl KillSwitch for AtomicKillSwitch {
 
     fn engage(&self, reason: &str) {
         self.state.engaged.store(true, Ordering::SeqCst);
-        self.state.abort_epoch.fetch_add(1, Ordering::SeqCst);
         {
-            let mut slot = self
-                .state
-                .reason
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if slot.is_none() || !self.state.engaged.load(Ordering::SeqCst) {
-                slot.replace(reason.to_string());
-            }
+            let mut slot = self.lock_reason();
+            self.state.abort_epoch.fetch_add(1, Ordering::SeqCst);
+            self.state.engaged.store(true, Ordering::SeqCst);
+            slot.get_or_insert_with(|| reason.to_string());
         }
-        let hooks = self
-            .state
-            .hooks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
-        for hook in hooks {
-            hook(reason);
-        }
+        self.tell(reason);
     }
 
     fn reset(&self) {
+        let mut slot = self.lock_reason();
         self.state.engaged.store(false, Ordering::SeqCst);
-        self.state
-            .reason
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take();
+        slot.take();
     }
 }
 
@@ -136,6 +161,22 @@ mod tests {
         assert_eq!(switch.reason(), None);
         switch.engage("again");
         assert_eq!(switch.reason().as_deref(), Some("again"));
+    }
+
+    #[test]
+    fn a_hold_ends_only_when_nobody_else_stopped_the_work() {
+        let switch = AtomicKillSwitch::new();
+        let plan = switch.engagements();
+        let hold = switch.hold("speech").expect("free");
+        assert!(switch.engaged() && switch.hold("again").is_none());
+        assert!(switch.release(hold) && !switch.engaged());
+        assert!(switch.aborted(plan) && !switch.release(hold));
+        let hold = switch.hold("speech").expect("free");
+        switch.engage("hotkey");
+        assert!(!switch.release(hold) && switch.engaged());
+        switch.reset();
+        switch.engage("hotkey");
+        assert!(switch.hold("speech").is_none());
     }
 
     #[test]

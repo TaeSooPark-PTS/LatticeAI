@@ -216,3 +216,28 @@ async fn a_deadline_interrupts_a_hung_transport_without_a_stream() {
     assert!(client.check_run().is_err());
     assert!(parent.check().is_ok());
 }
+
+#[tokio::test]
+async fn an_interruption_ends_a_hung_completion_and_refuses_the_next() {
+    let interruptions = crate::seam::interruptions::Interruptions::default();
+    let client = WorkerClient::new("http://127.0.0.1:1")
+        .with_direct_completion(Arc::new(Hanging {
+            available: true,
+            ..Default::default()
+        }))
+        .interruptible(interruptions.ticket(Some("alice")));
+    let running = tokio::spawn({
+        let client = client.clone();
+        async move { client.llm(completion()).await }
+    });
+    tokio::task::yield_now().await;
+    assert!(client.check_run().is_ok());
+    interruptions.interrupt("alice");
+    let error = tokio::time::timeout(std::time::Duration::from_secs(2), running)
+        .await
+        .expect("stopped")
+        .expect("task")
+        .expect_err("interrupted");
+    assert_eq!(error.0, crate::seam::interruptions::INTERRUPTED);
+    assert!(client.disconnected() && client.llm(completion()).await.is_err());
+}

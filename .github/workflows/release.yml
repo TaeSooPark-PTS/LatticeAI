@@ -394,6 +394,7 @@ jobs:
             lattice-packs-darwin-arm64.shelf
             lattice-control-darwin-arm64
             lattice-inputguard-darwin-arm64
+            lattice-inferd-darwin-arm64
           if-no-files-found: error
 
   windows-installer:
@@ -576,6 +577,7 @@ jobs:
             ${{ matrix.assetName }}
             lattice-egressd-${{ matrix.key }}
             lattice-pluginhostd-${{ matrix.key }}
+            lattice-inferd-${{ matrix.key }}
             lattice-packs-${{ matrix.key }}.shelf
           if-no-files-found: error
 

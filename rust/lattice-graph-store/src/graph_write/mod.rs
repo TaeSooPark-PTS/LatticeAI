@@ -6,6 +6,7 @@ pub mod dump;
 pub mod frontmatter;
 pub mod identity;
 pub mod lifecycle;
+pub mod meetings;
 pub mod outbox;
 pub mod pyaux;
 pub mod schema;

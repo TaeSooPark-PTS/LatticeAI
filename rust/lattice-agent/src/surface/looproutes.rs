@@ -21,6 +21,7 @@ use crate::kernel::runs::{
 };
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::trace::epoch_now;
+use crate::seam::interruptions::Interruptions;
 use crate::surface::bad_request;
 use crate::surface::runbody::{finish_payload, pause_payload, ResumeBody, RunBody};
 use crate::surface::worker::{CompletionTransport, WorkerClient};
@@ -39,6 +40,8 @@ pub struct LoopConfig {
     pub formats: Option<Arc<dyn crate::tools::formats::DocumentFormats>>,
     pub code: Arc<crate::tools::code_index::CodeIndex>,
     pub completion: Option<Arc<dyn CompletionTransport>>,
+    /// Stops the runs of a person who interrupts them.
+    pub interruptions: Interruptions,
 }
 
 impl LoopConfig {
@@ -54,6 +57,7 @@ impl LoopConfig {
             formats: None,
             code: Arc::default(),
             completion: None,
+            interruptions: Interruptions::default(),
         }
     }
 
@@ -269,6 +273,8 @@ impl LoopState {
             Some(exec) => self.config.worker_within(exec),
             None => self.config.worker(),
         };
+        let ticket = self.config.interruptions.ticket(body.user_email.as_deref());
+        let worker = worker.interruptible(ticket);
         let mut deps = body.to_deps_with_ports(
             worker,
             workspace,

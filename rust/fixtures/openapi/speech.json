@@ -1,0 +1,617 @@
+{
+  "components": {
+    "schemas": {
+      "MeetingAction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "owner": {},
+          "due": {},
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "segment": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "start_ms": {
+                  "type": "integer"
+                },
+                "end_ms": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "segment",
+                "source",
+                "start_ms",
+                "end_ms"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "owner",
+          "due",
+          "evidence"
+        ]
+      },
+      "MeetingChoice": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "actions"
+        ]
+      },
+      "MeetingNotes": {
+        "type": "object",
+        "properties": {
+          "meeting": {
+            "$ref": "#/components/schemas/MeetingView"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeetingSegment"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeetingAction"
+            }
+          }
+        },
+        "required": [
+          "meeting",
+          "segments",
+          "actions"
+        ]
+      },
+      "MeetingSegment": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "microphone",
+              "system"
+            ]
+          },
+          "start_ms": {
+            "type": "integer"
+          },
+          "end_ms": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "source",
+          "start_ms",
+          "end_ms",
+          "text"
+        ]
+      },
+      "MeetingView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "in_graph": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "started_at",
+          "ended",
+          "in_graph",
+          "segments",
+          "updated_at"
+        ]
+      },
+      "SpeechAgreement": {
+        "type": "object",
+        "properties": {
+          "notice_seen": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "SpeechModel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "voice_activity",
+              "recognition",
+              "synthesis"
+            ]
+          },
+          "license": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notice": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "installing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "kind",
+          "license",
+          "source",
+          "languages",
+          "installed",
+          "bytes",
+          "installing",
+          "error"
+        ]
+      },
+      "SpeechModels": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeechModel"
+            }
+          }
+        },
+        "required": [
+          "available",
+          "reason",
+          "models"
+        ]
+      }
+    }
+  },
+  "family": "speech",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 8,
+  "operation_order": [
+    "GET /api/speech/live",
+    "GET /api/speech/meetings",
+    "GET /api/speech/meetings/{meeting_id}",
+    "DELETE /api/speech/meetings/{meeting_id}",
+    "POST /api/speech/meetings/{meeting_id}/graph",
+    "GET /api/speech/models",
+    "POST /api/speech/models/{name}",
+    "DELETE /api/speech/models/{name}"
+  ],
+  "path_count": 6,
+  "path_order": [
+    "/api/speech/live",
+    "/api/speech/meetings",
+    "/api/speech/meetings/{meeting_id}",
+    "/api/speech/meetings/{meeting_id}/graph",
+    "/api/speech/models",
+    "/api/speech/models/{name}"
+  ],
+  "paths": {
+    "/api/speech/live": {
+      "get": {
+        "operationId": "live_conversation_by_voice_api_speech_live_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Live conversation by voice"
+      }
+    },
+    "/api/speech/meetings": {
+      "get": {
+        "operationId": "meetings_api_speech_meetings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Meetings"
+      }
+    },
+    "/api/speech/meetings/{meeting_id}": {
+      "get": {
+        "operationId": "notes_of_a_meeting_api_speech_meetings_meeting_id_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meeting_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Notes of a meeting"
+      },
+      "delete": {
+        "operationId": "remove_a_meeting_api_speech_meetings_meeting_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meeting_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove a meeting"
+      }
+    },
+    "/api/speech/meetings/{meeting_id}/graph": {
+      "post": {
+        "operationId": "put_a_meeting_into_the_graph_api_speech_meetings_meeting_id_graph_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meeting_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put a meeting into the graph"
+      }
+    },
+    "/api/speech/models": {
+      "get": {
+        "operationId": "speech_models_api_speech_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Speech models"
+      }
+    },
+    "/api/speech/models/{name}": {
+      "post": {
+        "operationId": "install_a_speech_model_api_speech_models_name_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechAgreement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install a speech model"
+      },
+      "delete": {
+        "operationId": "remove_a_speech_model_api_speech_models_name_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove a speech model"
+      }
+    }
+  },
+  "schema_count": 8,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "Speech on this computer: models, the live socket and meetings.",
+  "target": "lattice-host",
+  "wp": "16.1.0"
+}

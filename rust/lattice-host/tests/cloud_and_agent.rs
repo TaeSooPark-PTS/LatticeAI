@@ -167,6 +167,7 @@ async fn product_gateway(
         formats: None,
         code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
     };
     let product =
         OneDoorState::open_with_config(config, worker_origin, client(), &agent_root, loop_config)
