@@ -1,0 +1,16 @@
+{
+  "action": "draft",
+  "input": {
+    "instruction": "C열에 합계 넣어줘",
+    "revision": 1
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "target": "C101",
+        "value": "=SUM(C1:C100)",
+        "revision": 1
+      }
+    }
+  }
+}

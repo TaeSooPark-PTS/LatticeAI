@@ -1,0 +1,29 @@
+{
+  "action": "batch",
+  "input": {
+    "instructions": [
+      "강조 B2 =B2>0",
+      "검증 A2 =A2<12000"
+    ],
+    "revision": 1
+  },
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "target": "B2",
+          "value": "=B2>0",
+          "revision": 1,
+          "change": "ConditionalFormat"
+        },
+        {
+          "target": "A2",
+          "value": "=A2<12000",
+          "revision": 1,
+          "change": "Validation"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

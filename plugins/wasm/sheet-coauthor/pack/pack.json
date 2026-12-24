@@ -42,6 +42,9 @@
           },
           "revision": {
             "type": "integer"
+          },
+          "document": {
+            "type": "string"
           }
         },
         "required": [
@@ -71,6 +74,51 @@
                 "type": "integer"
               }
             }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "batch",
+      "title": {
+        "en": "Draft multiple changes",
+        "ko": "여러 셀 변경 제안"
+      },
+      "description": {
+        "en": "Draft multiple changes",
+        "ko": "여러 셀 변경 제안"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": "array"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "document": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instructions",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [
