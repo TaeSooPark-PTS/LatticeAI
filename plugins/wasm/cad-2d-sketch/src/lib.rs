@@ -123,3 +123,41 @@ mod tests {
         assert!(solve(p, &[Distance(0, 1, 2.), Distance(0, 1, 3.)]).is_none());
     }
 }
+
+pub fn lines(dxf: &str) -> Option<Vec<Point>> {
+    let mut points = vec![];
+    let rows: Vec<_> = dxf.lines().map(str::trim).collect();
+    let (pairs, tail) = rows.as_chunks::<2>();
+    if !tail.is_empty() {
+        return None;
+    }
+    for (i, item) in pairs.iter().enumerate() {
+        if item != &["0", "LINE"] {
+            continue;
+        }
+        let coord = |tag: &str| {
+            pairs[i + 1..]
+                .iter()
+                .take_while(|p| p[0] != "0")
+                .find(|p| p[0] == tag)?
+                .get(1)?
+                .parse::<f64>()
+                .ok()
+                .filter(|x| x.is_finite())
+        };
+        let start = [coord("10")?, coord("20")?];
+        if points.is_empty() {
+            points.push(start)
+        } else if points.last() != Some(&start) {
+            return None;
+        }
+        points.push([coord("11")?, coord("21")?]);
+    }
+    (!points.is_empty()).then_some(points)
+}
+#[test]
+fn precision() {
+    let p = [[0., 1.], [3.123456789, 4.], [2., 5.]];
+    let (a, b) = export(&p);
+    assert_eq!(lines(&a).or_else(|| lines(&b)).unwrap(), p);
+}
