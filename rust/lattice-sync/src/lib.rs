@@ -39,7 +39,7 @@ impl Peers {
             .then_some(())
             .ok_or(Error::Denied)
     }
-    pub fn pair(&mut self, p: Pairing, proof: &Signature, observed: &str) -> Result<()> {
+    pub fn pair(&mut self, p: &Pairing, proof: &Signature, observed: &str) -> Result<()> {
         if self.revoked.contains(&p.peer) || observed != p.sas() {
             return Err(Error::Denied);
         }
@@ -91,10 +91,11 @@ mod tests {
         };
         let s = k.sign(&p().challenge);
         let mut peers = Peers::default();
-        assert!(peers.pair(p(), &s, "000001").is_err());
-        peers.pair(p(), &s, "000000").unwrap();
+        assert!(peers.pair(&p(), &s, "000001").is_err());
+        peers.pair(&p(), &s, "000000").unwrap();
         peers.revoke(peer);
         assert!(peers.authorize(peer).is_err());
-        assert!(peers.pair(p(), &s, "000000").is_err());
+        assert!(peers.pair(&p(), &s, "000000").is_err());
     }
 }
+pub mod m151;
