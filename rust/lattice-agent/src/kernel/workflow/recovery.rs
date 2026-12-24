@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::dag::{WorkflowSpec, WorkflowStatus, WorkflowStepSpec, WorkflowStepStatus};
+use super::handoff::IssuedHandoff;
 use super::provenance::compute_idempotency_key;
 use super::sha256_hex;
 use crate::kernel::runs::{token_matches, token_urlsafe, APPROVAL_TTL_SECONDS};
@@ -57,6 +58,9 @@ pub struct WorkflowRunRecord {
     pub updated_at: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designer_context: Option<Value>,
+    /// Handoffs of this run to other agents: every accepted one and at most one open one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handoffs: Vec<IssuedHandoff>,
     pub(super) pending_approval: Option<PendingStepApproval>,
     pub(super) rollback_snapshots: Vec<FileRollbackSnapshot>,
 }
@@ -91,6 +95,7 @@ impl WorkflowRunRecord {
             cancel_reason: None,
             updated_at: now_secs,
             designer_context: None,
+            handoffs: Vec::new(),
             pending_approval: None,
             rollback_snapshots: Vec::new(),
         })

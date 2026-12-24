@@ -205,9 +205,13 @@ steps with their idempotency keys and artifacts, remaining steps, open
 questions (failures and pending approvals), evidence node ids, and receipts for
 approved steps, bound by SHA-256. The receiving model's side calls
 `DurableWorkflowStore::accept_handoff`, which goes through `load_scoped` and
-refuses a tampered body, another workflow or workspace, or a ledger that no
-longer holds a step the checkpoint calls completed. Only the returned remaining
-steps may run next.
+refuses a tampered body, another workflow or workspace, a ledger that no
+longer holds a step the checkpoint calls completed, and a checkpoint that leaves
+out a completed step or differs from the run in any other way. A run notes every
+handoff it gives out (`WorkflowRunRecord::issue_handoff`) and accepts each one
+once, for the named receiver only. Only the returned remaining steps may run
+next. `kernel/multi_agent_handoff.rs` uses the same checkpoint between the roles
+of a multi-agent run and also compares the blackboard with the receipts.
 
 ## Public API Surface
 

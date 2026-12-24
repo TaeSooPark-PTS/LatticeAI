@@ -59,7 +59,7 @@ describe("WorkflowRunHistory", () => {
       ok: true, status: 200, source: "live",
       data: {
         run_id: "durable", durable_id: "durable", status: "completed", updated_at: null,
-        warning: null, can_cancel: false, can_resume: false, receipt_count: 0, steps: [],
+        warning: null, can_cancel: false, can_resume: false, can_hand_over: false, holder: null, receipt_count: 0, steps: [],
       },
     });
     try {

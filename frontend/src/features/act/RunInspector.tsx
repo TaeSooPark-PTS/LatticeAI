@@ -5,6 +5,7 @@ import { workflowRunsApi } from "@/api/workflowRuns";
 import { Button } from "@/components/ui/button";
 import { t, type Language } from "@/i18n";
 import { downloadJson, runStatusLabel } from "./actHelpers";
+import { HandOver } from "./HandOver";
 import { TraceReplay } from "./TraceReplay";
 import type { StepAction } from "./StepTimeline";
 
@@ -22,6 +23,10 @@ export default function RunInspector({ runId, language }: { runId: string; langu
       return status === "running" || status === "cancelling" ? 1_000 : false;
     },
   });
+  const refresh = () => Promise.all(
+    ["workflowInspection", "workflowRuns", "activityRuns", "workflowDefinitionRuns", "workflowReplay"]
+      .map((key) => qc.invalidateQueries({ queryKey: [key] })),
+  );
   const action = useMutation({
     mutationFn: async (action: Action) => {
       switch (action.kind) {
@@ -38,8 +43,7 @@ export default function RunInspector({ runId, language }: { runId: string; langu
     },
     onSettled: async (_result, _error, action) => {
       if (action.kind === "trace") return;
-      await Promise.all(["workflowInspection", "workflowRuns", "activityRuns", "workflowDefinitionRuns", "workflowReplay"]
-        .map((key) => qc.invalidateQueries({ queryKey: [key] })));
+      await refresh();
     },
   });
   if (inspection.isPending) return <p role="status">{t(language, "ui.loading")}</p>;
@@ -77,6 +81,8 @@ export default function RunInspector({ runId, language }: { runId: string; langu
       <p role="alert" className={action.isError || action.data?.ok === false ? "text-sm" : "sr-only"}>
         {action.isError || action.data?.ok === false ? t(language, "act.inspector.actionError") : ""}
       </p>
+      {run.holder ? <p className="text-sm text-muted-foreground">{t(language, "act.handoff.holder", { agent: run.holder })}</p> : null}
+      {run.can_hand_over ? <HandOver runId={runId} holder={run.holder} language={language} onDone={refresh} /> : null}
       <TraceReplay key={runId} run={run} language={language} />
       <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
         <StepTimeline steps={run.steps} language={language} pending={action.isPending} onAction={action.mutate} />

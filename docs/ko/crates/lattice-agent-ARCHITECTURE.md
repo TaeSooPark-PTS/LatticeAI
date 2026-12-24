@@ -81,7 +81,7 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 **…새로운 라우트?** `surface/`에 추가하며 요청 본문은 `runbody.rs`에 두고 400 응답은 `surface::bad_request`를 통해 반환합니다. 라우트는 요청을 변환하고, 커널을 호출하고, 결과를 다시 변환할 뿐입니다.
 
-**…모델 교대?** `kernel/workflow/handoff.rs`(15.4.0). `build_handoff`는 내구 실행을 `lattice.workflow.handoff.v1` 체크포인트로 만듭니다. 멱등 키·산출물이 붙은 완료 단계, 남은 단계, 열린 질문(실패와 승인 대기), 근거 노드 ID, 승인된 단계의 영수증을 SHA-256으로 결속합니다. 받는 모델 쪽은 `DurableWorkflowStore::accept_handoff`를 호출하며, 이 함수는 `load_scoped`를 거쳐 변조된 본문, 다른 워크플로·워크스페이스, 체크포인트가 완료라고 한 단계가 장부에 더 이상 없는 경우를 거부합니다. 다음에 실행할 수 있는 것은 돌려받은 남은 단계뿐입니다.
+**…모델 교대?** `kernel/workflow/handoff.rs`(15.4.0). `build_handoff`는 내구 실행을 `lattice.workflow.handoff.v1` 체크포인트로 만듭니다. 멱등 키·산출물이 붙은 완료 단계, 남은 단계, 열린 질문(실패와 승인 대기), 근거 노드 ID, 승인된 단계의 영수증을 SHA-256으로 결속합니다. 받는 모델 쪽은 `DurableWorkflowStore::accept_handoff`를 호출하며, 이 함수는 `load_scoped`를 거쳐 변조된 본문, 다른 워크플로·워크스페이스, 체크포인트가 완료라고 한 단계가 장부에 더 이상 없는 경우, 완료 단계를 빠뜨렸거나 그 밖의 내용이 실행과 다른 체크포인트를 거부합니다. 실행은 자신이 준 인계를 모두 적어 두고(`WorkflowRunRecord::issue_handoff`) 지정한 수신자에게서 한 번만 받습니다. `kernel/multi_agent_handoff.rs`는 멀티 에이전트 실행의 역할 사이에서 같은 체크포인트를 쓰고 블랙보드도 영수증과 대조합니다. 다음에 실행할 수 있는 것은 돌려받은 남은 단계뿐입니다.
 
 ## 공개 API 표면
 

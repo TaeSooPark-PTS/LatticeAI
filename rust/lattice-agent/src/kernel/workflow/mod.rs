@@ -19,7 +19,7 @@ pub use executor::{
 };
 pub use handoff::{
     build_handoff, handoff_value, verify_handoff, HandoffBody, HandoffCheckpoint, HandoffQuestion,
-    HandoffRefusal, HandoffStep, HANDOFF_SCHEMA,
+    HandoffRefusal, HandoffStep, IssuedHandoff, HANDOFF_SCHEMA,
 };
 pub use provenance::compute_idempotency_key;
 pub use recovery::{StepReceipt, WorkflowRunRecord, WorkflowStepState};
