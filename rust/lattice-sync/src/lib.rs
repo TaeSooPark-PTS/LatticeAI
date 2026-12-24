@@ -101,3 +101,4 @@ mod tests {
 pub mod m151;
 pub mod m152;
 pub mod m153;
+pub mod m154;
