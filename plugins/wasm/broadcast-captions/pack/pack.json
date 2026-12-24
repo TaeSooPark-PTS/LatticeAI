@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "broadcast-captions",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "broadcast-captions",
+    "ko": "broadcast-captions"
+  },
+  "description": {
+    "en": "Encode cea608 (broadcast-captions)",
+    "ko": "CEA-608 자막 인코딩"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "encode",
+      "title": {
+        "en": "Encode cea608 (broadcast-captions)",
+        "ko": "CEA-608 자막 인코딩"
+      },
+      "description": {
+        "en": "Encode cea608 (broadcast-captions)",
+        "ko": "CEA-608 자막 인코딩"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

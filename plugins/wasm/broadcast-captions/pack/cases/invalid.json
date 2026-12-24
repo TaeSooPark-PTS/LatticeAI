@@ -1,0 +1,9 @@
+{
+  "action": "encode",
+  "input": {
+    "text": "한"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}
