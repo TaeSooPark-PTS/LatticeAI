@@ -1,6 +1,7 @@
 //! The knowledge graph's tables: the single writer, scoped reads, history and repair.
 
 pub mod bm25_stats;
+pub mod cag;
 pub mod cloud_budget;
 pub mod correction_signals;
 pub mod embedding_registry;
@@ -11,12 +12,14 @@ pub mod entity_resolution_ext;
 pub mod graph_integrity;
 pub mod graph_write;
 pub mod learning_loop;
+pub mod node_terms;
 pub mod read;
 pub mod scenario_store;
 pub mod task_spec_store;
 pub mod temporal;
 pub mod temporal_state;
 pub mod viewer_scope;
+pub mod withdrawals;
 
 pub use graph_write::{
     capture_fence, graph_revision, inspect_seal, is_touch_trigger, prune_expired_outbox,
@@ -29,3 +32,4 @@ pub use read::{
     workspace_membership_sql, workspaces_of, NodeRow, VectorRow, DEFAULT_WORKSPACE_ID,
 };
 pub use viewer_scope::{scope_viewer, with_viewer, workspace_scope};
+pub use withdrawals::retire_withdrawn;

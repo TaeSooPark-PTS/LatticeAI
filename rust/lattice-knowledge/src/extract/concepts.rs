@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use fancy_regex::{escape, Regex};
+use lattice_text::korean;
 
 use super::{build, normalize::merge_entity_aliases};
 
@@ -393,10 +394,19 @@ pub fn strip_korean_particle(token: &str) -> &str {
     token
 }
 
+/// The term without the particle or verb ending that its last word carries.
+fn without_tail(term: &str) -> String {
+    let start = term.rfind(|c| !is_hangul(c)).map_or(0, |at| {
+        at + term[at..].chars().next().map_or(0, char::len_utf8)
+    });
+    let (head, last) = term.split_at(start);
+    format!("{head}{}", korean::analyze(last).stem)
+}
+
 fn ranking_key(term: &str) -> Option<String> {
-    let key = strip_korean_particle(term.trim()).to_lowercase();
+    let key = without_tail(term.trim()).to_lowercase();
     let countable = key.chars().count() >= 2 && !key.chars().all(|c| c.is_ascii_digit());
-    (countable && !stop_set().contains(key.as_str())).then_some(key)
+    (countable && !korean::is_filler(&key) && !stop_set().contains(key.as_str())).then_some(key)
 }
 
 pub const CONCEPT_TERM_WEIGHT: f64 = 2.0;
@@ -630,7 +640,7 @@ mod tests {
         );
         assert_eq!(
             ranking_terms("프로젝트 아틀라스의 현재 담당자는 누구인가?", 12),
-            vec!["아틀라스", "담당자", "누구인", "프로젝트", "현재"]
+            vec!["아틀라스", "담당자", "프로젝트", "현재"]
         );
         assert_eq!(ranking_terms("a b 42", 12), Vec::<String>::new());
         assert_eq!(ranking_terms("alpha beta gamma", 2).len(), 2);

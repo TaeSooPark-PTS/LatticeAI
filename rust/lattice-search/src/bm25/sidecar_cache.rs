@@ -113,7 +113,7 @@ impl Bm25SidecarIndex {
                             meta_hit: false,
                         });
                     acc.score += qt.boost * idf * saturated;
-                    if !qt.is_subword_or_bigram && !acc.matched_terms.contains(&qt.token) {
+                    if qt.is_whole() && !acc.matched_terms.contains(&qt.token) {
                         acc.matched_terms.push(qt.token.clone());
                     }
                     if tf_title > 0.0 {
@@ -134,7 +134,7 @@ impl Bm25SidecarIndex {
 
         let primary_stems: Vec<&str> = unique_qterms
             .iter()
-            .filter(|qt| !qt.is_subword_or_bigram)
+            .filter(|qt| qt.is_whole())
             .map(|qt| qt.token.as_str())
             .collect();
         let cleaned_query_phrase = clean_text(query).to_lowercase();

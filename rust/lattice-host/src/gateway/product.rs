@@ -460,6 +460,7 @@ fn knowledge_router_with_files(
             if let Some(base_url) = published.get(url_key) {
                 return Some(lattice_chat::LocalEndpoint {
                     provider: provider.to_string(),
+                    slots: published.slots(&base_url),
                     base_url,
                     api_key: published.get(key_var).unwrap_or_default(),
                     model: clean_model(prefix),
@@ -483,6 +484,10 @@ fn knowledge_router_with_files(
     .with_egress(egress)
     .with_audit(audit)
     .with_coverage(Arc::clone(&state.chat_coverage));
+    let chat = match state.answers.clone() {
+        Some(answers) => chat.with_answers(answers),
+        None => chat,
+    };
     let chat = match chat_inference(crate::worker_gateway::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,

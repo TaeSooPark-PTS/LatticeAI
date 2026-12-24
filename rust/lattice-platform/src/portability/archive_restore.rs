@@ -77,6 +77,7 @@ impl PreparedRestore {
                     ) && !lattice_base::store::workspace::is_schema_object(sql)
                         && !(kind == "trigger"
                             && (lattice_graph_store::is_touch_trigger(name, sql)
+                                || lattice_graph_store::node_terms::is_term_trigger(name, sql)
                                 || state
                                     .known_index_trigger
                                     .is_some_and(|known| known(name, sql))))

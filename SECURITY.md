@@ -9,7 +9,7 @@ Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 28 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 33 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Supported Versions
 
@@ -270,6 +270,10 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   `cloud_egress` audit record before calling the provider, and stages extracted
   knowledge as a `kg_cloud_expansion` Review Center proposal (`auto_commit`
   default `false`). Per-request `network_mode: "local_only"` always wins.
+- **One rule per purpose (unreleased):** Every HTTP client names its purpose in
+  `lattice-egress`. Requests and redirects outside that purpose's rule are
+  refused before a connection opens, and a redirect never carries content to
+  another origin.
 - **Dual cloud credentials:** `api_key` (OpenAI-compatible, zero-billing
   `GET /models` live probe) and `cli_oauth` (locally authenticated `agy`/`grok`
   in a neutral temp dir with 120s timeout).
@@ -318,6 +322,10 @@ If exposing Lattice AI beyond localhost:
 
 ## Known Limitations
 
+- Without a paid certificate, macOS packages are ad-hoc signed and Windows
+  installers are unsigned.
+- Shell commands and cloud CLIs started by the host open their own
+  connections, which the HTTP rules above do not see.
 - Local file security depends on the user's OS account, disk encryption, and
   backup policy.
 - Cloud model prompts follow the selected provider's policy once explicitly

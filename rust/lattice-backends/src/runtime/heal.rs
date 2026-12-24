@@ -213,6 +213,7 @@ impl ModelRuntime {
                         &binary,
                         recipe.path.as_deref().ok_or_else(missing)?,
                         self.engine_ledger.get().map(AsRef::as_ref),
+                        self.host().ram_gb,
                         self.env(),
                     )
                     .await

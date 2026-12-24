@@ -47,10 +47,10 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:
-`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 28개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `lattice-xtask`를 제외한 27개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
+`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 33개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `lattice-xtask`를 제외한 32개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
 
 ### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-macos`, `rust-windows`, `tauri-linux-gtk`, `docker-smoke`)
-- **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: 단일 `macos-latest` 러너에서 하나의 Cargo 캐시를 공유하며 Python 3.11 MLX 워커 계약 테스트, 네 개의 macOS 플랫폼 크레이트(`lattice-sandbox`, `lattice-computer`, `lattice-sys`, `lattice-ipc`) nextest, `cargo test --manifest-path src-tauri/Cargo.toml`을 순차 실행합니다.
+- **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: 단일 `macos-latest` 러너에서 하나의 Cargo 캐시를 공유하며 Python 3.11 MLX 워커 계약 테스트, 다섯 개의 macOS 플랫폼 크레이트(`lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`) nextest, `cargo test --manifest-path src-tauri/Cargo.toml`을 순차 실행합니다.
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`으로 PDB I/O 오버헤드를 줄인 상태로 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고, `lattice-host`의 링크 상태와 이미지에 Python 인터프리터가 없는지 확인한 뒤, 기본 컨테이너를 `-p 4825:4825`로 실행합니다. `/health`는 `access.require_auth: true`를 보고해야 하고, 익명 `GET /api/network-boundary`는 `401`을 반환해야 합니다.
 

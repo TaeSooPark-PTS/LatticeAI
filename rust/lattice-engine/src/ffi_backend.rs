@@ -84,7 +84,23 @@ impl<'m> NativeLlamaSession<'m> {
         self.ctx.seq_cp(src_seq, dst_seq, 0, -1)
     }
 
-    pub fn rewind_sequence(&mut self, seq_id: i32, new_len: i32) -> Result<bool, LlamaError> {
+    /// Drops the positions from `new_len` on. Answers `false`, with nothing changed, when the
+    /// model can't go back that far.
+    ///
+    /// A sliding-window layer keeps only its last positions. Removing newer ones then leaves a
+    /// window with holes, which llama.cpp allows and which gives wrong answers.
+    pub fn rewind_sequence(
+        &mut self,
+        seq_id: i32,
+        new_len: i32,
+        swa_window: u32,
+    ) -> Result<bool, LlamaError> {
+        if swa_window > 0 && new_len > 0 {
+            let oldest = self.ctx.seq_pos_min(seq_id)?;
+            if !window_survives(oldest, new_len, swa_window) {
+                return Ok(false);
+            }
+        }
         self.ctx.seq_rm(seq_id, new_len, -1)
     }
 
@@ -111,9 +127,27 @@ impl<'m> NativeLlamaSession<'m> {
     }
 }
 
+fn window_survives(oldest: Option<i32>, new_len: i32, swa_window: u32) -> bool {
+    let window = i32::try_from(swa_window).unwrap_or(i32::MAX);
+    match oldest {
+        None => false,
+        Some(0) => true,
+        Some(oldest) => oldest < new_len.saturating_sub(window),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rewind_needs_the_whole_window_before_its_target() {
+        assert!(window_survives(Some(0), 10, 2048));
+        assert!(window_survives(Some(951), 3000, 2048));
+        assert!(!window_survives(Some(952), 3000, 2048));
+        assert!(!window_survives(Some(1), 1500, 2048));
+        assert!(!window_survives(None, 10, 2048));
+    }
 
     #[test]
     fn pinned_build_matches_manifest() {

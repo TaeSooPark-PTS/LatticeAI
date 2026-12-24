@@ -361,6 +361,7 @@ pub async fn delete_conversation(
     };
     let scope = history_scope(&state, &identity.email);
     let started_at = query_param(query.as_deref(), "started_at");
+    state.forget_answers(scope.user_email.as_deref());
     let result = match state.write_conn() {
         Some(conn) => clear_conversation(&conn, &conversation_id, started_at.as_deref(), &scope),
         None => json!({
@@ -413,6 +414,7 @@ pub async fn delete_history(
         None => 0,
     };
     let scope = history_scope(&state, &identity.email);
+    state.forget_answers(scope.user_email.as_deref());
     let result = match state.write_conn() {
         Some(conn) => clear_all(&conn, keep_last, &scope),
         None => json!({"status": "cleared", "removed": 0, "kept": 0}),

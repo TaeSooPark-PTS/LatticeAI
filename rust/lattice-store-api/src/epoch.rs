@@ -8,6 +8,8 @@ pub const GLOBAL_SCOPE: &str = "*";
 pub struct GraphTouch {
     pub kind: String,
     pub scope: String,
+    /// Whether a record was withdrawn: it was deleted, or who may see it changed. What was cached
+    /// from the scope before this commit must not be used again.
     #[serde(default)]
     pub visibility_changed: bool,
 }

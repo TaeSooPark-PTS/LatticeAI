@@ -18,7 +18,7 @@ Page capture extracts visible text, keeps the UTF-8 payload within the runtime l
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 28 crates across six enforced layers ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, and DFlash-2 speculative decoding, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. The browser extension remains loopback-only (`127.0.0.1`) with explicit origin consent, captures pages directly into the 3D Spatial Knowledge Graph via `lattice-ingest`, and requires no data migration when upgrading from 15.9.0. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 33 crates across six enforced layers ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, and DFlash-2 speculative decoding, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. The browser extension remains loopback-only (`127.0.0.1`) with explicit origin consent, captures pages directly into the 3D Spatial Knowledge Graph via `lattice-ingest`, and requires no data migration when upgrading from 15.9.0. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Install (developer mode)
 

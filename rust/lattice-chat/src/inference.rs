@@ -4,6 +4,7 @@ mod stream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use lattice_base::resource::kv::{ServerSlots, SlotLease};
 use lattice_egress::llm_http::{Completion, LlmHttp, Provider};
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::exec::{
@@ -92,6 +93,14 @@ impl ChatCaller {
         }
     }
 
+    /// Who asks, for a model runtime that is reached over a connection of its own.
+    pub fn asker(&self) -> serde_json::Value {
+        serde_json::json!({
+            "workspace": self.workspace().workspace_id,
+            "person": self.principal().subject,
+        })
+    }
+
     pub fn workspace(&self) -> WorkspaceScope {
         WorkspaceScope {
             workspace_id: self
@@ -108,6 +117,15 @@ pub struct ChatRoute {
     pub transport: LlmHttp,
     pub engine: BackendKind,
     pub locality: ModelLocality,
+    pub slots: Option<ServerSlots>,
+}
+
+/// Has the server answer on the slot that was set aside for the request.
+pub(crate) fn on_slot(transport: LlmHttp, lease: Option<&SlotLease>) -> LlmHttp {
+    match lease.map(SlotLease::granted) {
+        Some(slot) => transport.with_slot(slot.id, slot.cache_prompt),
+        None => transport,
+    }
 }
 
 impl std::fmt::Debug for ChatRoute {
@@ -126,7 +144,13 @@ impl ChatRoute {
             transport,
             engine: local_engine(provider_name),
             locality: ModelLocality::Local,
+            slots: None,
         }
+    }
+
+    pub fn with_slots(mut self, slots: Option<ServerSlots>) -> Self {
+        self.slots = slots;
+        self
     }
 
     pub fn cloud(transport: LlmHttp, provider: Provider) -> Self {
@@ -138,6 +162,7 @@ impl ChatRoute {
                 Provider::OpenAi => BackendKind::OpenAiCompatible,
             },
             locality: ModelLocality::Cloud,
+            slots: None,
         }
     }
 }

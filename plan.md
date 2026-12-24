@@ -2,7 +2,7 @@
 
 # Lattice AI 장기 개발 계획
 
-**분석 기준** · 2026-12-14 · **v15.9.0 — Lean 28-Crate Core & Native Engine** · 착수 후 18개월
+**분석 기준** · 2026-12-14 · **v15.9.0 — Lean 33-Crate Core & Native Engine** · 착수 후 18개월
 
 첫 번째 릴리스의 목표는 **사용자가 설치한 프로그램과 에이전트가 내린 결론을 모두 검증할 수 있게 하는 것**이다. 지금은 npm 설치기가 기대하는 파일과 배포 작업이 만드는 파일이 다르고, 다중 에이전트의 검증 역할은 내용이 있는 응답을 받기만 해도 검증 성공을 반환할 수 있다. 두 문제부터 해결한다.
 
@@ -10,7 +10,7 @@
 
 ## 현재 구현 — 15.9.0
 
-Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+Rust 워크스페이스는 책임을 명시한 33개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
 
 이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
@@ -41,21 +41,21 @@ Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩�
 - `3e57ab42`는 직전 커밋 대비 211개 파일을 바꿨다. 정적 번들도 포함한 수치다. HWP/HWPX, 장문 파싱, 클라우드 키 관리, 규칙 작성과 가정 분석 UI, 다중 에이전트 실시간 호출, 신경망 평가 함수, 설치기와 포트 대체 동작이 들어왔다. 이 기능들을 다시 만드는 대신 실패·취소·복구 경로를 연결한다.
 - `frontend/openapi.json`에서 경로 484개와 HTTP 작업 532개를 집계했다. API 추가 시 실제 라우터, `rust/fixtures/openapi/`, `scripts/openapi_route_families.json`, `frontend/openapi.json`, `frontend/src/api/openapi.ts`를 함께 확인한다. 이 수치는 명세 규모이며 실제 요청 성공률은 별도로 측정한다.
 
-### Rust 워크스페이스 28개 구성원
+### Rust 워크스페이스 33개 구성원
 
-`rust/Cargo.toml`의 구성원은 개발 도구 `lattice-xtask`를 포함해 28개다. 표의 이름은 모두 `rust/` 바로 아래 디렉터리다. `src-tauri/Cargo.toml`은 별도 빌드이고 `rust/fuzz`는 워크스페이스에서 제외된다. `cargo metadata --locked --no-deps --format-version 1` 기준 내부 일반 의존성은 113건이다. 개발·빌드 전용 의존성은 제외했다.
+`rust/Cargo.toml`의 구성원은 개발 도구 `lattice-xtask`를 포함해 33개다. 표의 이름은 모두 `rust/` 바로 아래 디렉터리다. `src-tauri/Cargo.toml`은 별도 빌드이고 `rust/fuzz`는 워크스페이스에서 제외된다. `cargo metadata --locked --no-deps --format-version 1` 기준 내부 일반 의존성은 162건이다. 개발·빌드 전용 의존성은 제외했다.
 
 | 책임 | 구성원 | 변경 방향 |
 |---|---|---|
 | 진입점과 수명 주기 | `lattice-host` | 호스트는 조립, 게이트웨이는 HTTP 변환, 감독자는 프로세스 생명주기를 맡는다 |
 | 공통 기반 | `lattice-base`, `lattice-text`, `lattice-code-grammar` | 공통 타입·저장·전송·쓰기 정제·문법 처리를 분리하고 제품 정책이 아래 계층으로 퍼지는 것을 막는다 |
-| 신원과 정책 | `lattice-auth` | 검증한 신원, 결정 사유, 감사 이벤트를 같은 실행 ID로 연결한다 |
-| 수집과 그래프 | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
+| 신원과 정책 | `lattice-auth`, `lattice-egress` | 검증한 신원, 결정 사유, 감사 이벤트를 같은 실행 ID로 연결한다 |
+| 수집과 그래프 | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-store-api`, `lattice-graph-store` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
 | 검색과 지식 API | `lattice-retrieval`, `lattice-search` | HTTP와 검색 알고리즘을 분리하고 제품의 검색 경로로 품질을 측정한다 |
 | 대화와 산출물 | `lattice-chat`, `lattice-render` | 대화 흐름, 전송 계약, 문서 생성 사이에 출처와 계산 근거를 유지한다 |
 | 에이전트와 하네스 | `lattice-agent`, `lattice-harness-api`, `lattice-harness` | 실행 판단과 파싱을 분리하고 공통 계약에 맞춰 도구를 주입한다 |
 | 모델과 자원 | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-sys` | 모델 검증, 네이티브 엔진과 FFI, 메모리 한도, 장비 측정을 각 경계에서 테스트한다 |
-| 하네스 구현 | `lattice-rag`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` | ONNX, 기억 검토, 격리, 기기 조작, 역할 통신과 메시지 규격을 독립 검증한다 |
+| 하네스 구현 | `lattice-rag`, `lattice-sandbox`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-macos`, `lattice-ipc`, `lattice-ipc-proto` | ONNX, 기억 검토, 격리, 기기 조작, 역할 통신과 메시지 규격을 독립 검증한다 |
 | 제품 표면 | `lattice-platform`, `lattice-platform-agent` | 제안·워크플로, 도구·MCP, 관리자·셸, 공유·백업, 멤버십·검토 저장소의 소유권을 지킨다 |
 | 개발과 측정 | `lattice-bench`, `lattice-xtask` | 재현 가능한 입력, 성능 회귀, 계층과 버전 검사를 자동화한다 |
 
@@ -105,7 +105,7 @@ Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩�
 
 ### PR 6 · 테스트 대상 누락을 자동으로 찾는다
 
-`.github/workflows/ci.yml`의 Linux `rust-core`와 `rust-runtime`에서 선택한 nextest 패키지의 합집합은 28개 전체다. Windows도 전체 워크스페이스를 실행한다.
+`.github/workflows/ci.yml`의 Linux `rust-core`와 `rust-runtime`에서 선택한 nextest 패키지의 합집합은 33개 전체다. Windows도 전체 워크스페이스를 실행한다.
 
 - Cargo 메타데이터로 분할 목록의 합집합과 중복을 검사한다. Linux 전체 단위 테스트와 문서 테스트의 누락을 막고 OS 전용 기능은 해당 실행기에서 따로 확인한다. `.github/workflows/e2e-sidecar.yml`의 경로 필터에 감독자, 게이트웨이, 추론, MLX 캐시와 허용 목록 변경을 포함한다. 변경 범위를 판별할 수 없으면 실행한다.
 - `.github/workflows/auto-merge.yml`과 `.github/workflows/dependabot-auto-merge.yml`의 중복을 정리한다. 더 엄격한 업데이트 종류·패키지·작성자 검사를 한 곳에서 수행한다. 권한이 있는 작업에서 PR 코드를 실행하지 않는다. major 업데이트와 일반 PR은 자동 병합 대상에서 제외하는 테스트를 둔다.

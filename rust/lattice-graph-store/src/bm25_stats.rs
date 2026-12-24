@@ -7,31 +7,11 @@ use serde_json::Value;
 use crate::read::NodeRow;
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
-
-const KO_PARTICLES: [&str; 28] = [
-    "에서", "으로", "에게", "부터", "까지", "처럼", "대한", "관한", "하는", "하고", "하며", "이고",
-    "이나", "이라", "에는", "에도", "은", "는", "이", "가", "을", "를", "의", "에", "로", "와",
-    "과", "도",
-];
+use lattice_text::korean;
 
 const EN_STOPWORDS: [&str; 25] = [
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on",
     "or", "that", "the", "this", "to", "was", "were", "what", "how", "with",
-];
-
-const KO_STOPWORDS: [&str; 12] = [
-    "있는",
-    "없는",
-    "하는",
-    "되는",
-    "그리고",
-    "그러나",
-    "따라서",
-    "경우",
-    "통해",
-    "위해",
-    "대한",
-    "관한",
 ];
 
 pub const BM25_NODE_STATS_DDL: &str = "
@@ -48,11 +28,31 @@ pub const BM25_NODE_STATS_DDL: &str = "
       ON bm25_node_stats(updated_at);
 ";
 
+/// What a term is to the text it came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TermKind {
+    /// A word, in Korean without its particle or ending.
+    Word,
+    /// A Korean word as it was written, when that differs from the stem.
+    Written,
+    /// A noun inside a compound, or a word inside a camel-case name.
+    Part,
+    /// A fixed number of characters, for near matches.
+    Gram,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryTerm {
     pub token: String,
     pub boost: f64,
-    pub is_subword_or_bigram: bool,
+    pub kind: TermKind,
+}
+
+impl QueryTerm {
+    /// Whether the text names this term itself, not a piece of it.
+    pub fn is_whole(&self) -> bool {
+        matches!(self.kind, TermKind::Word | TermKind::Written)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -67,6 +67,9 @@ pub struct ExtractedDocFieldStrings {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Bm25TfPayload {
+    /// The analyzer that split the words. Counts from another one do not fit a query.
+    #[serde(default)]
+    pub analyzer: u32,
     #[serde(default)]
     pub tf_title: BTreeMap<String, usize>,
     #[serde(default)]
@@ -98,24 +101,6 @@ pub fn is_hangul(c: char) -> bool {
 
 pub fn is_cjk(c: char) -> bool {
     ('\u{4E00}'..='\u{9FFF}').contains(&c) || ('\u{3040}'..='\u{30FF}').contains(&c)
-}
-
-fn strip_ko_particle(token: &str) -> &str {
-    let char_len = token.chars().count();
-    for suffix in KO_PARTICLES {
-        if let Some(stripped) = token.strip_suffix(suffix) {
-            let s_len = suffix.chars().count();
-            if char_len >= s_len + 2 {
-                return stripped;
-            }
-        }
-    }
-    if let Some(stripped) = token.strip_suffix("만") {
-        if char_len >= 3 {
-            return stripped;
-        }
-    }
-    token
 }
 
 fn split_camel_case(text: &str) -> Vec<String> {
@@ -193,7 +178,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                 terms.push(QueryTerm {
                     token: raw.clone(),
                     boost: 1.15,
-                    is_subword_or_bigram: false,
+                    kind: TermKind::Word,
                 });
             }
             for part in subparts {
@@ -203,7 +188,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                 terms.push(QueryTerm {
                     token: part.to_string(),
                     boost: 1.0,
-                    is_subword_or_bigram: false,
+                    kind: TermKind::Word,
                 });
                 if part.len() >= 5 && part.chars().any(|ch| ch.is_ascii_alphabetic()) {
                     let pchars: Vec<char> = part.chars().collect();
@@ -212,7 +197,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                         terms.push(QueryTerm {
                             token: format!("sub:{sub}"),
                             boost: 0.45,
-                            is_subword_or_bigram: true,
+                            kind: TermKind::Gram,
                         });
                     }
                 }
@@ -224,23 +209,30 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                 i += 1;
             }
             let raw: String = chars[start..i].iter().collect();
-            let raw_chars = i - start;
-            if raw_chars < 2 || KO_STOPWORDS.contains(&raw.as_str()) {
+            if (i - start < 2 && !korean::is_noun(&raw)) || korean::is_filler(&raw) {
                 continue;
             }
-            let stem = strip_ko_particle(&raw);
+            let korean::Word { stem, parts } = korean::analyze(&raw);
+            if korean::is_filler(&stem) {
+                continue;
+            }
             terms.push(QueryTerm {
-                token: stem.to_string(),
+                token: stem.clone(),
                 boost: 1.10,
-                is_subword_or_bigram: false,
+                kind: TermKind::Word,
             });
             if stem != raw {
                 terms.push(QueryTerm {
-                    token: raw.clone(),
+                    token: raw,
                     boost: 0.85,
-                    is_subword_or_bigram: false,
+                    kind: TermKind::Written,
                 });
             }
+            terms.extend(parts.into_iter().map(|token| QueryTerm {
+                token,
+                boost: 0.95,
+                kind: TermKind::Part,
+            }));
             let stem_chars: Vec<char> = stem.chars().collect();
             if stem_chars.len() >= 2 {
                 for j in 0..stem_chars.len() - 1 {
@@ -248,7 +240,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                     terms.push(QueryTerm {
                         token: format!("ko_bi:{bg}"),
                         boost: 0.65,
-                        is_subword_or_bigram: true,
+                        kind: TermKind::Gram,
                     });
                 }
             }
@@ -264,7 +256,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                 terms.push(QueryTerm {
                     token: raw,
                     boost: 1.05,
-                    is_subword_or_bigram: false,
+                    kind: TermKind::Word,
                 });
             }
             if cjk_chars.len() >= 2 {
@@ -273,7 +265,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                     terms.push(QueryTerm {
                         token: format!("cjk_bi:{bg}"),
                         boost: 0.70,
-                        is_subword_or_bigram: true,
+                        kind: TermKind::Gram,
                     });
                 }
             }
@@ -290,7 +282,7 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
             terms.push(QueryTerm {
                 token: cp,
                 boost: 0.85,
-                is_subword_or_bigram: true,
+                kind: TermKind::Part,
             });
         }
     }
@@ -440,7 +432,7 @@ fn count_field_terms(text: &str) -> (BTreeMap<String, usize>, usize) {
     let mut tf = BTreeMap::new();
     let mut primary_len = 0usize;
     for qt in terms {
-        if !qt.is_subword_or_bigram {
+        if qt.is_whole() {
             primary_len += 1;
         }
         *tf.entry(qt.token).or_insert(0) += 1;
@@ -470,6 +462,7 @@ pub fn compute_node_bm25_stats(
         dl_body,
         dl_meta,
         payload: Bm25TfPayload {
+            analyzer: korean::ANALYZER_VERSION,
             tf_title,
             tf_tags,
             tf_body,
@@ -608,7 +601,10 @@ pub fn load_bm25_node_stats(
         };
         for item in rows.flatten() {
             let (node_id, updated_at, dl_title, dl_tags, dl_body, dl_meta, tf_json) = item;
-            if let Ok(payload) = serde_json::from_str::<Bm25TfPayload>(&tf_json) {
+            let payload = serde_json::from_str::<Bm25TfPayload>(&tf_json)
+                .ok()
+                .filter(|payload| payload.analyzer == korean::ANALYZER_VERSION);
+            if let Some(payload) = payload {
                 out.insert(
                     node_id.clone(),
                     NodeBm25Stats {

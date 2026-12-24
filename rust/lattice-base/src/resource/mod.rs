@@ -4,6 +4,7 @@ pub mod companion;
 pub mod cpu;
 pub mod eco;
 pub mod engines;
+pub mod kv;
 pub mod ledger;
 pub mod pressure;
 pub mod slots;

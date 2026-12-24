@@ -8,7 +8,7 @@
 
 ## 16.0.0 구현 경계
 
-Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정을 담당합니다. 옵트인 Blender 5.3.1 `.blend` 내보내기는 소유자의 SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, 그리고 `GovernedSandbox`(macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer) OS 강제 격리를 요구하며 네트워크·쓰기·하위 프로세스 위반 시 fail-closed로 즉시 실패합니다. 모델 자산은 명시적 설치와 SHA-256 검증이 필요하며 조회 중 다운로드하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 책임을 명시한 33개 크레이트로 구성됩니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정을 담당합니다. 옵트인 Blender 5.3.1 `.blend` 내보내기는 소유자의 SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, 그리고 `GovernedSandbox`(macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer) OS 강제 격리를 요구하며 네트워크·쓰기·하위 프로세스 위반 시 fail-closed로 즉시 실패합니다. 모델 자산은 명시적 설치와 SHA-256 검증이 필요하며 조회 중 다운로드하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 지원 버전
 
@@ -143,6 +143,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 기본 텔레메트리는 없습니다. 클라우드 모델 호출, 모델 다운로드, Brain Network 피어 교환, 업데이트 확인, 마켓플레이스 새로고침, 동의된 `/setup/install` 패키지 설치는 모두 명시적 설정과 사용자·관리자 실행이 필요합니다.
 
 - **감사 및 제안 기반 클라우드 턴**: 모든 클라우드 턴은 양 모드 모두에서 `sensitive`/`private`/`do_not_share` 노드와 비밀 파일을 차단하고 PII/비밀을 마스킹하며, 상한 토큰 예산과 형태 전용 `cloud_egress` 감사 기록을 남긴 뒤 추출 지식을 `kg_cloud_expansion` 검토함 제안으로 스테이징합니다(`auto_commit` 기본값 `false`). 요청 단위 `network_mode: "local_only"`가 항상 우선합니다.
+- **용도별 규칙(미배포)**: 모든 HTTP 클라이언트는 `lattice-egress`에 용도를 밝힙니다. 규칙을 벗어난 요청과 리디렉션은 연결 전에 거부하며, 리디렉션은 다른 출처로 본문을 옮기지 않습니다.
 - **이중 클라우드 자격 증명**: `api_key`(OpenAI 호환, 무과금 `GET /models` 라이브 프로브)와 `cli_oauth`(중립 임시 디렉터리·120초 타임아웃의 로컬 OAuth `agy`/`grok`)를 지원합니다.
 - **웹 페이지 캡처**: 공인 IP를 해석·고정하고 사설/예약 대역을 거부하며 모든 리다이렉트를 재검사하고 프록시 환경 변수를 무시하며 텍스트 스트림을 4 MiB로 제한합니다.
 
@@ -176,6 +177,8 @@ Lattice AI를 `localhost` 외부에 노출할 경우:
 
 ## 알려진 제한 사항
 
+- 유료 인증서가 없으면 macOS 패키지는 ad-hoc 서명이고 Windows 설치 파일은 서명이 없습니다.
+- 호스트가 실행한 셸 명령과 클라우드 CLI는 스스로 연결을 열며, 위의 HTTP 규칙이 이를 보지 못합니다.
 - 로컬 파일 보안은 사용자의 OS 계정, 디스크 암호화, 백업 정책에 의존합니다.
 - 클라우드 모델 프롬프트는 사용자가 명시적으로 활성화한 뒤 해당 공급자의 정책을 따릅니다.
 - 신뢰된 로컬 관리자는 Lattice AI 외부에서 로컬 파일과 프로세스 메모리를 검사할 수 있습니다.

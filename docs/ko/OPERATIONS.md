@@ -13,6 +13,8 @@
 | `~/.ltcai/users.json` | 사용자 계정 (scrypt 해시 저장) |
 | `~/.ltcai/knowledge_graph.sqlite` | Brain 라이브 스토어 — Knowledge Graph 노드/엣지/청크, 대화 히스토리, 프로비넌스 (`workspace_id` 스코프) |
 | `~/.ltcai/knowledge_graph_blobs/` | 업로드 원본/blob 저장소 |
+| `~/.ltcai/cag.sqlite` | 바뀌지 않은 질문에 다시 쓸 수 있는 답변. 호스트를 멈춘 상태에서 지워도 됨 |
+| `~/.ltcai/backups/pre-upgrade/` | 업그레이드 전에 만든 Brain 저장소의 검증된 사본(최신 세 개) |
 | `~/.ltcai/audit.json` | 감사 로그 (agent 실행, 사용자 변경 등) |
 | `~/.ltcai/chat_history.json` | 레거시 대화 히스토리 — 최초 1회 SQLite로 idempotent 임포트 후 미사용 |
 | `~/ltcai-agent/` | Agent workspace 기본 베이스 경로 — 인증 시 서버 측 `IsolatedRootSpec` 으로 사용자/테넌트/워크스페이스별 격리 |
@@ -208,6 +210,16 @@ pip install --upgrade ltcai
 - `LATTICEAI_MLX_PROMPT_CACHE_BYTES`는 MLX 프롬프트 캐시 예산을 정합니다(`0`이면 끔). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES`는 MLX 메모리 한도를 정합니다.
 - 채팅 요청은 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 검색한 출처는 마지막 사용자 차례에 넣습니다. `LATTICEAI_LEGACY_CHAT_LAYOUT=1`이면 최근 대화와 출처를 다시 시스템 프롬프트에 넣으며, 이 스위치는 한 릴리스 동안 유지합니다.
 - 에이전트 실행 단계는 고정 시스템 메시지 뒤에 이전 단계를 어시스턴트·사용자 메시지로 보내고, `LATTICEAI_AGENT_CONTEXT_CHARS`(기본 24,000)의 75%에 닿으면 오래된 단계를 요약으로 접습니다. `LATTICEAI_LEGACY_AGENT_LAYOUT=1`이면 이전의 미끄러지는 단일 문맥을 보내며, 이 스위치는 한 릴리스 동안 유지합니다. `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1`은 실행 중에만 이전 사용자 지시문과 축약 예산 안에 드는 원래 응답을 보존하는 실험 옵션입니다. 두 옵션을 함께 켜면 이전 배치가 우선합니다.
+
+### 6.9 Brain 저장소 포맷 5와 복구 (미배포)
+
+- 처음 시작할 때 Brain 저장소를 복사하고 사본을 검증한 뒤에만 업그레이드합니다. 사본을 둘 공간이 없으면 저장소를 열지 않습니다. `knowledge_graph.sqlite` 크기 이상의 빈 공간을 확보하세요.
+- `ltcai doctor --backups`는 사본 목록을 보여 줍니다. 호스트를 멈춘 뒤 `ltcai doctor --restore-upgrade latest`를 실행하면 최신 사본으로 되돌립니다.
+- `ltcai doctor --repair`는 손상된 색인을 나열만 합니다. `--apply`를 붙이면 저장소를 따로 복사한 뒤 기록에서 색인을 다시 만듭니다. 기록은 고치지 않으며, 호스트가 실행 중이면 거부합니다.
+- `LATTICEAI_ANSWER_CACHE=0`이면 답변을 다시 쓰지 않습니다. 재사용은 같은 사람, 작업 공간, 권한, 모델, 문맥에서 근거가 있는 기록 질문에만 최대 7일 동안 적용합니다.
+- 모델 공급자, MCP 서버, 워커로 가는 인터넷 주소의 평문 HTTP는 거부합니다. HTTPS를 쓰세요. 루프백과 사설망 주소는 설정이 허용하는 곳에서 계속 쓸 수 있습니다.
+- 관리자·에이전트 동작은 감사 기록이 저장된 뒤에 실행합니다. 감사 대기열이 가득 차면 기록 없이 실행하지 않고 `503`으로 답합니다.
+- 백그라운드 정리는 컴퓨터가 한가하고 전원에 연결됐을 때 합니다. 예약 워크플로는 최대 40초쯤 늦게 시작할 수 있습니다.
 
 ## 7. 공개 서버 체크리스트
 

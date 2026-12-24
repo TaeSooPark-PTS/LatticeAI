@@ -233,6 +233,11 @@ fn scope_expression(table: &str, row: &str) -> String {
     }
 }
 
+/// The statements that record a change of `table`.
+///
+/// Deleting a node, or an edge or passage whose node stays, is a withdrawal. So is an update of
+/// who may see a node. An edge or passage that goes with its node needs no mark of its own: the
+/// node's row names the workspace, which can no longer be looked up from the others.
 fn trigger_definitions(table: &str) -> [(String, String); 3] {
     let old = scope_expression(table, "OLD");
     let new = scope_expression(table, "NEW");
@@ -242,11 +247,16 @@ fn trigger_definitions(table: &str) -> [(String, String); 3] {
     } else {
         "0"
     };
-    let presence = if table == EMBEDDINGS_TABLE { "0" } else { "1" };
+    let withdrawn = match table {
+        "nodes_v2" => "1",
+        "edges_v2" => "EXISTS(SELECT 1 FROM nodes_v2 WHERE id = OLD.source)",
+        "chunks" => "EXISTS(SELECT 1 FROM nodes_v2 WHERE id = OLD.source_node)",
+        _ => "0",
+    };
     [
-        ("ai", "INSERT", new.clone(), new.clone(), presence),
+        ("ai", "INSERT", new.clone(), new.clone(), "0"),
         ("au", "UPDATE", old.clone(), new, visibility),
-        ("ad", "DELETE", old.clone(), old, presence),
+        ("ad", "DELETE", old.clone(), old, withdrawn),
     ]
     .map(|(suffix, operation, before, after, changed)| {
         let name = format!("{TOUCH_TRIGGER_PREFIX}{table}_{suffix}");

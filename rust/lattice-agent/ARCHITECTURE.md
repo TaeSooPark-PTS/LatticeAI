@@ -2,7 +2,7 @@
 
 # `lattice-agent` — the domain map
 
-Five groups in the 28-crate workspace, one rule: **the kernel decides, the surface carries.** Every module
+Five groups in the 33-crate workspace, one rule: **the kernel decides, the surface carries.** Every module
 lives in the group that names what it is for, and every group's `mod.rs` states
 what belongs in it, what must never go in it, and its invariants. Read those
 first — this page is the index, they are the contract.

@@ -30,6 +30,7 @@ pub(crate) mod model;
 mod pieces;
 mod publish;
 mod retrieval;
+mod reuse;
 mod spatial;
 
 use model::run_model_turn;

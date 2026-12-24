@@ -164,6 +164,20 @@ pub const TABLES: &[TableOwnership] = &[
     },
     TableOwnership {
         file: GRAPH_DB,
+        table: "node_terms",
+        owner: Owner::SharedRead,
+        written_by: "lattice-graph-store/src/node_terms.rs",
+        note: "contentless fts5 over the analyzed words of each node, keyed by node_term_docs.doc",
+    },
+    TableOwnership {
+        file: GRAPH_DB,
+        table: "node_term_docs",
+        owner: Owner::SharedRead,
+        written_by: "lattice-graph-store/src/node_terms.rs",
+        note: "maps node_terms rows to nodes and says which analyzer rules indexed them",
+    },
+    TableOwnership {
+        file: GRAPH_DB,
         table: "kgv2_nodes",
         owner: Owner::SharedRead,
         written_by: "lattice-graph-store/src/graph_write/schema.rs",
@@ -285,6 +299,8 @@ pub mod state_files {
     pub const WORKSPACE_SNAPSHOTS: &str = "workspace_snapshots";
     pub const WORKSPACE_EXPORTS: &str = "workspace_exports";
     pub const KNOWLEDGE_GRAPH_BLOBS: &str = "knowledge_graph_blobs";
+    /// Derived data only: never backed up, exported or restored.
+    pub const ANSWER_CACHE: &str = "cag.sqlite";
     pub const DEVICE_IDENTITY: &str = "device_identity.key";
 
     pub const STATE_FILES: &[StateStore] = &[
@@ -382,6 +398,11 @@ pub mod state_files {
             name: KNOWLEDGE_GRAPH_BLOBS,
             owner: Owner::RustPlatform,
             written_by: "lattice-graph-store/src/graph_write/mod.rs",
+        },
+        StateStore {
+            name: ANSWER_CACHE,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-graph-store/src/cag.rs",
         },
         StateStore {
             name: DEVICE_IDENTITY,

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
+use lattice_base::resource::kv::SlotLease;
 use lattice_harness_api::coverage::{CallPath, CoverageSnapshot};
 use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InferenceEvent, InferencePort,
@@ -21,8 +22,9 @@ use super::gateway_wire::{chat_turn, turn_image};
 use super::image;
 use super::mlx::MlxPrompt;
 use super::prompt::apply_stop_strings;
+use super::providers::Endpoint;
 use super::registry::LoadedModel;
-use super::{remote, Generation, ModelRuntime, RuntimeError};
+use super::{remote, Asker, Generation, ModelRuntime, RuntimeError};
 
 pub const RUNTIME_BACKEND: &str = "model-runtime";
 const RECENT_EVENTS: usize = 256;
@@ -170,10 +172,16 @@ impl ModelBackend for RuntimeModelBackend {
 
     fn prewarm<'a>(
         &'a self,
-        _prefix: Vec<lattice_harness_api::model::ChatMessage>,
-        _cache_key: String,
+        prefix: Vec<lattice_harness_api::model::ChatMessage>,
+        cache_key: String,
     ) -> BoxFuture<'a, HarnessResult<PrewarmReport>> {
-        Box::pin(async { Ok(PrewarmReport::default()) })
+        Box::pin(async move {
+            #[cfg(unix)]
+            if let Some((_, LoadedModel::Native(engine))) = self.runtime()?.loaded(None) {
+                return engine.prewarm(&prefix, &cache_key).await;
+            }
+            Ok(PrewarmReport::default())
+        })
     }
 
     fn health<'a>(&'a self) -> BoxFuture<'a, HarnessResult<BackendHealth>> {
@@ -395,6 +403,12 @@ impl ModelRuntime {
         self.resolve(requested).ok().flatten()
     }
 
+    /// A slot of the model server at `endpoint`, if this program runs that server.
+    pub(crate) async fn slot(&self, endpoint: &Endpoint, cache_key: &str) -> Option<SlotLease> {
+        let slots = self.servers().published().slots(&endpoint.base_url)?;
+        Some(slots.lease(cache_key).await)
+    }
+
     pub(crate) async fn dispatch(
         &self,
         request: &GenerationRequest,
@@ -410,7 +424,8 @@ impl ModelRuntime {
             LoadedModel::Remote {
                 model, endpoint, ..
             } => {
-                let text = remote::complete(&self.client, &endpoint, &model, &turn)
+                let lease = self.slot(&endpoint, &request.cache_key).await;
+                let text = remote::complete(&self.client, &endpoint, &model, &turn, lease)
                     .await
                     .map_err(|detail| RuntimeError::new(500, detail))?;
                 Ok(apply_stop_strings(&text, &turn.stop))
@@ -465,7 +480,8 @@ impl ModelRuntime {
             LoadedModel::Remote {
                 model, endpoint, ..
             } => {
-                remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
+                let lease = self.slot(&endpoint, &request.cache_key).await;
+                remote::stream(&self.client, &endpoint, &model, &turn, lease, &mut forward)
                     .await
                     .map_err(|detail| RuntimeError::new(500, detail))?;
                 Ok(collected)
@@ -506,7 +522,7 @@ impl ModelRuntime {
         if let Some(raw) = image {
             attach_image(&mut inference, raw);
         }
-        let ctx = self.scoped_exec_context(Arc::clone(port), scope);
+        let ctx = self.scoped_exec_context(Arc::clone(port), scope, request.asker.as_ref());
         port.infer(&ctx, inference, None)
             .await
             .map(|response| response.text)
@@ -533,7 +549,7 @@ impl ModelRuntime {
         {
             params.stop.clear();
         }
-        let ctx = self.exec_context(Arc::clone(port));
+        let ctx = self.exec_context(Arc::clone(port), request.asker.as_ref());
         let queue = Arc::new(Mutex::new(VecDeque::new()));
         let notify = Arc::new(tokio::sync::Notify::new());
         let stopped = Arc::new(AtomicBool::new(false));
@@ -583,9 +599,10 @@ impl ModelRuntime {
         &self,
         port: Arc<dyn InferencePort>,
         scope: Option<&ExecContext>,
+        asker: Option<&Asker>,
     ) -> ExecContext {
         let Some(parent) = scope else {
-            return self.exec_context(port);
+            return self.exec_context(port, asker);
         };
         let trace: Arc<dyn TraceSink> = self.inference_events.clone();
         let mut ports = Ports {
@@ -616,18 +633,23 @@ impl ModelRuntime {
         )
     }
 
-    fn exec_context(&self, port: Arc<dyn InferencePort>) -> ExecContext {
+    /// A request that names nobody gets a session of its own, so that no other request ever
+    /// continues its prompt.
+    fn exec_context(&self, port: Arc<dyn InferencePort>, asker: Option<&Asker>) -> ExecContext {
         let run = self.inference_runs.fetch_add(1, Ordering::Relaxed) + 1;
         let trace: Arc<dyn TraceSink> = self.inference_events.clone();
         ExecContext::new(ExecContextInit {
             ids: ExecIds {
                 run_id: RunId::new(format!("{RUNTIME_BACKEND}-{run}")),
-                session_id: RUNTIME_BACKEND.into(),
+                session_id: asker.map_or_else(
+                    || format!("{RUNTIME_BACKEND}-{run}"),
+                    |asker| asker.person.clone(),
+                ),
                 label: RUNTIME_BACKEND.into(),
             },
             principal: Principal::local_owner(),
             workspace: WorkspaceScope {
-                workspace_id: "personal".into(),
+                workspace_id: asker.map_or("personal", |asker| &asker.workspace).into(),
                 root: None,
             },
             priority: Priority::Interactive,

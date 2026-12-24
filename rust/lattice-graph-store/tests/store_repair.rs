@@ -1,6 +1,9 @@
 use std::path::Path;
+use std::sync::Arc;
 
+use lattice_base::store::Store;
 use lattice_graph_store::graph_integrity::repair_store;
+use lattice_graph_store::graph_write::GraphWriter;
 use rusqlite::Connection;
 
 fn fixture(dir: &Path) -> std::path::PathBuf {
@@ -58,6 +61,35 @@ fn lost_word_index_rows_come_back_and_the_store_before_is_kept() {
         nodes
     );
     assert!(report.backup.unwrap().is_file());
+    let again = repair_store(&db, true).unwrap();
+    assert!(!again.applied && !again.has_work(), "{again:?}");
+}
+
+#[test]
+fn a_damaged_analyzed_word_index_is_built_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = fixture(dir.path());
+    let open = || {
+        let store = Arc::new(Store::open(&db).unwrap());
+        GraphWriter::open(store, dir.path().join("blobs")).unwrap()
+    };
+    let waiting = "SELECT COUNT(*) FROM node_term_docs WHERE rules = 0";
+    drop(open());
+    let nodes = count(&db, "SELECT COUNT(*) FROM nodes");
+    assert_eq!(count(&db, waiting), 0);
+    Connection::open(&db)
+        .unwrap()
+        .execute_batch("DELETE FROM node_terms_data WHERE id > 10")
+        .unwrap();
+
+    let report = repair_store(&db, true).unwrap();
+    assert!(report.applied && report.sound(), "{report:?}");
+    assert!(report.damage.word_indexes.contains("node_terms"));
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM nodes"), nodes);
+
+    drop(open());
+    assert_eq!(count(&db, waiting), 0);
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM node_term_docs"), nodes);
     let again = repair_store(&db, true).unwrap();
     assert!(!again.applied && !again.has_work(), "{again:?}");
 }

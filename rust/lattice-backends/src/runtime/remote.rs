@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use lattice_base::resource::kv::SlotLease;
 use lattice_harness_api::model::SamplingParams;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -77,6 +78,15 @@ pub fn chat_body(model: &str, turn: &ChatTurn, stream: bool) -> Value {
     body
 }
 
+/// Names the server's slot that was set aside for this request.
+fn on_slot(mut body: Value, lease: Option<&SlotLease>) -> Value {
+    if let Some(slot) = lease.map(SlotLease::granted) {
+        body["id_slot"] = json!(slot.id);
+        body["cache_prompt"] = json!(slot.cache_prompt);
+    }
+    body
+}
+
 pub fn error_hint(endpoint: &Endpoint, raw: &str) -> String {
     if endpoint.provider != "lmstudio" {
         return raw.to_string();
@@ -142,8 +152,13 @@ pub async fn complete(
     endpoint: &Endpoint,
     model: &str,
     turn: &ChatTurn,
+    mut lease: Option<SlotLease>,
 ) -> Result<String, String> {
-    let response = send(client, endpoint, &chat_body(model, turn, false)).await?;
+    let body = on_slot(chat_body(model, turn, false), lease.as_ref());
+    let response = send(client, endpoint, &body).await?;
+    if let Some(lease) = &mut lease {
+        lease.accepted();
+    }
     let value: Value = response
         .json()
         .await
@@ -173,9 +188,14 @@ pub async fn stream(
     endpoint: &Endpoint,
     model: &str,
     turn: &ChatTurn,
+    mut lease: Option<SlotLease>,
     mut on_delta: impl FnMut(String) -> bool,
 ) -> Result<(), String> {
-    let mut response = send(client, endpoint, &chat_body(model, turn, true)).await?;
+    let body = on_slot(chat_body(model, turn, true), lease.as_ref());
+    let mut response = send(client, endpoint, &body).await?;
+    if let Some(lease) = &mut lease {
+        lease.accepted();
+    }
     let mut buffer = LineBuffer::new();
     loop {
         let chunk = response
@@ -283,13 +303,13 @@ mod tests {
         .build()
         .expect("client");
         assert_eq!(
-            complete(&client, &endpoint, "m1", &turn())
+            complete(&client, &endpoint, "m1", &turn(), None)
                 .await
                 .expect("complete"),
             "echo:m1"
         );
         let mut text = String::new();
-        stream(&client, &endpoint, "m1", &turn(), |delta| {
+        stream(&client, &endpoint, "m1", &turn(), None, |delta| {
             text.push_str(&delta);
             true
         })
@@ -300,7 +320,7 @@ mod tests {
             base_url: "http://127.0.0.1:9/v1".into(),
             ..endpoint
         };
-        let error = complete(&client, &offline, "m", &turn())
+        let error = complete(&client, &offline, "m", &turn(), None)
             .await
             .expect_err("offline");
         assert!(error.starts_with("LM Studio 연결 실패"));

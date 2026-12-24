@@ -1,5 +1,6 @@
 #![allow(clippy::needless_lifetimes, clippy::result_large_err)]
 
+pub mod answer_cache;
 pub mod brain_api;
 pub mod chronicle_api;
 pub mod collections_api;

@@ -6,6 +6,18 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [Unreleased]
+
+- **Workspace layout**: 33 crates. `lattice-store-api` and `lattice-graph-store` take over the graph's storage from `lattice-knowledge`, `lattice-egress` builds every HTTP client, and `lattice-control-core` with `lattice-desktop-macos` split the desktop control process. `cargo xtask layers` also checks which heavy crates each program may link.
+- **Store safety**: format 5 with a commit log. An older store is copied and verified before the upgrade. `ltcai doctor` can list and restore those copies and rebuild damaged indexes. SQLite older than 3.51.3 is refused.
+- **Search**: vector indexes are built and caught up in the background, new chunks are searchable at once, and keyword, vector and graph channels run in parallel. Korean words match across particles, endings and compound nouns.
+- **Documents and answers**: tables keep merged cells and header paths. Wrong calculations in chat and agent answers are marked with the corrected value before they are shown.
+- **Models**: a stopped model server restarts at the next request. Prompts continue from a per-person slot. Grounded record questions can reuse an unchanged answer (`LATTICEAI_ANSWER_CACHE=0` turns this off). Memory pressure frees models in steps and confirms each one.
+- **Energy**: background work shares one timer grid, waits for a quiet computer on mains power, and puts idle models away.
+- **Trust**: outbound requests follow a rule per purpose, plain HTTP to Internet hosts is refused for providers, MCP and the worker, and audit records of admin, agent and process messages join one hash chain that is written before the action runs.
+- **Desktop control**: capture and input run in a separate process. Parts that need a real Mac or Windows PC are compiled but not yet checked on one.
+- **Fixed**: restoring an archive that holds the workspace state view no longer fails, approximate search covers more than the newest 10,000 rows, and a long Korean run without spaces no longer stalls a question.
+
 ## [16.0.0] - 2026-12-20
 
 - **Spatial Intelligence Studio & 3D Blender 5.3.1 Pipeline**: added 7 deterministic Blender 5.3.1 procedural PBR `.glb` assets (`scripts/blender/` -> `frontend/src/assets/spatial/`, 588 KiB total), strict `.glb`/`.gltf` MIME serving in `lattice-platform`, deterministic 3D `graph_layout` + `snapshot_id`/`community_index` in `lattice-search` and `lattice-retrieval`, additive trigger-free SQLite spatial tables (`spatial_bookmarks`, `spatial_export_jobs`, deterministic `graph_revision`) in `lattice-knowledge` with `.latticebrain` portability parity, pure-Rust glTF 2.0 Binary exporter in `lattice-render::spatial::glb`, 12 `/api/spatial/*` endpoints with SHA-256 TOFU-pinned governed OS-sandboxed Blender 5.3.1 `.blend` exports in `lattice-host::gateway::spatial`, and live `event: retrieval_edges` SSE tracing in `lattice-chat::pipeline::spatial`.

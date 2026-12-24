@@ -118,10 +118,40 @@ fn one_transaction_appends_one_row_with_every_scope() {
     assert_eq!([entries[0].seq, entries[1].seq], [start + 1, start + 2]);
     assert!(entries[0].affects("w1") && entries[0].affects("w2"));
     assert!(entries[1].affects("w1") && !entries[1].affects("w2"));
-    assert!(entries[0]
+    assert!(!entries[0]
         .effects
         .iter()
         .any(|touch| touch.visibility_changed));
+}
+
+#[test]
+fn a_deletion_names_the_workspace_it_withdrew_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = sealed_store(&dir.path().join("graph.sqlite"));
+    let withdrawn_by = |sql: &str| {
+        let before = epoch(&writer).seq;
+        writer.write_txn(|txn| Ok(txn.execute_batch(sql)?)).unwrap();
+        writer
+            .store()
+            .with_read_conn(|conn| read_outbox(conn, before, 10))
+            .unwrap()
+            .into_iter()
+            .flat_map(|entry| entry.effects)
+            .filter(|touch| touch.visibility_changed)
+            .map(|touch| (touch.kind, touch.scope))
+            .collect::<Vec<_>>()
+    };
+    let named = |table: &str| vec![(table.to_string(), "w1".to_string())];
+    assert_eq!(
+        withdrawn_by("DELETE FROM vector_embeddings; DELETE FROM ingestion_provenance"),
+        []
+    );
+    assert_eq!(withdrawn_by("DELETE FROM chunks"), named("chunks"));
+    assert_eq!(withdrawn_by("DELETE FROM edges_v2"), named("edges_v2"));
+    assert_eq!(
+        withdrawn_by("DELETE FROM nodes_v2 WHERE id='n'"),
+        named("nodes_v2")
+    );
 }
 
 #[test]

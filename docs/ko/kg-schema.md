@@ -7,7 +7,9 @@
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
 구현: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
 
-> **16.0.0 공간 스튜디오 원장**: 롤백 안전성을 위해 `KG_DB_FORMAT_VERSION`은 `4`를 유지합니다. 트리거 없는 두 추가형 로컬 테이블(`spatial_bookmarks` 소프트 삭제 지원, `spatial_export_jobs` 멱등 키 고유 인덱스)이 3D 카메라 북마크와 `.glb`/`.blend` 내보내기 상태를 저장하며, 결정적 `graph_revision(conn)` 해시와 `.latticebrain` 아카이브 원장 집계에 포함됩니다.
+> **16.0.0 공간 스튜디오 원장**: 16.0.0은 `KG_DB_FORMAT_VERSION`을 `4`로 유지했습니다. 트리거 없는 두 추가형 로컬 테이블(`spatial_bookmarks` 소프트 삭제 지원, `spatial_export_jobs` 멱등 키 고유 인덱스)이 3D 카메라 북마크와 `.glb`/`.blend` 내보내기 상태를 저장하며, 결정적 `graph_revision(conn)` 해시와 `.latticebrain` 아카이브 원장 집계에 포함됩니다.
+>
+> **미배포, 포맷 5**: 계보 ID가 있는 커밋 로그, 범위별 시계와 아웃박스, 한국어 용어 색인, 범위 철회 기록을 더합니다. 스키마는 `lattice-graph-store`가 소유합니다. 업그레이드 전에 호스트가 검증한 사본을 `backups/pre-upgrade/`에 만들고 최신 세 개를 보관합니다. 업그레이드한 저장소는 16.0.0에서 열 수 없으므로, 되돌리려면 사본을 복원하세요.
 
 ---
 

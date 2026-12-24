@@ -34,6 +34,8 @@ use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{CoreError, Store};
 use rusqlite::{Transaction, TransactionBehavior};
 
+use crate::node_terms;
+
 pub use clock::{Clock, FrozenClock, SystemClock};
 pub use outbox::{
     capture_fence, migrate_ladder, prune_expired_outbox, prune_outbox, read_epoch, read_lineage,
@@ -168,6 +170,7 @@ impl GraphWriter {
             let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let backup = upgrade::set_aside(&txn)?;
             schema::bootstrap(&txn, &now)?;
+            node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
             let lineage = read_lineage(&txn)?;
             txn.commit()?;
             if let Some(backup) = backup {
@@ -181,6 +184,7 @@ impl GraphWriter {
     ///
     /// Prefer this to `store().with_write_txn`: the pool opens unregistered connections after
     /// maintenance, and this registers them and migrates a store that was restored underneath.
+    /// When this returns, prompts cached from anything the commit withdrew can no longer be used.
     pub fn write_txn<T, F>(&self, work: F) -> Result<T, CoreError>
     where
         F: FnOnce(&Transaction<'_>) -> Result<T, CoreError>,
@@ -198,7 +202,11 @@ impl GraphWriter {
                 None => None,
             };
             let value = work(&txn)?;
+            node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
             txn.commit()?;
+            if crate::withdrawals::retire_withdrawn(conn).is_err() {
+                lattice_base::runtime::epoch::retire_every_workspace();
+            }
             if let Some(backup) = backup {
                 backup.keep(lineage);
             }

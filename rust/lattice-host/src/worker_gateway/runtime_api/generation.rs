@@ -55,6 +55,7 @@ pub(super) async fn agent_llm(
         document: body.mode.as_deref() == Some("document"),
         sampling: None,
         context_in_turn: false,
+        asker: None,
     }
     .with_turns(body.history);
     match state.models.generate(&request).await {
@@ -86,6 +87,8 @@ pub(super) struct StreamLlmBody {
     messages: Vec<lattice_backends::runtime::remote::WireMessage>,
     #[serde(default)]
     layout: Option<String>,
+    #[serde(default)]
+    asker: Option<lattice_backends::runtime::Asker>,
 }
 
 fn stream_generation(body: StreamLlmBody) -> Generation {
@@ -110,6 +113,7 @@ fn stream_generation(body: StreamLlmBody) -> Generation {
         document,
         sampling: None,
         context_in_turn,
+        asker: body.asker,
     }
 }
 
@@ -266,6 +270,12 @@ mod tests {
         assert!(document.messages.is_empty());
         let legacy = parse(json!({"message": "q2", "context": "[1] doc"}));
         assert!(!legacy.context_in_turn);
+        assert_eq!(legacy.asker, None);
+        let asked = parse(json!({
+            "message": "q",
+            "asker": {"workspace": "team", "person": "ann@example.com"},
+        }));
+        assert_eq!(asked.asker.expect("asker").person, "ann@example.com");
         assert!(legacy.messages.is_empty());
     }
 }

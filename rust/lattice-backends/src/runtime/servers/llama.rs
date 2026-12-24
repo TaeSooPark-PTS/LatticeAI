@@ -24,6 +24,7 @@ use crate::runtime::llama_server::{
     LOG_CAP_BYTES,
 };
 use crate::runtime::providers::EnvLookup;
+use lattice_base::resource::kv::{EngineIdentity, ServerSlots};
 use lattice_base::resource::{DraftGain, EcoScheduler};
 use lattice_model_manifest as manifest;
 
@@ -38,9 +39,15 @@ const ERROR_TAIL_BYTES: usize = 4096;
 
 type EnvPairs = Vec<(String, String)>;
 
+#[derive(Default)]
+struct PublishedEntry {
+    values: EnvPairs,
+    slots: Option<ServerSlots>,
+}
+
 #[derive(Clone, Default)]
 pub struct PublishedEndpoints {
-    entries: Arc<RwLock<BTreeMap<String, EnvPairs>>>,
+    entries: Arc<RwLock<BTreeMap<String, PublishedEntry>>>,
 }
 
 impl PublishedEndpoints {
@@ -51,16 +58,33 @@ impl PublishedEndpoints {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         entries
             .values()
-            .flatten()
+            .flat_map(|entry| &entry.values)
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.clone())
     }
 
+    /// The slots of the server that answers at `base_url`, when this program started that server
+    /// and so knows how many it has.
+    pub fn slots(&self, base_url: &str) -> Option<ServerSlots> {
+        let entries = self
+            .entries
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        entries
+            .values()
+            .find(|entry| entry.values.iter().any(|(_, value)| value == base_url))
+            .and_then(|entry| entry.slots.clone())
+    }
+
     pub fn publish(&self, label: &str, values: EnvPairs) {
+        self.publish_with_slots(label, values, None);
+    }
+
+    pub fn publish_with_slots(&self, label: &str, values: EnvPairs, slots: Option<ServerSlots>) {
         self.entries
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(label.to_string(), values);
+            .insert(label.to_string(), PublishedEntry { values, slots });
     }
 
     pub fn withdraw(&self, label: &str) {
@@ -362,6 +386,25 @@ fn speculative_report(plan: &LlamaServerPlan, compiled: &CompiledArgs) -> Value 
     })
 }
 
+/// The slots to hand out, unless the number that the server runs with is its own choice.
+fn server_slots(
+    plan: &LlamaServerPlan,
+    compiled: &CompiledArgs,
+    build: &str,
+) -> Option<ServerSlots> {
+    let count = plan.parallel?;
+    if compiled
+        .dropped
+        .iter()
+        .any(|dropped| dropped.option == "parallel")
+    {
+        return None;
+    }
+    let format = format!("{:?}/{:?}/{build}", plan.cache_type_k, plan.cache_type_v);
+    let engine = EngineIdentity::new(&plan.alias, "gguf", "gguf", &format);
+    Some(ServerSlots::new(engine, usize::try_from(count).ok()?))
+}
+
 fn compile_for(
     plan: &LlamaServerPlan,
     features: &ServerFeatures,
@@ -561,12 +604,13 @@ impl ServerManager {
                     .unwrap_or(MultimodalStatus::Ready);
             }
         }
-        self.published.publish(
+        self.published.publish_with_slots(
             LABEL,
             vec![
                 (BASE_URL_ENV.to_string(), format!("{origin}/v1")),
                 (API_KEY_ENV.to_string(), key),
             ],
+            server_slots(&plan, &compiled, &binary.facts.build),
         );
         Ok(json!({
             "engine": binary.provenance,
@@ -643,5 +687,42 @@ impl ServerManager {
             }
             tokio::time::sleep(READY_POLL).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slots_are_handed_out_only_when_their_number_is_known() {
+        let mut plan = LlamaServerPlan::from_environment(
+            PathBuf::from("m.gguf"),
+            "m",
+            None,
+            16.0,
+            1,
+            &|_: &str| None,
+        );
+        let mut compiled = CompiledArgs {
+            args: Vec::new(),
+            dropped: Vec::new(),
+        };
+        assert_eq!(server_slots(&plan, &compiled, "b1"), None);
+        plan.parallel = Some(2);
+        let slots = server_slots(&plan, &compiled, "b1");
+        let published = PublishedEndpoints::default();
+        let url = "http://127.0.0.1:9/v1";
+        let values = vec![(BASE_URL_ENV.to_string(), url.to_string())];
+        published.publish_with_slots(LABEL, values.clone(), slots.clone());
+        assert!(slots.is_some() && published.slots(url) == slots);
+        assert_eq!(published.slots("http://127.0.0.1:8/v1"), None);
+        published.publish(LABEL, values);
+        assert_eq!(published.slots(url), None);
+        compiled.dropped.push(llama_server::args::DroppedOption {
+            option: "parallel".into(),
+            reason: "not supported by this build".into(),
+        });
+        assert_eq!(server_slots(&plan, &compiled, "b1"), None);
     }
 }

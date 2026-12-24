@@ -272,6 +272,10 @@ pub fn rebuild_derived(
     }
     let txn = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     for name in &damage.word_indexes {
+        if name == crate::node_terms::TERMS_TABLE {
+            crate::node_terms::start_over(&txn)?;
+            continue;
+        }
         let name = quoted(name);
         txn.execute_batch(&format!("INSERT INTO {name}({name}) VALUES('rebuild')"))?;
     }

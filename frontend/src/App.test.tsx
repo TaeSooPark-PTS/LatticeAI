@@ -410,6 +410,19 @@ describe("shell chrome", () => {
     expect(document.activeElement?.id).toBe("brain-main-content");
   });
 
+  it("puts an open menu away when the skip link is used", async () => {
+    renderApp("#/capture");
+    await screen.findByTestId("page-capture");
+    const triggers = screen.getAllByRole("button", { name: "Open menu" });
+    fireEvent.click(triggers[triggers.length - 1]!);
+    await screen.findByRole("dialog");
+
+    fireEvent.click(screen.getByText("Skip to content"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.id).toBe("brain-main-content");
+  });
+
   it("flips the appearance both ways from the topbar", async () => {
     renderApp("#/brain");
     await screen.findByTestId("page-brain-home");

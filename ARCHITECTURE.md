@@ -6,13 +6,13 @@ Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio (including the Three.js PBR 3D Knowledge Explorer and Blender-authored `.glb` spatial assets) and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, spatial bookmarks and export ledgers, source metadata, and conversation state. The host runs local `llama.cpp` inference natively and can start a Python worker on loopback for optional Apple Silicon MLX compute.
 
-For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**28-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
+For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**33-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 28 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+The Rust workspace contains 33 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
 
-Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4`; `spatial_bookmarks` and `spatial_export_jobs` are strictly additive and trigger-free (using deterministic `graph_revision(conn)`), preserving `.latticebrain` archive restore compatibility. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Brain store is at `KG_DB_FORMAT_VERSION = 5` (unreleased; 16.0.0 ships format 4). An older store is copied and the copy verified before it is upgraded, and it is not opened without that copy. `spatial_bookmarks` and `spatial_export_jobs` are strictly additive and trigger-free (using deterministic `graph_revision(conn)`), preserving `.latticebrain` archive restore compatibility. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Follow a file through the system
 
@@ -50,12 +50,13 @@ flowchart LR
 | Parsing, chunking, folder watching, and incremental sync | [`lattice-ingest-pipeline`](rust/lattice-ingest-pipeline/) |
 | Search engines: BM25F, native HNSW, vector, hybrid, temporal ranking, reranking, grounding, context assembly and RAG evaluation | [`lattice-search`](rust/lattice-search/) |
 | Search, memory, brain, and knowledge-graph HTTP surfaces and chat | [`lattice-retrieval`](rust/lattice-retrieval/) · [`lattice-chat`](rust/lattice-chat/) |
-| Graph writes, storage, or indexing jobs | [`lattice-knowledge`](rust/lattice-knowledge/) · [`lattice_ingest::jobs`](rust/lattice-ingest/src/jobs/) |
+| Graph writes, storage, or indexing jobs | [`lattice-graph-store`](rust/lattice-graph-store/) · [`lattice-store-api`](rust/lattice-store-api/) · [`lattice_ingest::jobs`](rust/lattice-ingest/src/jobs/) |
 | Agent execution and durable workflows | [`lattice-agent` map](rust/lattice-agent/ARCHITECTURE.md) |
 | Harness contracts, the inference gateway, and execution orchestration | [`lattice-harness-api`](rust/lattice-harness-api/) · [`lattice-harness`](rust/lattice-harness/) |
 | Native engine sidecar protocol, sequences, sampler, and expert cache | [`lattice-engine`](rust/lattice-engine/) |
-| Memory ledger, pressure ladder, CPU governor, and engine slots | [`lattice-base`](rust/lattice-base/) |
-| Storage, inference clients, IPC contracts, text processing and code parsing | [`lattice-base`](rust/lattice-base/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-text`](rust/lattice-text/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
+| Memory ledger, pressure ladder, energy scheduler, CPU governor, and engine slots | [`lattice-base`](rust/lattice-base/) |
+| Outbound HTTP clients and their allow rules | [`lattice-egress`](rust/lattice-egress/) |
+| SQLite pools, IPC contracts, text processing and code parsing | [`lattice-base`](rust/lattice-base/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-text`](rust/lattice-text/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
 | ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
 | Workspace features, proposals, tools, or model setup | [`lattice-platform-agent` map](rust/lattice-platform-agent/ARCHITECTURE.md) · [Workspace, admin, archives, sharing and shared state](rust/lattice-platform/ARCHITECTURE.md) |
 | Hardware facts or deterministic benchmarks | [`lattice-sys`](rust/lattice-sys/) · [`lattice-bench`](rust/lattice-bench/) |
@@ -63,7 +64,7 @@ flowchart LR
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`lattice-backends`](rust/lattice-backends/src/runtime/) |
 | A client outside Web Studio | [Desktop shell](src-tauri/) · [VS Code](vscode-extension/) · [Browser capture](browser-extension/) |
 
-[28-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
+[33-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
 
 ## Inference ownership and cancellation
 

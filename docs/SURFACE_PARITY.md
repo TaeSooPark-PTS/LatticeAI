@@ -7,13 +7,13 @@
 > Updated: v9.9.7 — closed **every** remaining `✖` gap in the table.
 > Updated: **v10.4.0 — closed every remaining `◐` (partial) entry.** No `◐` remains in the matrix.
 > Updated: **v15.4.0 — the retired Telegram bot column is replaced by the CLI (`ltcai`) and MCP (`POST /mcp`, `ltcai mcp-stdio`) surfaces that ship today, and taught task skills join MCP.**
-> Updated: **v16.0.0 — Spatial Intelligence Studio**: full 10-screen UI/UX overhaul, Three.js PBR 3D Explorer with 7 Blender 5.3.1 `.glb` assets, 12 `/api/spatial/*` routes with pure-Rust `.glb` and governed OS-sandboxed Blender `.blend` exports, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, live `event: retrieval_edges` SSE, 100% backend-to-frontend parity, and the 28-crate ownership & change-impact map (`docs/CRATE_MAP.md`).
+> Updated: **v16.0.0 — Spatial Intelligence Studio**: full 10-screen UI/UX overhaul, Three.js PBR 3D Explorer with 7 Blender 5.3.1 `.glb` assets, 12 `/api/spatial/*` routes with pure-Rust `.glb` and governed OS-sandboxed Blender `.blend` exports, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, live `event: retrieval_edges` SSE, 100% backend-to-frontend parity, and the 33-crate ownership & change-impact map (`docs/CRATE_MAP.md`).
 > Purpose: **honestly** record how much of the Brain contract each surface provides.
 > This is the reference contract preventing "a different Lattice per app" without overstating capabilities.
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 28 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. Every backend route and SSE event has a live Web Studio consumer, and every frontend request matches an OpenAPI-pinned backend contract. Existing Brain data stays on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 33 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. Every backend route and SSE event has a live Web Studio consumer, and every frontend request matches an OpenAPI-pinned backend contract. The unreleased 16.1.0 line moves the Brain store to `KG_DB_FORMAT_VERSION = 5` and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Quote comparison and access boundaries
 

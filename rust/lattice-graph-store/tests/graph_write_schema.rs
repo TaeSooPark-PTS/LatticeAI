@@ -34,6 +34,12 @@ fn seal_object(name: &str) -> bool {
     name == "graph_outbox" || name.starts_with("lattice_touch_")
 }
 
+fn word_index_object(name: &str) -> bool {
+    ["node_term", "idx_node_term", "sqlite_autoindex_node_term"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
 fn without_additive_objects(schema: &Value) -> Value {
     let mut trimmed = schema.clone();
     if let Some(objects) = trimmed["objects"].as_array_mut() {
@@ -41,6 +47,7 @@ fn without_additive_objects(schema: &Value) -> Value {
             let name = object["name"].as_str().unwrap_or("");
             !spatial_object(name)
                 && !seal_object(name)
+                && !word_index_object(name)
                 && !is_same_document_index(name)
                 && !lattice_base::store::schema_v15::is_v15_object(name)
         });
@@ -129,6 +136,7 @@ fn a_fresh_rust_install_creates_the_schema_python_emits() {
         let name = object["name"].as_str().expect("a name");
         if spatial_object(name)
             || seal_object(name)
+            || word_index_object(name)
             || is_platform_conversation_object(name)
             || is_same_document_index(name)
             || lattice_base::store::schema_v15::is_v15_object(name)
