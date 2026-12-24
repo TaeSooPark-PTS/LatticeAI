@@ -1,0 +1,5 @@
+r.rb:1:in `/': divided by 0 (ZeroDivisionError)
+	from r.rb:1:in `block in total'
+	from r.rb:1:in `sum'
+	from r.rb:1:in `total'
+	from r.rb:2:in `<main>'

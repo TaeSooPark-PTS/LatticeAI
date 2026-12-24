@@ -1,0 +1,16 @@
+{
+ "action": "run",
+ "input": {
+  "python": "/없는/폴더"
+ },
+ "files": [
+  {
+   "slot": "notebook",
+   "path": "sales.ipynb",
+   "media_type": "application/x-ipynb+json"
+  }
+ ],
+ "expect": {
+  "error": "invalid_input"
+ }
+}

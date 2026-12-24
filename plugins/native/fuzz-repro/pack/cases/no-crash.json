@@ -1,0 +1,24 @@
+{
+  "action": "minimize",
+  "input": {},
+  "files": [
+    {
+      "slot": "target",
+      "path": "shop.py",
+      "media_type": "text/x-python"
+    },
+    {
+      "slot": "support",
+      "path": "tax.py",
+      "media_type": "text/x-python"
+    },
+    {
+      "slot": "input",
+      "path": "fine.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "error": "not_found"
+  }
+}

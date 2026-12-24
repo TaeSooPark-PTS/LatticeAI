@@ -1,0 +1,19 @@
+{
+  "action": "reproduce",
+  "input": {},
+  "files": [
+    {
+      "slot": "target",
+      "path": "order.json.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "input",
+      "path": "fine.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "error": "unsupported"
+  }
+}

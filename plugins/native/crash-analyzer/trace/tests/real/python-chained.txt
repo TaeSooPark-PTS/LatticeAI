@@ -1,0 +1,24 @@
+Traceback (most recent call last):
+  File "/home/minji/shop/c.py", line 7, in load
+    return json.loads(text)
+           ~~~~~~~~~~^^^^^^
+  File "/usr/lib/python3.13/json/__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/json/decoder.py", line 361, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ~~~~~~~~~~~~~~^^^^^^^^
+json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/minji/shop/c.py", line 10, in <module>
+    if sys.argv[1] == "chain": load("{bad")
+                               ~~~~^^^^^^^^
+  File "/home/minji/shop/c.py", line 9, in load
+    raise RuntimeError("설정을 읽지 못했습니다") from error
+RuntimeError: 설정을 읽지 못했습니다

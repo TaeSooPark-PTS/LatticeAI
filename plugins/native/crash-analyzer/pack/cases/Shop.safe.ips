@@ -1,0 +1,104 @@
+{"app_name":"Shop","app_version":"1.4.0","bug_type":"309","build_version":"88","bundleID":"kr.co.example.shop","is_first_party":0,"name":"Shop","os_version":"macOS 26.2 (25C56)","platform":1,"timestamp":"2026-12-24 10:12:07.00 +0900"}
+{
+  "asi": {
+    "Shop": [
+      "order of [masked person] [masked email] [masked phone] failed, db_password=[masked secret]"
+    ]
+  },
+  "bundleInfo": {
+    "CFBundleIdentifier": "kr.co.example.shop",
+    "CFBundleShortVersionString": "1.4.0",
+    "CFBundleVersion": "88"
+  },
+  "captureTime": "2026-12-24 10:12:06.7712 +0900",
+  "cpuType": "ARM-64",
+  "exception": {
+    "codes": "0x0000000000000001, 0x0000000000000000",
+    "rawCodes": [
+      1,
+      0
+    ],
+    "signal": "SIGSEGV",
+    "subtype": "KERN_INVALID_ADDRESS at 0x0000000000000000",
+    "type": "EXC_BAD_ACCESS"
+  },
+  "faultingThread": 0,
+  "modelCode": "Mac16,8",
+  "osVersion": {
+    "build": "25C56",
+    "releaseType": "User",
+    "train": "macOS 26.2"
+  },
+  "procName": "Shop",
+  "procPath": "/Users/[masked person]/Applications/Shop.app/Contents/MacOS/Shop",
+  "procRole": "Foreground",
+  "termination": {
+    "byPid": 4242,
+    "byProc": "exc handler",
+    "code": 11,
+    "flags": 0,
+    "indicator": "Segmentation fault: 11",
+    "namespace": "SIGNAL"
+  },
+  "threads": [
+    {
+      "frames": [
+        {
+          "imageIndex": 0,
+          "imageOffset": 1352
+        },
+        {
+          "imageIndex": 0,
+          "imageOffset": 1468
+        },
+        {
+          "imageIndex": 0,
+          "imageOffset": 1604
+        },
+        {
+          "imageIndex": 1,
+          "imageOffset": 16728,
+          "symbol": "start",
+          "symbolLocation": 7184
+        }
+      ],
+      "id": 77120,
+      "queue": "com.apple.main-thread",
+      "triggered": true
+    },
+    {
+      "frames": [
+        {
+          "imageIndex": 1,
+          "imageOffset": 16480,
+          "symbol": "__psynch_cvwait",
+          "symbolLocation": 8
+        }
+      ],
+      "id": 77131,
+      "name": "upload [masked email]"
+    }
+  ],
+  "translated": false,
+  "usedImages": [
+    {
+      "arch": "arm64",
+      "base": 4372561920,
+      "name": "Shop",
+      "path": "/Users/[masked person]/Applications/Shop.app/Contents/MacOS/Shop",
+      "size": 6024,
+      "source": "P",
+      "uuid": "e1477f5a-812c-303b-a636-7579b919075c"
+    },
+    {
+      "arch": "arm64e",
+      "base": 6614089728,
+      "name": "dyld",
+      "path": "/usr/lib/dyld",
+      "size": 647168,
+      "source": "P",
+      "uuid": "3247e185-ced2-36ff-9e29-47a77c23e004"
+    }
+  ],
+  "version": 2
+}

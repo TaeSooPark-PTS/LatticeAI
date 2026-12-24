@@ -1,0 +1,110 @@
+{
+  "action": "capture",
+  "input": {},
+  "files": [
+    {
+      "slot": "program",
+      "path": "salary.py",
+      "media_type": "text/x-python"
+    }
+  ],
+  "expect": {
+    "output": {
+      "end": {
+        "detail": "ValueError: '기획팀에 사람이 없습니다'",
+        "reason": "exception",
+        "state": "stopped"
+      },
+      "masked": {
+        "secret": 2
+      },
+      "output": "개발팀: 300, 13\n",
+      "output_cut": false,
+      "stops": [
+        {
+          "detail": "ValueError: '기획팀에 사람이 없습니다'",
+          "reason": "exception",
+          "state": "stopped",
+          "threads": [
+            {
+              "frames": [
+                {
+                  "code": [
+                    {
+                      "line": 2,
+                      "text": "    api_key = [masked secret]"
+                    },
+                    {
+                      "line": 3,
+                      "text": "    if people == 0:"
+                    },
+                    {
+                      "line": 4,
+                      "text": "        raise ValueError(f\"{name}에 사람이 없습니다\")"
+                    },
+                    {
+                      "line": 5,
+                      "text": "    each = total // people"
+                    },
+                    {
+                      "line": 6,
+                      "text": "    return f\"{name}: {each}, {len(api_key)}\""
+                    }
+                  ],
+                  "file": "salary.py",
+                  "function": "share",
+                  "line": 4,
+                  "variables": [
+                    {
+                      "name": "name",
+                      "type": "str",
+                      "value": "'기획팀'"
+                    },
+                    {
+                      "name": "total",
+                      "type": "int",
+                      "value": "500"
+                    },
+                    {
+                      "name": "people",
+                      "type": "int",
+                      "value": "0"
+                    },
+                    {
+                      "name": "api_key",
+                      "type": "str",
+                      "value": "[masked secret]"
+                    }
+                  ]
+                },
+                {
+                  "code": [
+                    {
+                      "line": 8,
+                      "text": ""
+                    },
+                    {
+                      "line": 9,
+                      "text": "print(share(\"개발팀\", 900, 3))"
+                    },
+                    {
+                      "line": 10,
+                      "text": "print(share(\"기획팀\", 500, 0))"
+                    }
+                  ],
+                  "file": "salary.py",
+                  "function": "<module>",
+                  "line": 10
+                }
+              ],
+              "id": 1,
+              "name": "MainThread",
+              "stopped": true
+            }
+          ]
+        }
+      ],
+      "timed_out": false
+    }
+  }
+}

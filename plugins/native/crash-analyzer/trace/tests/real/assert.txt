@@ -1,0 +1,1 @@
+plain: a.c:8: main: Assertion `c == 9 && "합계"' failed.

@@ -1,0 +1,18 @@
+{
+ "action": "verify",
+ "input": {
+  "limits": {
+   "memory_mib": 1
+  }
+ },
+ "files": [
+  {
+   "slot": "notebook",
+   "path": "sales.ipynb",
+   "media_type": "application/x-ipynb+json"
+  }
+ ],
+ "expect": {
+  "error": "invalid_input"
+ }
+}

@@ -1,0 +1,195 @@
+{
+  "action": "analyze",
+  "input": {
+    "code_graph": true
+  },
+  "files": [
+    {
+      "slot": "crash",
+      "path": "Shop.dmp",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "symbols",
+      "path": "../tests/files/Shop.dll",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "symbols",
+      "path": "../tests/files/Shop.pdb",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n-total",
+      "kind": "code_symbol",
+      "title": "Order::total",
+      "summary": "src/order.cpp",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace",
+        "origins": []
+      },
+      "properties": {
+        "repo": "shop",
+        "path": "src/order.cpp",
+        "start_line": 15,
+        "end_line": 20,
+        "qualified_name": "shop::Order::total"
+      },
+      "evidence": []
+    },
+    {
+      "id": "n-report",
+      "kind": "code_symbol",
+      "title": "report",
+      "summary": "src/order.cpp",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace",
+        "origins": []
+      },
+      "properties": {
+        "repo": "shop",
+        "path": "src/order.cpp",
+        "start_line": 26,
+        "end_line": 30,
+        "qualified_name": "shop::report"
+      },
+      "evidence": []
+    }
+  ],
+  "expect": {
+    "output": {
+      "format": "minidump",
+      "hints": [
+        {
+          "code": "null_pointer",
+          "text": "비어 있는 포인터나 객체를 사용했습니다."
+        }
+      ],
+      "masked": {},
+      "modules": [
+        {
+          "build": "38f86ad58e39d0ab4c4c44205044422e",
+          "debug_file": "Shop.pdb",
+          "name": "Shop.exe",
+          "symbols": "lines"
+        },
+        {
+          "build": "33323130353437363839616263646566",
+          "debug_file": "kernel32.pdb",
+          "name": "KERNEL32.DLL",
+          "symbols": "missing"
+        }
+      ],
+      "place": {
+        "code": {
+          "by": "line_and_name",
+          "id": "n-total",
+          "name": "shop::Order::total",
+          "path": "src/order.cpp"
+        },
+        "file": "/tmp/fx/out/../src/order.cpp",
+        "found_by": "register",
+        "function": "shop::Order::total(int) const",
+        "inlined": false,
+        "line": 18,
+        "module": "Shop.exe",
+        "offset": 4203,
+        "own": true
+      },
+      "processor": "x86_64",
+      "program": "Shop.exe",
+      "reason": {
+        "access": "read",
+        "fault": {
+          "in": "null",
+          "module": null,
+          "offset": 0
+        },
+        "kind": "ACCESS_VIOLATION",
+        "meaning": "없거나 허용되지 않은 메모리를 사용했습니다",
+        "message": null
+      },
+      "signature": "ACCESS_VIOLATION at order.cpp:18",
+      "system": "windows",
+      "system_version": "10.0.26200",
+      "thread_count": 2,
+      "threads": [
+        {
+          "all_frames": true,
+          "crashed": true,
+          "frames": [
+            {
+              "code": {
+                "by": "line_and_name",
+                "id": "n-total",
+                "name": "shop::Order::total",
+                "path": "src/order.cpp"
+              },
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "register",
+              "function": "shop::Order::total(int) const",
+              "inlined": false,
+              "line": 18,
+              "module": "Shop.exe",
+              "offset": 4203,
+              "own": true
+            },
+            {
+              "code": null,
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "unwind_table",
+              "function": "shop::with_tax(shop::Order const&)",
+              "inlined": true,
+              "line": 23,
+              "module": "Shop.exe",
+              "offset": 4349,
+              "own": true
+            },
+            {
+              "code": {
+                "by": "line_and_name",
+                "id": "n-report",
+                "name": "shop::report",
+                "path": "src/order.cpp"
+              },
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "unwind_table",
+              "function": "shop::report(shop::Order const*, int)",
+              "inlined": false,
+              "line": 28,
+              "module": "Shop.exe",
+              "offset": 4349,
+              "own": true
+            },
+            {
+              "code": null,
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "unwind_table",
+              "function": "start()",
+              "inlined": false,
+              "line": 37,
+              "module": "Shop.exe",
+              "offset": 4499,
+              "own": true
+            },
+            {
+              "code": null,
+              "found_by": "unwind_table",
+              "inlined": false,
+              "module": "KERNEL32.DLL",
+              "offset": 95764,
+              "own": false
+            }
+          ],
+          "id": 6120,
+          "name": "main"
+        }
+      ],
+      "unreadable_symbols": []
+    }
+  }
+}

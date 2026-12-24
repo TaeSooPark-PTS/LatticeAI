@@ -1,0 +1,607 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "crash-analyzer",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Crash analyzer",
+    "ko": "크래시 분석"
+  },
+  "description": {
+    "en": "Explains memory dumps, core files and crash reports on this computer: why the program crashed, in which source line, and which code of your project that is. Secrets and personal data stay out.",
+    "ko": "메모리 덤프, 코어 파일, 크래시 보고서를 이 컴퓨터 안에서만 분석해 왜, 어느 소스 줄에서 멈췄는지와 프로젝트의 어느 코드인지 알려 줍니다. 비밀 값과 개인정보는 가립니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 1800000,
+    "output_mib": 512
+  },
+  "capabilities": {
+    "graph": true
+  },
+  "actions": [
+    {
+      "name": "analyze",
+      "title": {
+        "en": "Explain a crash",
+        "ko": "크래시 분석"
+      },
+      "description": {
+        "en": "Tells why the program crashed, shows the stack with source lines, and points to the code in the code graph.",
+        "ko": "프로그램이 왜 멈췄는지 알려 주고, 호출 과정을 소스 줄과 함께 보여 주며, 코드 그래프의 해당 코드를 가리킵니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "all_threads": {
+            "type": "boolean"
+          },
+          "most_frames": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 256
+          },
+          "code_graph": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "enum": [
+              "minidump",
+              "core",
+              "apple",
+              "log"
+            ]
+          },
+          "system": {
+            "type": "string"
+          },
+          "system_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "processor": {
+            "type": "string"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signature": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "meaning": {
+                "type": "string"
+              },
+              "message": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "access": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fault": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "in": {
+                        "type": "string"
+                      },
+                      "offset": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "module": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "in",
+                      "offset",
+                      "module"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "meaning",
+              "message",
+              "access",
+              "fault"
+            ],
+            "additionalProperties": false
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "function": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "integer"
+                  },
+                  "column": {
+                    "type": "integer"
+                  },
+                  "module": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "own": {
+                    "type": "boolean"
+                  },
+                  "inlined": {
+                    "type": "boolean"
+                  },
+                  "found_by": {
+                    "enum": [
+                      "register",
+                      "unwind_table",
+                      "frame_pointer",
+                      "scan",
+                      "guess",
+                      "report"
+                    ]
+                  },
+                  "code": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "by": {
+                            "enum": [
+                              "line_and_name",
+                              "line",
+                              "name"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "path",
+                          "by"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "own",
+                  "inlined",
+                  "found_by",
+                  "code"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "crashed": {
+                  "type": "boolean"
+                },
+                "frames": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "function": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer"
+                      },
+                      "column": {
+                        "type": "integer"
+                      },
+                      "module": {
+                        "type": "string"
+                      },
+                      "offset": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "own": {
+                        "type": "boolean"
+                      },
+                      "inlined": {
+                        "type": "boolean"
+                      },
+                      "found_by": {
+                        "enum": [
+                          "register",
+                          "unwind_table",
+                          "frame_pointer",
+                          "scan",
+                          "guess",
+                          "report"
+                        ]
+                      },
+                      "code": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "by": {
+                                "enum": [
+                                  "line_and_name",
+                                  "line",
+                                  "name"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "path",
+                              "by"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "own",
+                      "inlined",
+                      "found_by",
+                      "code"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "all_frames": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "crashed",
+                "frames",
+                "all_frames"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "thread_count": {
+            "type": "integer"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "build": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "symbols": {
+                  "enum": [
+                    "lines",
+                    "names",
+                    "other_build",
+                    "missing"
+                  ]
+                },
+                "debug_file": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "build",
+                "symbols",
+                "debug_file"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "unreadable_symbols": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "problem": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "problem"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masked": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "format",
+          "system",
+          "system_version",
+          "processor",
+          "program",
+          "signature",
+          "reason",
+          "hints",
+          "place",
+          "threads",
+          "thread_count",
+          "modules",
+          "unreadable_symbols",
+          "masked"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "crash",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "symbols",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "scrub",
+      "title": {
+        "en": "Make a copy that is safe to share",
+        "ko": "공유해도 안전한 사본 만들기"
+      },
+      "description": {
+        "en": "Writes a copy that debuggers still open, with the stacks but without the contents of memory, secrets and personal data.",
+        "ko": "디버거로 열 수 있고 호출 과정은 남지만 메모리 내용, 비밀 값, 개인정보는 없는 사본을 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "before_bytes": {
+            "type": "integer"
+          },
+          "after_bytes": {
+            "type": "integer"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "masked": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "left_over": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "format",
+          "before_bytes",
+          "after_bytes",
+          "kept",
+          "removed",
+          "masked",
+          "left_over"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "crash",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}
