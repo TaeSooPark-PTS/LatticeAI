@@ -2389,6 +2389,7 @@ name = "sheet-formula"
 version = "16.1.0"
 dependencies = [
  "ironcalc_base",
+ "serde_json",
 ]
 
 [[package]]

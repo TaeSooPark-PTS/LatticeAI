@@ -67,7 +67,7 @@ impl Pack for SheetFormula {
             return Err(PackError::invalid("unknown action"));
         }
         let Input { function, values } = input(request)?;
-        let invalid = || PackError::invalid("invalid sheet-formula input");
+        let invalid = || PackError::invalid(format!("unsupported or invalid function {function}"));
         Outcome::of(&json!({"result":lib::calculate(&function,&values).ok_or_else(invalid)?}))
     }
 }

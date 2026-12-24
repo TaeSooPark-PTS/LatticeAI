@@ -4,7 +4,7 @@ pub fn calculate(function: &str, x: &[f64]) -> Option<Vec<f64>> {
     }
     let sum = || x.iter().sum::<f64>();
     let avg = || sum() / x.len() as f64;
-    let result = match (function, x) {
+    let result = match (function.to_ascii_uppercase().as_str(), x) {
         ("SUM", _) => sum(),
         ("AVERAGE", _) => avg(),
         ("STDEV.S", _) if x.len() > 1 => {
@@ -27,7 +27,7 @@ pub fn calculate(function: &str, x: &[f64]) -> Option<Vec<f64>> {
         ("SORT" | "UNIQUE", _) => {
             let mut v = x.to_vec();
             v.sort_by(f64::total_cmp);
-            if function == "UNIQUE" {
+            if function.eq_ignore_ascii_case("UNIQUE") {
                 v.dedup()
             }
             return Some(v);
@@ -60,13 +60,13 @@ mod tests {
     }
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
+mod portable;
 #[cfg(target_arch = "wasm32")]
-#[path = "portable.rs"]
-mod workbook;
+pub use portable::{evaluate, table, Cell, Value};
 #[cfg(not(target_arch = "wasm32"))]
 mod workbook;
-#[cfg(target_arch = "wasm32")]
-pub use workbook::Value;
+#[cfg(not(target_arch = "wasm32"))]
 pub use workbook::{evaluate, table, Cell};
 #[cfg(not(target_arch = "wasm32"))]
 pub type Value = ironcalc_base::cell::CellValue;
