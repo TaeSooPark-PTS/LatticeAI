@@ -502,6 +502,30 @@ pub(crate) async fn approve_one_result(
             }
         }
     } else {
+        carry_out(state, stored, user, scope).await?;
         transition_approve(state, item_id, scope)
     }
+}
+
+/// Does what an open item says before it counts as approved.
+async fn carry_out(
+    state: &GovernanceState,
+    item: Value,
+    user: &Identity,
+    scope: Option<&str>,
+) -> Result<(), ReviewError> {
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let effective = effective_status(&item);
+    let Some(effects) = state
+        .effects(kind)
+        .filter(|_| effective == "pending" || effective == "snoozed")
+    else {
+        return Ok(());
+    };
+    let (user, scope) = (user.email.clone(), scope.map(str::to_owned));
+    tokio::task::spawn_blocking(move || effects.carry_out(&item, &user, scope.as_deref()))
+        .await
+        .map_err(|error| ReviewError::Failed(error.to_string()))?
+        .map(drop)
+        .map_err(ReviewError::Failed)
 }

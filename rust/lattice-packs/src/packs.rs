@@ -677,7 +677,7 @@ impl Packs {
             now_ms: now_ms(),
             utc_offset_minutes: order.utc_offset_minutes,
             seed: u64::from_le_bytes(seed),
-            label,
+            label: label.clone(),
             blobs,
         };
         let inputs: Vec<PathBuf> = order.files.iter().map(|file| file.path.clone()).collect();
@@ -691,6 +691,7 @@ impl Packs {
             hosts: &choice.hosts,
             blobs: Mutex::new(inputs.clone()),
             private: AtomicBool::new(!order.files.is_empty()),
+            label: Mutex::new(label),
             streams: Mutex::default(),
         };
         let result = match (manifest.kind, &self.wasm) {
@@ -723,14 +724,11 @@ impl Packs {
             }
         };
         session.close();
-        let finished = result?;
+        let mut finished = result?;
+        finished.label = lock(&session.label).clone();
         if !finished.proposals.is_empty() || !finished.effects.is_empty() {
-            self.services.propose(
-                &run.caller,
-                &manifest.id,
-                &finished.proposals,
-                &finished.effects,
-            )?;
+            self.services
+                .propose(&run.caller, &manifest.id, &finished)?;
         }
         Ok(finished)
     }
@@ -852,5 +850,6 @@ fn save(outcome: Outcome, work: Option<&Path>, folder: &Path) -> PackResult<Fini
         proposals: outcome.proposals,
         effects: outcome.effects,
         evidence: outcome.evidence,
+        label: TrustLabel::user_direct(),
     })
 }

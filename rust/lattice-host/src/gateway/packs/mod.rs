@@ -1,5 +1,6 @@
 //! Signed packs over HTTP: what is installed, what the owner agreed to, runs and their results.
 
+mod effects;
 pub mod screens;
 mod services;
 mod uploads;
@@ -24,6 +25,7 @@ use lattice_retrieval::search_api::RetrievalApiState;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+pub use effects::PackEffects;
 pub use services::AppServices;
 use uploads::{UploadError, Uploads};
 
@@ -447,11 +449,51 @@ async fn revoke_key(
     Ok(Json(json!({"stopped": stopped})))
 }
 
+/// A file that was sent before, or a result of an earlier run of the same person.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WantedFile {
-    slot: String,
-    file: String,
+#[serde(untagged, deny_unknown_fields)]
+enum WantedFile {
+    Sent {
+        slot: String,
+        file: String,
+    },
+    Made {
+        slot: String,
+        run: String,
+        index: usize,
+    },
+}
+
+fn wanted_file(open: &Open, caller: &Caller, wanted: WantedFile) -> PackResult<InputFile> {
+    let external = |label: TrustLabel| TrustLabel {
+        integrity: Integrity::ExternalContent,
+        ..label
+    };
+    match wanted {
+        WantedFile::Sent { slot, file } => {
+            let upload = found(open, caller, &file)?;
+            Ok(InputFile {
+                slot,
+                name: upload.name,
+                media_type: upload.media_type,
+                path: upload.path,
+                label: external(TrustLabel::user_direct()),
+            })
+        }
+        WantedFile::Made { slot, run, index } => {
+            let made = open.packs.runs.find(caller, &run);
+            let (file, label) = made
+                .and_then(|run| run.file(index).zip(run.label()))
+                .ok_or_else(|| PackError::new(ErrorCode::NotFound, "no such result"))?;
+            Ok(InputFile {
+                slot,
+                name: file.name,
+                media_type: file.media_type,
+                path: file.path,
+                label: external(label),
+            })
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -482,19 +524,7 @@ async fn start(
         let files = wanted
             .files
             .into_iter()
-            .map(|file| {
-                let upload = found(open, &caller, &file.file)?;
-                Ok(InputFile {
-                    slot: file.slot,
-                    name: upload.name,
-                    media_type: upload.media_type,
-                    path: upload.path,
-                    label: TrustLabel {
-                        integrity: Integrity::ExternalContent,
-                        ..TrustLabel::user_direct()
-                    },
-                })
-            })
+            .map(|file| wanted_file(open, &caller, file))
             .collect::<PackResult<_>>()?;
         let order = Order {
             pack,
@@ -535,6 +565,7 @@ async fn runs(State(state): State<PacksState>, Person(caller): Person) -> Api<Js
                 "action": run.action,
                 "started_at_ms": run.started_at_ms,
                 "running": run.is_running(),
+                "files": run.files(),
             })
         })
         .collect();

@@ -1,13 +1,3 @@
-bl_info = {
-    "name": "Lattice AI Live Link",
-    "author": "Lattice AI",
-    "version": (1, 0, 0),
-    "blender": (4, 2, 0),
-    "location": "Preferences > Add-ons",
-    "description": "Shares the scene and the selection with Lattice AI on this computer",
-    "category": "System",
-}
-
 import base64
 import hashlib
 import json
@@ -18,6 +8,16 @@ import stat
 import tempfile
 
 import bpy
+
+bl_info = {
+    "name": "Lattice AI Live Link",
+    "author": "Lattice AI",
+    "version": (1, 0, 0),
+    "blender": (4, 2, 0),
+    "location": "Preferences > Add-ons",
+    "description": "Shares the scene and the selection with Lattice AI on this computer",
+    "category": "System",
+}
 
 PROTOCOL = "lattice.blender.v1"
 MAX_REQUEST = 1024 * 1024
@@ -58,7 +58,9 @@ def describe(item):
         "size": numbers(item.dimensions),
         "selected": bool(item.select_get()),
         "visible": bool(item.visible_get()),
-        "materials": [slot.material.name for slot in item.material_slots if slot.material],
+        "materials": [
+            slot.material.name for slot in item.material_slots if slot.material
+        ],
         "vertices": len(data.vertices) if mesh else 0,
         "faces": len(data.polygons) if mesh else 0,
     }
@@ -104,7 +106,11 @@ def planned(change):
     layer = bpy.context.view_layer
     if kind == "frame":
         frame = change.get("frame")
-        if isinstance(frame, bool) or not isinstance(frame, int) or abs(frame) > 1000000:
+        if (
+            isinstance(frame, bool)
+            or not isinstance(frame, int)
+            or abs(frame) > 1000000
+        ):
             raise Refused("invalid_input", "the frame is out of range")
         return lambda: bpy.context.scene.frame_set(frame)
     if kind == "select":
@@ -166,12 +172,29 @@ def preview(request):
     render = scene.render
     image = render.image_settings
     if hasattr(image, "media_type"):
-        image_fields = ["media_type", "file_format", "color_mode", "color_depth", "compression"]
+        image_fields = [
+            "media_type",
+            "file_format",
+            "color_mode",
+            "color_depth",
+            "compression",
+        ]
     else:
         image_fields = ["file_format", "color_mode", "color_depth", "compression"]
-    kept = [(render, name, getattr(render, name)) for name in (
-        "engine", "resolution_x", "resolution_y", "resolution_percentage", "filepath",
-        "use_border", "use_compositing", "use_sequencer", "use_file_extension")]
+    kept = [
+        (render, name, getattr(render, name))
+        for name in (
+            "engine",
+            "resolution_x",
+            "resolution_y",
+            "resolution_percentage",
+            "filepath",
+            "use_border",
+            "use_compositing",
+            "use_sequencer",
+            "use_file_extension",
+        )
+    ]
     kept += [(image, name, getattr(image, name)) for name in image_fields]
     side = max(16, min(int(request.get("side", 480)), MAX_SIDE))
     samples = max(1, min(int(request.get("samples", 8)), MAX_SAMPLES))
@@ -183,8 +206,12 @@ def preview(request):
         if request.get("look") == "rendered":
             render.engine = "CYCLES"
             cycles = scene.cycles
-            for name, value in (("samples", samples), ("time_limit", MAX_SECONDS),
-                                ("device", "CPU"), ("use_adaptive_sampling", True)):
+            for name, value in (
+                ("samples", samples),
+                ("time_limit", MAX_SECONDS),
+                ("device", "CPU"),
+                ("use_adaptive_sampling", True),
+            ):
                 kept.append((cycles, name, getattr(cycles, name)))
                 setattr(cycles, name, value)
         else:
@@ -210,8 +237,12 @@ def preview(request):
         os.unlink(path)
     if not data:
         raise Refused("unavailable", "Blender made no picture")
-    return {"png": base64.b64encode(data).decode(), "width": max(16, round(width)),
-            "height": max(16, round(height)), "revision": scene_now()["revision"]}
+    return {
+        "png": base64.b64encode(data).decode(),
+        "width": max(16, round(width)),
+        "height": max(16, round(height)),
+        "revision": scene_now()["revision"],
+    }
 
 
 def answer(request):
@@ -248,7 +279,11 @@ class Link:
         place = folder()
         os.makedirs(place, mode=0o700, exist_ok=True)
         state = os.lstat(place)
-        if not stat.S_ISDIR(state.st_mode) or state.st_uid != os.getuid() or state.st_mode & 0o077:
+        if (
+            not stat.S_ISDIR(state.st_mode)
+            or state.st_uid != os.getuid()
+            or state.st_mode & 0o077
+        ):
             raise RuntimeError("the folder %s belongs to somebody else" % place)
         self.path = os.path.join(place, "live.sock")
         if os.path.lexists(self.path):
@@ -259,7 +294,9 @@ class Link:
                 os.unlink(self.path)
             else:
                 self.path = None
-                raise RuntimeError("another Blender is already connected with Lattice AI")
+                raise RuntimeError(
+                    "another Blender is already connected with Lattice AI"
+                )
             finally:
                 probe.close()
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -312,13 +349,13 @@ class Link:
             if end < 0:
                 return
             line = bytes(incoming[:end])
-            del incoming[:end + 1]
+            del incoming[: end + 1]
             text = json.dumps(answered(line), ensure_ascii=False).encode()
             if len(text) > MAX_ANSWER:
                 text = b'{"error":{"code":"limit_exceeded","message":"the answer is too large"}}'
             outgoing += text + b"\n"
         while outgoing:
-            del outgoing[:client.send(outgoing[:1048576])]
+            del outgoing[: client.send(outgoing[:1048576])]
 
 
 link = Link()

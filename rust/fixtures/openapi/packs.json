@@ -25,20 +25,45 @@
           },
           "files": {
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "file": {
-                  "type": "string"
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "slot": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "slot"
+                  ],
+                  "type": "object"
                 },
-                "slot": {
-                  "type": "string"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "index": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "run": {
+                      "type": "string"
+                    },
+                    "slot": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "index",
+                    "run",
+                    "slot"
+                  ],
+                  "type": "object"
                 }
-              },
-              "required": [
-                "file",
-                "slot"
-              ],
-              "type": "object"
+              ]
             },
             "type": "array"
           },
@@ -973,6 +998,34 @@
                           "action": {
                             "type": "string"
                           },
+                          "files": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "media_type": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "size": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "media_type",
+                                "name",
+                                "sha256",
+                                "size"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -988,6 +1041,7 @@
                         },
                         "required": [
                           "action",
+                          "files",
                           "id",
                           "pack",
                           "running",

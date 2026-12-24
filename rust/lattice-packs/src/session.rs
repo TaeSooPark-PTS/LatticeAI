@@ -17,7 +17,7 @@ use lattice_plugin_api::manifest::{
 use lattice_plugin_api::types::{
     Blob, BlobId, Completion, CompletionRequest, EffectRequest, ErrorCode, Grant, GraphNode,
     HttpRequest, HttpResponse, InferenceRequest, LogLevel, PackError, PackResult, StoreEntry,
-    StoreOp, StreamId, StreamRequest, Subgraph, Tensor,
+    StoreOp, StreamId, StreamRequest, Subgraph, Tensor, TrustLabel,
 };
 use serde_json::{json, Value};
 
@@ -44,6 +44,8 @@ pub(crate) struct Session<'a> {
     pub blobs: Mutex<Vec<PathBuf>>,
     /// The run has seen something of the owner's.
     pub private: AtomicBool,
+    /// What the documents that this run opened ask for, together with its files.
+    pub label: Mutex<TrustLabel>,
     /// Streams this run opened and has to close.
     pub streams: Mutex<Vec<StreamId>>,
 }
@@ -242,6 +244,10 @@ impl Host for Session<'_> {
             ));
         }
         let path = self.run.folder.join(format!("document-{}", blobs.len()));
+        {
+            let mut label = lock(&self.label);
+            *label = label.join(&artifact.label);
+        }
         std::fs::write(&path, &artifact.bytes)
             .map_err(|error| PackError::internal(error.to_string()))?;
         let id = u32::try_from(blobs.len()).unwrap_or(u32::MAX);

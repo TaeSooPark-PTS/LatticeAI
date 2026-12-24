@@ -1,18 +1,19 @@
 import * as React from "react";
 import {
-  answerPackQuestion, cancelPackRun, getPackRun, savePackFile, sendPackFile, startPack,
-  type InputSlot, type Pack, type PackAction, type PackQuestion, type PackRun, type Text,
+  answerPackQuestion, cancelPackRun, getPackRun, openPackFile, savePackFile, startPack,
+  type InputSlot, type Pack, type PackAction, type PackError, type PackQuestion, type PackRun, type SentFile, type Text,
 } from "@/api/packs";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
+import { EarlierResults, useEarlierResults, type Picked } from "./EarlierResults";
+import { LOOK_MS, sendTo } from "./files";
 import { initial, labelOf } from "./schema";
-import { mediaTypeFor } from "./mediaTypes";
 import { SchemaForm } from "./SchemaForm";
 
-const LOOK_MS = 400;
-const known = new Set(["denied", "invalid_input", "not_found", "timed_out", "limit_exceeded", "cancelled", "unavailable", "unsupported", "conflict", "internal"]);
+const MOST_SHOWN = 8;
+const known = new Set(["converter", "denied", "invalid_input", "not_found", "timed_out", "limit_exceeded", "cancelled", "unavailable", "unsupported", "conflict", "internal"]);
 
 function Failure({ code, message }: { code?: string; message?: string }) {
   const language = useAppStore((state) => state.language);
@@ -78,6 +79,27 @@ function Output({ value }: { value: unknown }) {
   );
 }
 
+function Picture({ run, index, name }: { run: string; index: number; name: string }) {
+  const [url, setUrl] = React.useState("");
+  React.useEffect(() => {
+    let made = "";
+    let gone = false;
+    void openPackFile(run, index).then((file) => {
+      if (!("url" in file)) return;
+      made = file.url;
+      if (gone) URL.revokeObjectURL(made);
+      else setUrl(made);
+    });
+    return () => {
+      gone = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [run, index]);
+  return url ? <img src={url} alt={name} className="max-h-96 max-w-full rounded-md border border-border bg-white object-contain" /> : null;
+}
+
+const pictures = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/svg+xml", "image/webp"]);
+
 function Done({ run }: { run: PackRun }) {
   const language = useAppStore((state) => state.language);
   const [error, setError] = React.useState("");
@@ -98,6 +120,8 @@ function Done({ run }: { run: PackRun }) {
         </div>
       ) : null}
       {error ? <Failure message={error} /> : null}
+      {result.files.map((file, index) => ({ file, index })).filter(({ file }) => pictures.has(file.media_type)).slice(0, MOST_SHOWN)
+        .map(({ file, index }) => <Picture key={file.name} run={run.id} index={index} name={file.name} />)}
       <Output value={result.output} />
     </section>
   );
@@ -144,28 +168,32 @@ function ActionForm({ pack, action }: { pack: Pack; action: PackAction }) {
   const [input, setInput] = React.useState<unknown>(() => initial(action.input));
   const [files, setFiles] = React.useState<Record<string, File[]>>({});
   const [sending, setSending] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [picked, setPicked] = React.useState<Record<string, Picked[]>>({});
+  const [error, setError] = React.useState<Partial<PackError> | null>(null);
   const { run, questions, follow, answered } = usePackRun();
   const busy = sending || run?.status === "running";
-  const missing = (action.inputs ?? []).some((slot) => slot.required && !files[slot.slot]?.length);
+  const results = useEarlierResults(run?.status);
+  const missing = (action.inputs ?? []).some((slot) => slot.required && !files[slot.slot]?.length && !picked[slot.slot]?.length);
 
   const start = async () => {
     setSending(true);
     setError(null);
     follow("");
     try {
-      const sent: Array<{ slot: string; file: string }> = [];
+      const about = { locale: language, utc_offset_minutes: -new Date().getTimezoneOffset() };
+      const sent: SentFile[] = [];
       for (const slot of action.inputs ?? []) {
-        for (const file of files[slot.slot] ?? []) {
-          const typed = new File([file], file.name, { type: mediaTypeFor(file, slot.media_types) });
-          const kept = await sendPackFile(typed);
-          if (!kept.ok) return setError(kept.error ?? "");
-          sent.push({ slot: slot.slot, file: kept.data.file });
+        const chosen = picked[slot.slot] ?? [];
+        for (const file of slot.many || !chosen.length ? files[slot.slot] ?? [] : []) {
+          const one = await sendTo(slot, file, about);
+          if ("error" in one) return setError(one.error);
+          sent.push(one.file);
         }
+        for (const result of chosen) sent.push({ slot: slot.slot, ...result });
       }
-      const order = { action: action.name, input, files: sent, locale: language, utc_offset_minutes: -new Date().getTimezoneOffset() };
+      const order = { action: action.name, input, files: sent, ...about };
       const started = await startPack(pack.manifest.id, order);
-      if (!started.ok) return setError(started.error ?? "");
+      if (!started.ok) return setError({ message: started.error });
       follow(started.data.run);
     } finally {
       setSending(false);
@@ -179,6 +207,7 @@ function ActionForm({ pack, action }: { pack: Pack; action: PackAction }) {
       </label>
       <input id={`${id}-file-${slot.slot}`} type="file" multiple={slot.many} className="text-sm"
         onChange={(event) => setFiles({ ...files, [slot.slot]: [...(event.target.files ?? [])] })} />
+      <EarlierResults slot={slot} results={results} picked={picked[slot.slot] ?? []} onPick={(next) => setPicked({ ...picked, [slot.slot]: next })} />
     </div>
   );
 
@@ -205,7 +234,7 @@ function ActionForm({ pack, action }: { pack: Pack; action: PackAction }) {
           void answerPackQuestion(question.id, approve);
         }} />
       ))}
-      {error === null ? null : <Failure message={error} />}
+      {error === null ? null : <Failure code={error.code} message={error.message} />}
       {run?.status === "failed" ? <Failure code={run.error?.code} message={run.error?.message} /> : null}
       {run?.status === "done" ? <Done run={run} /> : null}
     </form>

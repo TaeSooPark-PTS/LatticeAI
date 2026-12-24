@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use lattice_plugin_api::types::{
-    EffectRequest, EvidenceRef, LogLevel, PackError, PackResult, Proposal,
+    EffectRequest, EvidenceRef, LogLevel, PackError, PackResult, Proposal, TrustLabel,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -49,6 +49,9 @@ pub struct Finished {
     pub proposals: Vec<Proposal>,
     pub effects: Vec<EffectRequest>,
     pub evidence: Vec<EvidenceRef>,
+    /// The strictest of everything that the run read.
+    #[serde(skip)]
+    pub label: TrustLabel,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -128,6 +131,22 @@ impl Run {
     pub fn file(&self, index: usize) -> Option<SavedFile> {
         match &*lock(&self.state) {
             State::Done { result } => result.files.get(index).cloned(),
+            _ => None,
+        }
+    }
+
+    /// The result files, and nothing while the run has none.
+    pub fn files(&self) -> Vec<SavedFile> {
+        match &*lock(&self.state) {
+            State::Done { result } => result.files.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The label of everything that the finished run read.
+    pub fn label(&self) -> Option<TrustLabel> {
+        match &*lock(&self.state) {
+            State::Done { result } => Some(result.label.clone()),
             _ => None,
         }
     }

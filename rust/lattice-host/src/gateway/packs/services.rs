@@ -11,12 +11,12 @@ use lattice_backends::runtime::{Generation, ModelRuntime};
 use lattice_base::store::{CoreError, Store};
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::proxy::Carried;
+use lattice_packs::runs::Finished;
 use lattice_packs::services::{Artifact, Caller, Services};
 use lattice_platform::review_queue::{create_review_item, GovernanceState};
 use lattice_plugin_api::types::{
-    Bytes, Completion, CompletionRequest, Confidentiality, EffectRequest, ErrorCode, GraphEdge,
-    GraphNode, HttpRequest, HttpResponse, Integrity, PackError, PackResult, Proposal, Subgraph,
-    TrustLabel,
+    Bytes, Completion, CompletionRequest, Confidentiality, ErrorCode, GraphEdge, GraphNode,
+    HttpRequest, HttpResponse, Integrity, PackError, PackResult, Subgraph, TrustLabel,
 };
 use lattice_retrieval::search_api::RetrievalApiState;
 use lattice_search::graph_reads::{traverse, TraverseOptions};
@@ -24,6 +24,8 @@ use lattice_search::service::{keyword_search, Scope};
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use tokio::runtime::Handle;
+
+use super::effects;
 
 /// Where a request from a pack comes to an end.
 const HTTP_LIMIT: Duration = Duration::from_secs(60);
@@ -126,7 +128,11 @@ fn node(value: &Value) -> Option<GraphNode> {
     })
 }
 
-fn visible(conn: &Connection, id: &str, scope: &Scope) -> Result<Option<Value>, CoreError> {
+pub(super) fn visible(
+    conn: &Connection,
+    id: &str,
+    scope: &Scope,
+) -> Result<Option<Value>, CoreError> {
     let seen = lattice_graph_store::read::filter_scoped_nodes(
         conn,
         vec![id.to_owned()],
@@ -418,40 +424,20 @@ impl Services for AppServices {
         })
     }
 
-    fn propose(
-        &self,
-        caller: &Caller,
-        pack: &str,
-        proposals: &[Proposal],
-        effects: &[EffectRequest],
-    ) -> PackResult<()> {
-        let add = |kind: &str, summary: &str, payload: Value| {
+    fn propose(&self, caller: &Caller, pack: &str, result: &Finished) -> PackResult<()> {
+        for item in effects::items(result)? {
             create_review_item(
                 &self.governance,
-                summary,
-                summary,
-                &format!("pack:{pack}"),
-                kind,
-                payload,
-                json!({"pack": pack}),
+                &item.title,
+                &item.summary,
+                item.source,
+                item.kind,
+                item.payload,
+                json!({"pack": pack, "reason": item.summary}),
                 Some(&caller.user)
                     .filter(|user| !user.is_empty())
                     .map(String::as_str),
                 Some(&caller.workspace),
-            );
-        };
-        for proposal in proposals {
-            add(
-                "pack_proposal",
-                &proposal.summary,
-                serde_json::to_value(proposal)?,
-            );
-        }
-        for effect in effects {
-            add(
-                "pack_effect",
-                &effect.summary,
-                serde_json::to_value(effect)?,
             );
         }
         Ok(())

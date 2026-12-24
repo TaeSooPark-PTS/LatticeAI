@@ -575,6 +575,9 @@ fn packs_state(
         governance: state.governance.clone(),
         blobs: state.data_dir.join(super::onedoor::BLOB_DIR),
     };
+    services
+        .governance
+        .set_effects(Arc::new(super::packs::PackEffects::new(&services)));
     super::packs::PacksState::new(
         Arc::clone(&state.auth),
         Arc::clone(retrieval),

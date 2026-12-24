@@ -4,7 +4,7 @@ import sys
 
 import bpy
 
-add_on, saved = sys.argv[sys.argv.index("--") + 1:]
+add_on, saved = sys.argv[sys.argv.index("--") + 1 :]
 spec = importlib.util.spec_from_file_location("lattice_live", add_on)
 live = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(live)
@@ -24,11 +24,15 @@ bpy.data.objects["Cube"].name = "큐브"
 first = ask("scene")["ok"]
 result = {
     "scene": first,
-    "moved": change({"op": "move", "name": "큐브", "to": [1, 2, 3]},
-                    {"op": "select", "names": ["Light", "큐브"]},
-                    {"op": "rotate", "name": "큐브", "to": [0, 0, 45]}),
+    "moved": change(
+        {"op": "move", "name": "큐브", "to": [1, 2, 3]},
+        {"op": "select", "names": ["Light", "큐브"]},
+        {"op": "rotate", "name": "큐브", "to": [0, 0, 45]},
+    ),
     "stale": change({"op": "frame", "frame": 2}, revision=first["revision"]),
-    "half": change({"op": "move", "name": "큐브", "to": [9, 9, 9]}, {"op": "show", "name": "없음"}),
+    "half": change(
+        {"op": "move", "name": "큐브", "to": [9, 9, 9]}, {"op": "show", "name": "없음"}
+    ),
     "text": change({"op": "move", "name": "큐브", "to": [1, 2, "import os"]}),
     "code": ask("exec", code="1"),
     "broken": live.answered(b"{"),

@@ -10,9 +10,14 @@ if scene.camera is None:
     print("LATTICE no-camera", flush=True)
     sys.exit(3)
 for item in [*bpy.data.images, *bpy.data.libraries, *bpy.data.fonts, *bpy.data.sounds]:
-    outside = getattr(item, "packed_file", None) is None and getattr(item, "source", "FILE") == "FILE"
+    outside = (
+        getattr(item, "packed_file", None) is None
+        and getattr(item, "source", "FILE") == "FILE"
+    )
     if outside and item.filepath and item.filepath != "<builtin>":
-        print("LATTICE missing " + json.dumps(os.path.basename(item.filepath)), flush=True)
+        print(
+            "LATTICE missing " + json.dumps(os.path.basename(item.filepath)), flush=True
+        )
 render = scene.render
 render.engine = "CYCLES"
 scene.cycles.device = "CPU"

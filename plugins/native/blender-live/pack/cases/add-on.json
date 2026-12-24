@@ -5,7 +5,7 @@
     "files": {
       "output": {
         "file": "lattice_live.py",
-        "sha256": "ba95f81ebb5c586997257812f61b3c2c51846cbafd54dda874fb9e73428c6153"
+        "sha256": "dce776f45f064c85b89147ce87d99b31b07596e3cb6c936f61638de31d0c9d77"
       },
       "files": {
         "lattice_live.py": "add-on.lattice_live.py"

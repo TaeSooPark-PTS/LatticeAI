@@ -33,7 +33,10 @@ const pack = (change: Partial<Pack> = {}): Pack => ({
 const run = (change: Partial<PackRun>): PackRun => ({ id: "run1", pack: "ledger", action: "add", permille: 100, message: "", status: "running", ...change });
 const shown = (...packs: Pack[]) => vi.spyOn(api, "listPacks").mockResolvedValue(ok({ packs }) as never);
 
-beforeEach(() => vi.spyOn(api, "listPackKeys").mockResolvedValue(ok({ keys: [] }) as never));
+beforeEach(() => {
+  vi.spyOn(api, "listPackKeys").mockResolvedValue(ok({ keys: [] }) as never);
+  vi.spyOn(api, "listPackRuns").mockResolvedValue(ok({ runs: [] }) as never);
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("input forms", () => {
