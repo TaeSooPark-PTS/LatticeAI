@@ -9,6 +9,7 @@ mod hearing;
 mod outbox;
 mod pool;
 mod program;
+mod scribe;
 mod server;
 mod speaker;
 mod wire;
@@ -17,4 +18,7 @@ pub use engines::{InstalledEngines, SpeechEngines};
 pub use pool::{Lease, Pool, Slot};
 pub use program::run;
 pub use server::{serve, Limits};
-pub use wire::{Answer, Event, Frame, HeardModel, Listen, Notice, Speak, PROTOCOL};
+pub use wire::{
+    Answer, Attend, Event, Frame, HeardModel, Listen, MeetingSound, Minute, Minutes, Notice, Speak,
+    PROTOCOL,
+};

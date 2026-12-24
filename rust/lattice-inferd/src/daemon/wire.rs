@@ -1,11 +1,13 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_store_api::mutation::MutationBatch;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::barge::{BargeEvent, EchoControl};
 use crate::command::VoiceCommand;
+use crate::meeting::{Meeting, MeetingNotes, Segment, Source, Written};
 use crate::models::SpeechModelKind;
 use crate::tts::{SpeechReceipt, SpokenReport};
 
@@ -61,6 +63,54 @@ pub struct Speak {
     pub rate: u32,
 }
 
+/// Starts to take notes of a meeting. Only one meeting is heard at a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attend {
+    pub domain: String,
+    pub activity: String,
+    pub recognizer: String,
+    pub meeting: Meeting,
+    /// Segments of an earlier hearing. What is in them is not recognized again.
+    #[serde(default)]
+    pub known: Vec<Segment>,
+}
+
+/// Sound of a meeting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeetingSound {
+    pub source: Source,
+    /// Since the beginning of the meeting. Without it the sound follows the last.
+    #[serde(default)]
+    pub at_ms: Option<u64>,
+    pub pcm: String,
+}
+
+/// Asks for the notes of a meeting whose segments the host has already.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Minute {
+    pub meeting: Meeting,
+    pub segments: Vec<Segment>,
+}
+
+/// The notes, and what the host may write into the graph once the user agrees.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Minutes {
+    pub notes: MeetingNotes,
+    pub graph: MutationBatch,
+}
+
+impl Minutes {
+    pub fn new(notes: MeetingNotes) -> Self {
+        Self {
+            graph: notes.graph(),
+            notes,
+        }
+    }
+}
+
 /// One model as the host sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeardModel {
@@ -76,14 +126,14 @@ pub struct HeardModel {
 }
 
 /// What the process says on its own.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Event {
     Barge(BargeEvent),
     Notice(Notice),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Notice {
     /// Text that may still change after its stable part. Reading ahead may use the stable part.
@@ -105,6 +155,15 @@ pub enum Notice {
     Spoken { receipts: Vec<SpeechReceipt> },
     /// The voice was cut off. What had been heard cannot be taken back.
     Revoke(SpokenReport),
+    /// Something was said in the meeting.
+    MeetingSegment { meeting: String, segment: Segment },
+    /// The meeting ended and this is what was said. Parts are missing when `written.failed`
+    /// is not 0.
+    MeetingEnded {
+        written: Written,
+        #[serde(flatten)]
+        minutes: Box<Minutes>,
+    },
     /// Listening or speaking ended because of a fault.
     Failed { what: String, reason: String },
 }

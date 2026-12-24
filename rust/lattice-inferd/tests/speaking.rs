@@ -4,7 +4,7 @@
 //! kept there as WAV files.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use lattice_inferd::asr::{Moonshine, Recognizer};
@@ -15,12 +15,17 @@ use lattice_inferd::tts::{
 };
 use lattice_inferd::vad::{SileroDetector, SpeechDetector, SILERO_WINDOW};
 
+static WRITING: Mutex<()> = Mutex::new(());
+
 fn model(name: &str, kind: SpeechModelKind) -> InstalledModel {
     let folder = std::env::var("LATTICE_SPEECH_MODELS").expect("LATTICE_SPEECH_MODELS is not set");
     let dir = PathBuf::from(folder).join(name);
     let manifest = serde_json::to_vec(&known(name).expect("known").manifest()).expect("manifest");
+    let written = WRITING.lock().expect("lock");
     std::fs::write(dir.join("manifest.json"), manifest).expect("write");
-    InstalledModel::open(&dir, kind).expect("model")
+    let model = InstalledModel::open(&dir, kind).expect("model");
+    drop(written);
+    model
 }
 
 fn supertonic() -> Supertonic {

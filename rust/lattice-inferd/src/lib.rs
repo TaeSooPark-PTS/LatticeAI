@@ -6,6 +6,7 @@ pub mod audio;
 pub mod barge;
 pub mod command;
 pub mod daemon;
+pub mod meeting;
 pub mod models;
 pub mod runtime;
 pub mod tts;

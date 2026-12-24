@@ -15,7 +15,8 @@ use serde_json::{json, Value};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
-struct Words;
+/// Writes down the same words every time.
+struct Words(&'static str);
 
 impl Recognizer for Words {
     fn longest(&self) -> usize {
@@ -23,7 +24,7 @@ impl Recognizer for Words {
     }
 
     fn transcribe(&mut self, _: &[f32]) -> HarnessResult<String> {
-        Ok("멈춰!".into())
+        Ok(self.0.into())
     }
 }
 
@@ -58,8 +59,12 @@ impl SpeechEngines for Stubs {
             .collect())
     }
 
-    fn recognizer(&self, _: &str) -> HarnessResult<Box<dyn Recognizer>> {
-        Ok(Box::new(Words))
+    fn recognizer(&self, model: &str) -> HarnessResult<Box<dyn Recognizer>> {
+        match model {
+            "asr" => Ok(Box::new(Words("멈춰!"))),
+            "minutes" => Ok(Box::new(Words("제가 내일까지 초안을 보내겠습니다."))),
+            _ => Err(HarnessError::unsupported("no such recognizer")),
+        }
     }
 
     fn synthesizer(&self, model: &str, _: usize) -> HarnessResult<Box<dyn Synthesizer>> {
@@ -256,6 +261,84 @@ fn talking_cuts_the_answer_off_and_is_written_down() {
     host.call(4, "deafen", &Value::Null);
     assert_eq!(host.answer(4)["result"], Value::Null);
     host.close().expect("clean end");
+}
+
+fn meeting(recognizer: &str, known: &Value) -> Value {
+    json!({
+        "domain": "home", "activity": "vad", "recognizer": recognizer, "known": known,
+        "meeting": {
+            "id": "m1", "title": "주간 회의", "started_at": "2026-12-24T10:00:00+09:00",
+            "source_node": "audio:1",
+        },
+    })
+}
+
+fn meeting_sound(source: &str, level: i16, frames: usize) -> Value {
+    let mut frame = sound(level, frames);
+    frame["method"] = "meeting_sound".into();
+    frame["params"]["source"] = source.into();
+    frame
+}
+
+#[test]
+fn a_meeting_is_written_down_once_and_gives_its_action_items() {
+    let mut host = Host::start(Limits::default());
+    host.call(1, "meeting_start", &meeting("none", &json!([])));
+    assert!(host.answer(1)["error"].to_string().contains("no such"));
+    host.send(&json!({"id": 2, "method": "meeting_end"}));
+    assert!(host.answer(2)["error"].is_string());
+    let mut segments = json!([]);
+    for round in 0..2 {
+        host.call(3, "meeting_start", &meeting("minutes", &segments));
+        assert_eq!(host.answer(3)["result"], Value::Null);
+        host.call(4, "meeting_start", &meeting("minutes", &json!([])));
+        assert!(host.answer(4)["error"].is_string());
+        host.send(&meeting_sound("microphone", 0, 100));
+        host.send(&meeting_sound("microphone", 8_000, 80));
+        host.send(&meeting_sound("microphone", 0, 100));
+        let early = host.until(event("meeting_segment")).pop();
+        assert_eq!(early.unwrap_or_default()["meeting"], "m1");
+        let mut late = meeting_sound("system", 6_000, 70);
+        late["params"]["at_ms"] = 9_000.into();
+        host.send(&late);
+        host.call(5, "meeting_end", &json!({}));
+        let ended = host.until(event("meeting_ended")).pop().unwrap_or_default();
+        let expected = [(2, 0), (0, 2)][round];
+        assert_eq!(ended["written"]["recognized"], expected.0);
+        assert_eq!(ended["written"]["reused"], expected.1);
+        let actions = &ended["notes"]["actions"];
+        assert_eq!(actions[0]["due"]["on"], "2026-12-25");
+        assert_eq!(actions[1]["evidence"][0]["start_ms"], 9_000);
+        assert_eq!(actions[1]["evidence"][0]["source"], "system");
+        assert!(ended["graph"]["mutations"].is_array(), "{ended}");
+        segments = ended["notes"]["segments"].clone();
+        let again = json!({"meeting": ended["notes"]["meeting"], "segments": segments});
+        host.call(6, "meeting_notes", &again);
+        let result = host.answer(6)["result"].clone();
+        assert_eq!(result["graph"], ended["graph"]);
+    }
+    host.call(7, "meeting_start", &meeting("minutes", &json!([])));
+    host.call(8, "meeting_end", &json!({"discard": true}));
+    assert_eq!(host.answer(8)["result"], Value::Null);
+    host.close().expect("clean end");
+}
+
+#[test]
+fn a_silent_meeting_keeps_the_process_but_not_the_model() {
+    let limits = Limits {
+        model: Duration::from_millis(50),
+        process: Duration::from_millis(200),
+    };
+    let mut host = Host::start(limits);
+    host.call(1, "meeting_start", &meeting("minutes", &json!([])));
+    host.answer(1);
+    std::thread::sleep(Duration::from_millis(600));
+    host.send(&meeting_sound("system", 8_000, 80));
+    host.call(2, "meeting_end", &json!({}));
+    let ended = host.until(event("meeting_ended")).pop().unwrap_or_default();
+    assert_eq!(ended["written"]["recognized"], 1);
+    let process = host.process;
+    process.join().expect("process").expect("clean end");
 }
 
 #[test]

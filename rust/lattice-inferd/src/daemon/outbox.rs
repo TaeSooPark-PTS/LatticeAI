@@ -36,15 +36,14 @@ impl Outbox {
         Ok((Self(sender), thread))
     }
 
-    fn send(&self, value: &impl Serialize, wait: bool) {
-        let Ok(frame) = encode_frame(value) else {
-            return;
-        };
+    fn send(&self, value: &impl Serialize, wait: bool) -> HarnessResult<()> {
+        let frame = encode_frame(value)?;
         if wait {
             let _ = self.0.send(frame);
         } else {
             let _ = self.0.try_send(frame);
         }
+        Ok(())
     }
 
     pub fn answer(&self, id: Option<u64>, result: HarnessResult<serde_json::Value>) {
@@ -58,15 +57,24 @@ impl Outbox {
                 error: error.to_string(),
             },
         };
-        self.send(&answer, true);
+        if let Err(error) = self.send(&answer, true) {
+            let error = error.to_string();
+            let _ = self.send(&Answer::Error { id, error }, true);
+        }
     }
 
     pub fn tell(&self, notice: Notice) {
-        self.send(&Event::Notice(notice), true);
+        if let Err(error) = self.send(&Event::Notice(notice), true) {
+            let failed = Notice::Failed {
+                what: "send".into(),
+                reason: error.to_string(),
+            };
+            let _ = self.send(&Event::Notice(failed), true);
+        }
     }
 
     /// Never waits, so that listening and playing go on when the host is slow.
     pub fn hurry(&self, event: &Event) {
-        self.send(event, false);
+        let _ = self.send(event, false);
     }
 }

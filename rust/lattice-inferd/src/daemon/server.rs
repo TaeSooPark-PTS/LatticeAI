@@ -11,9 +11,11 @@ use serde_json::{json, Value};
 use super::engines::SpeechEngines;
 use super::hearing::{Hearing, Recognizers};
 use super::outbox::Outbox;
+use super::scribe::Scribe;
 use super::speaker::{Grants, Speaker, Synthesizers};
-use super::wire::{unpack, Frame, Listen, Speak, PROTOCOL};
+use super::wire::{unpack, Attend, Frame, Listen, MeetingSound, Minute, Minutes, Speak, PROTOCOL};
 use crate::barge::Interrupter;
+use crate::meeting::notes;
 use crate::runtime::spawn_worker;
 
 /// How often running speech is looked at.
@@ -69,6 +71,14 @@ struct Key {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct MeetingEnd {
+    /// Throws away what was heard.
+    #[serde(default)]
+    discard: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Release {
     abort_epoch: u64,
 }
@@ -80,7 +90,19 @@ fn params<T: DeserializeOwned>(value: Value) -> HarnessResult<T> {
 
 /// Every method that the host may call.
 const METHODS: &[&str] = &[
-    "hello", "models", "listen", "sound", "talk_key", "deafen", "release", "speak", "revoke",
+    "hello",
+    "models",
+    "listen",
+    "sound",
+    "talk_key",
+    "deafen",
+    "release",
+    "speak",
+    "revoke",
+    "meeting_start",
+    "meeting_sound",
+    "meeting_end",
+    "meeting_notes",
 ];
 
 /// Reads frames until the pipe closes. A revocation takes effect right here, before anything
@@ -125,6 +147,9 @@ struct Server {
     grants: Grants,
     hearing: Option<Hearing>,
     speaker: Option<Speaker>,
+    scribe: Option<Scribe>,
+    /// Meetings that ended and whose last words are being written down.
+    closing: Vec<Scribe>,
     out: Outbox,
     inbox: mpsc::Sender<Message>,
 }
@@ -175,6 +200,34 @@ impl Server {
                     "receipts": report.map(|report| report.receipts).unwrap_or_default(),
                 }))
             }
+            "meeting_start" => self.attend(params(value)?),
+            "meeting_sound" => {
+                let sound: MeetingSound = params(value)?;
+                let samples = unpack(&sound.pcm)?;
+                self.scribe
+                    .as_ref()
+                    .ok_or_else(|| HarnessError::invalid("there is no meeting"))?
+                    .hear(sound.source, sound.at_ms, samples);
+                Ok(Value::Null)
+            }
+            "meeting_end" => {
+                let end: MeetingEnd = params(value)?;
+                let scribe = self
+                    .scribe
+                    .take()
+                    .ok_or_else(|| HarnessError::invalid("there is no meeting"))?;
+                if !end.discard {
+                    scribe.end();
+                    self.closing.push(scribe);
+                }
+                Ok(Value::Null)
+            }
+            "meeting_notes" => {
+                let minute: Minute = params(value)?;
+                let minutes = Minutes::new(notes(minute.meeting, &minute.segments));
+                serde_json::to_value(minutes)
+                    .map_err(|error| HarnessError::internal(error.to_string()))
+            }
             _ => Err(HarnessError::unsupported(format!(
                 "there is no method {method}, only {}",
                 METHODS.join(", ")
@@ -199,6 +252,19 @@ impl Server {
             &self.interrupter,
             &self.out,
             &self.inbox,
+        )?);
+        Ok(Value::Null)
+    }
+
+    fn attend(&mut self, attend: Attend) -> HarnessResult<Value> {
+        if self.scribe.is_some() {
+            return Err(HarnessError::invalid("another meeting is still heard"));
+        }
+        self.scribe = Some(Scribe::start(
+            attend,
+            &self.engines,
+            &self.recognizers,
+            &self.out,
         )?);
         Ok(Value::Null)
     }
@@ -253,7 +319,8 @@ impl Server {
         }
         self.recognizers.sweep(limits.model);
         self.synthesizers.sweep(limits.model);
-        speaking
+        self.closing.retain(Scribe::writes);
+        speaking || self.scribe.is_some() || !self.closing.is_empty()
     }
 }
 
@@ -274,6 +341,8 @@ pub fn serve(
         grants: Grants::default(),
         hearing: None,
         speaker: None,
+        scribe: None,
+        closing: Vec::new(),
         out,
         inbox: inbox.clone(),
     };

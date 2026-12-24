@@ -2096,6 +2096,7 @@ dependencies = [
  "lattice-control-core",
  "lattice-harness-api",
  "lattice-ipc-proto",
+ "lattice-store-api",
  "lattice-sys",
  "ort",
  "serde",
