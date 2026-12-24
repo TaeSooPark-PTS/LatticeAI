@@ -34,3 +34,123 @@ mod tests {
         assert_eq!(out, [9; FRAME]);
     }
 }
+
+use ed25519_dalek::{Signature, VerifyingKey};
+use std::net::TcpStream;
+type Id = [u8; 32];
+pub fn padded(ciphertext: &[u8]) -> Option<[u8; FRAME]> {
+    if !(16..=FRAME - 2).contains(&ciphertext.len()) {
+        return None;
+    }
+    let mut frame = [0; FRAME];
+    frame[..2].copy_from_slice(&(ciphertext.len() as u16).to_be_bytes());
+    frame[2..2 + ciphertext.len()].copy_from_slice(ciphertext);
+    Some(frame)
+}
+pub struct Room {
+    session: Id,
+    peers: [Id; 2],
+    tokens: [Id; 2],
+    waiting: Option<(usize, TcpStream)>,
+    consumed: bool,
+}
+impl Room {
+    pub fn new(session: Id, peers: [Id; 2], tokens: [Id; 2]) -> Option<Self> {
+        (peers[0] != peers[1] && tokens[0] != tokens[1]).then_some(Self {
+            session,
+            peers,
+            tokens,
+            waiting: None,
+            consumed: false,
+        })
+    }
+    pub fn join(&mut self, mut socket: TcpStream) -> io::Result<Option<(TcpStream, TcpStream)>> {
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        socket.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+        let mut header = [0; 128];
+        let mut proof = [0; 64];
+        socket.read_exact(&mut header)?;
+        socket.read_exact(&mut proof)?;
+        let i = self
+            .peers
+            .iter()
+            .position(|p| *p == header[32..64])
+            .ok_or_else(denied)?;
+        if self.consumed
+            || self.session != header[..32]
+            || self.peers[1 - i] != header[64..96]
+            || self.tokens[i] != header[96..]
+            || self.waiting.as_ref().is_some_and(|(j, _)| *j == i)
+        {
+            return Err(denied());
+        }
+        VerifyingKey::from_bytes(&self.peers[i])
+            .and_then(|k| {
+                k.verify_strict(
+                    &[b"zk-relay.v1".as_slice(), &header].concat(),
+                    &Signature::from_bytes(&proof),
+                )
+            })
+            .map_err(|_| denied())?;
+        socket.set_read_timeout(None)?;
+        if let Some((_, other)) = self.waiting.take() {
+            self.consumed = true;
+            Ok(Some((other, socket)))
+        } else {
+            self.waiting = Some((i, socket));
+            Ok(None)
+        }
+    }
+    pub fn serve(&mut self, listener: &std::net::TcpListener) -> io::Result<()> {
+        for s in listener.incoming() {
+            if let Ok(Some((a, b))) = self.join(s?) {
+                return bridge(a, b);
+            }
+        }
+        Err(io::ErrorKind::UnexpectedEof.into())
+    }
+}
+#[test]
+fn authenticated_bridge() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let keys = [
+        SigningKey::from_bytes(&[1; 32]),
+        SigningKey::from_bytes(&[2; 32]),
+    ];
+    let peers = keys.each_ref().map(|k| k.verifying_key().to_bytes());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut room = Room::new([3; 32], peers, [[4; 32], [5; 32]]).unwrap();
+    let dial = |r: &mut Room, i: usize, session: u8, token: u8, signer: usize| {
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+            .unwrap();
+        let data = [[session; 32], peers[i], peers[1 - i], [token; 32]].concat();
+        let proof = keys[signer].sign(&[b"zk-relay.v1".as_slice(), &data].concat());
+        client.write_all(&data).unwrap();
+        client.write_all(&proof.to_bytes()).unwrap();
+        (client, r.join(listener.accept().unwrap().0))
+    };
+    assert!(dial(&mut room, 0, 9, 4, 0).1.is_err());
+    assert!(dial(&mut room, 0, 3, 9, 0).1.is_err());
+    assert!(dial(&mut room, 0, 3, 4, 1).1.is_err());
+    let (mut a, first) = dial(&mut room, 0, 3, 4, 0);
+    assert!(first.unwrap().is_none());
+    assert!(dial(&mut room, 0, 3, 4, 0).1.is_err());
+    let (mut b, pair) = dial(&mut room, 1, 3, 5, 1);
+    let (x, y) = pair.unwrap().unwrap();
+    let handle = std::thread::spawn(move || bridge(x, y));
+    {
+        let (tx, rx, n) = (&mut a, &mut b, 6);
+        let mut buf = [0; FRAME];
+        tx.write_all(&padded(&[n; 42]).unwrap()).unwrap();
+        rx.read_exact(&mut buf).unwrap();
+        assert_eq!(buf, padded(&[n; 42]).unwrap());
+        rx.write_all(&padded(&[7; 78]).unwrap()).unwrap();
+        tx.read_exact(&mut buf).unwrap();
+        assert_eq!(buf, padded(&[7; 78]).unwrap());
+    }
+    drop(a);
+    drop(b);
+    let _ = handle.join().unwrap();
+}
