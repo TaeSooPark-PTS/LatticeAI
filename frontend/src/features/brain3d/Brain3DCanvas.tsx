@@ -58,6 +58,7 @@ export function Brain3DCanvas({
   labels = NO_LABELS,
 }: Brain3DCanvasProps) {
   const theme = useAppStore((state) => state.theme);
+  const paletteRevision = useAppStore((state) => state.paletteRevision);
   const hostRef = React.useRef<HTMLDivElement | null>(null);
   const controllerRef = React.useRef<Brain3DSceneController | null>(null);
   const [webglReady, setWebglReady] = React.useState<boolean>(() => detectWebGLSupport());
@@ -108,7 +109,7 @@ export function Brain3DCanvas({
 
   React.useEffect(() => {
     controllerRef.current?.setTheme(theme === "dark");
-  }, [theme]);
+  }, [theme, paletteRevision]);
 
   React.useEffect(() => {
     controllerRef.current?.updateGraph(points, edges, growth, showSuperseded, hulls);

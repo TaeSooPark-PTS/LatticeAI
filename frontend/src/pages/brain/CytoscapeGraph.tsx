@@ -177,7 +177,7 @@ export function CytoscapeGraph({
   }, [model.elements, onSelect]);
 
   React.useEffect(() => useAppStore.subscribe((current, previous) => {
-    if (current.theme !== previous.theme) cyRef.current?.style(canvasStyle()).update();
+    if (current.theme !== previous.theme || current.paletteRevision !== previous.paletteRevision) cyRef.current?.style(canvasStyle()).update();
   }), []);
 
   React.useEffect(() => {

@@ -6,6 +6,9 @@ import "./styles.css";
 import "./styles/experience.css";
 import { clearScopedClientState, queryClient } from "@/queryClient";
 import { useAppStore } from "@/store/appStore";
+import { startAppearance } from "@/features/theme/appearance";
+
+startAppearance();
 
 useAppStore.subscribe((state, previousState) => {
   if (state.workspaceId !== previousState.workspaceId) {
