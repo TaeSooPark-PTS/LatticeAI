@@ -1,0 +1,16 @@
+{
+  "action": "mermaid",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": 1
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "mermaid.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

@@ -22,7 +22,9 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "graph": true
+  },
   "actions": [
     {
       "name": "layout",
@@ -51,6 +53,167 @@
         "properties": {
           "result": {
             "type": "object"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "svg",
+      "title": {
+        "en": "Render Mermaid SVG",
+        "ko": "Mermaid SVG 렌더링"
+      },
+      "description": {
+        "en": "Render Mermaid SVG",
+        "ko": "Mermaid SVG 렌더링"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "drawing",
+      "title": {
+        "en": "Export Excalidraw",
+        "ko": "Excalidraw 내보내기"
+      },
+      "description": {
+        "en": "Export Excalidraw",
+        "ko": "Excalidraw 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "mermaid",
+      "title": {
+        "en": "Import Excalidraw",
+        "ko": "Excalidraw에서 Mermaid 변환"
+      },
+      "description": {
+        "en": "Import Excalidraw",
+        "ko": "Excalidraw에서 Mermaid 변환"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "graph",
+      "title": {
+        "en": "Draft a graph layout patch",
+        "ko": "지식 그래프 배치 변경 제안"
+      },
+      "description": {
+        "en": "Draft a graph layout patch",
+        "ko": "지식 그래프 배치 변경 제안"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [

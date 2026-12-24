@@ -26,21 +26,54 @@ impl Graph {
         s
     }
     pub fn layout(&self) -> BTreeMap<&str, (usize, usize)> {
-        self.0
+        let mut nodes = self
+            .0
             .iter()
             .flat_map(|(a, b)| [a.as_str(), b.as_str()])
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .enumerate()
-            .map(|(i, n)| (n, (20 + i % 4 * 180, 30 + i / 4 * 90)))
-            .collect()
+            .collect::<BTreeSet<_>>();
+        let mut positions = BTreeMap::new();
+        let mut indegree = BTreeMap::new();
+        let mut neighbors = BTreeMap::new();
+        for (a, b) in &self.0 {
+            *indegree.entry(b.as_str()).or_insert(0usize) += 1;
+            neighbors
+                .entry(a.as_str())
+                .or_insert_with(Vec::new)
+                .push(b.as_str());
+        }
+        let mut layer = nodes
+            .iter()
+            .copied()
+            .filter(|k| !indegree.contains_key(k))
+            .collect::<BTreeSet<_>>();
+        let mut col = 0;
+        while !nodes.is_empty() {
+            if layer.is_empty() {
+                layer.extend(nodes.first().copied())
+            }
+            for (row, n) in std::mem::take(&mut layer).into_iter().enumerate() {
+                nodes.remove(n);
+                positions.insert(n, (20 + 180 * col, 30 + 90 * row));
+                for &child in neighbors.get(n).into_iter().flatten() {
+                    if let Some(count) = indegree.get_mut(child) {
+                        *count -= 1;
+                        if *count == 0 && nodes.contains(child) {
+                            layer.insert(child);
+                        }
+                    }
+                }
+            }
+            col += 1
+        }
+        positions
     }
     pub fn drawing(&self) -> (Value, String) {
         let positions = self.layout();
         let mut elements = vec![];
         let mut svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="740" height="{}">"#,
-            100 + positions.len() / 4 * 90
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">"#,
+            positions.values().map(|p| p.0 + 180).max().unwrap_or(180),
+            positions.values().map(|p| p.1 + 90).max().unwrap_or(90)
         );
         for (i, (a, b)) in self.0.iter().enumerate() {
             let (x, y) = positions[a.as_str()];
@@ -185,3 +218,4 @@ fn diagrams() {
     }
     assert!(render("graph LR\nA[<img onerror=bad>] --> B").is_none());
 }
+pub mod flow;

@@ -1,0 +1,16 @@
+{
+  "action": "drawing",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": 1
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "drawing.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}
