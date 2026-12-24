@@ -242,10 +242,10 @@ describe("the real result", () => {
       decision({ decision_id: "c", ...outcome({ came_true: true, difference: "5" }) }),
       decision({ decision_id: "d", ...outcome({ came_true: true, basis: "reported" }) }, UNMEASURED),
     ]);
-    expect(await screen.findByText("기준과의 차이: 1500000 (12%)")).toBeTruthy();
+    expect(await screen.findByText("기준과의 차이: 1,500,000 KRW (12%)")).toBeTruthy();
     expect(screen.getByText("분량이 늘었다")).toBeTruthy();
     expect(screen.getByText("기준과의 차이: -3일")).toBeTruthy();
-    expect(screen.getByText("기준과의 차이: 5")).toBeTruthy();
+    expect(screen.getByText("기준과의 차이: 5 KRW")).toBeTruthy();
     expect(screen.getAllByText("기대대로 됨")).toHaveLength(3);
     await userEvent.click(screen.getAllByRole("button", { name: "자세히" })[0]!);
     expect(screen.getByRole("button", { name: "결과 고쳐 적기" })).toBeTruthy();

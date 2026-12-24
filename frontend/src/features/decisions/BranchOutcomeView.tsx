@@ -2,7 +2,7 @@ import * as React from "react";
 
 import type { BranchOutcome } from "@/api/decisions";
 import { t } from "@/i18n";
-import { useLanguage } from "./parts";
+import { amount, useLanguage } from "./parts";
 
 function Table({ caption, columns, rows }: { caption: string; columns: string[]; rows: React.ReactNode[][] }) {
   const language = useLanguage();
@@ -30,10 +30,6 @@ function Table({ caption, columns, rows }: { caption: string; columns: string[];
       </table>
     </div>
   );
-}
-
-function amount(value: string, unit: string) {
-  return `${value.replace(/^-?\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ","))} ${unit}`.trim();
 }
 
 export function BranchOutcomeView({ outcome }: { outcome: BranchOutcome }) {

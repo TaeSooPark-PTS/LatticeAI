@@ -48,6 +48,8 @@ it("asks with both days and shows evidence, disagreement and what was left out",
   expect(await screen.findByText("2026-03-01 기준 · 2026-04-01까지 저장한 내용만")).toBeTruthy();
   expect(ask.mock.calls[0]![0]).toEqual({ question: "계약 금액은?", valid_at: "2026년 3월 1일", known_at: "2026년 4월 1일" });
   expect(screen.getByText("한빛번역 → 계약 금액은 1,250만 원")).toBeTruthy();
+  expect(screen.getAllByText("2026-01-01부터 · 2026-01-05 저장").length).toBeGreaterThan(0);
+  expect(screen.getByText(/^계약 금액은 1,300만 원 · /)).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "서로 어긋나는 내용" })).getByText("같은 이야기인데 숫자가 다릅니다.")).toBeTruthy();
   expect(screen.getByText("2026-02-01에 끝남")).toBeTruthy();
   expect(screen.getByText("2026-05-01부터 사실")).toBeTruthy();

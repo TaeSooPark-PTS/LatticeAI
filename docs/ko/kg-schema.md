@@ -271,6 +271,10 @@ legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 �
 - `SUPERSEDES` 엣지는 새 버전에서 이전 버전을 가리킵니다. 검색은 노드 메타데이터, 수명주기, 들어오는 엣지에서 `status`(`active` / `superseded`), `valid_from`, `valid_until`, `superseded_by`를 읽습니다.
 - 감시 폴더 문서는 `document_version`을 기록하고 교체된 리비전의 청크를 삭제합니다. 노트, 브라우저 탭, 업로드 재수집은 이전 버전을 보존하고 superseded로 표시합니다.
 
+### 지난 날의 상태 읽기
+
+`lattice_graph_store::as_of::snapshot`은 아무것도 쓰지 않고 두 가지 시간으로 그래프를 읽습니다. 유효 시간은 그 내용이 사실인 날이고, 기록 시간은 그래프가 그 내용을 언제까지 알게 되었는지입니다. 나중에 저장한 교체나 종료는 아직 반영하지 않으므로 예전 답이 그대로 유지됩니다. 시작일이 적혀 있지 않은 내용은 저장한 날부터로 봅니다. 사람, 조직, 프로젝트처럼 `ENTITY_NODE_TYPES`에 있는 유형은 시작일이 없는 것으로 다룹니다. `Chunk` 노드는 해당 문서의 대목으로 읽습니다. `POST /api/brain/as-of/ask`는 `question`, `valid_at`, `known_at`을 받습니다.
+
 ---
 
 ## 임베딩

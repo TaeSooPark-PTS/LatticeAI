@@ -23,6 +23,10 @@ export function lines(text: string): string[] {
   return text.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
+export function amount(value: string, unit: string) {
+  return `${value.replace(/^-?\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ","))} ${unit}`.trim();
+}
+
 export function problemOf(result: ApiResult<unknown> | undefined, fallback: string): string {
   return result && !result.ok ? result.error || fallback : "";
 }

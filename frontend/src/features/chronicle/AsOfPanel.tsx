@@ -53,7 +53,10 @@ function Answer({ found, language }: { found: AsOfAnswer; language: Language }) 
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" /> {t(language, `asOf.conflict.${pair.kind}`)}
               </p>
               {[pair.left, pair.right].map((fact) => (
-                <p key={fact.node_id}>{fact.title} <span className="text-xs text-muted-foreground">{held(fact)}</span></p>
+                <div key={fact.node_id} className="mt-2">
+                  <p>{fact.summary || fact.title}</p>
+                  <p className="text-xs text-muted-foreground">{fact.title} · {held(fact)}</p>
+                </div>
               ))}
             </li>
           ))}

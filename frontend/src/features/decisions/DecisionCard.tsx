@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { OutcomeForm } from "./OutcomeForm";
-import { Problem, problemOf, useLanguage } from "./parts";
+import { amount, Problem, problemOf, useLanguage } from "./parts";
 
 const STATUS = { open: "muted", due: "warning", reviewed: "success", replaced: "muted" } as const;
 
@@ -14,10 +14,12 @@ function Result({ decision }: { decision: Decision }) {
   const language = useLanguage();
   const result = decision.comparison;
   if (!result) return null;
-  const isDay = decision.body.expected.target?.kind === "day";
+  const target = decision.body.expected.target;
+  const isDay = target?.kind === "day";
+  const unit = target && "unit" in target ? String(target.unit) : "";
   const difference = result.difference_percent
-    ? t(language, "decisions.result.percent", { difference: result.difference!, percent: result.difference_percent })
-    : isDay ? t(language, "decisions.result.days", { difference: result.difference! }) : result.difference;
+    ? t(language, "decisions.result.percent", { difference: amount(result.difference!, unit), percent: result.difference_percent })
+    : isDay ? t(language, "decisions.result.days", { difference: result.difference! }) : result.difference && amount(result.difference, unit);
   const note = decision.outcomes.at(-1)?.report.note;
   return (
     <div className="flex flex-wrap items-center gap-2">

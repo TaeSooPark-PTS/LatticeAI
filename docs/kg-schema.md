@@ -289,6 +289,10 @@ switching and record `PRAGMA user_version=4` and
   revision's chunks. Note, browser-tab, and upload re-ingest keep older versions
   and mark them superseded.
 
+### Reading a past day
+
+`lattice_graph_store::as_of::snapshot` reads the graph for two times without writing. The valid time is the day a fact holds on. The transaction time is the day up to which the graph had learned it. A replacement or an end that was recorded later does not count yet, so an earlier answer stays the same. A fact without a stated start counts from the day it was saved, except for the entity types in `ENTITY_NODE_TYPES`, such as people, organizations and projects, which have no start. `Chunk` nodes are read as passages of their document. `POST /api/brain/as-of/ask` takes `question`, `valid_at` and `known_at`.
+
 ---
 
 ## Embeddings
