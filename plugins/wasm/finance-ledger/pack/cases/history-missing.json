@@ -1,0 +1,9 @@
+{
+  "action": "history",
+  "input": {
+    "id": "p1"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

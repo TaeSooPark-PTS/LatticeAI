@@ -1,0 +1,19 @@
+{
+  "action": "journal",
+  "input": {
+    "evidence": "p",
+    "postings": [
+      [
+        "식비",
+        12000
+      ],
+      [
+        "현금",
+        -11999
+      ]
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

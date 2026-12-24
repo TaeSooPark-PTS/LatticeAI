@@ -94,6 +94,16 @@ pub fn from_currency(
     let mut total = None;
     for &(label, amount) in rows {
         let amount = amount.trim();
+        let amount = if currency == "KRW" {
+            amount
+                .strip_prefix('₩')
+                .unwrap_or(amount)
+                .trim()
+                .trim_end_matches('원')
+                .trim()
+        } else {
+            amount
+        };
         let (units, frac) = amount.split_once('.').unwrap_or((amount, ""));
         let mut groups = units.split(',');
         let first = groups.next()?;
