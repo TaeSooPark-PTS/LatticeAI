@@ -62,3 +62,41 @@ mod tests {
         );
     }
 }
+
+pub fn from_table(evidence: &str, rows: &[(&str, &str)], payment: &str) -> Option<Entry> {
+    let mut items = vec![];
+    let mut total = None;
+    for &(label, amount) in rows {
+        let (units, fraction) = amount.split_once('.')?;
+        if fraction.len() != 2
+            || !fraction.bytes().all(|b| b.is_ascii_digit())
+            || !units.bytes().all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let cents = units
+            .parse::<i64>()
+            .ok()?
+            .checked_mul(100)?
+            .checked_add(fraction.parse().ok()?)?;
+        if label.eq_ignore_ascii_case("total") {
+            if total.replace(cents).is_some() {
+                return None;
+            }
+        } else {
+            items.push((label, cents))
+        }
+    }
+    Entry::receipt(evidence, &items, total?, payment)
+}
+#[test]
+fn receipt_rows() {
+    let e = from_table(
+        "doc",
+        &[("food", "1.02"), ("tax", "0.07"), ("total", "1.09")],
+        "cash",
+    )
+    .unwrap();
+    assert_eq!(e.lines[2].signed_cents, -109);
+    assert!(from_table("doc", &[("food", "1.02"), ("total", "1.03")], "cash").is_none());
+}
