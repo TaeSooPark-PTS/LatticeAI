@@ -1,0 +1,20 @@
+{
+  "action": "structured",
+  "input": {
+    "kind": "column",
+    "target": "A",
+    "value": "식비",
+    "revision": 3,
+    "instruction": "열 A에 식비 추가"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "kind": "column",
+        "target": "A",
+        "value": "식비",
+        "revision": 3
+      }
+    }
+  }
+}

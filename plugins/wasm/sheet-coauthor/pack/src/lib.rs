@@ -18,6 +18,63 @@ struct Input {
 impl Pack for SheetCoauthor {
     const MANIFEST: &'static str = include_str!("../pack.json");
     fn invoke(&mut self, _host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        if request.action == "structured" {
+            #[derive(Deserialize)]
+            struct Change {
+                kind: String,
+                target: String,
+                value: String,
+                condition: Option<String>,
+                revision: u64,
+            }
+            let Change {
+                kind,
+                target,
+                value,
+                condition,
+                revision,
+            } = input(request)?;
+            let invalid = || PackError::invalid("invalid structured change");
+            let column = |s: &str| {
+                (1..=3).contains(&s.len())
+                    && s.bytes().all(|b| b.is_ascii_uppercase())
+                    && audit(&format!("{s}1"))
+            };
+            let cell = |s: &str| {
+                s.bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+                    && s.starts_with(|c: char| c.is_ascii_uppercase())
+                    && s.ends_with(|c: char| c.is_ascii_digit())
+                    && audit(s)
+            };
+            let valid = match kind.as_str() {
+                "column" => {
+                    column(&target)
+                        && !value.trim().is_empty()
+                        && !value.trim_start().starts_with(['=', '+', '-', '@'])
+                }
+                "formula" => cell(&target) && value.starts_with('=') && audit(&value),
+                "conditional_format" => {
+                    (column(&target)
+                        || cell(&target)
+                        || target
+                            .split_once(':')
+                            .is_some_and(|(a, b)| cell(a) && cell(b)))
+                        && condition.as_deref().is_some_and(audit)
+                        && !value.is_empty()
+                        && value.chars().all(|c| c.is_alphanumeric() || c == '#')
+                }
+                _ => false,
+            };
+            if !valid || (kind != "conditional_format" && condition.is_some()) {
+                return Err(invalid());
+            }
+            let mut patch = json!({"kind":kind,"target":target,"value":value,"revision":revision});
+            if let Some(expr) = condition {
+                patch["condition"] = json!(expr);
+            }
+            return proposal(request, revision, json!({"result":patch}));
+        }
         if request.action == "batch" {
             #[derive(Deserialize)]
             struct Batch {

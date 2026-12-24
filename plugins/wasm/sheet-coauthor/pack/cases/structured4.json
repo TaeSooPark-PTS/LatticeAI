@@ -1,0 +1,13 @@
+{
+  "action": "structured",
+  "input": {
+    "kind": "formula",
+    "target": "B4",
+    "value": "=WEBSERVICE(1)",
+    "revision": 3,
+    "instruction": "unsafe"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

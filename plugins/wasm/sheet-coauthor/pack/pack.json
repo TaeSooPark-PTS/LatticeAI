@@ -132,6 +132,85 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "structured",
+      "title": {
+        "en": "Structured change",
+        "ko": "구조화된 변경 제안"
+      },
+      "description": {
+        "en": "Use column, formula or conditional_format with a target, value and optional condition expression.",
+        "ko": "column, formula, conditional_format 종류와 대상, 값, 조건식을 지정합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "document": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "kind",
+          "target",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "target",
+              "value",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "condition": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }
