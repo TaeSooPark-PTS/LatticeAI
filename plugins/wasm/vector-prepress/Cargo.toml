@@ -6,3 +6,4 @@ publish=false
 [workspace]
 [dependencies]
 geo={version="0.31",default-features=false}
+moxcms={version="0.8",default-features=false,features=["lut"]}

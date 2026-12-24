@@ -46,7 +46,7 @@ pub fn inspect(
     white_overprint: bool,
 ) -> Vec<Patch> {
     let mut result = vec![];
-    if icc.len() < 128 || &icc[36..40] != b"acsp" || &icc[16..20] != b"CMYK" {
+    if separate(icc, &[[255; 3]]).is_none() {
         result.push(Patch::AttachCmykProfile)
     }
     if channels.contains(&false) {
@@ -74,5 +74,47 @@ mod tests {
         assert_eq!(a[3], b[0]);
         assert_eq!(a[3], [1.5, 1.5]);
         assert_eq!(inspect(&[], [false; 4], [0; 4], 3000, false, true).len(), 8);
+    }
+}
+
+pub fn separate(icc: &[u8], rgb: &[[u8; 3]]) -> Option<Vec<[u8; 4]>> {
+    use moxcms::{ColorProfile, Layout};
+    if icc.get(16..20)? != b"CMYK" {
+        return None;
+    }
+    let target = ColorProfile::new_from_slice(icc).ok()?;
+    let transform = ColorProfile::new_srgb()
+        .create_transform_8bit(Layout::Rgb, &target, Layout::Rgba, Default::default())
+        .ok()?;
+    let mut out = vec![[0; 4]; rgb.len()];
+    transform
+        .transform(rgb.as_flattened(), out.as_flattened_mut())
+        .ok()?;
+    Some(out)
+}
+#[test]
+fn printer() {
+    assert!(separate(&[0; 128], &[[0; 3]]).is_none());
+    if let Ok(profile) =
+        std::fs::read("/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc")
+    {
+        let inks = separate(&profile, &[[255; 3], [0; 3], [255, 0, 0]]).unwrap();
+        assert_ne!(inks[0], inks[1]);
+        assert!(inks[2][1] > inks[2][0]);
+        assert_eq!(
+            inspect(
+                &profile,
+                [true; 4],
+                [3000, 1000, 3000, 3000],
+                3000,
+                false,
+                true
+            ),
+            [
+                Patch::ExtendBleed(1),
+                Patch::AddTrimMarks,
+                Patch::ReviewOverprint
+            ]
+        );
     }
 }
