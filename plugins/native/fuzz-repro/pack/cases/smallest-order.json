@@ -1,0 +1,55 @@
+{
+  "action": "minimize",
+  "input": {},
+  "files": [
+    {
+      "slot": "target",
+      "path": "shop.py",
+      "media_type": "text/x-python"
+    },
+    {
+      "slot": "support",
+      "path": "tax.py",
+      "media_type": "text/x-python"
+    },
+    {
+      "slot": "input",
+      "path": "order.json.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "after_bytes": 11,
+      "before_bytes": 113,
+      "crash": {
+        "frames": [
+          {
+            "file": "shop.py",
+            "function": "report",
+            "line": 13,
+            "own": true
+          },
+          {
+            "file": "shop.py",
+            "function": "<module>",
+            "line": 18,
+            "own": true
+          }
+        ],
+        "kind": "ZeroDivisionError",
+        "message": "division by zero",
+        "place": "shop.py:13"
+      },
+      "file": "minimal-input.txt",
+      "is_text": true,
+      "place_checked": true,
+      "preview": "{\"rows\":[]}",
+      "private": [],
+      "runs": 81,
+      "same_every_time": true,
+      "signature": "ZeroDivisionError at shop.py:13",
+      "smallest": true
+    }
+  }
+}

@@ -129,7 +129,18 @@ fn the_kernel_caps_the_number_of_tasks_too() -> Outcome {
     };
     assert_ne!(number(&status, "Uid:", 0), Some(0), "{status}");
     assert!(number(&limits, "Max processes", 1).is_some(), "{limits}");
-    assert_eq!(number(&status, "CapEff:", 0), Some(0), "{status}");
+    let rights = |name: &str| {
+        let line = status.lines().find_map(|line| line.strip_prefix(name))?;
+        u64::from_str_radix(line.trim(), 16).ok()
+    };
+    for name in ["CapEff:", "CapPrm:", "CapBnd:"] {
+        let held = rights(name).ok_or("no capabilities listed")?;
+        assert!(
+            held & !0b0110 == 0
+                || name == "CapBnd:" && number(&status, "NoNewPrivs:", 0) == Some(1),
+            "{name} {status}"
+        );
+    }
     Ok(())
 }
 

@@ -1,0 +1,907 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "fuzz-repro",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Crash finder",
+    "ko": "크래시 재현과 퍼징"
+  },
+  "description": {
+    "en": "Runs a program in a sandbox with an input that crashes it, makes that input as small as possible, looks for more crashes, and writes a unit test from them.",
+    "ko": "프로그램을 격리된 곳에서 문제 입력으로 실행해 비정상 종료를 재현하고, 그 입력을 가장 작게 줄이고, 다른 비정상 종료를 찾아 단위 테스트로 만듭니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 256
+  },
+  "capabilities": {
+    "native": {
+      "child_processes": [
+        "target",
+        "python3",
+        "node",
+        "gdb"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "reproduce",
+      "title": {
+        "en": "Reproduce a crash",
+        "ko": "비정상 종료 재현"
+      },
+      "description": {
+        "en": "Runs the program several times with the input and tells how and where it crashes, and whether that is the same every time.",
+        "ko": "입력을 주고 프로그램을 여러 번 실행해 어떻게, 어디에서 비정상 종료하는지와 매번 같은지를 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "feed": {
+            "enum": [
+              "stdin",
+              "file"
+            ]
+          },
+          "args": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "failing_exit": {
+            "type": "boolean"
+          },
+          "cpu_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 60000
+          },
+          "wall_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 4096
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "crashed": {
+            "type": "boolean"
+          },
+          "same_every_time": {
+            "type": "boolean"
+          },
+          "runs": {
+            "type": "integer"
+          },
+          "crashes": {
+            "type": "integer"
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "signature": {
+                  "type": "string"
+                },
+                "times": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "signature",
+                "times"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "crash": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "place": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "frames": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "function": {
+                          "type": "string"
+                        },
+                        "file": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer"
+                        },
+                        "column": {
+                          "type": "integer"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "own"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "place",
+                  "message",
+                  "frames"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_output": {
+            "type": "string"
+          },
+          "sandbox": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "crashed",
+          "same_every_time",
+          "runs",
+          "crashes",
+          "signatures",
+          "crash",
+          "limit",
+          "error_output",
+          "sandbox"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "target",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "input",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "support",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "minimize",
+      "title": {
+        "en": "Make a crashing input small",
+        "ko": "문제 입력 최소화"
+      },
+      "description": {
+        "en": "Removes everything from the input that the crash does not need.",
+        "ko": "비정상 종료에 필요 없는 부분을 입력에서 모두 덜어 냅니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "feed": {
+            "enum": [
+              "stdin",
+              "file"
+            ]
+          },
+          "args": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "failing_exit": {
+            "type": "boolean"
+          },
+          "cpu_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 60000
+          },
+          "wall_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 4096
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 100000
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "type": "string"
+          },
+          "crash": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "place": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "frames": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "function": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "integer"
+                    },
+                    "column": {
+                      "type": "integer"
+                    },
+                    "module": {
+                      "type": "string"
+                    },
+                    "own": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "own"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "place",
+              "message",
+              "frames"
+            ],
+            "additionalProperties": false
+          },
+          "before_bytes": {
+            "type": "integer"
+          },
+          "after_bytes": {
+            "type": "integer"
+          },
+          "smallest": {
+            "type": "boolean"
+          },
+          "same_every_time": {
+            "type": "boolean"
+          },
+          "place_checked": {
+            "type": "boolean"
+          },
+          "runs": {
+            "type": "integer"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "is_text": {
+            "type": "boolean"
+          },
+          "private": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "crash",
+          "before_bytes",
+          "after_bytes",
+          "smallest",
+          "same_every_time",
+          "place_checked",
+          "runs",
+          "preview",
+          "is_text",
+          "private",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "target",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "input",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "support",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "fuzz",
+      "title": {
+        "en": "Look for crashes",
+        "ko": "비정상 종료 찾기"
+      },
+      "description": {
+        "en": "Feeds the program many changed inputs and keeps the smallest one for each different crash.",
+        "ko": "조금씩 바꾼 입력을 많이 넣어 보고, 서로 다른 비정상 종료마다 가장 작은 입력을 남깁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "feed": {
+            "enum": [
+              "stdin",
+              "file"
+            ]
+          },
+          "args": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "failing_exit": {
+            "type": "boolean"
+          },
+          "cpu_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 60000
+          },
+          "wall_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 4096
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800
+          },
+          "most_crashes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "longest": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "minimize": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "crashes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "signature": {
+                  "type": "string"
+                },
+                "crash": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "place": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "frames": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "function": {
+                            "type": "string"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "type": "integer"
+                          },
+                          "column": {
+                            "type": "integer"
+                          },
+                          "module": {
+                            "type": "string"
+                          },
+                          "own": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "own"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "place",
+                    "message",
+                    "frames"
+                  ],
+                  "additionalProperties": false
+                },
+                "times": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer"
+                },
+                "smallest": {
+                  "type": "boolean"
+                },
+                "preview": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "signature",
+                "crash",
+                "times",
+                "bytes",
+                "smallest",
+                "preview",
+                "file"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "runs": {
+            "type": "integer"
+          },
+          "ways": {
+            "type": "integer"
+          },
+          "all_runs_done": {
+            "type": "boolean"
+          },
+          "engine": {
+            "enum": [
+              "libfuzzer",
+              "mutation"
+            ]
+          },
+          "seed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "crashes",
+          "runs",
+          "ways",
+          "all_runs_done",
+          "engine",
+          "seed"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "target",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "seeds",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*"
+          ],
+          "many": true
+        },
+        {
+          "slot": "support",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "fixture",
+      "title": {
+        "en": "Write a unit test",
+        "ko": "단위 테스트 만들기"
+      },
+      "description": {
+        "en": "Writes a test for your project that feeds the input to a function or a program. With the program given, it first checks that the crash is the same every time.",
+        "ko": "입력을 함수나 프로그램에 넣는 테스트를 프로젝트용으로 씁니다. 프로그램을 함께 주면 매번 똑같이 비정상 종료하는지 먼저 확인합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "feed": {
+            "enum": [
+              "stdin",
+              "file"
+            ]
+          },
+          "args": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 10000
+            }
+          },
+          "failing_exit": {
+            "type": "boolean"
+          },
+          "cpu_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 60000
+          },
+          "wall_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 4096
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "language": {
+            "enum": [
+              "rust",
+              "python",
+              "c",
+              "go",
+              "javascript"
+            ]
+          },
+          "call": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "program": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "takes": {
+            "enum": [
+              "bytes",
+              "text"
+            ]
+          },
+          "module": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "crash": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "path",
+                "file",
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "private": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "files",
+          "checked",
+          "signature",
+          "private"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "input",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*"
+          ],
+          "required": true
+        },
+        {
+          "slot": "target",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ]
+        },
+        {
+          "slot": "support",
+          "media_types": [
+            "application/*",
+            "text/*"
+          ],
+          "many": true
+        }
+      ]
+    }
+  ]
+}

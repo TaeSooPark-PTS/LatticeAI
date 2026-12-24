@@ -1,0 +1,12 @@
+PHP Fatal error:  Uncaught DivisionByZeroError: Division by zero in /home/minji/shop/p.php:1
+Stack trace:
+#0 /home/minji/shop/p.php(1): intdiv()
+#1 /home/minji/shop/p.php(1): f()
+#2 {main}
+  thrown in /home/minji/shop/p.php on line 1
+Fatal error: Uncaught DivisionByZeroError: Division by zero in /home/minji/shop/p.php:1
+Stack trace:
+#0 /home/minji/shop/p.php(1): intdiv()
+#1 /home/minji/shop/p.php(1): f()
+#2 {main}
+  thrown in /home/minji/shop/p.php on line 1

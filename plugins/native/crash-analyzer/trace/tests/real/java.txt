@@ -1,0 +1,6 @@
+Exception in thread "main" java.lang.IllegalStateException: 보고서를 읽지 못했습니다
+	at F.load(F.java:2)
+	at F.main(F.java:3)
+Caused by: java.lang.NullPointerException: Cannot invoke "String.length()" because "<parameter1>" is null
+	at F.size(F.java:1)
+	... 2 more

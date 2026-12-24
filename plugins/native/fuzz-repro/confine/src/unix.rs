@@ -142,8 +142,10 @@ mod linux_only {
     }
 
     /// Gives up what root may do. An ordinary user has nothing to give up, so failing is fine.
-    pub(crate) fn drop_capabilities() {
-        for capability in 0..64 {
+    /// What `be_counted` hands on stays.
+    pub(crate) fn drop_capabilities(counted: bool) {
+        let spared = if counted { u64::from(FILES) } else { 0 };
+        for capability in (0..64).filter(|bit| spared & (1 << bit) == 0) {
             drop(prctl(libc::PR_CAPBSET_DROP, capability));
         }
     }
@@ -156,19 +158,76 @@ mod linux_only {
         }
     }
 
-    /// The kernel never limits how many tasks root starts. A real user of its own for each run
-    /// makes the limit count, while files stay those of the effective user.
+    /// Opening files of any owner, which the sandbox then allows only where it was told to.
+    const FILES: u32 = 0b0110;
+    const CAPABILITIES_VERSION: u32 = 0x2008_0522;
+
+    #[repr(C)]
+    struct CapabilityHeader {
+        version: u32,
+        pid: libc::c_int,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CapabilityData {
+        effective: u32,
+        permitted: u32,
+        inheritable: u32,
+    }
+
+    /// Keeps only the right to open files, and hands it on to the program that starts next.
+    fn keep_only_files() -> io::Result<()> {
+        let header = CapabilityHeader {
+            version: CAPABILITIES_VERSION,
+            pid: 0,
+        };
+        let low = CapabilityData {
+            effective: FILES,
+            permitted: FILES,
+            inheritable: FILES,
+        };
+        let data = [low, CapabilityData::default()];
+        // SAFETY: both structures have the shape of this version and live through the call.
+        if unsafe { libc::syscall(libc::SYS_capset, &header, data.as_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        for capability in (0..32).filter(|bit| FILES & (1 << bit) != 0) {
+            // SAFETY: this option takes numbers, not pointers.
+            let answer = unsafe {
+                libc::prctl(
+                    libc::PR_CAP_AMBIENT,
+                    libc::PR_CAP_AMBIENT_RAISE as libc::c_ulong,
+                    capability as libc::c_ulong,
+                    0 as libc::c_ulong,
+                    0 as libc::c_ulong,
+                )
+            };
+            if answer != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+
+    /// The kernel never limits how many tasks root starts, so root becomes a user of its own for
+    /// each run. An ordinary user stays who it is.
     pub(crate) fn be_counted(tasks: u64) -> io::Result<()> {
         const FIRST_USER: libc::uid_t = 1_900_000_000;
+        if super::user() != 0 {
+            return Ok(());
+        }
+        prctl(libc::PR_SET_KEEPCAPS, 1)?;
         // SAFETY: both calls take and give numbers, and a forked child has no other threads.
         let answer = unsafe {
             let user = FIRST_USER + libc::getpid().unsigned_abs();
-            libc::syscall(libc::SYS_setresuid, user, 0, 0)
+            libc::syscall(libc::SYS_setresuid, user, user, user)
         };
-        if answer == 0 {
-            super::limit(libc::RLIMIT_NPROC, tasks, tasks)?;
+        if answer != 0 {
+            return Err(io::Error::last_os_error());
         }
-        Ok(())
+        keep_only_files()?;
+        super::limit(libc::RLIMIT_NPROC, tasks, tasks)
     }
 
     /// Loads the program at the same addresses each time, so that a crash repeats exactly.

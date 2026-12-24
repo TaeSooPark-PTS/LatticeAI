@@ -29,6 +29,7 @@ const SYSTEM: &[&str] = &[
     "/etc/ld.so.conf.d",
     "/etc/alternatives",
     "/etc/localtime",
+    "/etc/ssl/openssl.cnf",
     "/etc/timezone",
     "/etc/locale.alias",
     "/etc/nsswitch.conf",
@@ -159,16 +160,16 @@ impl Process {
         // SAFETY: between fork and exec it only makes system calls and allocates nothing.
         unsafe {
             std::os::unix::process::CommandExt::pre_exec(&mut command, move || {
-                unix::die_with_parent()?;
                 unix::same_addresses_every_time();
                 unix::step_back();
                 limits.enter()?;
+                if drops_capabilities {
+                    unix::drop_capabilities(own_tasks.is_some());
+                }
                 if let Some(tasks) = own_tasks {
                     unix::be_counted(tasks)?;
                 }
-                if drops_capabilities {
-                    unix::drop_capabilities();
-                }
+                unix::die_with_parent()?;
                 unix::forbid_new_privileges()?;
                 if let Some(folders) = &folders {
                     landlock::enter(folders.raw())?;
