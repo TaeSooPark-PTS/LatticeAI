@@ -1,0 +1,16 @@
+{
+  "action": "draft",
+  "input": {
+    "instruction": "add-column A Food",
+    "revision": 2
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "target": "A",
+        "value": "Food",
+        "revision": 2
+      }
+    }
+  }
+}

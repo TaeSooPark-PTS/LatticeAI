@@ -1,0 +1,83 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "sheet-coauthor",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "sheet-coauthor",
+    "ko": "sheet-coauthor"
+  },
+  "description": {
+    "en": "Draft (sheet-coauthor)",
+    "ko": "시트 변경 초안"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "draft",
+      "title": {
+        "en": "Draft (sheet-coauthor)",
+        "ko": "시트 변경 초안"
+      },
+      "description": {
+        "en": "Draft (sheet-coauthor)",
+        "ko": "시트 변경 초안"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instruction",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "target",
+              "value",
+              "revision"
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
