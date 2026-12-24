@@ -402,6 +402,11 @@ impl Services for AppServices {
             .runtime()?
             .block_on(self.models.generate(&generation))
             .map_err(|error| unavailable(error.message()))?;
+        let text = if request.schema.is_none() {
+            lattice_text::units::check_answer(&text).0
+        } else {
+            text
+        };
         Ok(Completion {
             text,
             model: "local".into(),

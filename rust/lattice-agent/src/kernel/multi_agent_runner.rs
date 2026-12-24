@@ -470,6 +470,9 @@ impl MultiAgentRunner {
             output.mode = RoleMode::Error;
             output.summary = "the model returned an empty output".into();
         }
+        if output.mode == RoleMode::Live {
+            output.summary = lattice_text::units::check_answer(&output.summary).0;
+        }
         sanitize_mock(&mut output);
         self.set_mode(role, output.mode);
         match output.mode {

@@ -24,6 +24,7 @@ lattice-render = { workspace = true }
 sha2 = { workspace = true }
 lattice-search = { workspace = true }
 lattice-ipc-proto = { workspace = true }
+lattice-text = { workspace = true }
 lattice-base = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }

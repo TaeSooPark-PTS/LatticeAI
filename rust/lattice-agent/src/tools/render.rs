@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+
+use lattice_text::units::{check_answer, CheckSummary};
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
@@ -9,6 +12,23 @@ const CREATORS: [(&str, &str, &str); 4] = [
     ("create_pptx", "pptx", "presentation.pptx"),
     ("create_xlsx", "xlsx", "spreadsheet.xlsx"),
 ];
+
+/// Collects what the calculation check found in every text of one document.
+#[derive(Default)]
+struct Checked(RefCell<CheckSummary>);
+
+impl Checked {
+    /// The text with a note after each calculation that does not hold.
+    fn text(&self, value: Option<&Value>) -> String {
+        let (text, found) = check_answer(&text_of(value));
+        let mut all = self.0.borrow_mut();
+        all.verified += found.verified;
+        all.wrong += found.wrong;
+        all.unit_mismatch += found.unit_mismatch;
+        all.undecided += found.undecided;
+        text
+    }
+}
 
 fn text_of(value: Option<&Value>) -> String {
     match value {
@@ -28,10 +48,10 @@ fn cell_of(value: &Value) -> lattice_render::Cell {
     }
 }
 
-fn slide_of(value: &Value) -> lattice_render::Slide {
+fn slide_of(value: &Value, checked: &Checked) -> lattice_render::Slide {
     let Value::Object(map) = value else {
         return lattice_render::Slide {
-            title: text_of(Some(value)),
+            title: checked.text(Some(value)),
             bullets: Vec::new(),
         };
     };
@@ -39,8 +59,9 @@ fn slide_of(value: &Value) -> lattice_render::Slide {
         .iter()
         .find_map(|key| map.get(*key))
         .map(|raw| match raw {
-            Value::Array(items) => items.iter().map(|item| text_of(Some(item))).collect(),
-            other => text_of(Some(other))
+            Value::Array(items) => items.iter().map(|item| checked.text(Some(item))).collect(),
+            other => checked
+                .text(Some(other))
                 .lines()
                 .map(str::to_string)
                 .filter(|line| !line.trim().is_empty())
@@ -48,18 +69,21 @@ fn slide_of(value: &Value) -> lattice_render::Slide {
         })
         .unwrap_or_default();
     lattice_render::Slide {
-        title: text_of(map.get("title")),
+        title: checked.text(map.get("title")),
         bullets,
     }
 }
 
-fn sections_of(arguments: &Map<String, Value>) -> Vec<lattice_render::DocSection> {
+fn sections_of(
+    arguments: &Map<String, Value>,
+    checked: &Checked,
+) -> Vec<lattice_render::DocSection> {
     listed(arguments, "sections")
         .unwrap_or_default()
         .iter()
         .map(|section| lattice_render::DocSection {
-            heading: text_of(section.get("heading").or_else(|| section.get("title"))),
-            body: text_of(section.get("body").or_else(|| section.get("content"))),
+            heading: checked.text(section.get("heading").or_else(|| section.get("title"))),
+            body: checked.text(section.get("body").or_else(|| section.get("content"))),
         })
         .collect()
 }
@@ -68,15 +92,16 @@ fn render_native(
     kind: &str,
     request: &Map<String, Value>,
     arguments: &Map<String, Value>,
+    checked: &Checked,
 ) -> Result<Vec<u8>, ToolError> {
-    let title = text_of(request.get("title"));
+    let title = checked.text(request.get("title"));
     let outcome = match kind {
         "docx" => lattice_render::render_docx(
             &title,
-            &text_of(request.get("body")),
-            &sections_of(arguments),
+            &checked.text(request.get("body")),
+            &sections_of(arguments, checked),
         ),
-        "pdf" => lattice_render::render_pdf(&title, &text_of(request.get("body"))),
+        "pdf" => lattice_render::render_pdf(&title, &checked.text(request.get("body"))),
         "xlsx" => {
             let rows: Vec<Vec<lattice_render::Cell>> = request
                 .get("rows")
@@ -97,7 +122,12 @@ fn render_native(
             let slides: Vec<lattice_render::Slide> = request
                 .get("slides")
                 .and_then(Value::as_array)
-                .map(|slides| slides.iter().map(slide_of).collect())
+                .map(|slides| {
+                    slides
+                        .iter()
+                        .map(|slide| slide_of(slide, checked))
+                        .collect()
+                })
                 .unwrap_or_default();
             lattice_render::render_pptx(&title, &slides)
         }
@@ -185,7 +215,8 @@ pub fn create_document(
         .ok_or_else(|| ToolError::tool(format!("'{tool}' has no document output target.")))?;
     let _precheck = workspace.resolve(&relative)?;
 
-    let content = render_native(kind, &request, arguments)?;
+    let checked = Checked::default();
+    let content = render_native(kind, &request, arguments, &checked)?;
 
     let target = workspace.resolve(&relative)?;
     let written = crate::tools::safe_io::safe_write_bytes(workspace, &target, &content)?;
@@ -196,6 +227,10 @@ pub fn create_document(
         result.insert(key.into(), json!(count));
     }
     result.insert("bytes".into(), json!(written));
+    let calculations = checked.0.into_inner();
+    if calculations.marked() > 0 {
+        result.insert("calculations".into(), json!(calculations));
+    }
     Ok(Value::Object(result))
 }
 
@@ -281,13 +316,22 @@ mod tests {
             cell_of(&json!(true)),
             lattice_render::Cell::Text("True".into())
         );
-        let slide = slide_of(&json!({"title": "Plan", "body": "one\n\ntwo"}));
+        let slide = slide_of(
+            &json!({"title": "Plan", "body": "one\n\ntwo"}),
+            &Checked::default(),
+        );
         assert_eq!(slide.title, "Plan");
         assert_eq!(slide.bullets, vec!["one".to_string(), "two".to_string()]);
-        assert_eq!(slide_of(&json!("Intro")).title, "Intro");
-        let sections = sections_of(&args(json!({"sections": [{"heading": "H", "body": "B"}]})));
+        assert_eq!(
+            slide_of(&json!("Intro"), &Checked::default()).title,
+            "Intro"
+        );
+        let sections = sections_of(
+            &args(json!({"sections": [{"heading": "H", "body": "B"}]})),
+            &Checked::default(),
+        );
         assert_eq!(sections[0].heading, "H");
-        assert!(render_native("odt", &Map::new(), &Map::new()).is_err());
+        assert!(render_native("odt", &Map::new(), &Map::new(), &Checked::default()).is_err());
     }
 
     #[test]
@@ -332,5 +376,19 @@ mod tests {
                 assert_eq!(result["slides"], 2);
             }
         }
+    }
+
+    #[test]
+    fn a_wrong_calculation_is_marked_in_the_document_and_reported() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = Workspace::new(dir.path()).expect("workspace");
+        let write = |body: &str| {
+            let arguments = args(json!({"title": "합계", "body": body}));
+            create_document(&workspace, "create_docx", &arguments).expect("document")
+        };
+        let result = write("총 비용은 3 kg + 5 km = 8 kg 입니다.\n12 * 12 = 145");
+        assert_eq!(result["calculations"]["unit_mismatch"], 1, "{result}");
+        assert_eq!(result["calculations"]["wrong"], 1, "{result}");
+        assert!(write("12 * 12 = 144").get("calculations").is_none());
     }
 }

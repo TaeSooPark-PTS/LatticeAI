@@ -219,6 +219,21 @@ async fn identical_tool_failures_escalate_to_the_next_model() {
 }
 
 #[tokio::test]
+async fn a_wrong_calculation_in_the_answer_is_marked() {
+    let backend = Arc::new(ScriptedBackend::new(mock_profile("local", ModelTier::Slm)));
+    backend.push_text("The total is 12 * 12 = 145.");
+    let outcome = Orchestrator::new(deps(vec![backend]), OrchestratorConfig::default())
+        .run(
+            TaskRequest::new(RunId::new("run-sum"), "Add it up"),
+            CancelToken::new(),
+        )
+        .await
+        .expect("outcome");
+    assert!(outcome.answer.starts_with("The total is 12 * 12 = 145 ["));
+    assert!(outcome.answer.contains("144"), "{}", outcome.answer);
+}
+
+#[tokio::test]
 async fn an_unreachable_verifier_resolves_to_needs_review() {
     let backend = Arc::new(ScriptedBackend::new(mock_profile("local", ModelTier::Slm)));
     backend.push_text("Everything is done.");
