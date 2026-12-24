@@ -336,6 +336,7 @@ fn mounted_routes_match_the_committed_contract() {
         .iter()
         .chain(CATALOG.iter())
         .chain(WORKFLOW.iter())
+        .chain(lattice_platform::workspaceos::appearance::MOUNTED.iter())
         .map(|(method, path)| format!("{method} {}", support::to_openapi(path)))
         .collect();
     expected.sort();
