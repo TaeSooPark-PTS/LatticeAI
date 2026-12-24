@@ -65,7 +65,7 @@ pub fn evaluate_merge_candidates(
             "workspace_id is required for entity merge evaluation".to_string(),
         ));
     }
-    let blocked = load_do_not_merge_pairs(conn)?;
+    let separations = Separations::load(conn)?;
     let allowed_types: HashSet<&str> = ENTITY_NODE_TYPES.iter().copied().collect();
 
     struct Row {
@@ -97,7 +97,10 @@ pub fn evaluate_merge_candidates(
         ))
     })? {
         let (id, node_type, title, meta_raw, created_at, eff_ws) = item?;
-        if eff_ws != ws || !allowed_types.contains(node_type.as_str()) {
+        if eff_ws != ws
+            || !allowed_types.contains(node_type.as_str())
+            || separations.is_merged_away(&id)
+        {
             continue;
         }
         let key = canonical_entity_key(&title);
@@ -158,12 +161,7 @@ pub fn evaluate_merge_candidates(
         for j in (i + 1)..rows.len() {
             let a = &rows[i];
             let b = &rows[j];
-            let pair_key = if a.id <= b.id {
-                (a.id.clone(), b.id.clone())
-            } else {
-                (b.id.clone(), a.id.clone())
-            };
-            if blocked.contains(&pair_key) {
+            if separations.keeps_apart(&a.id, &b.id) {
                 continue;
             }
             let exact = a.key == b.key;

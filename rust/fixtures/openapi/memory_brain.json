@@ -926,6 +926,25 @@
         "title": "DecisionTargetInput",
         "type": "object"
       },
+      "EntityPairRequest": {
+        "properties": {
+          "canonical_id": {
+            "type": "string"
+          },
+          "duplicate_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "canonical_id",
+          "duplicate_id"
+        ],
+        "title": "EntityPairRequest",
+        "type": "object"
+      },
       "EvidenceActionsRequest": {
         "description": "Citations from one answer (the ids the grounding badge reported).",
         "properties": {
@@ -1056,6 +1075,53 @@
           }
         },
         "title": "RecallRequest",
+        "type": "object"
+      },
+      "RejectedEntityPair": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "node_a": {
+            "type": "string"
+          },
+          "node_b": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title_a": {
+            "type": "string"
+          },
+          "title_b": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_a",
+          "node_b",
+          "title_a",
+          "title_b",
+          "reason",
+          "created_at"
+        ],
+        "title": "RejectedEntityPair",
+        "type": "object"
+      },
+      "RejectedEntityPairs": {
+        "properties": {
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedEntityPair"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rejected"
+        ],
+        "title": "RejectedEntityPairs",
         "type": "object"
       },
       "ResolveContradictionRequest": {
@@ -1712,7 +1778,7 @@
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 76,
+  "operation_count": 78,
   "operation_order": [
     "GET /api/brain/clusters",
     "GET /api/brain/communities",
@@ -1789,9 +1855,11 @@
     "GET /api/brain/whatif/branches",
     "POST /api/brain/whatif/branches",
     "POST /api/brain/whatif/branches/simulate",
-    "GET /api/brain/whatif/branches/{scenario_id}"
+    "GET /api/brain/whatif/branches/{scenario_id}",
+    "POST /api/brain/entities/reject",
+    "POST /api/brain/entities/reject/withdraw"
   ],
-  "path_count": 70,
+  "path_count": 72,
   "path_order": [
     "/api/brain/clusters",
     "/api/brain/communities",
@@ -1862,7 +1930,9 @@
     "/api/brain/calibration",
     "/api/brain/whatif/branches",
     "/api/brain/whatif/branches/simulate",
-    "/api/brain/whatif/branches/{scenario_id}"
+    "/api/brain/whatif/branches/{scenario_id}",
+    "/api/brain/entities/reject",
+    "/api/brain/entities/reject/withdraw"
   ],
   "paths": {
     "/api/brain/calibration": {
@@ -2543,6 +2613,84 @@
           }
         },
         "summary": "Brain Entity Merge"
+      }
+    },
+    "/api/brain/entities/reject": {
+      "post": {
+        "description": "Mark two entities as different so that they are never proposed again.",
+        "operationId": "api_brain_entities_reject_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntityPairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectedEntityPairs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark two entities as different so that they are never proposed again"
+      }
+    },
+    "/api/brain/entities/reject/withdraw": {
+      "post": {
+        "description": "Let a rejected pair of entities be proposed again.",
+        "operationId": "api_brain_entities_reject_withdraw_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntityPairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectedEntityPairs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Let a rejected pair of entities be proposed again"
       }
     },
     "/api/brain/entities/rollback": {
@@ -4272,7 +4420,7 @@
       }
     }
   },
-  "schema_count": 56,
+  "schema_count": 59,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",

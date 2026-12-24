@@ -349,6 +349,10 @@ fact:
   and nodes assumed wrong, with `parent_id` naming the branch they came from
   (`lattice-knowledge::branch`). `lattice-graph-store::impact` follows what rests
   on such a node. Both compute on a read-only connection.
+- `entity_merge_audit`, `entity_do_not_merge`: which relationships each merge
+  moved (with the edge table and the earlier SAME_AS link), and the pairs a
+  person marked as different. `entity_resolution_ext::Separations` reads both
+  for every proposal, link and merge.
 - `collection_runs`: per-owner collection run history with result-id hashes
   and watermarks (128 runs per owner).
 

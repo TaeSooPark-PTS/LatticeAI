@@ -1,4 +1,4 @@
-use super::merge::node_effective_workspace;
+use super::merge::{node_effective_workspace, titles};
 
 use super::*;
 
@@ -32,11 +32,14 @@ pub fn list_entity_merges(
     ensure_entity_resolution_tables(conn)?;
     let ws = workspace_id.trim();
     let mut stmt = conn.prepare(
-        "SELECT merge_id, workspace_id, canonical_id, duplicate_id, actor, rationale,
-                signals_json, migrated_edges_json, created_at, rolled_back_at
-         FROM entity_merge_audit
-         WHERE workspace_id = ?1
-         ORDER BY created_at DESC
+        "SELECT m.merge_id, m.workspace_id, m.canonical_id, m.duplicate_id, m.actor, m.rationale,
+                m.signals_json, m.migrated_edges_json, m.created_at, m.rolled_back_at,
+                COALESCE(c.title, m.canonical_id), COALESCE(d.title, m.duplicate_id)
+         FROM entity_merge_audit m
+         LEFT JOIN nodes c ON c.id = m.canonical_id
+         LEFT JOIN nodes d ON d.id = m.duplicate_id
+         WHERE m.workspace_id = ?1
+         ORDER BY m.created_at DESC, m.rowid DESC
          LIMIT 100",
     )?;
     let rows = stmt
@@ -48,6 +51,8 @@ pub fn list_entity_merges(
                 workspace_id: r.get(1)?,
                 canonical_id: r.get(2)?,
                 duplicate_id: r.get(3)?,
+                canonical_title: r.get(10)?,
+                duplicate_title: r.get(11)?,
                 actor: r.get(4)?,
                 rationale: r.get(5)?,
                 signals: serde_json::from_str(&signals_raw).unwrap_or_else(|_| json!({})),
@@ -56,9 +61,36 @@ pub fn list_entity_merges(
                 rolled_back_at: r.get(9)?,
             })
         })?
-        .filter_map(Result::ok)
-        .collect();
+        .collect::<Result<_, _>>()?;
     Ok(rows)
+}
+
+/// Whether a merge after this one, still in force, moved a relationship this one had moved. Undoing
+/// this one first would tear that relationship away from the later merge.
+fn moved_on_by_a_later_merge(
+    conn: &Connection,
+    position: i64,
+    moved: &[MigratedEdgeSnapshot],
+) -> Result<bool, CoreError> {
+    let mine: BTreeSet<(&str, &str)> = moved
+        .iter()
+        .map(|edge| (edge.layer.as_str(), edge.edge_id.as_str()))
+        .collect();
+    let mut statement = conn.prepare(
+        "SELECT migrated_edges_json FROM entity_merge_audit
+         WHERE rowid > ?1 AND rolled_back_at IS NULL",
+    )?;
+    for raw in statement.query_map(params![position], |row| row.get::<_, String>(0))? {
+        let later: Vec<MigratedEdgeSnapshot> =
+            serde_json::from_str(&raw?).map_err(|error| CoreError::Runtime(error.to_string()))?;
+        if later
+            .iter()
+            .any(|edge| mine.contains(&(edge.layer.as_str(), edge.edge_id.as_str())))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn rollback_entity_merge_inner(
@@ -78,11 +110,14 @@ fn rollback_entity_merge_inner(
         migrated_json: String,
         created_at: String,
         existing_rb: Option<String>,
+        earlier_link: Option<String>,
+        position: i64,
     }
     let rec: Option<AuditRow> = conn
         .query_row(
             "SELECT workspace_id, canonical_id, duplicate_id, actor, rationale,
-                    signals_json, migrated_edges_json, created_at, rolled_back_at
+                    signals_json, migrated_edges_json, created_at, rolled_back_at,
+                    earlier_link_json, rowid
              FROM entity_merge_audit WHERE merge_id = ?1",
             params![merge_id],
             |r| {
@@ -96,6 +131,8 @@ fn rollback_entity_merge_inner(
                     migrated_json: r.get(6)?,
                     created_at: r.get(7)?,
                     existing_rb: r.get(8)?,
+                    earlier_link: r.get(9)?,
+                    position: r.get(10)?,
                 })
             },
         )
@@ -110,69 +147,48 @@ fn rollback_entity_merge_inner(
         migrated_json,
         created_at,
         existing_rb,
+        earlier_link,
+        position,
     }) = rec
     else {
-        return Err(CoreError::InvalidRequest(format!(
-            "unknown merge_id: {merge_id}"
-        )));
+        return Err(CoreError::InvalidRequest("entity.merge_not_found".into()));
     };
     if let Some(expected_ws) = expected_workspace {
         if workspace_id.trim() != expected_ws {
-            return Err(CoreError::InvalidRequest(format!(
-                "cross-workspace rollback forbidden: merge {merge_id} does not belong to workspace {expected_ws}"
-            )));
+            return Err(CoreError::InvalidRequest("entity.other_workspace".into()));
         }
         let ws_a = node_effective_workspace(conn, &canonical_id)?;
         let ws_b = node_effective_workspace(conn, &duplicate_id)?;
         if ws_a != expected_ws || ws_b != expected_ws {
-            return Err(CoreError::InvalidRequest(format!(
-                "cross-workspace rollback forbidden: target nodes do not belong to workspace {expected_ws}"
-            )));
+            return Err(CoreError::InvalidRequest("entity.other_workspace".into()));
         }
     }
     if existing_rb.is_some() {
-        return Err(CoreError::InvalidRequest(format!(
-            "merge {merge_id} was already rolled back"
-        )));
+        return Err(CoreError::InvalidRequest("entity.undone_already".into()));
     }
-    let migrated: Vec<MigratedEdgeSnapshot> =
-        serde_json::from_str(&migrated_json).unwrap_or_default();
+    let migrated: Vec<MigratedEdgeSnapshot> = serde_json::from_str(&migrated_json)
+        .map_err(|error| CoreError::Runtime(error.to_string()))?;
+    if moved_on_by_a_later_merge(conn, position, &migrated)? {
+        return Err(CoreError::InvalidRequest("entity.later_merge".into()));
+    }
     let now = utc_now_iso();
     crate::graph_write::seal::register_graph_writer_functions(conn)?;
     let tx = conn.transaction()?;
 
-    for snap in &migrated {
-        tx.execute(
-            "UPDATE edges SET from_node = ?1, to_node = ?2 WHERE id = ?3",
-            params![snap.original_from, snap.original_to, snap.edge_id],
-        )?;
-    }
-    tx.execute(
-        "DELETE FROM edges WHERE id = ?1",
-        params![format!("er_same_as:{duplicate_id}->{canonical_id}")],
-    )?;
+    relink::restore_edges(&tx, &migrated, &duplicate_id, &canonical_id)?;
+    relink::unlink_same(&tx, &duplicate_id, &canonical_id, earlier_link.as_deref())?;
     tx.execute(
         "DELETE FROM entity_aliases WHERE source = ?1",
         params![merge_id],
     )?;
     if add_do_not_merge {
-        let (a, b) = if canonical_id <= duplicate_id {
-            (&canonical_id, &duplicate_id)
-        } else {
-            (&duplicate_id, &canonical_id)
-        };
-        tx.execute(
-            "INSERT INTO entity_do_not_merge(node_a, node_b, workspace_id, reason, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(node_a, node_b) DO UPDATE SET workspace_id = excluded.workspace_id,
-                 reason = excluded.reason, created_at = excluded.created_at",
-            params![
-                a,
-                b,
-                workspace_id,
-                format!("rolled back merge {merge_id}"),
-                now
-            ],
+        separation::keep_apart(
+            &tx,
+            &workspace_id,
+            &canonical_id,
+            &duplicate_id,
+            &format!("rolled back merge {merge_id}"),
+            &now,
         )?;
     }
     tx.execute(
@@ -182,11 +198,14 @@ fn rollback_entity_merge_inner(
     crate::graph_write::seal::touch_graph(&tx, "edges", Some(&workspace_id), false)?;
     tx.commit()?;
 
+    let (canonical_title, duplicate_title) = titles(conn, &canonical_id, &duplicate_id)?;
     Ok(EntityMergeAuditRecord {
         merge_id: merge_id.to_string(),
         workspace_id,
         canonical_id,
         duplicate_id,
+        canonical_title,
+        duplicate_title,
         actor,
         rationale,
         signals: serde_json::from_str(&signals_json).unwrap_or_else(|_| json!({})),

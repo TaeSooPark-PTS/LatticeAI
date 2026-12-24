@@ -14,15 +14,6 @@ fn canonical_type_bucket(node_type: &str) -> String {
     }
 }
 
-fn is_pair_blocked(blocked: &BTreeSet<(String, String)>, a: &str, b: &str) -> bool {
-    let pair = if a <= b {
-        (a.to_string(), b.to_string())
-    } else {
-        (b.to_string(), a.to_string())
-    };
-    blocked.contains(&pair)
-}
-
 fn node_matches_workspace(row_ws: Option<&str>, meta: &Value, target_ws: &str) -> bool {
     let eff_ws = row_ws.map(str::trim).filter(|s| !s.is_empty()).or_else(|| {
         meta.get("workspace_id")
@@ -209,12 +200,14 @@ fn parse_metadata_aliases(meta: &Value) -> Vec<String> {
 
 struct DisjointSet {
     parent: Vec<usize>,
+    apart: Vec<(usize, usize)>,
 }
 
 impl DisjointSet {
-    fn new(n: usize) -> Self {
+    fn new(n: usize, apart: Vec<(usize, usize)>) -> Self {
         Self {
             parent: (0..n).collect(),
+            apart,
         }
     }
 
@@ -229,7 +222,12 @@ impl DisjointSet {
     fn union(&mut self, a: usize, b: usize) {
         let ra = self.find(a);
         let rb = self.find(b);
-        if ra != rb {
+        let forbidden = (0..self.apart.len()).any(|at| {
+            let (left, right) = self.apart[at];
+            let ends = (self.find(left), self.find(right));
+            ends == (ra, rb) || ends == (rb, ra)
+        });
+        if ra != rb && !forbidden {
             if ra < rb {
                 self.parent[rb] = ra;
             } else {
@@ -358,11 +356,25 @@ pub fn resolve_entities_in_conn(
         .enumerate()
         .map(|(idx, c)| (c.id.clone(), idx))
         .collect();
-    let mut dsu = DisjointSet::new(candidates.len());
+    let separations = crate::entity_resolution_ext::Separations::load(conn)?;
+    let apart = separations
+        .rejected()
+        .iter()
+        .filter_map(|(a, b)| Some((*id_to_idx.get(a)?, *id_to_idx.get(b)?)))
+        .collect();
+    let mut dsu = DisjointSet::new(candidates.len(), apart);
     let mut key_owner: HashMap<(String, String), usize> = HashMap::new();
 
-    let blocked_pairs: BTreeSet<(String, String)> =
-        crate::entity_resolution_ext::load_do_not_merge_pairs(conn).unwrap_or_default();
+    let mut same_stmt =
+        conn.prepare("SELECT from_node, to_node FROM edges WHERE UPPER(type) = 'SAME_AS'")?;
+    let same_rows =
+        same_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    for pair in same_rows {
+        let (from_id, to_id) = pair?;
+        if let (Some(&a), Some(&b)) = (id_to_idx.get(&from_id), id_to_idx.get(&to_id)) {
+            dsu.union(a, b);
+        }
+    }
 
     for (idx, cand) in candidates.iter().enumerate() {
         let mut surfaces = Vec::with_capacity(1 + cand.aliases.len());
@@ -378,23 +390,10 @@ pub fn resolve_entities_in_conn(
             }
             let composite = (type_bucket.clone(), key);
             if let Some(&prev_idx) = key_owner.get(&composite) {
-                if !is_pair_blocked(&blocked_pairs, &candidates[prev_idx].id, &cand.id) {
-                    dsu.union(prev_idx, idx);
-                }
+                dsu.union(prev_idx, idx);
             } else {
                 key_owner.insert(composite, idx);
             }
-        }
-    }
-
-    let mut same_stmt =
-        conn.prepare("SELECT from_node, to_node FROM edges WHERE UPPER(type) = 'SAME_AS'")?;
-    let same_rows =
-        same_stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-    for pair in same_rows {
-        let (from_id, to_id) = pair?;
-        if let (Some(&a), Some(&b)) = (id_to_idx.get(&from_id), id_to_idx.get(&to_id)) {
-            dsu.union(a, b);
         }
     }
 

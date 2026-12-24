@@ -98,8 +98,8 @@ pub(super) fn refused(error: CoreError, lang: &str) -> Response {
     match error {
         CoreError::InvalidRequest(id) => {
             let status = match id.split_once('.').map_or("", |(_, reason)| reason) {
-                "not_found" => 404,
-                "not_owner" => 403,
+                "not_found" | "merge_not_found" => 404,
+                "not_owner" | "other_workspace" => 403,
                 "already_replaced" => 409,
                 _ => 422,
             };

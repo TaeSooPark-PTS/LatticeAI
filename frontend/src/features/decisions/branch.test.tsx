@@ -61,6 +61,8 @@ describe("what-if branches", () => {
     await userEvent.click(button("값 추가"));
     await userEvent.type(field("값 2번 이름"), "가");
     await userEvent.clear(field("값 2번 이름"));
+    await userEvent.click(button("값 2번 빼기"));
+    await userEvent.click(button("값 추가"));
     await userEvent.click(button("계산식 추가"));
     await userEvent.type(field("계산식 1번 이름"), "인건비");
     await userEvent.type(field("계산식 1번 식"), "총 기간 * 50만 원");
@@ -91,9 +93,10 @@ describe("what-if branches", () => {
     await userEvent.selectOptions(await screen.findByLabelText("저장한 시나리오"), "분량이 늘면");
     await waitFor(() => expect(field("일정 1번 먼저 끝나야 할 일")).toHaveValue("번역, 편집"));
     expect(button("견적서 빼기")).toBeTruthy();
+    await userEvent.type(field("시나리오 이름"), " 2");
     await userEvent.click(button("저장"));
     await waitFor(() => expect(branchesApi.save).toHaveBeenCalledWith({
-      title: "분량이 늘면", parent_id: "branch:1", branch: VIEW.saved.branch,
+      title: "분량이 늘면 2", parent_id: "branch:1", branch: VIEW.saved.branch,
     }));
     await waitFor(() => expect(field("저장한 시나리오")).toBeEnabled());
     await userEvent.selectOptions(field("저장한 시나리오"), "새 시나리오");

@@ -34,6 +34,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/brain/entities/:entity_id/timeline"),
     ("GET", "/api/brain/entities/candidates"),
     ("POST", "/api/brain/entities/merge"),
+    ("POST", "/api/brain/entities/reject"),
+    ("POST", "/api/brain/entities/reject/withdraw"),
     ("POST", "/api/brain/entities/rollback"),
     ("GET", "/api/brain/gaps"),
     ("GET", "/api/brain/garden"),

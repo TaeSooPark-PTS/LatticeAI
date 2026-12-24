@@ -326,6 +326,9 @@ lattice-host search --port 14825 --mode keyword Aurora
   노드를 담고 `parent_id`로 어디서 갈라졌는지 남긴다(`lattice-knowledge::branch`).
   `lattice-graph-store::impact`가 그 노드에 기대는 것을 따라간다. 둘 다 읽기 전용 연결에서
   계산한다.
+- `entity_merge_audit`, `entity_do_not_merge`: 병합마다 어느 연결을 옮겼는지(간선 테이블과
+  예전 SAME_AS 링크 포함), 그리고 사람이 다르다고 표시한 쌍. 제안, 연결, 병합은 모두
+  `entity_resolution_ext::Separations`로 이 둘을 읽는다.
 - `collection_runs`: 결과 ID 해시와 기준 시점이 담긴 소유자별 컬렉션 실행 기록
   (소유자당 128건).
 
