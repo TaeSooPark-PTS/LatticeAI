@@ -39,6 +39,20 @@ struct Function {
     name: i64,
 }
 pub fn pprof(data: &[u8], metric: usize) -> Option<Profile> {
+    use std::io::Read;
+    let mut bytes = vec![];
+    let data = if data.starts_with(&[31, 139]) {
+        flate2::read::GzDecoder::new(data)
+            .take(16777217)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() > 16777216 {
+            return None;
+        }
+        bytes.as_slice()
+    } else {
+        data
+    };
     let p = Raw::decode(data).ok()?;
     let mut out = Profile::new();
     let names: BTreeMap<_, _> = p.functions.iter().map(|f| (f.id, f.name)).collect();
@@ -107,4 +121,29 @@ mod tests {
         assert_eq!(d[1].1, -2);
         assert!(pprof(&[255], 0).is_none());
     }
+}
+
+pub fn regressions(
+    before: &Profile,
+    after: &Profile,
+    commit: &str,
+) -> Option<Vec<(String, i128, String)>> {
+    let mut delta = Profile::new();
+    for (stack, cost, _) in diff(before, after, commit)? {
+        let name = stack.rsplit(';').next()?;
+        let entry = delta.entry(name.to_owned()).or_default();
+        *entry = entry.checked_add(cost)?;
+    }
+    delta.retain(|_, v| *v > 0);
+    diff(&Profile::new(), &delta, commit)
+}
+#[test]
+fn aggregate() {
+    let r = regressions(
+        &collapsed("a;x 1").unwrap(),
+        &collapsed("a;x 4\nb;x 3\nc;y 5").unwrap(),
+        "head",
+    )
+    .unwrap();
+    assert_eq!(r[0], ("x".into(), 6, "head".into()));
 }

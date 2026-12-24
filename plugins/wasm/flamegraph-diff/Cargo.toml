@@ -6,3 +6,4 @@ publish=false
 [workspace]
 [dependencies]
 prost="0.14"
+flate2="1"
