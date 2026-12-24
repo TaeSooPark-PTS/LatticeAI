@@ -1943,6 +1943,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-control-core"
+version = "16.0.0"
+dependencies = [
+ "lattice-harness-api",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-engine"
 version = "16.0.0"
 dependencies = [

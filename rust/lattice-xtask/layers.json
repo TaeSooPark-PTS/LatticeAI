@@ -11,6 +11,7 @@
     "lattice-text": { "layer": "L0", "enforce": true },
     "lattice-knowledge": { "layer": "L1", "enforce": true },
     "lattice-auth": { "layer": "L1", "enforce": true },
+    "lattice-control-core": { "layer": "L1", "enforce": true },
     "lattice-agent": { "layer": "L2", "enforce": true },
     "lattice-backends": { "layer": "L2", "enforce": true },
     "lattice-engine": { "layer": "L2", "enforce": true },
