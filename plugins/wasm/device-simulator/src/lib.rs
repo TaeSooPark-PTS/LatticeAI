@@ -2,6 +2,7 @@
 pub struct Device {
     pub registers: std::collections::BTreeMap<u16, u16>,
     connected: bool,
+    pending: Vec<u8>,
     pub uart: Vec<u8>,
     pub published: Vec<Vec<u8>>,
 }
@@ -45,6 +46,19 @@ impl Device {
                 Ok(data)
             }
             Protocol::ModbusPdu => match data.as_slice() {
+                [16, a, b, 0, n, bytes, values @ ..]
+                    if (1..=123).contains(n)
+                        && *bytes == n * 2
+                        && values.len() == usize::from(*bytes) =>
+                {
+                    let start = u16::from_be_bytes([*a, *b]);
+                    start.checked_add(u16::from(*n) - 1).ok_or(Malformed)?;
+                    for (offset, pair) in values.as_chunks::<2>().0.iter().enumerate() {
+                        self.registers
+                            .insert(start + offset as u16, u16::from_be_bytes(*pair));
+                    }
+                    Ok(data[..5].to_vec())
+                }
                 [6, a, b, c, d] => {
                     self.registers
                         .insert(u16::from_be_bytes([*a, *b]), u16::from_be_bytes([*c, *d]));
@@ -75,6 +89,10 @@ impl Device {
                         Ok(vec![32, 2, 0, 0])
                     }
                     _ if !self.connected => Err(Disconnected),
+                    (224, []) => {
+                        self.connected = false;
+                        Ok(vec![])
+                    }
                     (192, []) => Ok(vec![208, 0]),
                     (48, [0, n, rest @ ..]) if *n > 0 && usize::from(*n) <= rest.len() => {
                         self.published.push(body.to_vec());
@@ -108,4 +126,44 @@ mod tests {
             Err(Error::Disconnected)
         );
     }
+}
+impl Device {
+    pub fn uart_lines(&mut self, chunk: &[u8], fault: Fault) -> Result<Vec<Vec<u8>>, Error> {
+        if matches!(fault, Fault::Disconnect) {
+            self.pending.clear()
+        }
+        let mut out = vec![];
+        for b in self.exchange(Protocol::Uart, chunk.to_vec(), fault)? {
+            if b == 10 {
+                out.push(std::mem::take(&mut self.pending))
+            } else if self.pending.len() == 4096 {
+                self.pending.clear();
+                return Err(Error::Malformed);
+            } else {
+                self.pending.push(b)
+            }
+        }
+        Ok(out)
+    }
+}
+#[test]
+fn fragments() {
+    let mut d = Device::default();
+    assert!(d.uart_lines(b"ab", Fault::None).unwrap().is_empty());
+    assert_eq!(d.uart_lines(b"c\n", Fault::Flip(0)).unwrap(), [b"abb"]);
+    assert!(d
+        .exchange(
+            Protocol::ModbusPdu,
+            vec![16, 255, 255, 0, 2, 4, 0, 1, 0, 2],
+            Fault::None
+        )
+        .is_err());
+    assert!(d.registers.is_empty());
+    d.exchange(
+        Protocol::ModbusPdu,
+        vec![16, 0, 1, 0, 2, 4, 0, 1, 0, 2],
+        Fault::None,
+    )
+    .unwrap();
+    assert_eq!(d.registers[&2], 2);
 }
