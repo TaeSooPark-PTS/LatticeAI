@@ -174,3 +174,131 @@ fn signed_batch() {
     assert_eq!(timing.batch(&jobs, &peers, id, &worker), Err(Error::Denied));
     assert_eq!(worker.1.get(), 2);
 }
+
+pub struct SessionFabric<'a> {
+    pub session: &'a crate::transport::Session,
+    pub peers: &'a Peers,
+    pub timeout: std::time::Duration,
+    pub receipts: Option<&'a std::path::Path>,
+}
+impl SessionFabric<'_> {
+    async fn exchange(&self, digest: Id) -> Result<(Id, Signature)> {
+        self.peers.authorize(self.session.peer)?;
+        let (mut tx, mut rx) = self
+            .session
+            .connection
+            .open_bi()
+            .await
+            .map_err(|_| Error::Denied)?;
+        tx.write_all(&digest).await.map_err(|_| Error::Denied)?;
+        tx.finish().map_err(|_| Error::Denied)?;
+        let reply = rx.read_to_end(96).await.map_err(|_| Error::Invalid)?;
+        self.peers.authorize(self.session.peer)?;
+        let (output, sig) = reply.split_at_checked(32).ok_or(Error::Invalid)?;
+        let output: Id = output.try_into().map_err(|_| Error::Invalid)?;
+        let signature = Signature::from_slice(sig).map_err(|_| Error::Invalid)?;
+        let peer = self.session.peer;
+        verify(
+            peer,
+            &[b"lattice.receipt.v1".as_slice(), &digest, &output].concat(),
+            &signature,
+        )?;
+        if let Some(path) = self.receipts {
+            disk::update(path, |rows: &mut Vec<Receipt>| {
+                rows.push(Receipt {
+                    peer,
+                    digest,
+                    output,
+                    signature: sig.to_vec(),
+                });
+                Ok(())
+            })?
+        }
+        Ok((output, signature))
+    }
+    pub async fn execute(
+        &self,
+        job: &Job,
+        digest: Id,
+        cancel: tokio::sync::oneshot::Receiver<()>,
+        local: impl FnOnce() -> Result<Id>,
+    ) -> Result<Id> {
+        if !job.eligible() {
+            return local();
+        }
+        let peer = self.session.peer;
+        self.peers.authorize(peer)?;
+        tokio::select! {
+            biased;
+            _ = cancel => Err(Error::Denied),
+            response = tokio::time::timeout(self.timeout,self.exchange(digest)) => match response {
+                Err(_) => local(),
+                Ok(result) => result.map(|(output,_)|output),
+            }
+        }
+    }
+    pub async fn serve_one(
+        &self,
+        key: &impl HardwareKey,
+        worker: impl FnOnce(Id) -> Result<Id>,
+    ) -> Result<()> {
+        self.peers.authorize(self.session.peer)?;
+        let (mut tx, mut rx) =
+            tokio::time::timeout(self.timeout, self.session.connection.accept_bi())
+                .await
+                .map_err(|_| Error::Denied)?
+                .map_err(|_| Error::Denied)?;
+        let digest: Id = tokio::time::timeout(self.timeout, rx.read_to_end(32))
+            .await
+            .map_err(|_| Error::Denied)?
+            .map_err(|_| Error::Invalid)?
+            .try_into()
+            .map_err(|_| Error::Invalid)?;
+        self.peers.authorize(self.session.peer)?;
+        let output = worker(digest)?;
+        let proof = key.sign(&[b"lattice.receipt.v1".as_slice(), &digest, &output].concat())?;
+        self.peers.authorize(self.session.peer)?;
+        tx.write_all(&[output.as_slice(), &proof.to_bytes()].concat())
+            .await
+            .map_err(|_| Error::Denied)?;
+        tx.finish().map_err(|_| Error::Denied)
+    }
+}
+impl Fabric for SessionFabric<'_> {
+    fn run(&self, peer: Id, digest: Id) -> Result<(Id, Signature)> {
+        if peer != self.session.peer || tokio::runtime::Handle::try_current().is_ok() {
+            return Err(Error::Denied);
+        }
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .map_err(|_| Error::Denied)?;
+        rt.block_on(async {
+            tokio::time::timeout(self.timeout, self.exchange(digest))
+                .await
+                .map_err(|_| Error::Denied)?
+        })
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Receipt {
+    pub peer: Id,
+    pub digest: Id,
+    pub output: Id,
+    signature: Vec<u8>,
+}
+impl Receipt {
+    pub fn load(path: &std::path::Path, peers: &Peers) -> Result<Vec<Self>> {
+        let rows: Vec<Self> = disk::load(path)?;
+        for row in &rows {
+            peers.authorize(row.peer)?;
+            verify(
+                row.peer,
+                &[b"lattice.receipt.v1".as_slice(), &row.digest, &row.output].concat(),
+                &Signature::from_slice(&row.signature).map_err(|_| Error::Invalid)?,
+            )?
+        }
+        Ok(rows)
+    }
+}

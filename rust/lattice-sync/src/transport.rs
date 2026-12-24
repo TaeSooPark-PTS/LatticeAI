@@ -214,6 +214,52 @@ mod tests {
         assert_eq!(x.len(), 6);
         s.send(&pa, b"test").await.unwrap();
         assert_eq!(t.receive(&pb, 4).await.unwrap(), b"test");
+        use crate::m151::*;
+        let timeout = std::time::Duration::from_secs(2);
+        let dir = tempfile::tempdir().unwrap();
+        let receipts = dir.path().join("receipts");
+        let client = SessionFabric {
+            receipts: Some(&receipts),
+            session: &s,
+            peers: &pa,
+            timeout,
+        };
+        let worker = SessionFabric {
+            receipts: None,
+            session: &t,
+            peers: &pb,
+            timeout,
+        };
+        let job = Job {
+            payload: Payload::Embedding,
+            privacy_allowed: true,
+            remote_p95: 1,
+            local_p95: 3,
+            margin: 1,
+        };
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        let (result, served) = tokio::join!(
+            client.execute(&job, [1; 32], rx, || panic!()),
+            worker.serve_one(&kb, |digest| Ok(Sha256::digest(digest).into()))
+        );
+        served.unwrap();
+        assert_eq!(result, Ok(Sha256::digest([1; 32]).into()));
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tx.send(()).unwrap();
+        assert_eq!(
+            client.execute(&job, [2; 32], rx, || panic!()).await,
+            Err(Error::Denied)
+        );
+        let short = SessionFabric {
+            timeout: std::time::Duration::from_millis(10),
+            ..client
+        };
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        assert_eq!(
+            short.execute(&job, [3; 32], rx, || Ok([9; 32])).await,
+            Ok([9; 32])
+        );
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 1);
         pa.revoke(kb.public());
         assert!(s.send(&pa, b"test").await.is_err());
         assert!(Session::connect(a, &ka, kb.public(), &mut pa, |_| true)
