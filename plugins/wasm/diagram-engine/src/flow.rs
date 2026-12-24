@@ -60,17 +60,19 @@ impl Flow {
                 group = "";
                 continue;
             }
-            if let Some((a, b)) = line.split_once("-->") {
+            let line = line.replace("==>", "-->").replace("-.->", "-->");
+            let mut parts = line.split("-->");
+            let mut a = flow.node(parts.next()?, group)?;
+            for b in parts {
                 let (label, b) = if let Some(rest) = b.trim().strip_prefix('|') {
                     rest.split_once('|')?
                 } else {
                     ("", b)
                 };
-                let a = flow.node(a, group)?;
+
                 let b = flow.node(b, group)?;
-                flow.edges.insert((a, b), label.into());
-            } else {
-                flow.node(line, group)?;
+                flow.edges.insert((a, b.clone()), label.into());
+                a = b;
             }
         }
         (!flow.nodes.is_empty() && flow.nodes.len() <= 512).then_some(flow)
@@ -170,7 +172,15 @@ pub fn to_mermaid(value: &Value) -> Option<String> {
             continue;
         }
         let name = id(node["id"].as_str()?)?;
-        let label = node["label"].as_str().unwrap_or(&name);
+        let label = node["label"]
+            .as_str()
+            .or_else(|| {
+                nodes
+                    .iter()
+                    .find(|n| n["type"] == "text" && n["containerId"] == node["id"])
+                    .and_then(|n| n["text"].as_str())
+            })
+            .unwrap_or(&name);
         if !safe(label) {
             return None;
         }

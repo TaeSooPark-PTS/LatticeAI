@@ -96,7 +96,11 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/vnd.excalidraw+json",
+            "text/vnd.mermaid"
           ],
           "required": true
         }
@@ -137,7 +141,11 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/vnd.excalidraw+json",
+            "text/vnd.mermaid"
           ],
           "required": true
         }
@@ -178,7 +186,11 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/vnd.excalidraw+json",
+            "text/vnd.mermaid"
           ],
           "required": true
         }
