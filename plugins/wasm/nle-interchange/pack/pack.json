@@ -1,0 +1,96 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "nle-interchange",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "nle-interchange",
+    "ko": "nle-interchange"
+  },
+  "description": {
+    "en": "Import (nle-interchange)",
+    "ko": "영상 편집 타임라인 가져오기"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "import",
+      "title": {
+        "en": "Import (nle-interchange)",
+        "ko": "영상 편집 타임라인 가져오기"
+      },
+      "description": {
+        "en": "Import (nle-interchange)",
+        "ko": "영상 편집 타임라인 가져오기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "format",
+          "fps"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "fps",
+              "drop_frame",
+              "items",
+              "losses"
+            ],
+            "properties": {
+              "fps": {
+                "type": "number"
+              },
+              "drop_frame": {
+                "type": "boolean"
+              },
+              "items": {
+                "type": "array"
+              },
+              "losses": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "text/plain"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

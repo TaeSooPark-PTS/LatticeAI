@@ -1,0 +1,33 @@
+{
+  "action": "import",
+  "input": {
+    "format": "edl",
+    "fps": 25
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "fps": 25.0,
+        "drop_frame": false,
+        "items": [
+          {
+            "track": "A",
+            "kind": "Clip",
+            "name": "AX",
+            "position": 0,
+            "source": 0,
+            "length": 25
+          }
+        ],
+        "losses": []
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

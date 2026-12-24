@@ -106,41 +106,7 @@ mod tests {
 }
 
 pub fn edl24(text: &str) -> Option<Vec<Cut>> {
-    fn frames(t: &str) -> Option<u32> {
-        let mut parts = t.split(':').map(|v| v.parse::<u32>().ok());
-        let h = parts.next()??;
-        let m = parts.next()??;
-        let s = parts.next()??;
-        let f = parts.next()??;
-        (h < 24 && m < 60 && s < 60 && f < 24 && parts.next().is_none())
-            .then(|| ((h * 60 + m) * 60 + s) * 24 + f)
-    }
-    let mut cuts = vec![];
-    for line in text.lines().map(str::trim) {
-        if line.starts_with("FCM: DROP") {
-            return None;
-        }
-        if !line.starts_with(|c: char| c.is_ascii_digit()) {
-            continue;
-        }
-        let p: Vec<_> = line.split_whitespace().collect();
-        let [_, reel, "V", "C", a, b, c, d] = p.as_slice() else {
-            return None;
-        };
-        let source = frames(a)?;
-        let length = frames(b)?.checked_sub(source)?;
-        if length == 0 || frames(d)?.checked_sub(frames(c)?)? != length {
-            return None;
-        }
-        cuts.push(Cut {
-            source,
-            length,
-            marker: reel.to_string(),
-            caption: String::new(),
-            graph: String::new(),
-        });
-    }
-    (!cuts.is_empty()).then_some(cuts)
+    import24(text, Format::Edl)
 }
 #[test]
 fn external() {
@@ -149,58 +115,19 @@ fn external() {
 }
 
 pub fn import24(text: &str, format: Format) -> Option<Vec<Cut>> {
-    let empty = |source, length, marker: String| Cut {
-        source,
-        length,
-        marker,
-        caption: String::new(),
-        graph: String::new(),
-    };
-    let mut cuts = vec![];
-    match format {
-        Format::Edl => return edl24(text),
-        Format::Fcpxml => {
-            let frames = |t: &str| -> Option<u32> {
-                let raw = t.strip_suffix('s')?;
-                let (n, d) = raw.split_once('/').unwrap_or((raw, "1"));
-                let count = n.parse::<u64>().ok()?.checked_mul(24)?;
-                let denom = d.parse::<u64>().ok()?;
-                if count.checked_rem(denom)? != 0 {
-                    return None;
-                }
-                u32::try_from(count / denom).ok()
-            };
-            let doc = roxmltree::Document::parse(text).ok()?;
-            for node in doc.descendants().filter(|n| {
-                n.has_tag_name("asset-clip") || n.has_tag_name("clip") || n.has_tag_name("gap")
-            }) {
-                cuts.push(empty(
-                    frames(node.attribute("start").unwrap_or("0s"))?,
-                    frames(node.attribute("duration")?)?,
-                    node.attribute("name").unwrap_or_default().to_owned(),
-                ));
-            }
-        }
-        Format::Otio => {
-            let json: serde_json::Value = serde_json::from_str(text).ok()?;
-            let frames = |n: &serde_json::Value| {
-                let value = n["value"].as_f64()?;
-                let rate = n["rate"].as_f64()?;
-                let f = value * 24. / rate;
-                (rate > 0. && f.fract() == 0. && (0.0..=u32::MAX as f64).contains(&f))
-                    .then_some(f as u32)
-            };
-            for child in json["children"].as_array()? {
-                let range = &child["source_range"];
-                cuts.push(empty(
-                    frames(&range["start_time"])?,
-                    frames(&range["duration"])?,
-                    child["name"].as_str().unwrap_or_default().into(),
-                ));
-            }
-        }
-    }
-    (!cuts.is_empty() && cuts.iter().all(|c| c.length > 0)).then_some(cuts)
+    let cuts: Vec<_> = timeline(text, format, 24.)?
+        .items
+        .into_iter()
+        .filter(|i| i.kind != "Transition")
+        .map(|i| Cut {
+            source: i.source,
+            length: i.length,
+            marker: i.name,
+            caption: String::new(),
+            graph: String::new(),
+        })
+        .collect();
+    (!cuts.is_empty()).then_some(cuts)
 }
 #[test]
 fn external_ranges() {
@@ -209,4 +136,304 @@ fn external_ranges() {
     let a = import24(xml, Format::Fcpxml).unwrap();
     assert_eq!(a, import24(json, Format::Otio).unwrap());
     assert_eq!(a[0].length, 12);
+}
+#[test]
+fn tracks() {
+    let t = timeline(
+        "FCM: DROP FRAME\n001 AX A C 00:00:00;00 00:01:00;02 00:00:00;00 00:01:00;02",
+        Format::Edl,
+        29.97,
+    )
+    .unwrap();
+    assert_eq!(t.items[0].length, 1800);
+    let t=timeline(r#"{"OTIO_SCHEMA":"Timeline.1","tracks":{"OTIO_SCHEMA":"Stack.1","children":[{"OTIO_SCHEMA":"Track.1","children":[{"OTIO_SCHEMA":"Gap.1","source_range":{"duration":{"value":25,"rate":25}}},{"OTIO_SCHEMA":"Other"}]}]}}"#,Format::Otio,25.).unwrap();
+    assert_eq!(t.items[0].length, 25);
+    assert_eq!(t.losses.len(), 1);
+}
+#[derive(Serialize)]
+pub struct Timeline {
+    pub fps: f64,
+    pub drop_frame: bool,
+    pub items: Vec<Item>,
+    pub losses: Vec<String>,
+}
+#[derive(Serialize, Default)]
+pub struct Item {
+    pub track: String,
+    pub kind: String,
+    pub name: String,
+    pub position: u32,
+    pub source: u32,
+    pub length: u32,
+}
+fn frames(t: &str, fps: f64, df: bool) -> Option<u32> {
+    let parts = t
+        .split([':', ';'])
+        .map(str::parse::<u32>)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let &[h, m, s, f] = parts.as_slice() else {
+        return None;
+    };
+    let rate = fps.round() as u32;
+    if h >= 24 || m >= 60 || s >= 60 || f >= rate {
+        return None;
+    }
+    let mins = h * 60 + m;
+    let mut n = (mins * 60 + s) * rate + f;
+    if df {
+        if rate != 30 || (s == 0 && f < 2 && !mins.is_multiple_of(10)) {
+            return None;
+        }
+        n -= 2 * (mins - mins / 10)
+    }
+    Some(n)
+}
+fn count(v: f64) -> Option<u32> {
+    ((0.0..=u32::MAX as f64).contains(&v) && (v - v.round()).abs() < 0.001)
+        .then(|| v.round() as u32)
+}
+pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
+    if ![23.976, 24., 25., 29.97, 30., 60.].contains(&fps) {
+        return None;
+    }
+    let rate = if fps == 23.976 || fps == 29.97 {
+        fps.round() * 1000. / 1001.
+    } else {
+        fps
+    };
+    let mut t = Timeline {
+        fps,
+        drop_frame: false,
+        items: vec![],
+        losses: vec![],
+    };
+    match format {
+        Format::Edl => {
+            t.drop_frame = text.lines().any(|l| {
+                l.trim().starts_with("FCM: DROP")
+                    || l.trim().starts_with(|c: char| c.is_ascii_digit())
+                        && l.split_whitespace().last().is_some_and(|s| s.contains(';'))
+            });
+            if t.drop_frame && fps != 29.97 {
+                return None;
+            }
+            let mut ends = std::collections::BTreeMap::new();
+            for l in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                if l.starts_with("TITLE:") || l.starts_with("FCM:") {
+                    continue;
+                }
+                let p: Vec<_> = l.split_whitespace().collect();
+                let parse = || {
+                    let [_, reel, track, op, extra @ .., a, b, c, d] = p.as_slice() else {
+                        return None;
+                    };
+                    let tc = |s| frames(s, fps, t.drop_frame);
+                    let source = tc(a)?;
+                    let position = tc(c)?;
+                    let length = tc(b)?.checked_sub(source)?;
+                    if length == 0 || tc(d)?.checked_sub(position)? != length {
+                        return None;
+                    }
+                    let transition = match (*op, extra) {
+                        ("C", []) => 0,
+                        ("D", [n]) => n.parse().ok()?,
+                        _ => return None,
+                    };
+                    Some((
+                        Item {
+                            source,
+                            position,
+                            length,
+                            track: track.to_string(),
+                            name: reel.to_string(),
+                            kind: if *reel == "BL" { "Gap" } else { "Clip" }.into(),
+                        },
+                        transition,
+                    ))
+                };
+                if let Some((item, n)) = parse() {
+                    if let Some(end) =
+                        ends.insert(item.track.clone(), item.position.checked_add(item.length)?)
+                    {
+                        if end < item.position {
+                            t.items.push(Item {
+                                track: item.track.clone(),
+                                kind: "Gap".into(),
+                                position: end,
+                                length: item.position - end,
+                                ..Default::default()
+                            })
+                        }
+                    }
+                    if n > 0 {
+                        t.items.push(Item {
+                            track: item.track.clone(),
+                            kind: "Transition".into(),
+                            position: item.position,
+                            length: n,
+                            ..Default::default()
+                        })
+                    }
+                    t.items.push(item);
+                } else {
+                    t.losses.push(l.into())
+                }
+            }
+        }
+        Format::Otio => {
+            let root: serde_json::Value = serde_json::from_str(text).ok()?;
+            let stack = root.get("tracks").unwrap_or(&root);
+            let tracks = if stack["OTIO_SCHEMA"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("Stack")
+            {
+                stack["children"].as_array()?.as_slice()
+            } else {
+                std::slice::from_ref(stack)
+            };
+            for (index, track) in tracks.iter().enumerate() {
+                let mut pos = 0u32;
+                let Some(children) = track["children"].as_array() else {
+                    t.losses.push(format!("track {index}"));
+                    continue;
+                };
+                for child in children {
+                    let kind = child["OTIO_SCHEMA"]
+                        .as_str()
+                        .unwrap_or("Clip")
+                        .split('.')
+                        .next()?;
+                    let time = |v: &serde_json::Value| {
+                        let r = v["rate"].as_f64()?;
+                        count(
+                            v["value"].as_f64()?
+                                * if (r - fps).abs() < 0.001 {
+                                    1.
+                                } else {
+                                    rate / r
+                                },
+                        )
+                    };
+                    let range = &child["source_range"];
+                    let parse = || match kind {
+                        "Clip" | "Gap" => Some((
+                            if range["start_time"].is_null() {
+                                0
+                            } else {
+                                time(&range["start_time"])?
+                            },
+                            time(&range["duration"])?,
+                        )),
+                        "Transition" => {
+                            let a = time(&child["in_offset"])?;
+                            Some((a, a.checked_add(time(&child["out_offset"])?)?))
+                        }
+                        _ => None,
+                    };
+                    let Some((source, length)) = parse().filter(|(_, n)| *n > 0) else {
+                        t.losses.push(format!("{index}/{kind}"));
+                        continue;
+                    };
+                    for k in [
+                        "effects",
+                        "markers",
+                        "media_references",
+                        "media_reference",
+                        "metadata",
+                    ] {
+                        if child.get(k).is_some_and(|v| {
+                            !v.is_null()
+                                && v != &serde_json::json!([])
+                                && v != &serde_json::json!({})
+                        }) {
+                            t.losses.push(format!("{index}/{pos}/{k}"))
+                        }
+                    }
+                    t.items.push(Item {
+                        source,
+                        length,
+                        position: if kind == "Transition" {
+                            pos.saturating_sub(source)
+                        } else {
+                            pos
+                        },
+                        kind: kind.into(),
+                        name: child["name"].as_str().unwrap_or_default().into(),
+                        track: format!(
+                            "{}{}",
+                            track["kind"].as_str().unwrap_or("Video"),
+                            index + 1
+                        ),
+                    });
+                    if kind != "Transition" {
+                        pos = pos.checked_add(length)?
+                    }
+                }
+            }
+        }
+        Format::Fcpxml => {
+            let xml = roxmltree::Document::parse(text).ok()?;
+            let time = |s: &str| {
+                let v = s.strip_suffix('s')?;
+                let (n, d) = v.split_once('/').unwrap_or((v, "1"));
+                count(n.parse::<f64>().ok()? * rate / d.parse::<f64>().ok()?)
+            };
+            let mut ends = std::collections::BTreeMap::new();
+            for node in xml.descendants().filter(|n| n.is_element()) {
+                let kind = match node.tag_name().name() {
+                    "clip" | "asset-clip" => "Clip",
+                    "transition" => "Transition",
+                    "gap" => "Gap",
+                    k => {
+                        if node.attribute("duration").is_some() && k != "sequence" {
+                            t.losses.push(k.into())
+                        }
+                        continue;
+                    }
+                };
+                let Some(length) = node.attribute("duration").and_then(time) else {
+                    t.losses.push(kind.into());
+                    continue;
+                };
+                let lane = node.attribute("lane").unwrap_or("0");
+                let parse_time = |name, default| match node.attribute(name) {
+                    Some(raw) => time(raw),
+                    None => Some(default),
+                };
+                let (Some(position), Some(source)) = (
+                    parse_time("offset", ends.get(lane).copied().unwrap_or(0)),
+                    parse_time("start", 0),
+                ) else {
+                    t.losses.push(format!("{lane}/{kind}"));
+                    continue;
+                };
+                t.items.push(Item {
+                    position,
+                    length,
+                    source,
+                    name: node.attribute("name").unwrap_or_default().into(),
+                    track: lane.into(),
+                    kind: kind.into(),
+                });
+                if kind != "Transition" {
+                    ends.insert(lane, position.checked_add(length)?);
+                }
+            }
+        }
+    }
+    Some(t)
+}
+
+#[test]
+fn rates_and_dissolves() {
+    for fps in [23.976, 24., 25., 29.97, 30., 60.] {
+        let t=timeline("FCM: NON-DROP FRAME\n001 AX V C 00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n002 BX V D 010 00:00:00:00 00:00:01:00 00:00:02:00 00:00:03:00",Format::Edl,fps).unwrap();
+        assert_eq!(t.items[0].length, fps.round() as u32);
+        assert_eq!(t.items[1].kind, "Gap");
+        assert_eq!(t.items[2].kind, "Transition");
+    }
+    assert_eq!(frames("00:01:00;00", 29.97, true), None);
+    assert_eq!(frames("00:10:00;00", 29.97, true), Some(17982));
 }
