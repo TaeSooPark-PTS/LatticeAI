@@ -12,3 +12,10 @@ serde_json="1"
 
 [lints]
 workspace=true
+[dependencies.quinn]
+version="0.11"
+default-features=false
+features=["rustls-ring","runtime-tokio"]
+[dev-dependencies]
+tokio={version="1",features=["macros","rt","time"]}
+rcgen="0.14"
