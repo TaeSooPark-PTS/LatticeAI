@@ -56,7 +56,9 @@
         {
           "slot": "document",
           "media_types": [
-            "text/plain"
+            "text/plain",
+            "image/vnd.dxf",
+            "application/dxf"
           ],
           "required": true
         }
@@ -126,6 +128,15 @@
           },
           "unit": {
             "type": "string"
+          },
+          "circles": {
+            "type": "array"
+          },
+          "arcs": {
+            "type": "array"
+          },
+          "constraints": {
+            "type": "array"
           }
         },
         "required": [

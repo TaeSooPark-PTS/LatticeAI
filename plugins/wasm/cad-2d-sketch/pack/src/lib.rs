@@ -17,11 +17,17 @@ impl Pack for Cad2dSketch {
                 unit: String,
                 #[serde(default)]
                 constraints: Vec<lib::Constraint>,
+                #[serde(default)]
+                circles: Vec<(usize, f64)>,
+                #[serde(default)]
+                arcs: Vec<(usize, f64, f64, f64)>,
             }
             let Sketch {
                 mut points,
                 unit,
                 constraints,
+                mut circles,
+                mut arcs,
             } = lattice_pack_sdk::input(request)?;
             let scale = match unit.as_str() {
                 "mm" => 1.,
@@ -65,7 +71,23 @@ impl Pack for Cad2dSketch {
                     &json!({"result":{"mm":points,"freedom":solution.freedom,"redundant":solution.redundant}}),
                 );
             }
-            let (dxf, svg) = lib::export(&points);
+            for rule in &constraints {
+                if let lib::Constraint::Tangent(i, j, a, b) = *rule {
+                    for circle in [(i, a), (j, b)] {
+                        if !circles.contains(&circle) {
+                            circles.push(circle)
+                        }
+                    }
+                }
+            }
+            for c in &mut circles {
+                c.1 *= scale
+            }
+            for a in &mut arcs {
+                a.1 *= scale
+            }
+            let (dxf, svg) = lib::geometry(&points, &circles, &arcs)
+                .ok_or_else(|| PackError::invalid("invalid curve"))?;
             return Ok(Outcome::of(&json!({"result":points.len()}))?
                 .with_file("sketch.dxf", "image/vnd.dxf", dxf.into_bytes())
                 .with_file("sketch.svg", "image/svg+xml", svg.into_bytes()));

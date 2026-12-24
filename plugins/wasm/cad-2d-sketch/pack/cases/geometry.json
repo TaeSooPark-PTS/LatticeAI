@@ -1,0 +1,61 @@
+{
+  "action": "export",
+  "input": {
+    "unit": "mm",
+    "points": [
+      [
+        10,
+        10
+      ],
+      [
+        20,
+        10
+      ],
+      [
+        10,
+        10
+      ]
+    ],
+    "constraints": [
+      {
+        "Tangent": [
+          0,
+          1,
+          5,
+          5
+        ]
+      },
+      {
+        "Concentric": [
+          0,
+          2
+        ]
+      }
+    ],
+    "circles": [
+      [
+        2,
+        3
+      ]
+    ],
+    "arcs": [
+      [
+        0,
+        4,
+        0,
+        90
+      ]
+    ]
+  },
+  "expect": {
+    "files": {
+      "output": {
+        "result": 3
+      },
+      "files": {
+        "sketch.svg": "shape.svg",
+        "sketch.dxf": "shape.dxf"
+      }
+    }
+  }
+}

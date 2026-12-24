@@ -146,10 +146,8 @@ pub fn lines(dxf: &str) -> Option<Vec<Point>> {
                 .filter(|x| x.is_finite())
         };
         let start = [coord("10")?, coord("20")?];
-        if points.is_empty() {
+        if points.last() != Some(&start) {
             points.push(start)
-        } else if points.last() != Some(&start) {
-            return None;
         }
         points.push([coord("11")?, coord("21")?]);
     }
@@ -177,4 +175,43 @@ fn dimension_accuracy() {
         assert!((s.points[1][0] * scale - scale).abs() < 1e-6);
         assert_eq!(s.freedom, 0);
     }
+}
+pub fn geometry(
+    points: &[Point],
+    circles: &[(usize, f64)],
+    arcs: &[(usize, f64, f64, f64)],
+) -> Option<(String, String)> {
+    let (mut dxf, mut svg) = export(points);
+    dxf.truncate(dxf.len() - "0\nENDSEC\n0\nEOF\n".len());
+    svg.truncate(svg.len() - 6);
+    for &(i, r) in circles {
+        let [x, y] = *points.get(i)?;
+        if r <= 0. || !r.is_finite() {
+            return None;
+        }
+        dxf.push_str(&format!("0\nCIRCLE\n8\n0\n10\n{x}\n20\n{y}\n40\n{r}\n"));
+        svg.push_str(&format!(
+            r#"<circle cx="{x}" cy="{y}" r="{r}" stroke="black" fill="none"/>"#
+        ))
+    }
+    for &(i, r, a, b) in arcs {
+        let [x, y] = *points.get(i)?;
+        let sweep = (b - a).rem_euclid(360.);
+        if r <= 0. || !r.is_finite() || !sweep.is_finite() || sweep == 0. {
+            return None;
+        }
+        dxf.push_str(&format!(
+            "0\nARC\n8\n0\n10\n{x}\n20\n{y}\n40\n{r}\n50\n{a}\n51\n{b}\n"
+        ));
+        let at = |t: f64| (x + r * t.to_radians().cos(), y + r * t.to_radians().sin());
+        let (sx, sy) = at(a);
+        let (ex, ey) = at(b);
+        let large = u8::from(sweep > 180.);
+        svg.push_str(&format!(
+            r#"<path d="M{sx} {sy} A{r} {r} 0 {large} 1 {ex} {ey}" stroke="black" fill="none"/>"#
+        ))
+    }
+    dxf.push_str("0\nENDSEC\n0\nEOF\n");
+    svg.push_str("</svg>");
+    Some((dxf, svg))
 }
