@@ -34,6 +34,58 @@ fn num(v: &Value) -> R<f64> {
         _ => Err("expected number".into()),
     }
 }
+fn display(v: &Value) -> String {
+    match v {
+        N(n) => n.to_string(),
+        S(t) => t.clone(),
+        B(b) => b.to_string().to_uppercase(),
+        Value::None => String::new(),
+    }
+}
+fn compare(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
+    match (a, b) {
+        (N(x), N(y)) => x.partial_cmp(y),
+        (S(x), S(y)) => Some(x.to_lowercase().cmp(&y.to_lowercase())),
+        (B(x), B(y)) => Some(x.cmp(y)),
+        (Value::None, Value::None) => Some(std::cmp::Ordering::Equal),
+        _ => None,
+    }
+}
+fn matches_condition(key: &Value, condition: &Value) -> bool {
+    let S(text) = condition else {
+        return compare(key, condition).is_some_and(|c| c.is_eq());
+    };
+    let op = [">=", "<=", "<>", ">", "<", "="]
+        .into_iter()
+        .find(|op| text.starts_with(op))
+        .unwrap_or("");
+    let value = &text[op.len()..];
+    let target = if value.is_empty() && *key == Value::None {
+        Value::None
+    } else {
+        value.parse().map(N).unwrap_or_else(|_| S(value.into()))
+    };
+    let order = compare(key, &target);
+    if op == "<>" {
+        return !order.is_some_and(|c| c.is_eq());
+    }
+    order.is_some_and(|c| match op {
+        ">=" => c.is_ge(),
+        "<=" => c.is_le(),
+        ">" => c.is_gt(),
+        "<" => c.is_lt(),
+        _ => c.is_eq(),
+    })
+}
+fn width(s: &str) -> Option<usize> {
+    if let Some((a, b)) = s.split_once(':') {
+        let (_, first) = address(a.trim())?;
+        let (_, last) = address(b.trim())?;
+        (last >= first).then_some((last - first + 1) as usize)
+    } else {
+        Some(1)
+    }
+}
 fn split<'a>(s: &'a str, ops: &str) -> Vec<&'a str> {
     let (mut level, mut quoted, mut start) = (0, false, 0);
     let mut parts = vec![];
@@ -104,7 +156,7 @@ impl Book<'_> {
         if let Ok(x) = s.parse::<f64>() {
             return Ok(N(x));
         }
-        for ops in ["=<>", "+-", "*/", "^"] {
+        for ops in ["=<>", "&", "+-", "*/", "^"] {
             let parts = split(s, ops);
             if parts.len() == 1 {
                 continue;
@@ -119,6 +171,14 @@ impl Book<'_> {
                 }
                 let y = self.eval(parts[i + 1], d)?;
                 x = match op.as_str() {
+                    "&" => {
+                        let mut text = display(&x);
+                        text.push_str(&display(&y));
+                        if text.len() > 32767 {
+                            return Err("text limit".into());
+                        }
+                        S(text)
+                    }
                     "=" => B(x == y),
                     "<>" => B(x != y),
                     _ => {
@@ -165,6 +225,107 @@ impl Book<'_> {
         let bad = || format!("unsupported or invalid function {name}");
         match (name.as_str(), a.as_slice()) {
             ("", [t]) => self.eval(t, d),
+            ("IFERROR", [x, f]) => match self.eval(x, d) {
+                Ok(N(n)) if !n.is_finite() => self.eval(f, d),
+                Err(e) if e == "range limit" || e == "invalid or circular formula" => Err(e),
+                Err(_) => self.eval(f, d),
+                ok => ok,
+            },
+            ("ABS", [x]) => Ok(N(num(&self.eval(x, d)?)?.abs())),
+            ("NOT", [x]) => Ok(B(num(&self.eval(x, d)?)? == 0.)),
+            ("AND" | "OR" | "COUNTA", _) => {
+                let mut count = 0;
+                let mut truth = name == "AND";
+                for arg in a {
+                    for v in self.range(arg, d)? {
+                        if v == Value::None
+                            || (name != "COUNTA" && matches!(v, S(_)) && arg.contains(':'))
+                        {
+                            continue;
+                        }
+                        count += 1;
+                        match name.as_str() {
+                            "AND" => truth &= num(&v)? != 0.,
+                            "OR" => truth |= num(&v)? != 0.,
+                            _ => (),
+                        }
+                    }
+                }
+                if name == "COUNTA" {
+                    Ok(N(count as f64))
+                } else if count == 0 {
+                    Err(bad())
+                } else {
+                    Ok(B(truth))
+                }
+            }
+            ("COUNTIF", [r, cond]) | ("SUMIF", [r, cond] | [r, cond, _]) => {
+                let cond = self.eval(cond, d)?;
+                let keys = self.range(r, d)?;
+                let values = if let Some(t) = a.get(2) {
+                    self.range(t, d)?
+                } else {
+                    vec![]
+                };
+                let values = if a.len() == 3 { &values } else { &keys };
+                if keys.len() != values.len() {
+                    return Err(bad());
+                }
+                let mut sum = 0.;
+                for (k, v) in keys.iter().zip(values) {
+                    if matches_condition(k, &cond) {
+                        if name == "COUNTIF" {
+                            sum += 1.;
+                        } else if let N(n) = v {
+                            sum += n;
+                        }
+                    }
+                }
+                Ok(N(sum))
+            }
+            ("VLOOKUP", [key, table, col] | [key, table, col, _]) => {
+                let key = self.eval(key, d)?;
+                let col = num(&self.eval(col, d)?)? as usize;
+                let approximate = if let Some(mode) = a.get(3) {
+                    num(&self.eval(mode, d)?)? != 0.
+                } else {
+                    true
+                };
+                let w = width(table).ok_or_else(bad)?;
+                if col == 0 || col > w {
+                    return Err(bad());
+                }
+                let values = self.range(table, d)?;
+                let mut result = None;
+                for row in values.chunks_exact(w) {
+                    if let Some(order) = compare(&row[0], &key) {
+                        if !approximate && order.is_eq() {
+                            return Ok(row[col - 1].clone());
+                        }
+                        if approximate && order.is_le() {
+                            result = Some(row[col - 1].clone())
+                        }
+                    }
+                }
+                result.ok_or_else(bad)
+            }
+            ("SUMPRODUCT", [first, ..]) => {
+                let w = width(first).ok_or_else(bad)?;
+                let mut products = vec![];
+                for (i, arg) in a.iter().enumerate() {
+                    let values = self.range(arg, d)?;
+                    if i == 0 {
+                        products = vec![1.; values.len()];
+                    }
+                    if values.len() != products.len() || width(arg) != Some(w) {
+                        return Err(bad());
+                    }
+                    for (product, v) in products.iter_mut().zip(values) {
+                        *product *= if let N(n) = v { n } else { 0. };
+                    }
+                }
+                Ok(N(products.iter().sum()))
+            }
             ("IF", [c, t, f]) => {
                 let yes = num(&self.eval(c, d)?)? != 0.;
                 self.eval(if yes { t } else { f }, d)
@@ -257,19 +418,7 @@ impl Book<'_> {
                         return Err(bad());
                     }
                     for (v, k) in values.iter_mut().zip(keys) {
-                        let hit = if let S(t) = &cond {
-                            if let Some(op) = [">=", "<=", "<>", ">", "<", "="]
-                                .into_iter()
-                                .find(|op| t.starts_with(op))
-                            {
-                                let n = t[op.len()..].parse::<f64>().map_err(|_| bad())?;
-                                matches!(k,N(x) if match op{">="=>x>=n,"<="=>x<=n,"<>"=>x!=n,">"=>x>n,"<"=>x<n,_=>x==n})
-                            } else {
-                                k == cond
-                            }
-                        } else {
-                            k == cond
-                        };
+                        let hit = matches_condition(&k, &cond);
                         if !hit {
                             *v = Value::None
                         }
@@ -354,33 +503,40 @@ pub fn table(
 }
 #[test]
 fn parity() {
-    let data: serde_json::Value =
-        serde_json::from_str(include_str!("../pack/cases/parity.json")).unwrap();
-    let raw: Vec<(Cell, String)> = serde_json::from_value(data["input"]["cells"].clone()).unwrap();
-    let cells = raw
-        .iter()
-        .map(|(c, t)| (*c, t.as_str()))
-        .collect::<Vec<_>>();
-    let out: Vec<Cell> = serde_json::from_value(data["input"]["outputs"].clone()).unwrap();
-    let expected: Vec<serde_json::Value> =
-        serde_json::from_value(data["expect"]["output"]["result"].clone()).unwrap();
-    let iron = super::evaluate(&cells, &out).unwrap();
-    for ((c, n), v) in out.iter().zip(expected).zip(iron) {
-        let expected = match n {
-            serde_json::Value::String(s) => S(s),
-            n => N(n.as_f64().unwrap()),
-        };
-        let reference = match v {
-            super::Value::Number(x) => N(x),
-            super::Value::String(t) => S(t),
-            _ => panic!("{c:?}"),
-        };
-        assert_eq!(
-            evaluate(&cells, &[*c]).unwrap(),
-            std::slice::from_ref(&expected),
-            "{c:?}"
-        );
-        assert_eq!(reference, expected, "{c:?}");
+    for fixture in [
+        include_str!("../pack/cases/parity.json"),
+        include_str!("../pack/cases/common.json"),
+    ] {
+        let data: serde_json::Value = serde_json::from_str(fixture).unwrap();
+        let raw: Vec<(Cell, String)> =
+            serde_json::from_value(data["input"]["cells"].clone()).unwrap();
+        let cells = raw
+            .iter()
+            .map(|(c, t)| (*c, t.as_str()))
+            .collect::<Vec<_>>();
+        let out: Vec<Cell> = serde_json::from_value(data["input"]["outputs"].clone()).unwrap();
+        let expected: Vec<serde_json::Value> =
+            serde_json::from_value(data["expect"]["output"]["result"].clone()).unwrap();
+        let iron = super::evaluate(&cells, &out).unwrap();
+        for ((c, n), v) in out.iter().zip(expected).zip(iron) {
+            let expected = match n {
+                serde_json::Value::String(s) => S(s),
+                serde_json::Value::Bool(b) => B(b),
+                n => N(n.as_f64().unwrap()),
+            };
+            let reference = match v {
+                super::Value::Number(x) => N(x),
+                super::Value::String(t) => S(t),
+                super::Value::Boolean(b) => B(b),
+                _ => panic!("{c:?}"),
+            };
+            assert_eq!(
+                evaluate(&cells, &[*c]).unwrap(),
+                std::slice::from_ref(&expected),
+                "{c:?}"
+            );
+            assert_eq!(reference, expected, "{c:?}");
+        }
     }
     assert!(evaluate(&[((1, 1), "=UNKNOWN(1)")], &[(1, 1)])
         .unwrap_err()
