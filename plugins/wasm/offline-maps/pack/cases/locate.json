@@ -1,0 +1,36 @@
+{
+  "action": "locate",
+  "input": {
+    "address": "서울",
+    "pins": [
+      [
+        "서울",
+        37,
+        127,
+        "a",
+        "p"
+      ]
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "lat": 37.0,
+        "lon": 127.0,
+        "note": "서울",
+        "photo": "p"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "a",
+      "kind": "place",
+      "title": "서울",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace"
+      }
+    }
+  ]
+}

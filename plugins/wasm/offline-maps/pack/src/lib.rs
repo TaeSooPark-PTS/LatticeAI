@@ -16,7 +16,101 @@ struct Input {
 }
 impl Pack for OfflineMaps {
     const MANIFEST: &'static str = include_str!("../pack.json");
-    fn invoke(&mut self, _host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+    fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        let bad = || PackError::invalid("invalid map data");
+        if request.action == "locate" {
+            #[derive(Deserialize)]
+            struct InputPins {
+                address: String,
+                pins: Vec<(String, f64, f64, String, Option<String>)>,
+            }
+            let data: InputPins = input(request)?;
+            let pins = data
+                .pins
+                .into_iter()
+                .map(|(address, lat, lon, graph_note, photo)| lib::Pin {
+                    address,
+                    lat,
+                    lon,
+                    graph_note,
+                    photo,
+                })
+                .collect::<Vec<_>>();
+            let pin = lib::locate(&pins, &data.address).ok_or_else(bad)?;
+            let node = host.graph_node(&pin.graph_note)?;
+            return Outcome::of(
+                &json!({"result":{"lat":pin.lat,"lon":pin.lon,"note":node.title,"photo":pin.photo}}),
+            );
+        }
+        if matches!(request.action.as_str(), "tile" | "reverse") {
+            #[derive(Deserialize)]
+            struct Coord {
+                z: u8,
+                x: u32,
+                y: u32,
+            }
+            let Coord { z, x, y } = input(request)?;
+            let bytes = lattice_pack_sdk::read_all(
+                host,
+                request.blob("document").ok_or_else(bad)?,
+                16000000,
+            )?;
+            let tile = if request.input["raw"] == true {
+                lib::decode_tile(&bytes)
+            } else {
+                lib::tile(&bytes, z, x, y)
+            }
+            .ok_or_else(bad)?;
+            if request.action == "reverse" {
+                let pin = lib::reverse(
+                    &tile,
+                    z,
+                    x,
+                    y,
+                    request.input["lat"].as_f64().ok_or_else(bad)?,
+                    request.input["lon"].as_f64().ok_or_else(bad)?,
+                )
+                .ok_or_else(bad)?;
+                return Outcome::of(&json!({"result":pin.address}));
+            }
+            let mut features = vec![];
+            let mut warnings = vec![];
+            for layer in tile.layers {
+                for (index, f) in layer.features.iter().enumerate() {
+                    let attrs = f
+                        .tags
+                        .chunks(2)
+                        .map(|pair| {
+                            let k = layer.keys.get(*pair.first()? as usize)?;
+                            let v = layer.values.get(*pair.get(1)? as usize)?;
+                            let value = [
+                                json!(v.boolean),
+                                json!(v.integer),
+                                json!(v.unsigned),
+                                json!(v.signed),
+                                json!(v.double),
+                                json!(v.float),
+                                json!(v.text),
+                            ]
+                            .into_iter()
+                            .find(|x| !x.is_null())?;
+                            Some((k.clone(), value))
+                        })
+                        .collect::<Option<serde_json::Map<_, _>>>();
+                    if let Some((paths, attrs)) = lib::paths(f).zip(attrs) {
+                        features.push(
+                            json!({"layer":layer.name,"id":f.id,"paths":paths,"attributes":attrs}),
+                        )
+                    } else {
+                        warnings.push(
+                            json!({"layer":layer.name,"index":index,"reason":"invalid feature"}),
+                        )
+                    }
+                }
+            }
+            return Outcome::of(&json!({"result":features,"warnings":warnings}));
+        }
+
         if request.action != "nearest" {
             return Err(PackError::invalid("unknown action"));
         }

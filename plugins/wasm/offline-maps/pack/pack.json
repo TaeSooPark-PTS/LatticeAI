@@ -22,7 +22,9 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "graph": true
+  },
   "actions": [
     {
       "name": "nearest",
@@ -72,6 +74,169 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "locate",
+      "title": {
+        "en": "Find address in pins",
+        "ko": "핀 주소 검색"
+      },
+      "description": {
+        "en": "Find address in pins",
+        "ko": "핀 주소 검색"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "pins": {
+            "type": "array"
+          },
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pins",
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "tile",
+      "title": {
+        "en": "Read PMTiles, MBTiles or MVT",
+        "ko": "지도 타일 읽기 및 디코딩"
+      },
+      "description": {
+        "en": "Read PMTiles, MBTiles or MVT",
+        "ko": "지도 타일 읽기 및 디코딩"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "z": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "raw": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "z",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "reverse",
+      "title": {
+        "en": "Reverse geocode an archive tile",
+        "ko": "타일 역지오코딩"
+      },
+      "description": {
+        "en": "Reverse geocode an archive tile",
+        "ko": "타일 역지오코딩"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "z": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "z",
+          "x",
+          "y",
+          "lat",
+          "lon"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
     }
   ]
 }

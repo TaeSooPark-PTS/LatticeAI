@@ -1,0 +1,10 @@
+{
+  "action": "locate",
+  "input": {
+    "address": "서울",
+    "pins": []
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

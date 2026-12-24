@@ -1,0 +1,20 @@
+{
+  "action": "reverse",
+  "input": {
+    "x": 1,
+    "y": 1,
+    "z": 1,
+    "lat": 0,
+    "lon": 0
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "center.pmtiles",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

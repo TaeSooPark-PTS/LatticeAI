@@ -22,6 +22,18 @@ pub struct Layer {
 pub struct Attr {
     #[prost(string, tag = "1")]
     pub text: String,
+    #[prost(float, optional, tag = "2")]
+    pub float: Option<f32>,
+    #[prost(double, optional, tag = "3")]
+    pub double: Option<f64>,
+    #[prost(int64, optional, tag = "4")]
+    pub integer: Option<i64>,
+    #[prost(uint64, optional, tag = "5")]
+    pub unsigned: Option<u64>,
+    #[prost(sint64, optional, tag = "6")]
+    pub signed: Option<i64>,
+    #[prost(bool, optional, tag = "7")]
+    pub boolean: Option<bool>,
 }
 #[derive(Message, PartialEq)]
 pub struct Feature {
