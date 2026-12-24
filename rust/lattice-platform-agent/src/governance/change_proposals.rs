@@ -8,6 +8,7 @@ use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
+use super::document_edits::{self, NotApplied, HWPX_KIND};
 use lattice_auth::audit as admin;
 use lattice_base::runtime::sha256_text;
 use lattice_platform::review_queue;
@@ -254,7 +255,7 @@ pub async fn apply_proposal(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    if kind != "file_update" && kind != "file_delete" && kind != REORG_KIND {
+    if !["file_update", "file_delete", REORG_KIND, HWPX_KIND].contains(&kind.as_str()) {
         return Err(ProposalConflict::BadRequest(format!(
             "unknown change proposal kind: {kind}"
         )));
@@ -448,6 +449,11 @@ pub fn apply_staged_change(
     if kind == REORG_KIND {
         return apply_reorganization(workspace, payload).map(Some);
     }
+    if kind == HWPX_KIND {
+        return document_edits::apply(workspace, path, payload)
+            .map(|()| None)
+            .map_err(|refused| document_conflict(refused, payload, path));
+    }
     check_base_unchanged(workspace, payload, path, kind)?;
     let target = resolve(workspace, path)?;
     if kind == "file_update" {
@@ -462,6 +468,26 @@ pub fn apply_staged_change(
         let _ = std::fs::remove_file(&target);
     }
     Ok(None)
+}
+
+fn document_conflict(refused: NotApplied, payload: &Value, path: &str) -> ProposalConflict {
+    let base = payload
+        .get("base_sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let (reason, current) = match refused {
+        NotApplied::Invalid(detail) => return ProposalConflict::BadRequest(detail),
+        NotApplied::Missing => ("file_deleted_since_proposal", String::new()),
+        NotApplied::Changed { current_sha256 } => ("file_modified_since_proposal", current_sha256),
+    };
+    ProposalConflict::Conflict(conflict_body(
+        reason,
+        path,
+        HWPX_KIND,
+        base,
+        &current,
+        REBASE_HINT,
+    ))
 }
 
 fn check_base_unchanged(

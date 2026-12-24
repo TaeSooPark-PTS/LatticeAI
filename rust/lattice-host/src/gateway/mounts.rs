@@ -87,6 +87,8 @@ pub fn agent_loop_config(
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     }
     .with_proposals(proposals)

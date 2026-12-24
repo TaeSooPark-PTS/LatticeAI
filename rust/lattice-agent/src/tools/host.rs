@@ -7,6 +7,8 @@ use lattice_auth::TrustLabel;
 use serde_json::{Map, Value};
 
 use super::capability::Pass;
+use super::code_index::CodeIndex;
+use super::formats::DocumentFormats;
 use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::pointer::{self, PointerActuator};
 use super::{authorize, capability, desktop, files, local, render, scaffold, shell, vault, web};
@@ -69,6 +71,11 @@ pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = ToolOutcome> + Send + 'a>>
 pub trait ToolHost: std::fmt::Debug + Send + Sync {
     fn handles(&self, tool: &str) -> bool;
     fn execute<'a>(&'a self, call: NativeCall<'a>) -> ToolFuture<'a>;
+
+    /// The document formats whose files only change after a review.
+    fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
+        None
+    }
 
     /// What a run for `scope` may do here, or nothing when each call gets a pass of its own.
     fn pass(
@@ -154,6 +161,8 @@ pub struct NativeTools {
     worker: WorkerClient,
     hooks: Option<Arc<dyn HookSink>>,
     pointer: Option<Arc<dyn PointerActuator>>,
+    formats: Option<Arc<dyn DocumentFormats>>,
+    code: Arc<CodeIndex>,
 }
 
 impl NativeTools {
@@ -164,7 +173,20 @@ impl NativeTools {
             worker,
             hooks: None,
             pointer: None,
+            formats: None,
+            code: Arc::default(),
         }
+    }
+
+    pub fn with_formats(mut self, formats: Arc<dyn DocumentFormats>) -> Self {
+        self.formats = Some(formats);
+        self
+    }
+
+    /// Shares a code index, so that later runs only read what changed.
+    pub fn with_code_index(mut self, code: Arc<CodeIndex>) -> Self {
+        self.code = code;
+        self
     }
 
     pub fn with_pointer(mut self, pointer: Arc<dyn PointerActuator>) -> Self {
@@ -222,7 +244,7 @@ impl NativeTools {
                 .map_err(ToolError::tool)?;
         }
         let outcome = match (call.tool, files.first()) {
-            ("local_read" | "local_list" | "local_write", Some(real)) => {
+            ("local_read" | "local_list" | "local_write" | "read_document", Some(real)) => {
                 let mut args = call.args.clone();
                 args.insert("path".into(), Value::String(real.display().to_string()));
                 self.dispatch(NativeCall {
@@ -244,6 +266,7 @@ impl NativeTools {
     }
 
     async fn dispatch(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
+        self.refuse_unreviewed(call)?;
         match call.tool {
             "write_file" => self.blocking(call.args, files::write_file).await,
             "edit_file" => self.blocking(call.args, files::edit_file).await,
@@ -300,12 +323,31 @@ impl NativeTools {
         }
     }
 
+    /// Documents that are not plain text change only through a reviewed proposal.
+    fn refuse_unreviewed(&self, call: NativeCall<'_>) -> Result<(), ToolError> {
+        let writes = matches!(call.tool, "write_file" | "edit_file" | "local_write");
+        let Some(formats) = self.formats.as_ref().filter(|_| writes) else {
+            return Ok(());
+        };
+        let path = native_readonly::str_arg(call.args, "path", "");
+        let exists = self.workspace.resolve(&path).is_ok_and(|at| at.exists())
+            || std::path::Path::new(&path).exists();
+        if formats.is_staged(&path) && exists {
+            return Err(ToolError::tool(format!(
+                "{path} can only be changed by a reviewed change proposal."
+            )));
+        }
+        Ok(())
+    }
+
     async fn read_only(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
         let ctx = ReadContext {
             workspace: self.workspace.clone(),
             brain_dir: self.config.brain_dir.clone(),
             user_email: call.scope.user_email.clone(),
             workspace_id: call.scope.workspace_id.clone(),
+            formats: self.formats.clone(),
+            code: Arc::clone(&self.code),
         };
         match native_readonly::dispatch(&ctx, call.tool, call.args).await? {
             ReadOutcome::Done(value) => Ok(value),
@@ -420,6 +462,10 @@ where
 }
 
 impl ToolHost for NativeTools {
+    fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
+        self.formats.as_ref()
+    }
+
     fn handles(&self, tool: &str) -> bool {
         if tool == "computer_screenshot"
             || (tool == "computer_status" && self.pointer_status_is_native())

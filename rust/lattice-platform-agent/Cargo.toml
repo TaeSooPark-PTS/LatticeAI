@@ -12,6 +12,7 @@ lattice-store-api = { workspace = true }
 lattice-egress = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-search = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 lattice-text = { workspace = true }
 getrandom = { workspace = true }
 lattice-base = { workspace = true }
@@ -35,6 +36,7 @@ tempfile = { workspace = true }
 
 [dev-dependencies]
 tokio-tungstenite = { workspace = true }
+zip = { workspace = true }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use lattice_egress::child::{confine, ChildReach};
@@ -84,6 +85,88 @@ const NO_PROGRAMS: [&str; 4] = [
     "core.hooksPath=/dev/null",
 ];
 
+/// `git` without a network, without programs of the repository and without questions.
+fn git(
+    workspace: &Workspace,
+    workdir: &Path,
+    arguments: Vec<&str>,
+) -> Result<std::process::Command, ToolError> {
+    let program =
+        which("git").ok_or_else(|| ToolError::tool("git is not installed on this machine."))?;
+    let mut command = confine(program, arguments, ChildReach::Nothing);
+    command
+        .current_dir(workdir)
+        .env_clear()
+        .envs(sandbox_env(workspace.root(), None, None))
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    Ok(command)
+}
+
+async fn finish(command: std::process::Command) -> Result<std::process::Output, ToolError> {
+    let mut command = tokio::process::Command::from(command);
+    command.kill_on_drop(true);
+    tokio::time::timeout(Duration::from_secs(MAX_COMMAND_SECONDS), command.output())
+        .await
+        .map_err(|_| {
+            ToolError::tool(format!(
+                "Git command timed out after {MAX_COMMAND_SECONDS} seconds."
+            ))
+        })?
+        .map_err(|e| ToolError::tool(format!("git could not start: {e}")))
+}
+
+async fn whole_output(
+    workspace: &Workspace,
+    folder: &Path,
+    arguments: &[&str],
+) -> Result<String, ToolError> {
+    let mut started: Vec<&str> = NO_PROGRAMS.to_vec();
+    started.extend(arguments);
+    let output = finish(git(workspace, folder, started)?).await?;
+    if !output.status.success() {
+        return Err(ToolError::tool(format!(
+            "git could not list the changes: {}",
+            tail(&String::from_utf8_lossy(&output.stderr))
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The difference between the last commit and the files below `folder`.
+pub(in crate::tools) async fn changes(
+    workspace: &Workspace,
+    folder: &Path,
+) -> Result<String, ToolError> {
+    let arguments = [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--relative",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "HEAD",
+        "--",
+    ];
+    whole_output(workspace, folder, &arguments).await
+}
+
+/// Files below `folder` that git neither tracks nor ignores.
+pub(in crate::tools) async fn untracked(
+    workspace: &Workspace,
+    folder: &Path,
+) -> Result<Vec<String>, ToolError> {
+    let arguments = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let listed = whole_output(workspace, folder, &arguments).await?;
+    Ok(listed
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
 struct Prepared {
     command: std::process::Command,
     shown: String,
@@ -101,24 +184,14 @@ impl Prepared {
         if !workdir.is_dir() {
             return Err(ToolError::tool("Working directory does not exist."));
         }
-        let git =
-            which("git").ok_or_else(|| ToolError::tool("git is not installed on this machine."))?;
         let mut started: Vec<&str> = NO_PROGRAMS.to_vec();
         started.extend(argv.first().map(String::as_str));
         if tool != "git_status" {
             started.extend(["--no-ext-diff", "--no-textconv"]);
         }
         started.extend(argv.iter().skip(1).map(String::as_str));
-        let mut command = confine(git, started, ChildReach::Nothing);
-        command
-            .current_dir(&workdir)
-            .env_clear()
-            .envs(sandbox_env(workspace.root(), None, None))
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_OPTIONAL_LOCKS", "0");
         Ok(Self {
-            command,
+            command: git(workspace, &workdir, started)?,
             shown: format!("git {}", argv.join(" ")),
             cwd: workspace.relative(&workdir),
         })
@@ -155,15 +228,6 @@ pub async fn run(
     args: &Map<String, Value>,
 ) -> Result<Value, ToolError> {
     let prepared = Prepared::new(workspace, tool, args)?;
-    let mut command = tokio::process::Command::from(prepared.command);
-    command.kill_on_drop(true);
-    let output = tokio::time::timeout(Duration::from_secs(MAX_COMMAND_SECONDS), command.output())
-        .await
-        .map_err(|_| {
-            ToolError::tool(format!(
-                "Git command timed out after {MAX_COMMAND_SECONDS} seconds."
-            ))
-        })?
-        .map_err(|e| ToolError::tool(format!("git could not start: {e}")))?;
+    let output = finish(prepared.command).await?;
     Ok(report(&prepared.shown, &prepared.cwd, &output))
 }

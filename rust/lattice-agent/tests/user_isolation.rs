@@ -242,6 +242,8 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            code: Default::default(),
             completion: None,
         },
         Some(authorizer),

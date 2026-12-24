@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
+import { ProposalDocumentNotes } from "./ProposalDocumentNotes";
 import { ProposalConflictNote } from "./ProposalConflictNote";
 import {
   formatSnoozedUntil,
@@ -141,6 +142,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
               <ProposalDiff language={language} diff={diff} path={diffPath} />
             </div>
           ) : null}
+          {isProposal ? <ProposalDocumentNotes language={language} notes={payload.notes} /> : null}
 
           {snoozed ? (
             <div className="review-card-snooze">
@@ -277,7 +279,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
           )}
 
           {feedback?.conflict && isProposal ? (
-            <ProposalConflictNote language={language} itemId={item.id} />
+            <ProposalConflictNote language={language} itemId={item.id} kind={item.kind} />
           ) : feedback ? (
             <p className={`review-card-feedback ${feedback.tone === "error" ? "is-error" : "is-ok"}`}>
               {feedback.message} - {t(language, "review.feedback.open")}

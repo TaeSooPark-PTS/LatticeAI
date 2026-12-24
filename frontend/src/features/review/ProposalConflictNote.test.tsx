@@ -7,7 +7,10 @@ import { renderPage } from "@/test/renderPage";
 import { ProposalConflictNote } from "./ProposalConflictNote";
 import { rebaseProposal } from "./proposalRebase";
 
-vi.mock("./proposalRebase", () => ({ rebaseProposal: vi.fn() }));
+vi.mock("./proposalRebase", async (original) => ({
+  ...(await original<typeof import("./proposalRebase")>()),
+  rebaseProposal: vi.fn(),
+}));
 
 const rebase = vi.mocked(rebaseProposal);
 
@@ -34,6 +37,12 @@ describe("ProposalConflictNote", () => {
     expect(note.textContent).toContain("파일이 그 사이 변경되었습니다");
     expect(note.textContent).toContain("현재 파일을 다시 읽어");
     expect(screen.getByRole("button", { name: /다시 읽어서 재적용/ })).toBeEnabled();
+  });
+
+  it("asks for a new request when the document cannot be read again as text", () => {
+    renderPage(<ProposalConflictNote language="ko" itemId="rev-9" kind="hwpx_update" />);
+    expect(screen.getByTestId("proposal-conflict-note").textContent).toContain("다시 요청해 주세요");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("re-stages the proposal, tells the caller, and refreshes every affected queue", async () => {

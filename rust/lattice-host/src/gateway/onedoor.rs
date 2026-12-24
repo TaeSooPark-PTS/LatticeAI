@@ -209,7 +209,11 @@ impl OneDoorState {
                 )),
         ));
         let pointer = Arc::new(NativePointer::new(&data_dir, agent_root));
-        let loop_config = loop_config.with_pointer(pointer.clone());
+        let loop_config = loop_config
+            .with_pointer(pointer.clone())
+            .with_formats(Arc::new(
+                lattice_platform_agent::governance::document_edits::PipelineFormats,
+            ));
         let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));
         let text_models = retrieval_models::text_models(&retrieval_models);
         let native_runtime = Arc::new(super::runtime_api::NativeRuntime::new(

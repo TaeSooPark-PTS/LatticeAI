@@ -80,11 +80,13 @@ fn tool_risk(tool: &str) -> SkillRisk {
             outside_workspace: true,
             ..NONE
         },
-        "git_status" | "git_diff" | "git_log" | "git_show" => SkillRisk {
-            tier: ActionTier::A2,
-            shell: true,
-            ..NONE
-        },
+        "git_status" | "git_diff" | "git_log" | "git_show" | "code_usages" | "code_impact" => {
+            SkillRisk {
+                tier: ActionTier::A2,
+                shell: true,
+                ..NONE
+            }
+        }
         "web_fetch" | "web_search" => SkillRisk {
             tier: ActionTier::A2,
             network: true,

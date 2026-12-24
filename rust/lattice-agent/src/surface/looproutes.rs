@@ -36,6 +36,8 @@ pub struct LoopConfig {
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
+    pub formats: Option<Arc<dyn crate::tools::formats::DocumentFormats>>,
+    pub code: Arc<crate::tools::code_index::CodeIndex>,
     pub completion: Option<Arc<dyn CompletionTransport>>,
 }
 
@@ -49,6 +51,8 @@ impl LoopConfig {
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            code: Arc::default(),
             completion: None,
         }
     }
@@ -63,6 +67,14 @@ impl LoopConfig {
         pointer: Arc<dyn crate::tools::pointer::PointerActuator>,
     ) -> Self {
         self.pointer = Some(pointer);
+        self
+    }
+
+    pub fn with_formats(
+        mut self,
+        formats: Arc<dyn crate::tools::formats::DocumentFormats>,
+    ) -> Self {
+        self.formats = Some(formats);
         self
     }
 
@@ -260,9 +272,13 @@ impl LoopState {
         let mut deps = body.to_deps_with_ports(
             worker,
             workspace,
-            self.config.hooks.clone(),
-            self.config.external.clone(),
-            self.config.pointer.clone(),
+            crate::surface::runbody::Ports {
+                hooks: self.config.hooks.clone(),
+                external: self.config.external.clone(),
+                pointer: self.config.pointer.clone(),
+                formats: self.config.formats.clone(),
+                code: Arc::clone(&self.config.code),
+            },
         );
         if let Some(store) = &self.config.proposals {
             deps.proposals = Arc::clone(store);

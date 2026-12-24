@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, GitPullRequestArrow, X } from "lucide-react";
 import { latticeApi } from "@/api/client";
+import { ProposalDocumentNotes } from "@/features/review/ProposalDocumentNotes";
 import { ProposalConflictNote } from "@/features/review/ProposalConflictNote";
 import { ProposalDiff } from "@/features/review/ReviewCard";
 import { asArray } from "@/lib/utils";
@@ -119,8 +120,9 @@ export function PendingProposalsPanel({ language }: { language: Language }) {
                     {diff.length > 0 ? (
                       <ProposalDiff language={language} diff={diff} />
                     ) : null}
+                    <ProposalDocumentNotes language={language} notes={payload.notes} />
                     {conflictIds[item.id] ? (
-                      <ProposalConflictNote language={language} itemId={item.id} />
+                      <ProposalConflictNote language={language} itemId={item.id} kind={item.kind} />
                     ) : null}
                     <div className="pending-proposal-actions">
                       <button

@@ -129,6 +129,16 @@ fn set_of(values: Option<&Vec<String>>, fallback: BTreeSet<String>) -> BTreeSet<
     }
 }
 
+/// What the host lends to the tools of a run.
+#[derive(Debug, Clone, Default)]
+pub struct Ports {
+    pub hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
+    pub external: Option<std::sync::Arc<dyn crate::tools::ToolCatalog>>,
+    pub pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
+    pub formats: Option<std::sync::Arc<dyn crate::tools::formats::DocumentFormats>>,
+    pub code: std::sync::Arc<crate::tools::code_index::CodeIndex>,
+}
+
 impl RunBody {
     pub fn clamped_max_steps(&self) -> u32 {
         self.max_steps.clamp(1, 50)
@@ -167,17 +177,29 @@ impl RunBody {
         workspace: Workspace,
         hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
     ) -> LoopDeps {
-        self.to_deps_with_ports(worker, workspace, hooks, None, None)
+        self.to_deps_with_ports(
+            worker,
+            workspace,
+            Ports {
+                hooks,
+                ..Ports::default()
+            },
+        )
     }
 
     pub fn to_deps_with_ports(
         &self,
         worker: WorkerClient,
         workspace: Workspace,
-        hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
-        external: Option<std::sync::Arc<dyn crate::tools::ToolCatalog>>,
-        pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
+        ports: Ports,
     ) -> LoopDeps {
+        let Ports {
+            hooks,
+            external,
+            pointer,
+            formats,
+            code,
+        } = ports;
         let policies = self.policies.clone().unwrap_or_default();
         let tool_names = self
             .tool_names
@@ -196,7 +218,10 @@ impl RunBody {
         if let Some(pointer) = pointer {
             tools = tools.with_pointer(pointer);
         }
-        let native = std::sync::Arc::new(tools);
+        if let Some(formats) = formats {
+            tools = tools.with_formats(formats);
+        }
+        let native = std::sync::Arc::new(tools.with_code_index(code));
         LoopDeps {
             native,
             external,

@@ -45,6 +45,8 @@ async fn gateway_with_token(
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     };
     let auth = AuthConfig {

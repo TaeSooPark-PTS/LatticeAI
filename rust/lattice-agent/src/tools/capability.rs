@@ -143,16 +143,23 @@ impl Places<'_> {
             }
             "local_write" => vec![(true, anywhere("path"))],
             "local_read" | "local_list" => vec![(false, anywhere("path"))],
+            "read_document" => vec![(
+                false,
+                inside("path", "")
+                    .filter(|path| path.is_file())
+                    .or_else(|| anywhere("path")),
+            )],
             "knowledge_save" | "obsidian_save" => vec![(true, brain())],
             "knowledge_search" | "obsidian_search" | "knowledge_tree" | "obsidian_tree" => {
                 vec![(false, brain())]
             }
-            "git_status" | "git_diff" | "git_log" | "git_show" => {
+            "code_usages" => vec![(false, inside("cwd", "."))],
+            "git_status" | "git_diff" | "git_log" | "git_show" | "code_impact" => {
                 vec![(false, inside("cwd", "."))]
             }
             "todo_read" => vec![(false, Some(self.workspace.root().to_path_buf()))],
             "list_dir" | "workspace_tree" | "read_file" | "grep" | "search_files"
-            | "inspect_html" | "preview_url" | "read_document" => {
+            | "inspect_html" | "preview_url" => {
                 vec![(false, inside("path", "."))]
             }
             _ => Vec::new(),

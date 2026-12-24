@@ -35,6 +35,7 @@ async fn a_loop_staged_proposal_is_listed_and_applied_by_the_review_center() {
         user_email: Some("owner@lattice.test"),
         workspace_id: Some("personal"),
         conversation_id: Some("conv-loop"),
+        formats: None,
     }
     .review(
         "write_file",
@@ -123,6 +124,7 @@ async fn a_proposal_staged_against_a_drifted_file_conflicts_with_both_shapes() {
             user_email: Some("owner@lattice.test"),
             workspace_id: Some("personal"),
             conversation_id: None,
+            formats: None,
         }
         .review(
             "write_file",
@@ -212,6 +214,7 @@ async fn the_standalone_json_store_writes_a_document_governance_state_reads() {
         user_email: Some("owner@lattice.test"),
         workspace_id: None,
         conversation_id: None,
+        formats: None,
     })
     .review(
         "write_file",

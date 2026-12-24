@@ -37,6 +37,10 @@ pub(super) fn native_args(tool: &str) -> Vec<ArgSpec> {
             ArgSpec::line_defaulting("title", "the note's title", ""),
             ArgSpec::text("content", "the note's body"),
         ],
+        "code_usages" => vec![ArgSpec::line(
+            "name",
+            "a function, type or method name, e.g. parse or Store.open",
+        )],
         "run_command" => vec![ArgSpec::line("command", "the command line to run")],
         "build_project" | "deploy_project" => Vec::new(),
         "create_web_project" => vec![ArgSpec::line("path", "the project directory")],
@@ -72,6 +76,7 @@ pub(super) fn native_args(tool: &str) -> Vec<ArgSpec> {
         | "computer_status"
         | "knowledge_tree"
         | "obsidian_tree"
+        | "code_impact"
         | "git_status"
         | "git_diff" => Vec::new(),
         "final" => vec![ArgSpec::line("message", "one line: what you did")],
@@ -331,7 +336,12 @@ pub fn missing_required(entry: &CatalogEntry, args: &Map<String, Value>) -> Opti
 pub(super) fn native_summary(tool: &str) -> &'static str {
     match tool {
         "write_file" => "create or overwrite a file in the workspace",
-        "edit_file" => "replace exact text inside an existing file",
+        "edit_file" => "replace exact text inside an existing text or HWPX file",
+        "read_document" => {
+            "extract the text of a PDF, DOCX, XLSX, PPTX, HWP or HWPX file, with a formula check for workbooks"
+        }
+        "code_usages" => "find where code is defined, who uses it and which documents name it",
+        "code_impact" => "list what uncommitted changes affect and the tests that cover them",
         "read_file" => "read a file",
         "list_dir" => "list a directory",
         "grep" => "search the workspace for text",

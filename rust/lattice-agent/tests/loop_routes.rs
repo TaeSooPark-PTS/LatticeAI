@@ -78,6 +78,8 @@ async fn harness(name: &str, completions: &[&str]) -> Harness {
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            code: Default::default(),
             completion: None,
         },
     );
@@ -430,6 +432,8 @@ async fn an_unreachable_worker_ends_the_run_as_a_bad_gateway() {
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            code: Default::default(),
             completion: None,
         },
     );

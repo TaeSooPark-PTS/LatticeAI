@@ -2322,6 +2322,7 @@ dependencies = [
  "getrandom 0.4.3",
  "lattice-auth",
  "lattice-base",
+ "lattice-code-grammar",
  "lattice-egress",
  "lattice-harness",
  "lattice-harness-api",
@@ -2726,6 +2727,7 @@ dependencies = [
  "lattice-ingest-pipeline",
  "lattice-knowledge",
  "lattice-store-api",
+ "lattice-text",
  "lopdf",
  "rusqlite",
  "serde",
@@ -2749,6 +2751,7 @@ dependencies = [
  "lattice-graph-store",
  "lattice-knowledge",
  "lattice-store-api",
+ "lattice-text",
  "lopdf",
  "notify",
  "quick-xml 0.42.0",
@@ -2882,6 +2885,7 @@ dependencies = [
  "lattice-egress",
  "lattice-graph-store",
  "lattice-harness-api",
+ "lattice-ingest-pipeline",
  "lattice-knowledge",
  "lattice-platform",
  "lattice-render",
@@ -3071,6 +3075,7 @@ dependencies = [
 name = "lattice-text"
 version = "16.0.0"
 dependencies = [
+ "encoding_rs",
  "fancy-regex 0.20.2",
  "lattice-base",
  "serde",

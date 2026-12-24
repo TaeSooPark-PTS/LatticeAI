@@ -386,6 +386,8 @@ const GOVERNED_TOOLS: &[&str] = &[
     "git_diff",
     "git_log",
     "git_show",
+    "code_usages",
+    "code_impact",
     "knowledge_search",
     "knowledge_tree",
     "obsidian_search",

@@ -144,6 +144,8 @@ async fn multi_user_gateway_isolates_agent_tools_mcp_skills_cu_automation_and_te
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     };
 
@@ -513,6 +515,8 @@ async fn multi_agent_runs_are_bound_to_their_verified_owner_and_workspace() {
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     };
     let product = OneDoorState::open_with_auth(

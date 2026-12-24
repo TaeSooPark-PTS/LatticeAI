@@ -84,7 +84,12 @@ impl Runtime {
         }
         let mode = self.resolve_permission_mode(ctx, req);
         let workspace_id = req.workspace_id.as_deref();
-        if !should_stage_proposal(mode, true) {
+        let staged_format = self.deps.native.formats().is_some_and(|formats| {
+            path_arg(args).is_some_and(|path| {
+                formats.is_staged(&path) && self.governed_path_exists(name, &path)
+            })
+        });
+        if !should_stage_proposal(mode, true) && !staged_format {
             if !self.deps.governed_tools.contains(name) {
                 return (false, false);
             }
@@ -113,6 +118,7 @@ impl Runtime {
         let user_email = req.user_email.clone();
         let workspace_id = workspace_id.map(str::to_string);
         let conversation_id = req.conversation_id.clone();
+        let formats = self.deps.native.formats().cloned();
         let tool = name.to_string();
         let call_args = args.clone();
         let call_policy = policy.clone();
@@ -123,6 +129,7 @@ impl Runtime {
                 user_email: user_email.as_deref(),
                 workspace_id: workspace_id.as_deref(),
                 conversation_id: conversation_id.as_deref(),
+                formats: formats.as_deref(),
             }
             .review(&tool, &call_args, &call_policy)
         })

@@ -164,6 +164,8 @@ async fn product_gateway(
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     };
     let product =

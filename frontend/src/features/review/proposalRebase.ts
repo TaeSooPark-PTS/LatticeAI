@@ -126,6 +126,10 @@ export function unifiedDiffLines(before: string, after: string, path: string): s
   return [...header, ...body].slice(0, MAX_DIFF_LINES);
 }
 
+export function canRebase(kind: string | undefined): boolean {
+  return kind !== "hwpx_update";
+}
+
 export async function rebaseProposal(itemId: string): Promise<RebaseOutcome> {
   const detail = await latticeApi.proposalDetail(itemId);
   if (!detail.ok) throw new Error(detail.error || `HTTP ${detail.status}`);
@@ -134,6 +138,7 @@ export async function rebaseProposal(itemId: string): Promise<RebaseOutcome> {
   const path = typeof payload.path === "string" ? payload.path : "";
   const kind = typeof item.kind === "string" && item.kind ? item.kind : "file_update";
   if (!path) throw new Error("proposal payload has no path");
+  if (!canRebase(kind)) throw new Error(`a ${kind} proposal cannot be rebased`);
   const staged = typeof payload.new_content === "string" ? payload.new_content : "";
 
   const current = await latticeApi.readWorkspaceFile(path);

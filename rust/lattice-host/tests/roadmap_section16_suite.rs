@@ -340,6 +340,8 @@ data: [DONE]
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     };
     let product = OneDoorState::open_with_config(
@@ -482,6 +484,8 @@ async fn section_16_4_fault_recovery_worker_down_interrupted_indexing_and_approv
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        code: Default::default(),
         completion: None,
     };
     let product =

@@ -1,5 +1,6 @@
 pub mod automation;
 pub mod change_proposals;
+pub mod document_edits;
 pub mod hooks;
 pub mod review_queue;
 pub mod workflow_designer;
