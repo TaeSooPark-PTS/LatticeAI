@@ -140,6 +140,7 @@ export function useBoardSync({ boards, storage, name, board, damaged, revision, 
   React.useEffect(() => {
     if (!boards || !revision) return undefined;
     note({ version: settled.current ? mark.current.version : known()?.version ?? 0, changed: true });
+    setState((now) => (now === "synced" ? "waiting" : now));
     const timer = window.setTimeout(() => void push(), PUSH_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [boards, known, note, push, revision]);

@@ -66,8 +66,11 @@ it("stores the first board in the app and later changes over it", async () => {
   click("Place Alpha");
   await wait();
   expect(held.now!.version).toBe(1);
+  expect(state()).toBe("synced");
   click("Place Beta");
+  expect(state()).toBe("waiting");
   await wait();
+  expect(state()).toBe("synced");
   expect(held.now!.version).toBe(2);
   expect(held.now!.content).toMatch("Beta");
   expect(mark()).toEqual({ version: 2, changed: false });
