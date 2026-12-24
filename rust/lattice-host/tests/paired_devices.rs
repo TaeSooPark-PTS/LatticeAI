@@ -168,10 +168,10 @@ impl Host {
     fn rename(&self, node: &str, title: &str) {
         self.graph
             .write_txn(|txn| {
-                txn.execute(
-                    "UPDATE nodes SET title = ?2, updated_at = ?2 || '' WHERE id = ?1",
-                    [node, title],
-                )?;
+                let label = "UPDATE nodes_v2 SET label = ?2 WHERE id = ?1";
+                for rename in ["UPDATE nodes SET title = ?2 WHERE id = ?1", label] {
+                    txn.execute(rename, [node, title])?;
+                }
                 txn.execute(
                     "UPDATE nodes SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') \
                      WHERE id = ?1",
@@ -381,8 +381,53 @@ async fn two_hosts_sync_keep_both_versions_and_agree_again_after_a_cut() {
         host.until("no conflict", |seen| seen["shares"][0]["conflicts"] == 0)
             .await;
     }
+
+    two.turn_off().await;
+    one.rename(&guide, "Second of one");
+    two.rename(&guide, "Second of two");
+    two.turn_on("Two").await;
+    one.call("POST", "/sync", json!({})).await;
+    one.until("a second conflict", |seen| {
+        seen["shares"][0]["conflicts"] == 1
+    })
+    .await;
+    let item = waiting_review(&one).await;
+    let approve = format!("/automation/reviews/{item}/approve");
+    assert_eq!(one.raw(0, "POST", &approve, b"{}".to_vec()).await.0, 200);
+    for host in [&one, &two] {
+        host.call("POST", "/sync", json!({})).await;
+        host.until("approved", |seen| seen["shares"][0]["conflicts"] == 0)
+            .await;
+    }
+    let second = |host: &Host| {
+        let titles = host.titles();
+        titles.into_iter().find(|title| title.starts_with("Second"))
+    };
+    let started = Instant::now();
+    while second(&one) != second(&two) {
+        assert!(started.elapsed() < PATIENCE);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(second(&one).is_some());
     one.gateway.stop().await;
     two.gateway.stop().await;
+}
+
+/// The conflict that waits in the review queue.
+async fn waiting_review(host: &Host) -> String {
+    let started = Instant::now();
+    loop {
+        let (_, queue) = host.raw(0, "GET", "/automation/reviews", Vec::new()).await;
+        let queue: Value = serde_json::from_slice(&queue).unwrap();
+        let items = queue["items"].as_array().unwrap();
+        let waits =
+            |item: &&Value| item["kind"] == "device_conflict" && item["status"] == "pending";
+        if let Some(item) = items.iter().find(waits) {
+            return item["id"].as_str().unwrap().to_owned();
+        }
+        assert!(started.elapsed() < PATIENCE, "{queue:#}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

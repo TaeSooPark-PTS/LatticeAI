@@ -34,6 +34,8 @@ const LOOK: Duration = Duration::from_secs(5);
 /// How long two devices rest between rounds when nothing changed here.
 const REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(600);
+/// How often the whole workspace is compared, also when the graph reports no change.
+const FULL_LOOK_SECONDS: i64 = 600;
 /// How long to wait before listening is tried again.
 const AGAIN: Duration = Duration::from_secs(10);
 const MOST_VISITS: usize = 16;
@@ -333,6 +335,7 @@ impl Devices {
         let mut visits = JoinSet::new();
         let mut rounds = JoinSet::new();
         held(&self.due).clear();
+        self.pass.lock().await.clear();
         let mut state = None;
         loop {
             tokio::select! {
@@ -542,7 +545,9 @@ impl Devices {
                 .await
                 .map_err(|_| Error::Storage)?;
             let (_, waiting, conflicts) = ledger.tally(space.id)?;
-            let state = state.map(|state| format!("{state} {}", space.policy));
+            // WHY: some writers change only old tables, which the mark of the graph does not cover.
+            let period = local_now().div_euclid(FULL_LOOK_SECONDS);
+            let state = state.map(|state| format!("{state} {period} {}", space.policy));
             let same = state.is_some() && done.get(&space.id) == state.as_ref();
             if waiting == 0 && conflicts == 0 && same {
                 continue;
