@@ -7,12 +7,30 @@ use super::ring::PcmReader;
 /// How long a cut takes to reach silence, so that it does not click: 1/400 s.
 const FADE_DIVISOR: u32 = 400;
 
+/// How many utterances back the meter remembers.
+pub const REMEMBERED: usize = 256;
+
+#[derive(Debug)]
+struct History(Box<[AtomicU64]>);
+
+impl Default for History {
+    fn default() -> Self {
+        Self((0..REMEMBERED).map(|_| AtomicU64::new(0)).collect())
+    }
+}
+
+fn unpack(packed: u64) -> (u32, u32) {
+    ((packed >> 32) as u32, packed as u32)
+}
+
 /// What the listener has heard, readable from any thread.
 #[derive(Debug, Default)]
 pub struct PlaybackMeter {
     played: AtomicU64,
     /// The utterance in the upper half, its samples in the lower.
     position: AtomicU64,
+    /// The same pair for the last utterances, each at its number modulo the length.
+    history: History,
     voided: AtomicU64,
     gaps: AtomicU64,
 }
@@ -25,8 +43,18 @@ impl PlaybackMeter {
 
     /// The utterance that sounded last, and how many of its samples were handed over.
     pub fn position(&self) -> (u32, u32) {
-        let packed = self.position.load(Ordering::Acquire);
-        ((packed >> 32) as u32, packed as u32)
+        unpack(self.position.load(Ordering::Acquire))
+    }
+
+    /// How many samples of the utterance `mark` were handed over. Only the last
+    /// [`REMEMBERED`] utterances are known.
+    pub fn heard(&self, mark: u32) -> u32 {
+        self.history
+            .0
+            .get(mark as usize % REMEMBERED)
+            .map(|cell| unpack(cell.load(Ordering::Acquire)))
+            .filter(|(last, _)| *last == mark)
+            .map_or(0, |(_, heard)| heard)
     }
 
     fn advance(&self, mark: u32, samples: usize) {
@@ -37,8 +65,11 @@ impl PlaybackMeter {
         } else {
             samples
         };
-        self.position
-            .store(u64::from(mark) << 32 | u64::from(heard), Ordering::Release);
+        let packed = u64::from(mark) << 32 | u64::from(heard);
+        if let Some(cell) = self.history.0.get(mark as usize % REMEMBERED) {
+            cell.store(packed, Ordering::Release);
+        }
+        self.position.store(packed, Ordering::Release);
         self.played.fetch_add(u64::from(samples), Ordering::Release);
     }
 
@@ -181,6 +212,8 @@ mod tests {
         player.fill(&mut out);
         assert_eq!(out, vec![5; 480]);
         assert_eq!(player.meter().position(), (2, 480));
+        let heard = [1, 2, 3, 257].map(|mark| player.meter().heard(mark));
+        assert_eq!(heard, [480, 480, 0, 0]);
     }
 
     #[test]

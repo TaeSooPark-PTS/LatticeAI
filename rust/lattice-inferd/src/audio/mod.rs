@@ -7,7 +7,7 @@ mod ring;
 mod wav;
 
 pub use epoch::AudioEpoch;
-pub use player::{PlaybackMeter, Player};
+pub use player::{PlaybackMeter, Player, REMEMBERED};
 pub use resample::{resample, Resampler};
 pub use ring::{pcm_ring, PcmReader, PcmWriter, PushError};
 pub use wav::{read_wav, write_wav, Recording};

@@ -8,6 +8,11 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::asr::{DECODER_FILE, ENCODER_FILE, VOCABULARY_FILE};
+use crate::tts::{
+    DURATION_FILE, INDEX_FILE, LANGUAGES, SPEECH_FILE, STEPS_FILE, STYLE_FILE, TEXT_FILE,
+};
+
 pub const MANIFEST_FILE: &str = "manifest.json";
 const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
 
@@ -15,6 +20,8 @@ const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
 #[serde(rename_all = "snake_case")]
 pub enum SpeechModelKind {
     VoiceActivity,
+    Recognition,
+    Synthesis,
 }
 
 /// One file of a model, with the checksum it must have.
@@ -34,18 +41,23 @@ pub struct SpeechManifest {
     pub files: Vec<ModelFile>,
 }
 
-/// A published archive that holds the exact bytes of a pinned file.
+/// Where the exact bytes of the pinned files are published.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Archive {
-    pub url: &'static str,
-    pub sha256: &'static str,
+pub enum Origin {
+    /// A ZIP archive. The pins name its members.
+    Archive {
+        url: &'static str,
+        sha256: &'static str,
+    },
+    /// A Hugging Face repository. The pins name its files.
+    HuggingFace { repo: &'static str },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pin {
     /// The name of the file in an installed model.
     pub path: &'static str,
-    /// Its name in the archive.
+    /// Its name at the origin.
     pub member: &'static str,
     pub sha256: &'static str,
     pub size: u64,
@@ -60,20 +72,25 @@ pub struct KnownModel {
     pub license: &'static str,
     pub source: &'static str,
     pub languages: &'static [&'static str],
-    pub archive: Archive,
+    pub origin: Origin,
+    /// What the user must be shown before the model is installed.
+    pub notice: Option<&'static str>,
     pub pins: &'static [Pin],
 }
 
 pub const VAD_FILE: &str = "vad.onnx";
 
-pub const KNOWN: &[KnownModel] = &[KnownModel {
+pub const KNOWN: &[KnownModel] = &[SILERO, MOONSHINE_TINY_EN, SUPERTONIC_3];
+
+const SILERO: KnownModel = KnownModel {
     name: "silero-vad-6.3-16k",
     title: "Silero VAD 6.3 (16 kHz)",
     kind: SpeechModelKind::VoiceActivity,
     license: "MIT",
     source: "https://github.com/snakers4/silero-vad",
     languages: &[],
-    archive: Archive {
+    notice: None,
+    origin: Origin::Archive {
         url: "https://files.pythonhosted.org/packages/45/e4/5b8e7edbd7dd64c56a5f2b6794cef3479a9cf6953cd369386a94e5a45f21/silero_vad-6.3-py3-none-any.whl",
         sha256: "4ac390372ab796e13051684f3f61bb87e2ee49ed947626285f4d55a19e6a3b90",
     },
@@ -83,7 +100,95 @@ pub const KNOWN: &[KnownModel] = &[KnownModel {
         sha256: "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b",
         size: 1_250_932,
     }],
-}];
+};
+
+const MOONSHINE_TINY_EN: KnownModel = KnownModel {
+    name: "moonshine-tiny-en",
+    title: "Moonshine Tiny (English)",
+    kind: SpeechModelKind::Recognition,
+    license: "MIT",
+    source: "https://github.com/moonshine-ai/moonshine",
+    languages: &["en"],
+    notice: None,
+    origin: Origin::Archive {
+        url: "https://files.pythonhosted.org/packages/b2/e4/9807c65eaa6280f7eccc29bd04f5762406383e404313859f12a2b8899d19/moonshine_voice-0.0.67-py3-none-manylinux_2_34_x86_64.whl",
+        sha256: "d3aca2e41239e66b559c92ce134a35d6cfed9198d96b0bc4519a4c184c338c28",
+    },
+    pins: &[
+        Pin {
+            path: ENCODER_FILE,
+            member: "moonshine_voice/assets/tiny-en/encoder_model.ort",
+            sha256: "94e90a4654fc45cdfedb77c4c08e1739f48862998e58fada384b25118134f221",
+            size: 13_281_600,
+        },
+        Pin {
+            path: DECODER_FILE,
+            member: "moonshine_voice/assets/tiny-en/decoder_model_merged.ort",
+            sha256: "cf524c4862d36e9e5ab032eddc73637efd822d70e868ac575cf1a46e1e4708a0",
+            size: 30_412_256,
+        },
+        Pin {
+            path: VOCABULARY_FILE,
+            member: "moonshine_voice/assets/tiny-en/tokenizer.bin",
+            sha256: "6884b35fd6377d4c4d32336a0bc152f36b64d1e45b6503683cdc238250a8472d",
+            size: 249_974,
+        },
+    ],
+};
+
+const SUPERTONIC_3: KnownModel = KnownModel {
+    name: "supertonic-3-int8",
+    title: "Supertonic 3 (31 languages, 8 bit)",
+    kind: SpeechModelKind::Synthesis,
+    license: "BigScience Open RAIL-M",
+    source: "https://huggingface.co/Supertone/supertonic-3",
+    languages: LANGUAGES,
+    notice: Some(
+        "The licence forbids some uses, among them passing off generated speech as a real \
+         person's and harming others. Say that the speech is generated wherever it is shared.",
+    ),
+    origin: Origin::HuggingFace {
+        repo: "csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+    },
+    pins: &[
+        Pin {
+            path: DURATION_FILE,
+            member: "duration_predictor.int8.onnx",
+            sha256: "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
+            size: 3_700_147,
+        },
+        Pin {
+            path: TEXT_FILE,
+            member: "text_encoder.int8.onnx",
+            sha256: "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff",
+            size: 36_416_150,
+        },
+        Pin {
+            path: STEPS_FILE,
+            member: "vector_estimator.int8.onnx",
+            sha256: "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd",
+            size: 78_400_833,
+        },
+        Pin {
+            path: SPEECH_FILE,
+            member: "vocoder.int8.onnx",
+            sha256: "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152",
+            size: 25_991_073,
+        },
+        Pin {
+            path: INDEX_FILE,
+            member: "unicode_indexer.bin",
+            sha256: "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30",
+            size: 262_144,
+        },
+        Pin {
+            path: STYLE_FILE,
+            member: "voice.bin",
+            sha256: "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
+            size: 517_168,
+        },
+    ],
+};
 
 impl KnownModel {
     pub fn manifest(&self) -> SpeechManifest {
@@ -108,7 +213,8 @@ pub fn known(name: &str) -> Option<&'static KnownModel> {
     KNOWN.iter().find(|model| model.name == name)
 }
 
-fn plain_name(path: &str) -> bool {
+/// Whether this names one file or folder and nothing outside of it.
+pub fn plain_name(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 128
         && !path.starts_with('.')
@@ -228,8 +334,9 @@ mod tests {
     fn known_models_are_pinned_and_licensed() {
         for model in KNOWN {
             assert!(!model.license.is_empty() && model.source.starts_with("https://"));
-            assert!(model.archive.url.starts_with("https://"));
-            assert_eq!(model.archive.sha256.len(), 64);
+            if let Origin::Archive { url, sha256 } = model.origin {
+                assert!(url.starts_with("https://") && sha256.len() == 64);
+            }
             for pin in model.pins {
                 assert!(plain_name(pin.path) && pin.size > 0);
                 assert_eq!(pin.sha256.len(), 64);

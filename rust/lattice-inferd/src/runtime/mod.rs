@@ -4,4 +4,4 @@ mod env;
 mod threads;
 
 pub use env::{engine_error, open_realtime, open_shared};
-pub use threads::spawn_realtime;
+pub use threads::{spawn_realtime, spawn_worker};

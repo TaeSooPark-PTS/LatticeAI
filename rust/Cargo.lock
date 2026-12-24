@@ -2092,14 +2092,17 @@ dependencies = [
 name = "lattice-inferd"
 version = "16.0.0"
 dependencies = [
+ "base64 0.23.1",
  "lattice-control-core",
  "lattice-harness-api",
+ "lattice-ipc-proto",
  "lattice-sys",
  "ort",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "unicode-normalization",
 ]
 
 [[package]]
