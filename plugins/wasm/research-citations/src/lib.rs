@@ -19,7 +19,16 @@ pub fn bibliography(input: &str) -> Option<BTreeMap<String, String>> {
                 .strip_prefix('=')?
                 .trim();
             let t = if let Some(s) = title.strip_prefix('{') {
-                s.split_once('}')?.0
+                let mut depth = 1usize;
+                let end = s.char_indices().find_map(|(i, c)| {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => depth -= 1,
+                        _ => (),
+                    }
+                    (depth == 0).then_some(i)
+                })?;
+                &s[..end]
             } else {
                 title.strip_prefix('"')?.split_once('"')?.0
             };
@@ -85,4 +94,11 @@ mod tests {
             "A"
         );
     }
+}
+#[test]
+fn nested() {
+    assert_eq!(
+        bibliography("@article{a,title={A {GPU} study}}").unwrap()["a"],
+        "A {GPU} study"
+    );
 }
