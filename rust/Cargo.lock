@@ -2089,6 +2089,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-inferd"
+version = "16.0.0"
+dependencies = [
+ "lattice-control-core",
+ "lattice-harness-api",
+ "lattice-sys",
+ "ort",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "lattice-ingest"
 version = "16.0.0"
 dependencies = [
