@@ -43,10 +43,7 @@ pub fn compare<'a>(
         let dates: Vec<_> = source
             .split(|c: char| !c.is_ascii_digit() && c != '-')
             .filter(|d| {
-                d.len() == 10
-                    && d.as_bytes()[4] == b'-'
-                    && d.as_bytes()[7] == b'-'
-                    && d.bytes().filter(u8::is_ascii_digit).count() == 8
+                d.len() == 10 && d.as_bytes()[4] == b'-' && d.as_bytes()[7] == b'-' && valid_date(d)
             })
             .collect();
         let deadline = match dates.as_slice() {
@@ -75,4 +72,37 @@ mod tests {
         assert_eq!(d[0].deadline, Deadline::Undecided);
         assert_eq!(d[1].deadline, Deadline::ProposeReminder("2027-01-01"));
     }
+}
+
+fn valid_date(s: &str) -> bool {
+    let mut parts = s.split('-').map(|p| p.parse::<u32>());
+    let (Some(Ok(y)), Some(Ok(m)), Some(Ok(d))) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let max = match m {
+        2 if y % 400 == 0 || y % 4 == 0 && y % 100 != 0 => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => 0,
+    };
+    y > 0 && d > 0 && d <= max && parts.next().is_none()
+}
+pub fn clauses(input: &str) -> Option<BTreeMap<&str, &str>> {
+    let mut out = BTreeMap::new();
+    for line in input.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let (id, text) = line.split_once(char::is_whitespace)?;
+        if text.trim().is_empty() || out.insert(id.trim_end_matches('.'), text.trim()).is_some() {
+            return None;
+        }
+    }
+    Some(out)
+}
+#[test]
+fn align() {
+    let a = clauses("1. renew\n2. penalty").unwrap();
+    let b = clauses("2. penalty\n1. renew 2025-02-29").unwrap();
+    let changes = compare(&a, &b);
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].deadline, Deadline::Undecided);
 }
