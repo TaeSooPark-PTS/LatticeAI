@@ -182,6 +182,92 @@ pub struct SessionFabric<'a> {
     pub receipts: Option<&'a std::path::Path>,
 }
 impl SessionFabric<'_> {
+    const MAX_BYTES: usize = 16 * 1024 * 1024;
+    pub async fn reassign(
+        workers: &[SessionFabric<'_>],
+        job: &Job,
+        input: &[u8],
+        mut cancel: tokio::sync::oneshot::Receiver<()>,
+    ) -> Result<Vec<u8>> {
+        if !job.eligible() {
+            return Err(Error::Denied);
+        }
+        for worker in workers {
+            if worker.receipts.is_none() || input.len() > Self::MAX_BYTES {
+                return Err(Error::Invalid);
+            }
+            worker.peers.authorize(worker.session.peer)?;
+            tokio::select! {
+                biased;
+                _=&mut cancel=>return Err(Error::Denied),
+                result=tokio::time::timeout(worker.timeout,worker.exchange_bytes(input))=>match result {
+                    Ok(Ok(output))=>return Ok(output),
+                    Ok(Err(Error::Replay))=>return Err(Error::Replay),
+                    Ok(Err(_))|Err(_)=>continue,
+                }
+            }
+        }
+        Err(Error::Denied)
+    }
+
+    async fn exchange_bytes(&self, input: &[u8]) -> Result<Vec<u8>> {
+        let digest: Id = Sha256::digest(input).into();
+        let (mut tx, mut rx) = self
+            .session
+            .connection
+            .open_bi()
+            .await
+            .map_err(|_| Error::Denied)?;
+        tx.write_all(&digest).await.map_err(|_| Error::Denied)?;
+        tx.write_all(input).await.map_err(|_| Error::Denied)?;
+        tx.finish().map_err(|_| Error::Denied)?;
+        let reply = rx
+            .read_to_end(Self::MAX_BYTES + 64)
+            .await
+            .map_err(|_| Error::Invalid)?;
+        let (sig, bytes) = reply.split_at_checked(64).ok_or(Error::Invalid)?;
+        self.record(digest, Sha256::digest(bytes).into(), sig)?;
+        Ok(bytes.to_vec())
+    }
+    pub async fn serve_bytes(
+        &self,
+        key: &impl HardwareKey,
+        worker: impl FnOnce(&[u8]) -> Result<Vec<u8>>,
+    ) -> Result<()> {
+        self.peers.authorize(self.session.peer)?;
+        tokio::time::timeout(self.timeout, async {
+            let (mut tx, mut rx) = self
+                .session
+                .connection
+                .accept_bi()
+                .await
+                .map_err(|_| Error::Denied)?;
+            let frame = rx
+                .read_to_end(Self::MAX_BYTES + 32)
+                .await
+                .map_err(|_| Error::Invalid)?;
+            let (hash, input) = frame.split_at_checked(32).ok_or(Error::Invalid)?;
+            let digest: Id = Sha256::digest(input).into();
+            if hash != digest {
+                return Err(Error::Invalid);
+            }
+            self.peers.authorize(self.session.peer)?;
+            let bytes = worker(input)?;
+            if bytes.len() > Self::MAX_BYTES {
+                return Err(Error::Invalid);
+            }
+            let output: Id = Sha256::digest(&bytes).into();
+            let proof = key.sign(&[b"lattice.receipt.v1".as_slice(), &digest, &output].concat())?;
+            self.peers.authorize(self.session.peer)?;
+            tx.write_all(&proof.to_bytes())
+                .await
+                .map_err(|_| Error::Denied)?;
+            tx.write_all(&bytes).await.map_err(|_| Error::Denied)?;
+            tx.finish().map_err(|_| Error::Denied)
+        })
+        .await
+        .map_err(|_| Error::Denied)?
+    }
     async fn exchange(&self, digest: Id) -> Result<(Id, Signature)> {
         self.peers.authorize(self.session.peer)?;
         let (mut tx, mut rx) = self
@@ -196,6 +282,11 @@ impl SessionFabric<'_> {
         self.peers.authorize(self.session.peer)?;
         let (output, sig) = reply.split_at_checked(32).ok_or(Error::Invalid)?;
         let output: Id = output.try_into().map_err(|_| Error::Invalid)?;
+        let signature = self.record(digest, output, sig)?;
+        Ok((output, signature))
+    }
+    fn record(&self, digest: Id, output: Id, sig: &[u8]) -> Result<Signature> {
+        self.peers.authorize(self.session.peer)?;
         let signature = Signature::from_slice(sig).map_err(|_| Error::Invalid)?;
         let peer = self.session.peer;
         verify(
@@ -205,6 +296,9 @@ impl SessionFabric<'_> {
         )?;
         if let Some(path) = self.receipts {
             disk::update(path, |rows: &mut Vec<Receipt>| {
+                if rows.iter().any(|r| r.digest == digest) {
+                    return Err(Error::Replay);
+                }
                 rows.push(Receipt {
                     peer,
                     digest,
@@ -214,7 +308,7 @@ impl SessionFabric<'_> {
                 Ok(())
             })?
         }
-        Ok((output, signature))
+        Ok(signature)
     }
     pub async fn execute(
         &self,
@@ -291,7 +385,11 @@ pub struct Receipt {
 impl Receipt {
     pub fn load(path: &std::path::Path, peers: &Peers) -> Result<Vec<Self>> {
         let rows: Vec<Self> = disk::load(path)?;
+        let mut seen = BTreeSet::new();
         for row in &rows {
+            if !seen.insert(row.digest) {
+                return Err(Error::Replay);
+            }
             peers.authorize(row.peer)?;
             verify(
                 row.peer,

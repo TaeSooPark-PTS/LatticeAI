@@ -218,6 +218,17 @@ mod tests {
         let timeout = std::time::Duration::from_secs(2);
         let dir = tempfile::tempdir().unwrap();
         let receipts = dir.path().join("receipts");
+        let (a2, b2) = tokio::join!(
+            client
+                .connect(server.local_addr().unwrap(), "localhost")
+                .unwrap(),
+            async { server.accept().await.unwrap().await }
+        );
+        let (s2, t2) = tokio::join!(
+            Session::connect(a2.unwrap(), &ka, kb.public(), &mut pa, |_| true),
+            Session::connect(b2.unwrap(), &kb, ka.public(), &mut pb, |_| true)
+        );
+        let (s2, t2) = (s2.unwrap(), t2.unwrap());
         let client = SessionFabric {
             receipts: Some(&receipts),
             session: &s,
@@ -250,6 +261,73 @@ mod tests {
             client.execute(&job, [2; 32], rx, || panic!()).await,
             Err(Error::Denied)
         );
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 1);
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        let workers = [
+            SessionFabric {
+                session: &s2,
+                timeout: std::time::Duration::from_millis(100),
+                ..client
+            },
+            SessionFabric { ..client },
+        ];
+        let stalled = async {
+            let (_tx, mut rx) = t2.connection.accept_bi().await.unwrap();
+            assert_eq!(&rx.read_to_end(128).await.unwrap()[32..], b"input bytes");
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        };
+        let (result, (), served) = tokio::join!(
+            SessionFabric::reassign(&workers, &job, b"input bytes", rx),
+            stalled,
+            worker.serve_bytes(&kb, |input| {
+                assert_eq!(input, b"input bytes");
+                Ok(b"result".to_vec())
+            })
+        );
+        assert_eq!(result, Ok(b"result".to_vec()));
+        served.unwrap();
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        let (result, served) = tokio::join!(
+            SessionFabric::reassign(&workers[1..], &job, b"input bytes", rx),
+            worker.serve_bytes(&kb, |input| {
+                assert_eq!(input, b"input bytes");
+                Ok(b"result".to_vec())
+            })
+        );
+        served.unwrap();
+        assert_eq!(result, Err(Error::Replay));
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 2);
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        let died = async {
+            let (_, mut stream) = t2.connection.accept_bi().await.unwrap();
+            assert_eq!(&stream.read_to_end(128).await.unwrap()[32..], b"disconnect");
+            t2.connection.close(0u32.into(), b"worker stopped");
+        };
+        let (result, (), served) = tokio::join!(
+            SessionFabric::reassign(&workers, &job, b"disconnect", rx),
+            died,
+            worker.serve_bytes(&kb, |input| Ok(input.to_vec()))
+        );
+        served.unwrap();
+        assert_eq!(result, Ok(b"disconnect".to_vec()));
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        let forged = async {
+            let (mut tx, mut stream) = worker.session.connection.accept_bi().await.unwrap();
+            let frame = stream.read_to_end(128).await.unwrap();
+            let output: Id = Sha256::digest(b"valid").into();
+            let proof = kb
+                .sign(&[b"lattice.receipt.v1".as_slice(), &frame[..32], &output].concat())
+                .unwrap();
+            tx.write_all(&proof.to_bytes()).await.unwrap();
+            tx.write_all(b"modified").await.unwrap();
+            tx.finish().unwrap();
+        };
+        let (result, ()) = tokio::join!(
+            SessionFabric::reassign(&workers[1..], &job, b"tamper", rx),
+            forged
+        );
+        assert!(result.is_err());
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 3);
         let short = SessionFabric {
             timeout: std::time::Duration::from_millis(10),
             ..client
@@ -259,7 +337,7 @@ mod tests {
             short.execute(&job, [3; 32], rx, || Ok([9; 32])).await,
             Ok([9; 32])
         );
-        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 1);
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 3);
         pa.revoke(kb.public());
         assert!(s.send(&pa, b"test").await.is_err());
         assert!(Session::connect(a, &ka, kb.public(), &mut pa, |_| true)
