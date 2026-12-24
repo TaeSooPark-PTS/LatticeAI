@@ -76,6 +76,7 @@
     "src-tauri/",
     "!src-tauri/gen/",
     "!src-tauri/target/",
+    "!src-tauri/helpers/",
     "docs/*.md",
     "!docs/assets/",
     "!docs/images/"
@@ -120,7 +121,7 @@
     "check:release-evidence-bound": "node scripts/check_release_evidence_bound.mjs",
     "check:server-i18n": "node scripts/check_server_i18n.mjs",
     "desktop:tauri": "tauri dev",
-    "desktop:tauri:build": "tauri build",
+    "desktop:tauri:build": "node scripts/build_native.mjs desktop",
     "desktop:tauri:check": "cd src-tauri && cargo check",
     "dev": "node bin/ltcai.js serve",
     "docs:check-current": "node scripts/check_current_release_docs.mjs",

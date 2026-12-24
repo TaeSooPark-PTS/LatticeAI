@@ -39,6 +39,5 @@ elif deed.startswith("write "):
         file.write("changed")
 elif deed.startswith("kill "):
     os.kill(int(deed[5:]), 9)
-elif deed == "luck":
-    if os.urandom(1)[0] % 2:
-        raise RuntimeError("bad luck")
+elif deed == "luck" and os.urandom(1)[0] % 2:
+    raise RuntimeError("bad luck")

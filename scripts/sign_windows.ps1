@@ -53,7 +53,7 @@ try {
         $digest = (Get-FileHash -LiteralPath $binary).Hash
     }
     if (!(Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Missing $binary" }
-    & .\node_modules\.bin\tauri.cmd bundle --ci --bundles 'nsis,msi'
+    & .\node_modules\.bin\tauri.cmd bundle --config src-tauri/helpers.conf.json --ci --bundles 'nsis,msi'
     if ($cert) {
         if ((Get-FileHash -LiteralPath $binary).Hash -ne $digest) { throw 'Executable changed during bundling' }
         Set-ReleaseSignature $setup $cert

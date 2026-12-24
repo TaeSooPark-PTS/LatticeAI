@@ -22,13 +22,11 @@ pub const POINTER_RUN_ID: &str = "pointer";
 /// The program that is the only one to touch the desktop.
 pub const CONTROL_PROGRAM: &str = "lattice-control";
 
-/// The control helper that lies beside the running program.
+/// The control helper that is installed with the running program.
 pub fn control_client(kill_switch: AtomicKillSwitch) -> Arc<ControlClient> {
-    let name = format!("{CONTROL_PROGRAM}{}", std::env::consts::EXE_SUFFIX);
-    let path = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(&name)))
-        .unwrap_or_else(|| PathBuf::from(name));
+    // WHY: without the helper, the client says that this name is missing when it is first used.
+    let path = lattice_base::helpers::find(CONTROL_PROGRAM)
+        .unwrap_or_else(|| PathBuf::from(CONTROL_PROGRAM));
     ControlClient::new(HelperProgram { path }, kill_switch)
 }
 

@@ -342,6 +342,9 @@ jobs:
           MAIN_BIN="$(find "${MOUNTED_APP}/Contents/MacOS" -maxdepth 1 -type f -perm +111 | head -n 1)"
           test -n "${MAIN_BIN}"
           file "${MAIN_BIN}" | grep -q "arm64"
+          for helper in src-tauri/helpers/*; do
+            cmp "${helper}" "${MOUNTED_APP}/Contents/Resources/helpers/$(basename "${helper}")"
+          done
           node scripts/release_smoke.mjs "${V}" --macos-tauri
 
       - name: Stage macOS DMG and checksum
@@ -363,18 +366,12 @@ jobs:
           retention-days: 7
 
       - name: Build native lattice-host (darwin-arm64)
-        working-directory: rust
-        run: |
-          cargo build --locked --release -p lattice-host --bin lattice-host
-          cargo build --locked --profile dist-small -p lattice-computer --bin lattice-control --bin lattice-inputguard
+        run: node scripts/build_native.mjs host
 
       - name: Stage native lattice-host (darwin-arm64)
         shell: bash
         run: |
           test "$(rust/target/release/lattice-host --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
-          cp rust/target/release/lattice-host lattice-host-darwin-arm64
-          cp rust/target/dist-small/lattice-control lattice-control-darwin-arm64
-          cp rust/target/dist-small/lattice-inputguard lattice-inputguard-darwin-arm64
           test "$(stat -f %z lattice-inputguard-darwin-arm64)" -lt 1048576
 
       - name: Smoke-verify native host install on macOS
@@ -386,6 +383,7 @@ jobs:
           name: native-darwin-arm64
           path: |
             lattice-host-darwin-arm64
+            lattice-egressd-darwin-arm64
             lattice-control-darwin-arm64
             lattice-inputguard-darwin-arm64
           if-no-files-found: error
@@ -500,18 +498,16 @@ jobs:
           retention-days: 7
 
       - name: Build native lattice-host (win32-x64)
-        working-directory: rust
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked --release -p lattice-host --bin lattice-host
+          node scripts/build_native.mjs host
 
       - name: Stage native lattice-host (win32-x64)
         shell: bash
         run: |
           test "$(rust/target/release/lattice-host.exe --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
-          cp rust/target/release/lattice-host.exe lattice-host-win32-x64.exe
 
       - name: Smoke-verify native host install on Windows
         shell: pwsh
@@ -524,7 +520,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-win32-x64
-          path: lattice-host-win32-x64.exe
+          path: |
+            lattice-host-win32-x64.exe
+            lattice-egressd-win32-x64.exe
           if-no-files-found: error
 
   native-host:
@@ -554,16 +552,16 @@ jobs:
         with:
           workspaces: rust
           key: release-native-${{ matrix.key }}
-      - working-directory: rust
-        run: cargo build --locked --release -p lattice-host --bin lattice-host
+      - run: node scripts/build_native.mjs host
       - shell: bash
         run: |
           test "$(rust/target/release/${{ matrix.binaryName }} --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
-          cp "rust/target/release/${{ matrix.binaryName }}" "${{ matrix.assetName }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: native-${{ matrix.key }}
-          path: ${{ matrix.assetName }}
+          path: |
+            ${{ matrix.assetName }}
+            lattice-egressd-${{ matrix.key }}
           if-no-files-found: error
 
   host-manifest:

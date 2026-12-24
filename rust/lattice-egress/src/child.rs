@@ -18,7 +18,7 @@ use base64::Engine;
 use reqwest::Url;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinSet;
 
 use crate::client::Client;
 use crate::http_client::{HttpClientSpec, HttpPurpose};
@@ -129,7 +129,8 @@ fn profile(reach: ChildReach<'_>) -> String {
 pub struct ChildGateway {
     address: SocketAddr,
     secret: String,
-    task: JoinHandle<()>,
+    /// Ends with the connections it serves when it is dropped.
+    _task: JoinSet<()>,
 }
 
 struct Door {
@@ -175,7 +176,8 @@ impl ChildGateway {
         });
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = listener.local_addr()?;
-        let task = tokio::spawn(async move {
+        let mut task = JoinSet::new();
+        task.spawn(async move {
             let mut visitors = JoinSet::new();
             loop {
                 tokio::select! {
@@ -189,7 +191,7 @@ impl ChildGateway {
         Ok(Self {
             address,
             secret,
-            task,
+            _task: task,
         })
     }
 
@@ -208,12 +210,6 @@ impl ChildGateway {
     /// The address that a program takes as its proxy. It holds the password of this gateway.
     pub fn url(&self) -> String {
         format!("http://{USER}:{}@{}", self.secret, self.address)
-    }
-}
-
-impl Drop for ChildGateway {
-    fn drop(&mut self) {
-        self.task.abort();
     }
 }
 

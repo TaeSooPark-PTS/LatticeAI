@@ -63,6 +63,8 @@ const listen = async server => {
 const env = { ...process.env, HOME: home, USERPROFILE: home, LATTICEAI_DATA_DIR: path.join(home, "data"),
   LATTICEAI_AGENT_ROOT: path.join(home, "workspace"), LTCAI_RELEASE_BASE_URL: `http://127.0.0.1:${await listen(server)}` };
 for (const variable of ["CI", "LTCAI_SKIP_POSTINSTALL", "LATTICEAI_HOST_BIN", "LTCAI_HOST"]) delete env[variable];
+// WHY: npm 12 runs no install script that was not approved, and this checks what ours does.
+env.npm_config_dangerously_allow_all_scripts = "true";
 const options = { cwd: home, env, stdio: "inherit" };
 try {
   const tarball = path.resolve(dir, `ltcai-${version}.tgz`);

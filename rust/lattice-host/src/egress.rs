@@ -48,17 +48,16 @@ impl EgressJournal for AuditJournal {
     }
 }
 
-/// The daemon beside this program, when it is the one this program was built with.
+/// The daemon installed with this program, when it is the one this program was built with.
 fn program() -> Option<EgressdProgram> {
-    let name = format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX);
-    let path = std::env::current_exe().ok()?.parent()?.join(name);
+    let path = lattice_base::helpers::find(PROGRAM)?;
     let pin = match ProgramPin::built_in() {
         Some(pin) => pin,
         // WHY: a debug build has no digest of its daemon, because cargo builds both in any order.
         None if cfg!(debug_assertions) => ProgramPin::of_file(&path).ok()?,
         None => return None,
     };
-    path.is_file().then_some(EgressdProgram { path, pin })
+    Some(EgressdProgram { path, pin })
 }
 
 /// [`install`] for the data directory of the application.

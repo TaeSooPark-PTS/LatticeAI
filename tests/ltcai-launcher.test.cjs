@@ -89,8 +89,9 @@ test("clean home installs every target and validates offline reuse", async t => 
 test("macOS installs the control helpers beside the host and refuses a changed one", async t => {
   const { install, dir, root, version } = await releaseFixture(t);
   const mac = assets.target("darwin-arm64");
-  assert.deepEqual(mac.helpers.map(item => item.binaryName), ["lattice-control", "lattice-inputguard"]);
-  assert.deepEqual(assets.target("linux-x64").helpers, []);
+  assert.deepEqual(mac.helpers.map(item => item.binaryName), ["lattice-egressd", "lattice-control", "lattice-inputguard"]);
+  assert.deepEqual(assets.target("linux-x64").helpers.map(item => item.binaryName), ["lattice-egressd"]);
+  assert.deepEqual(assets.target("win32-x64").helpers.map(item => item.binaryName), ["lattice-egressd.exe"]);
   const release = path.join(dir, mac.helpers[0].assetName);
   const original = fs.readFileSync(release);
   fs.writeFileSync(release, "x".repeat(original.length));

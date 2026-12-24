@@ -10,7 +10,10 @@ const runners = Object.freeze({
 });
 
 const helperPrograms = Object.freeze({
-  "darwin-arm64": ["lattice-control", "lattice-inputguard"],
+  "darwin-arm64": ["lattice-egressd", "lattice-control", "lattice-inputguard"],
+  "linux-x64": ["lattice-egressd"],
+  "linux-arm64": ["lattice-egressd"],
+  "win32-x64": ["lattice-egressd"],
 });
 
 function target(key) {
