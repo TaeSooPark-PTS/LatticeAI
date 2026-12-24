@@ -8,6 +8,9 @@ pub struct Entry {
     pub name: String,
     pub required: bool,
     pub checkbox: bool,
+    pub choice: bool,
+    pub radio: bool,
+    pub widgets: Vec<ObjectId>,
     pub id: ObjectId,
 }
 fn entries(doc: &Document) -> ResultPdf<Vec<Entry>> {
@@ -19,25 +22,98 @@ fn entries(doc: &Document) -> ResultPdf<Vec<Entry>> {
         return Err("XFA unsupported".into());
     }
     let mut fields = vec![];
-    for item in doc.dereference(form.get(b"Fields")?)?.1.as_array()? {
-        let id = item.as_reference()?;
-        let d = doc.get_dictionary(id)?;
-        let flags = d.get(b"Ff").and_then(Object::as_i64).unwrap_or_default();
-        let kind = d.get(b"FT")?.as_name()?;
-        if flags & 1 != 0
-            || d.has(b"Kids")
-            || !(kind == b"Tx" || kind == b"Btn" && flags & 0xc000 == 0)
-        {
-            return Err("unsupported or protected field".into());
+    let mut seen = std::collections::BTreeSet::new();
+    let mut pending = vec![];
+    for item in doc
+        .dereference(form.get(b"Fields")?)?
+        .1
+        .as_array()?
+        .iter()
+        .rev()
+    {
+        pending.push((item.as_reference()?, String::new(), Vec::new(), 0i64));
+    }
+    while let Some((id, prefix, mut kind, parent_flags)) = pending.pop() {
+        if !seen.insert(id) {
+            return Err("cyclic field tree".into());
         }
+        let d = doc.get_dictionary(id)?;
+        let flags = d
+            .get(b"Ff")
+            .and_then(Object::as_i64)
+            .unwrap_or(parent_flags);
+        if let Ok(ft) = d.get(b"FT") {
+            kind = ft.as_name()?.to_vec()
+        }
+        if flags & 1 != 0 || kind == b"Sig" || kind == b"Btn" && flags & 0x10000 != 0 {
+            continue;
+        }
+        let mut name = prefix;
+        if let Ok(t) = d.get(b"T") {
+            if !name.is_empty() {
+                name.push('.')
+            }
+            name.push_str(&lopdf::decode_text_string(t)?)
+        }
+        let mut widgets = vec![];
+        if let Ok(kids) = d.get(b"Kids") {
+            for kid in doc.dereference(kids)?.1.as_array()?.iter().rev() {
+                let child = kid.as_reference()?;
+                let dict = doc.get_dictionary(child)?;
+                if dict.has(b"T") || dict.has(b"FT") || dict.has(b"Kids") {
+                    pending.push((child, name.clone(), kind.clone(), flags))
+                } else {
+                    widgets.push(child)
+                }
+            }
+            if widgets.is_empty() {
+                continue;
+            }
+        } else {
+            widgets.push(id)
+        }
+        if !matches!(kind.as_slice(), b"Tx" | b"Btn" | b"Ch") {
+            continue;
+        }
+        let radio = kind == b"Btn" && flags & 0x8000 != 0;
         fields.push(Entry {
-            name: lopdf::decode_text_string(d.get(b"T")?)?,
+            name,
             required: flags & 2 != 0,
-            checkbox: kind == b"Btn",
+            checkbox: kind == b"Btn" && !radio,
+            radio,
+            choice: kind == b"Ch",
+            widgets,
             id,
         });
     }
     Ok(fields)
+}
+fn embedded(doc: &mut Document, bytes: &[u8], label: &str) -> ResultPdf<(Object, Object)> {
+    let face = ttf_parser::Face::parse(bytes, 0).map_err(|_| "invalid TrueType font")?;
+    if face.tables().glyf.is_none() {
+        return Err("TrueType outlines required".into());
+    }
+    let mut codes = vec![];
+    for c in label.chars() {
+        codes.extend(face.glyph_index(c).ok_or("missing glyph")?.0.to_be_bytes())
+    }
+    let file = doc.add_object(Stream::new(
+        dictionary! {"Length1"=>bytes.len() as i64},
+        bytes.to_vec(),
+    ));
+    let rect = face.global_bounding_box();
+    let bbox: Vec<Object> = [rect.x_min, rect.y_min, rect.x_max, rect.y_max]
+        .into_iter()
+        .map(|x| Object::Integer(i64::from(x)))
+        .collect();
+    let desc=doc.add_object(dictionary!{"Type"=>"FontDescriptor","FontName"=>"CallerFont","Flags"=>4,"FontBBox"=>bbox,"ItalicAngle"=>0,"Ascent"=>900,"Descent"=>-200,"CapHeight"=>700,"StemV"=>80,"FontFile2"=>file});
+    let info = dictionary! {"Registry"=>Object::string_literal("Adobe"),"Ordering"=>Object::string_literal("Identity"),"Supplement"=>0};
+    let cid=doc.add_object(dictionary!{"Type"=>"Font","Subtype"=>"CIDFontType2","BaseFont"=>"CallerFont","CIDSystemInfo"=>info,"FontDescriptor"=>desc,"CIDToGIDMap"=>"Identity"});
+    let font = dictionary! {"Type"=>"Font","Subtype"=>"Type0","BaseFont"=>"CallerFont","Encoding"=>"Identity-H","DescendantFonts"=>vec![cid.into()]};
+    Ok((
+        font.into(),
+        Object::String(codes, lopdf::StringFormat::Hexadecimal),
+    ))
 }
 pub fn read(bytes: &[u8]) -> ResultPdf<Vec<Entry>> {
     entries(&Document::load_mem(bytes)?)
@@ -47,6 +123,15 @@ pub fn propose(
     values: &BTreeMap<&str, (&str, &str)>,
     formats: &BTreeMap<&str, Kind>,
     flatten: bool,
+) -> ResultPdf<Vec<u8>> {
+    propose_with_font(bytes, values, formats, flatten, None)
+}
+pub fn propose_with_font(
+    bytes: &[u8],
+    values: &BTreeMap<&str, (&str, &str)>,
+    formats: &BTreeMap<&str, Kind>,
+    flatten: bool,
+    font_bytes: Option<&[u8]>,
 ) -> ResultPdf<Vec<u8>> {
     let mut doc = Document::load_mem(bytes)?;
     let fields = entries(&doc)?;
@@ -76,92 +161,160 @@ pub fn propose(
         let Some(&(value, _)) = proposal.fields.get(f.name.as_str()) else {
             continue;
         };
-        if !value.is_ascii() || value.chars().any(char::is_control) {
+        if value.chars().any(char::is_control) {
             return Err("requires embedded font".into());
         }
-        let rect = doc
-            .get_dictionary(f.id)?
-            .get(b"Rect")?
-            .as_array()?
-            .iter()
-            .map(Object::as_float)
-            .collect::<lopdf::Result<Vec<_>>>()?;
-        let &[x, y, right, top] = rect.as_slice() else {
-            return Err("invalid rectangle".into());
-        };
-        if ![x, y, right, top].iter().all(|v| v.is_finite()) || right <= x || top <= y {
-            return Err("invalid bounds".into());
+        if f.choice {
+            let d = doc.get_dictionary(f.id)?;
+            if let Ok(opts) = d.get(b"Opt") {
+                let valid = doc.dereference(opts)?.1.as_array()?.iter().any(|o| {
+                    lopdf::decode_text_string(
+                        o.as_array().ok().and_then(|a| a.first()).unwrap_or(o),
+                    )
+                    .is_ok_and(|s| s == value)
+                });
+                if !valid {
+                    return Err("unknown choice".into());
+                }
+            }
+            doc.get_dictionary_mut(f.id)?.remove(b"I");
         }
-        let label = match (f.checkbox, value) {
-            (true, "Yes") => "X",
-            (true, _) => "",
-            _ => value,
-        };
-        let content = Content {
-            operations: vec![
-                Operation::new("BT", vec![]),
-                Operation::new("Tf", vec!["F1".into(), 10.into()]),
-                Operation::new("Td", vec![2.into(), 3.into()]),
-                Operation::new("Tj", vec![Object::string_literal(label)]),
-                Operation::new("ET", vec![]),
-            ],
+        if f.radio {
+            if flatten {
+                return Err("radio flatten unsupported".into());
+            }
+            let mut matched = false;
+            for &id in &f.widgets {
+                let states = doc
+                    .get_dictionary(id)?
+                    .get(b"AP")?
+                    .as_dict()?
+                    .get(b"N")?
+                    .as_dict()?;
+                let state = if states.has(value.as_bytes()) {
+                    matched = true;
+                    value
+                } else {
+                    "Off"
+                };
+                doc.get_dictionary_mut(id)?
+                    .set("AS", Object::Name(state.as_bytes().to_vec()));
+            }
+            if !matched {
+                return Err("unknown radio value".into());
+            }
+            doc.get_dictionary_mut(f.id)?
+                .set("V", Object::Name(value.as_bytes().to_vec()));
+            continue;
         }
-        .encode()?;
-        let bbox: Vec<Object> = vec![0.into(), 0.into(), (right - x).into(), (top - y).into()];
-        let font = dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica"};
-        let resources = dictionary! {"Font"=>dictionary!{"F1"=>font}};
-        let form =
-            dictionary! {"Type"=>"XObject","Subtype"=>"Form","BBox"=>bbox,"Resources"=>resources};
-        let appearance = doc.add_object(Stream::new(form.clone(), content));
-        let normal = if f.checkbox && !flatten {
-            let alternate = if value == "Yes" {
-                vec![]
-            } else {
-                b"BT /F1 10 Tf 2 3 Td (X) Tj ET".to_vec()
-            };
-            let other = doc.add_object(Stream::new(form, alternate));
-            let (yes, off) = if value == "Yes" {
-                (appearance, other)
-            } else {
-                (other, appearance)
-            };
-            Object::Dictionary(dictionary! {"Yes"=>yes,"Off"=>off})
+        let val = if f.checkbox {
+            Object::Name(value.as_bytes().to_vec())
         } else {
-            Object::Reference(appearance)
+            lopdf::text_string(value)
         };
-        let d = doc.get_dictionary_mut(f.id)?;
-        d.remove(b"AA");
-        if f.checkbox {
-            d.set("AS", Object::Name(value.as_bytes().to_vec()));
-            d.set("V", Object::Name(value.as_bytes().to_vec()));
-        } else {
-            d.set("V", Object::string_literal(value))
-        }
-        d.set("AP", dictionary! {"N"=>normal});
-        if flatten {
-            let page = doc
-                .get_pages()
-                .into_values()
-                .find(|&p| {
-                    doc.get_dictionary(p)
-                        .and_then(|d| d.get(b"Annots"))
-                        .and_then(Object::as_array)
-                        .is_ok_and(|a| a.iter().any(|o| o.as_reference().ok() == Some(f.id)))
-                })
-                .ok_or("missing widget")?;
-            let key = format!("Lattice{}", appearance.0);
-            doc.add_xobject(page, key.clone(), appearance)?;
-            doc.add_page_contents(
-                page,
-                format!("\nq 1 0 0 1 {x} {y} cm /{key} Do Q\n").into_bytes(),
-            )?;
-            doc.get_dictionary_mut(page)?
-                .get_mut(b"Annots")?
-                .as_array_mut()?
-                .retain(|a| a.as_reference().ok() != Some(f.id));
+        doc.get_dictionary_mut(f.id)?.set("V", val);
+        for &widget in &f.widgets {
+            let rect = doc
+                .get_dictionary(widget)?
+                .get(b"Rect")?
+                .as_array()?
+                .iter()
+                .map(Object::as_float)
+                .collect::<lopdf::Result<Vec<_>>>()?;
+            let &[x, y, right, top] = rect.as_slice() else {
+                return Err("invalid rectangle".into());
+            };
+            if ![x, y, right, top].iter().all(|v| v.is_finite()) || right <= x || top <= y {
+                return Err("invalid bounds".into());
+            }
+            let label = match (f.checkbox, value) {
+                (true, "Yes") => "X",
+                (true, _) => "",
+                _ => value,
+            };
+            let (font, encoded) = if label.is_ascii() {
+                (
+                    Object::Dictionary(
+                        dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica"},
+                    ),
+                    Object::string_literal(label),
+                )
+            } else {
+                embedded(&mut doc, font_bytes.ok_or("font required")?, label)?
+            };
+            let content = Content {
+                operations: vec![
+                    Operation::new("BT", vec![]),
+                    Operation::new("Tf", vec!["F1".into(), 10.into()]),
+                    Operation::new("Td", vec![2.into(), 3.into()]),
+                    Operation::new("Tj", vec![encoded]),
+                    Operation::new("ET", vec![]),
+                ],
+            }
+            .encode()?;
+            let bbox: Vec<Object> = vec![0.into(), 0.into(), (right - x).into(), (top - y).into()];
+
+            let resources = dictionary! {"Font"=>dictionary!{"F1"=>font}};
+            let form = dictionary! {"Type"=>"XObject","Subtype"=>"Form","BBox"=>bbox,"Resources"=>resources};
+            let appearance = doc.add_object(Stream::new(form.clone(), content));
+            let normal = if f.checkbox && !flatten {
+                let alternate = if value == "Yes" {
+                    vec![]
+                } else {
+                    b"BT /F1 10 Tf 2 3 Td (X) Tj ET".to_vec()
+                };
+                let other = doc.add_object(Stream::new(form, alternate));
+                let (yes, off) = if value == "Yes" {
+                    (appearance, other)
+                } else {
+                    (other, appearance)
+                };
+                Object::Dictionary(dictionary! {"Yes"=>yes,"Off"=>off})
+            } else {
+                Object::Reference(appearance)
+            };
+            let d = doc.get_dictionary_mut(widget)?;
+            d.remove(b"AA");
+            if f.checkbox {
+                d.set("AS", Object::Name(value.as_bytes().to_vec()));
+            }
+            d.set("AP", dictionary! {"N"=>normal});
+            if flatten {
+                let page = doc
+                    .get_pages()
+                    .into_values()
+                    .find(|&p| {
+                        doc.get_dictionary(p)
+                            .and_then(|d| d.get(b"Annots"))
+                            .and_then(Object::as_array)
+                            .is_ok_and(|a| a.iter().any(|o| o.as_reference().ok() == Some(widget)))
+                    })
+                    .ok_or("missing widget")?;
+                let key = format!("Lattice{}", appearance.0);
+                doc.add_xobject(page, key.clone(), appearance)?;
+                doc.add_page_contents(
+                    page,
+                    format!("\nq 1 0 0 1 {x} {y} cm /{key} Do Q\n").into_bytes(),
+                )?;
+                doc.get_dictionary_mut(page)?
+                    .get_mut(b"Annots")?
+                    .as_array_mut()?
+                    .retain(|a| a.as_reference().ok() != Some(widget));
+            }
         }
     }
     if flatten {
+        let form = doc
+            .dereference(doc.catalog()?.get(b"AcroForm")?)?
+            .1
+            .as_dict()?;
+        let roots = doc.dereference(form.get(b"Fields")?)?.1.as_array()?;
+        if roots
+            .iter()
+            .any(|o| !fields.iter().any(|f| Some(f.id) == o.as_reference().ok()))
+        {
+            return Err("cannot flatten protected or nested form".into());
+        }
         doc.catalog_mut()?.remove(b"AcroForm");
     }
     doc.prune_objects();
@@ -218,4 +371,40 @@ fn roundtrip() {
             )
         }
     }
+}
+#[test]
+fn hierarchy() {
+    let mut d = Document::with_version("1.7");
+    let child = d.add_object(dictionary! {"T"=>Object::string_literal("child"),"FT"=>"Ch"});
+    let group =
+        d.add_object(dictionary! {"T"=>Object::string_literal("group"),"Kids"=>vec![child.into()]});
+    let sig = d.add_object(dictionary! {"FT"=>"Sig"});
+    let root = d
+        .add_object(dictionary! {"AcroForm"=>dictionary!{"Fields"=>vec![sig.into(),group.into()]}});
+    d.trailer.set("Root", root);
+    assert_eq!(entries(&d).unwrap()[0].name, "group.child");
+}
+#[test]
+fn mixed_form() -> ResultPdf<()> {
+    let data = include_bytes!("../pack/cases/form.pdf");
+    let font = include_bytes!("../pack/cases/ga.ttf");
+    let values = BTreeMap::from([
+        ("user.name", ("가", "p1")),
+        ("color", ("red", "p1")),
+        ("radio", ("On", "p1")),
+    ]);
+    let out = propose_with_font(data, &values, &BTreeMap::new(), false, Some(font))?;
+    let doc = Document::load_mem(&out)?;
+    assert_eq!(
+        lopdf::decode_text_string(doc.get_dictionary((5, 0))?.get(b"V")?)?,
+        "가"
+    );
+    assert!(!doc.get_dictionary((6, 0))?.has(b"V"));
+    assert_eq!(doc.get_dictionary((9, 0))?.get(b"AS")?.as_name()?, b"On");
+    assert_eq!(doc.get_dictionary((7, 0))?.get(b"V")?.as_str()?, b"red");
+    assert!(doc
+        .objects
+        .values()
+        .any(|o| o.as_stream().is_ok_and(|s| s.content == font)));
+    Ok(())
 }

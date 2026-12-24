@@ -1,0 +1,17 @@
+{
+  "action": "fill",
+  "input": {
+    "values": [],
+    "flatten": false
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "document.txt",
+      "media_type": "application/pdf"
+    }
+  ]
+}
