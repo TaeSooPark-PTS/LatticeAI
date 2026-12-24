@@ -1,0 +1,229 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "video-multicam",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Multicam sync",
+    "ko": "멀티캠 동기화"
+  },
+  "description": {
+    "en": "Lines up recordings of several cameras by their sound or timecode, and cuts to whoever speaks.",
+    "ko": "여러 카메라의 영상을 소리나 타임코드로 맞추고, 말하는 사람이 나오는 화면으로 전환합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 2048,
+    "timeout_ms": 3600000,
+    "output_mib": 64
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "sync",
+      "title": {
+        "en": "Sync angles",
+        "ko": "카메라 맞추기"
+      },
+      "description": {
+        "en": "Finds where every angle belongs on one timeline, corrects clocks that drift, and writes the cuts as an edit list for editing programs. Entries belong to the files in the same order. Timecode and frame rate are read from MP4, MOV and Broadcast WAV files when they are there.",
+        "ko": "각 카메라 영상이 한 타임라인의 어디에 놓이는지 찾고, 시계가 어긋나면 보정하고, 화면 전환을 편집 프로그램용 목록으로 만듭니다. 항목은 파일과 같은 순서로 적용됩니다. MP4, MOV, Broadcast WAV 파일에 타임코드와 프레임 속도가 있으면 읽어서 씁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "angles": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "properties": {
+                "timecode": {
+                  "type": "string",
+                  "minLength": 7,
+                  "maxLength": 11,
+                  "description": "HH:MM:SS:FF of the first frame. A ; before the frames means drop-frame."
+                },
+                "frame_rate": {
+                  "type": "string",
+                  "enum": [
+                    "23.976",
+                    "24",
+                    "25",
+                    "29.97",
+                    "30",
+                    "48",
+                    "50",
+                    "59.94",
+                    "60"
+                  ]
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "reference": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frame_rate": {
+            "type": "string",
+            "enum": [
+              "23.976",
+              "24",
+              "25",
+              "29.97",
+              "30",
+              "48",
+              "50",
+              "59.94",
+              "60"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "audio",
+              "timecode"
+            ],
+            "default": "auto"
+          },
+          "min_shot_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 60000,
+            "default": 2000
+          },
+          "wide": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Angle to show while nobody or more than one person speaks."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "frame_rate": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "angles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "reference",
+                    "audio",
+                    "timecode",
+                    "none"
+                  ]
+                },
+                "offset_frames": {
+                  "type": "integer"
+                },
+                "offset_ms": {
+                  "type": "number"
+                },
+                "drift_ppm": {
+                  "type": "number"
+                },
+                "strength": {
+                  "type": "number"
+                },
+                "timecode": {
+                  "type": "string"
+                },
+                "timecode_error_frames": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "method"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "angle": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "start_frame": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_frame": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "source_frame": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "angle",
+                "start_frame",
+                "end_frame",
+                "source_frame"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "frame_rate",
+          "reference",
+          "angles",
+          "shots",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "angles",
+          "media_types": [
+            "video/*",
+            "audio/*"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    }
+  ]
+}

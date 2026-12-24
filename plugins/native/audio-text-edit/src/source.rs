@@ -49,11 +49,16 @@ pub fn open(host: &dyn Host, blob: &Blob) -> PackResult<(File, Option<Scratch>)>
 /// Decodes the first sound track of a file.
 pub fn decode(host: &dyn Host, blob: &Blob) -> PackResult<Pcm> {
     let (file, _copy) = open(host, blob)?;
+    decode_file(host, &blob.name, file)
+}
+
+/// Decodes a file that is open already. The name helps to recognize it.
+pub fn decode_file(host: &dyn Host, name: &str, file: File) -> PackResult<Pcm> {
     let bad = |detail: &dyn std::fmt::Display| {
-        PackError::invalid(format!("`{}` cannot be read: {detail}", blob.name))
+        PackError::invalid(format!("`{name}` cannot be read: {detail}"))
     };
     let mut hint = Hint::new();
-    if let Some((_, extension)) = blob.name.rsplit_once('.') {
+    if let Some((_, extension)) = name.rsplit_once('.') {
         hint.with_extension(extension);
     }
     let mut format = symphonia::default::get_probe()
@@ -76,7 +81,7 @@ pub fn decode(host: &dyn Host, blob: &Blob) -> PackResult<Pcm> {
         .clone();
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(&parameters, &AudioDecoderOptions::default())
-        .map_err(|error| PackError::unsupported(format!("`{}`: {error}", blob.name)))?;
+        .map_err(|error| PackError::unsupported(format!("`{name}`: {error}")))?;
     let mut writer: Option<(PcmWriter, u32, usize)> = None;
     let mut samples: Vec<f32> = Vec::new();
     let mut packets = 0_u32;
@@ -117,7 +122,7 @@ pub fn decode(host: &dyn Host, blob: &Blob) -> PackResult<Pcm> {
                 if writer.frames() > u64::from(rate) * 3_600 * MAX_HOURS {
                     return Err(PackError::new(
                         ErrorCode::LimitExceeded,
-                        format!("`{}` is longer than {MAX_HOURS} hours", blob.name),
+                        format!("`{name}` is longer than {MAX_HOURS} hours"),
                     ));
                 }
             }

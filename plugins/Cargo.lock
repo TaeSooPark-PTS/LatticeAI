@@ -1309,6 +1309,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "video-multicam-pack"
+version = "1.0.0"
+dependencies = [
+ "audio-text-edit",
+ "lattice-pack-sdk",
+ "rustfft",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "wasm-encoder"
 version = "0.263.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
