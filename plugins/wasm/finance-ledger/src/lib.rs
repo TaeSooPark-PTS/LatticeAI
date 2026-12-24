@@ -63,17 +63,18 @@ mod tests {
     }
 }
 
+fn won_total(label: &str) -> bool {
+    matches!(
+        label.split_whitespace().collect::<String>().as_str(),
+        "합계" | "총합계" | "총액" | "합계금액" | "받을금액" | "결제금액"
+    )
+}
 pub fn from_table(evidence: &str, rows: &[(&str, &str)], payment: &str) -> Option<Entry> {
     from_currency(
         evidence,
         rows,
         payment,
-        if rows.iter().any(|(k, _)| {
-            matches!(
-                k.trim(),
-                "합계" | "총액" | "합계금액" | "받을금액" | "결제금액"
-            )
-        }) {
+        if rows.iter().any(|(k, _)| won_total(k)) {
             "KRW"
         } else {
             "USD"
@@ -124,13 +125,8 @@ pub fn from_currency(
             return None;
         }
         let cents = raw.parse::<i64>().ok()? * if negative { -1 } else { 1 };
-        if label.trim().eq_ignore_ascii_case("total")
-            || matches!(
-                label.trim(),
-                "합계" | "총액" | "합계금액" | "받을금액" | "결제금액"
-            )
-        {
-            if total.replace(cents).is_some() {
+        if label.trim().eq_ignore_ascii_case("total") || won_total(label) {
+            if total.replace(cents).is_some_and(|old| old != cents) {
                 return None;
             }
         } else {
