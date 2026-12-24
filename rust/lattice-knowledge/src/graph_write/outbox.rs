@@ -196,6 +196,33 @@ pub fn prune_outbox(conn: &Connection, through_seq: u64) -> Result<usize, CoreEr
     )?)
 }
 
+/// How long a commit stays readable for indexes that follow the outbox.
+pub const OUTBOX_RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
+/// How many commits stay readable, however recent they are.
+pub const OUTBOX_RETAINED_ROWS: i64 = 100_000;
+/// The most commits one pass deletes, so that it holds the writer only briefly.
+const PRUNE_ROWS: i64 = 5_000;
+
+/// Deletes one batch of commits that are past the retention age or count.
+///
+/// Returns how many were deleted. Indexes that lag further than this rebuild from the tables.
+pub fn prune_expired_outbox(conn: &Connection, now_ms: i64) -> Result<usize, CoreError> {
+    let expired: Option<i64> = conn.query_row(
+        "SELECT MAX(seq) FROM (SELECT seq, at_ms FROM graph_outbox ORDER BY seq LIMIT ?1) \
+         WHERE at_ms < ?2 OR seq <= (SELECT MAX(seq) FROM graph_outbox) - ?3",
+        [
+            PRUNE_ROWS,
+            now_ms - OUTBOX_RETENTION_MS,
+            OUTBOX_RETAINED_ROWS,
+        ],
+        |row| row.get(0),
+    )?;
+    match expired.and_then(|seq| u64::try_from(seq).ok()) {
+        Some(through) => prune_outbox(conn, through),
+        None => Ok(0),
+    }
+}
+
 /// Steps applied by [`migrate_ladder`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MigrationReport {

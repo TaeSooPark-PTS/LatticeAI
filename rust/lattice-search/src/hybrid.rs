@@ -174,11 +174,7 @@ pub fn hybrid_search(
         Err(CoreError::InvalidRequest(reason.clone()))
     } else {
         let query_input = match options.query_embedding.as_ref() {
-            Some(ovr) => crate::vector::VectorQueryInput::Precomputed {
-                model_id: &ovr.model_id,
-                vector: &ovr.vector,
-                is_hash_fallback: ovr.is_hash_fallback,
-            },
+            Some(ovr) => ovr.input(),
             None => crate::vector::VectorQueryInput::Model(model),
         };
         let vector_scope = crate::service::Scope {

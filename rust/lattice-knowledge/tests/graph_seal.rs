@@ -10,12 +10,12 @@ use lattice_knowledge::graph_write::seal::{
 use lattice_knowledge::graph_write::types::NodeSpec;
 use lattice_knowledge::graph_write::{GraphWriter, SystemClock};
 use lattice_knowledge::{
-    graph_revision, prune_outbox, read_epoch, read_outbox, regenerate_lineage, GraphEpoch,
-    ReadFence,
+    graph_revision, prune_expired_outbox, prune_outbox, read_epoch, read_outbox,
+    regenerate_lineage, GraphEpoch, ReadFence,
 };
 use rusqlite::Connection;
 
-const ROWS: [(&str, &str); 7] = [
+const ROWS: [(&str, &str); 8] = [
     ("nodes_v2", "INSERT INTO nodes_v2(id,type,label,workspace_id,created_at,updated_at) VALUES('n','T','L','w1','t','t')"),
     ("edges_v2", "INSERT INTO edges_v2(id,source,target,type,created_at) VALUES('e','n','n','R','t')"),
     ("chunks", "INSERT INTO chunks VALUES('c','n','x','{}','t')"),
@@ -23,6 +23,7 @@ const ROWS: [(&str, &str); 7] = [
     ("ingestion_provenance", "INSERT INTO ingestion_provenance(id,node_id,source_type,pipeline,workspace_id,created_at) VALUES('i','n','s','p','w1','t')"),
     ("knowledge_sources", "INSERT INTO knowledge_sources(id,root_path,os_type,status,consent_json,created_at,updated_at) VALUES('k','/r','mac','active','{}','t','t')"),
     ("entity_do_not_merge", "INSERT INTO entity_do_not_merge VALUES('a','b','w1','','t')"),
+    ("vector_embeddings", "INSERT INTO vector_embeddings VALUES('n','node','n','h',x'00',1,'m','{}','t')"),
 ];
 
 fn open(path: &Path) -> GraphWriter {
@@ -248,7 +249,7 @@ fn doctor_removes_the_guards_and_the_next_open_restores_them() {
     let before = epoch(&writer);
     drop(writer);
     let raw = Connection::open(&path).unwrap();
-    assert_eq!(remove_touch_guards(&raw).unwrap().len(), 21);
+    assert_eq!(remove_touch_guards(&raw).unwrap().len(), ROWS.len() * 3);
     assert!(remove_touch_guards(&raw).unwrap().is_empty());
     raw.execute("UPDATE nodes_v2 SET label='repaired'", [])
         .unwrap();
@@ -270,6 +271,69 @@ fn pruning_keeps_the_newest_row_so_sequences_never_restart() {
     assert_eq!(epoch(&writer), before);
     writer.upsert_nodes(&[node("d", "w1")]).unwrap();
     assert_eq!(epoch(&writer).seq, before.seq + 1);
+}
+
+#[test]
+fn expired_commits_are_pruned_and_recent_ones_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = open(&dir.path().join("graph.sqlite"));
+    for id in ["a", "b", "c", "d"] {
+        writer.upsert_nodes(&[node(id, "w1")]).unwrap();
+    }
+    let last = epoch(&writer).seq;
+    let commits = |from: u64| {
+        writer
+            .store()
+            .with_read_conn(|conn| read_outbox(conn, from, 100))
+            .unwrap()
+    };
+    let kept = commits(last - 2);
+    let now = kept[1].at_ms;
+    let week = lattice_knowledge::graph_write::outbox::OUTBOX_RETENTION_MS;
+    writer
+        .write_txn(|txn| {
+            txn.execute(
+                "UPDATE graph_outbox SET at_ms = at_ms - ?1 - 1000 WHERE seq <= ?2",
+                [week, last as i64 - 2],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let pruned = writer
+        .write_txn(|txn| prune_expired_outbox(txn, now))
+        .unwrap();
+    assert!(pruned >= 2);
+    assert_eq!(commits(0), kept);
+    assert_eq!(epoch(&writer).seq, last);
+    assert_eq!(
+        writer
+            .write_txn(|txn| prune_expired_outbox(txn, now))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn an_embedding_touches_the_workspace_of_its_node_and_hides_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = sealed_store(&dir.path().join("graph.sqlite"));
+    let before = epoch(&writer).seq;
+    writer
+        .write_txn(|txn| {
+            txn.execute("UPDATE vector_embeddings SET embedding = x'01'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    let entries = writer
+        .store()
+        .with_read_conn(|conn| read_outbox(conn, before, 10))
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].effects.len(), 1);
+    let touch = &entries[0].effects[0];
+    assert_eq!(touch.kind, "vector_embeddings");
+    assert!(!touch.visibility_changed);
+    assert!(entries[0].affects("w1") && !entries[0].affects("w2"));
 }
 
 #[test]

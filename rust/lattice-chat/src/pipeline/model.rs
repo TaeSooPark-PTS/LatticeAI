@@ -50,9 +50,6 @@ pub(crate) async fn run_model_turn(
         language_hint(language),
         req.context.as_deref().unwrap_or("")
     );
-    let semantic_contract = state
-        .read_conn()
-        .and_then(|conn| lattice_search::query_embed::active_semantic_contract(&conn));
     let query_plan = lattice_search::query_plan::plan_query(
         strip_cloud_prefix(&req.message),
         &prior_user_messages(
@@ -75,12 +72,6 @@ pub(crate) async fn run_model_turn(
         &temporal_ranking,
     );
     let effective_query = lattice_search::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_search::query_embed::resolve_query_embedding_with_contract(
-        semantic_contract,
-        &state.text_models,
-        &effective_query,
-    )
-    .await;
     let viewer = effective_email
         .as_deref()
         .and_then(|email| state.auth.graph_viewer(email));
@@ -93,6 +84,8 @@ pub(crate) async fn run_model_turn(
             )
         }),
     };
+    let query_embed =
+        super::retrieval::embed_query(&state, &effective_query, allowed.as_ref()).await;
     let mut deps = ContextDeps::new(allowed.clone());
     let mut context_trace = None;
     let context_budget = lattice_search::context_budget::ContextBudget::from_env(req.max_tokens);

@@ -679,6 +679,7 @@ pub fn run_default_rag_evaluation(
             model_id: "google/embeddinggemma-2".to_string(),
             vector: synthetic_semantic_vector(&case.query, 768),
             is_hash_fallback: false,
+            fresh: Vec::new(),
         });
         let report_sem =
             hybrid_bm25_vector_graph_search(&conn, &hash_model, &case.query, &sem_opts)?;

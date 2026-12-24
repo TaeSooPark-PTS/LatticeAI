@@ -244,6 +244,7 @@ impl<'a> Collector<'a> {
             model_id: &dense.model_id,
             vector: &dense.vector,
             is_hash_fallback: dense.hash_fallback,
+            fresh: &[],
         };
         let report = match vector_search_aligned(conn, input, &self.plan.text, &options) {
             Ok(report) => report,

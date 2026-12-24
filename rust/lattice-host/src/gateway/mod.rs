@@ -5,6 +5,7 @@ pub mod discovery;
 pub mod harness;
 pub mod host_guard;
 pub mod isolation;
+mod maintenance;
 pub mod metrics;
 pub mod mounts;
 pub mod onedoor;
@@ -565,16 +566,11 @@ where
             tracing::warn!("harness role server did not start: {failure}");
         }
     }
-    let maintenance = lattice_base::resource::tasks::spawn("host.index_maintenance", async {
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            if let Err(error) =
-                tokio::task::spawn_blocking(lattice_search::hnsw::compact_idle).await
-            {
-                tracing::warn!("ANN compaction failed: {error}")
-            }
-        }
-    });
+    let graph = state.product.as_ref().map(|product| product.graph.clone());
+    let maintenance = lattice_base::resource::tasks::spawn(
+        "host.index_maintenance",
+        maintenance::run(graph, maintenance::INTERVAL),
+    );
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),

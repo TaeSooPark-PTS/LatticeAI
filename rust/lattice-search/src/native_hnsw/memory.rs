@@ -39,6 +39,7 @@ mod tests {
 
     #[test]
     fn the_cache_reports_its_graphs_and_evicts_them_under_pressure() {
+        let _alone = crate::hnsw::CACHE_USERS.write();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("brain.db");
         let conn = rusqlite::Connection::open(&path).unwrap();

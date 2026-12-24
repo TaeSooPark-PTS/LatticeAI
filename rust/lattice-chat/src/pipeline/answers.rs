@@ -331,21 +331,14 @@ pub(crate) async fn hybrid_response(
             )
         }),
     };
-    let semantic_contract = state
-        .read_conn()
-        .and_then(|conn| lattice_search::query_embed::active_semantic_contract(&conn));
     let search_text = lattice_search::temporal::search_text_for(
         &retrieval.plan.standalone,
         now_secs(),
         &lattice_search::temporal::TemporalRanking::from_env(),
     );
     let effective_query = lattice_search::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_search::query_embed::resolve_query_embedding_with_contract(
-        semantic_contract,
-        &state.text_models,
-        &effective_query,
-    )
-    .await;
+    let query_embed =
+        super::retrieval::embed_query(state, &effective_query, allowed.as_ref()).await;
     let minimal = if let Some(conn) = state.read_conn() {
         crate::cloud::build_chat_minimal_context(
             &conn,

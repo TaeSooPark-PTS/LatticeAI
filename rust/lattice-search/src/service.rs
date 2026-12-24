@@ -52,6 +52,7 @@ fn field(item: &Value, key: &str) -> Value {
     item.get(key).cloned().unwrap_or(Value::Null)
 }
 
+/// Keeps the matches whose node the scope may read. A chunk is as visible as its document.
 pub fn scope_matches(
     conn: &Connection,
     matches: Vec<Value>,
@@ -63,10 +64,12 @@ pub fn scope_matches(
         scope.allowed(),
         scope.include_legacy_global,
         |item| {
-            item.get("id")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
+            let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default();
+            match text("node_id") {
+                document if text("item_type") == "chunk" && !document.is_empty() => document,
+                _ => text("id"),
+            }
+            .to_string()
         },
     )
 }
@@ -186,6 +189,9 @@ fn format_vector_service_payload(
     );
     if let Some(recall) = payload.get("recall").filter(|value| value.is_object()) {
         result.insert("recall".into(), recall.clone());
+    }
+    if let Some(freshness) = payload.get("freshness") {
+        result.insert("freshness".into(), freshness.clone());
     }
     Ok(Value::Object(result))
 }

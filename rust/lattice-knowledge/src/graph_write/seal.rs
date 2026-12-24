@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::outbox::{encode_effects, GraphTouch, GLOBAL_SCOPE};
 
-pub const TRACKED_TABLES: [&str; 7] = [
+pub const TRACKED_TABLES: [&str; 8] = [
     "nodes_v2",
     "edges_v2",
     "chunks",
@@ -17,7 +17,11 @@ pub const TRACKED_TABLES: [&str; 7] = [
     "ingestion_provenance",
     "knowledge_sources",
     "entity_do_not_merge",
+    "vector_embeddings",
 ];
+
+/// Stored embeddings. Vector indexes follow the touches of this kind only.
+pub const EMBEDDINGS_TABLE: &str = "vector_embeddings";
 
 pub const TOUCH_TRIGGER_PREFIX: &str = "lattice_touch_";
 
@@ -220,6 +224,10 @@ fn scope_expression(table: &str, row: &str) -> String {
         "chunks" | "chunk_parents" => {
             format!("(SELECT workspace_id FROM nodes_v2 WHERE id = {row}.source_node)")
         }
+        EMBEDDINGS_TABLE => format!(
+            "(SELECT workspace_id FROM nodes_v2 \
+             WHERE id = COALESCE(NULLIF({row}.source_node, ''), {row}.item_id))"
+        ),
         _ => "NULL".to_string(),
     }
 }
@@ -233,10 +241,11 @@ fn trigger_definitions(table: &str) -> [(String, String); 3] {
     } else {
         "0"
     };
+    let presence = if table == EMBEDDINGS_TABLE { "0" } else { "1" };
     [
-        ("ai", "INSERT", new.clone(), new.clone(), "1"),
+        ("ai", "INSERT", new.clone(), new.clone(), presence),
         ("au", "UPDATE", old.clone(), new, visibility),
-        ("ad", "DELETE", old.clone(), old, "1"),
+        ("ad", "DELETE", old.clone(), old, presence),
     ]
     .map(|(suffix, operation, before, after, changed)| {
         let name = format!("{TOUCH_TRIGGER_PREFIX}{table}_{suffix}");

@@ -1,10 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::history::{history as read_history, HistoryScope};
 use lattice_search::mmr::{diversify, DiversityConfig};
+use lattice_search::query_embed::{
+    resolve_query_embedding_in, QueryEmbedResolution, SemanticIndex,
+};
 use lattice_search::query_plan::QueryPlan;
 use lattice_search::self_rag::{assess, is_evidence, Sufficiency};
+use lattice_search::service::Scope;
 use lattice_search::ContextRequest;
 use serde_json::{json, Value};
 
@@ -16,6 +20,23 @@ pub(crate) const CHAT_KNOWLEDGE_LIMIT: i64 = 5;
 const HISTORY_MESSAGES: usize = 6;
 const HISTORY_MESSAGE_CHARS: usize = 500;
 pub(crate) const IMAGE_MARKER: &str = "\n[Image attached]";
+
+/// The query vector of a turn, with the newest chunks the caller may read that have none yet.
+pub(crate) async fn embed_query(
+    state: &ChatState,
+    query: &str,
+    allowed: Option<&BTreeSet<String>>,
+) -> QueryEmbedResolution {
+    let scope = Scope {
+        allowed_workspaces: allowed.cloned(),
+        include_legacy_global: false,
+    };
+    let index = state
+        .read_conn()
+        .map(|conn| SemanticIndex::read(&conn, &scope))
+        .unwrap_or_default();
+    resolve_query_embedding_in(index, &state.text_models, query).await
+}
 
 pub(crate) fn prior_user_messages(
     state: &ChatState,

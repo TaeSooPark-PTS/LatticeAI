@@ -39,13 +39,15 @@ pub use lifecycle::{
     KnowledgeLifecycleUpdate, LifecycleHistoryEntry,
 };
 pub use outbox::{
-    migrate_ladder, prune_outbox, read_epoch, read_lineage, read_outbox, regenerate_lineage,
-    serve_lineage, GraphEpoch, GraphOutboxEntry, GraphTouch, MigrationReport, ReadFence,
+    migrate_ladder, prune_expired_outbox, prune_outbox, read_epoch, read_lineage, read_outbox,
+    regenerate_lineage, serve_lineage, GraphEpoch, GraphOutboxEntry, GraphTouch, MigrationReport,
+    ReadFence, GLOBAL_SCOPE,
 };
 pub use revision::{RevisionOutcome, RevisionReplace};
 pub use seal::{
     inspect_seal, install_touch_triggers, is_touch_trigger, register_graph_writer_functions,
-    register_shared_writer_functions, remove_touch_guards, touch_graph, SealReport, TRACKED_TABLES,
+    register_shared_writer_functions, remove_touch_guards, touch_graph, SealReport,
+    EMBEDDINGS_TABLE, TRACKED_TABLES,
 };
 pub use spatial_schema::graph_revision;
 pub use types::IngestStatus;

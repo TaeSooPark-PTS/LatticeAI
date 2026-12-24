@@ -5,6 +5,8 @@ use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 
 use crate::bm25::scoring::{build_workspace_sql_predicate, detect_nodes_v2_schema};
+use crate::fresh_chunks::{FreshVector, FRESH_CHUNKS};
+use crate::hnsw::FenceState;
 use crate::service::Scope;
 use crate::vector::{candidate_cap, recall_report, resolve_vector_index, sort_key, vector_match};
 
@@ -40,6 +42,8 @@ pub enum VectorQueryInput<'a> {
         model_id: &'a str,
         vector: &'a [f64],
         is_hash_fallback: bool,
+        /// Vectors of stored chunks that have no embedding row yet.
+        fresh: &'a [FreshVector],
     },
 }
 
@@ -257,14 +261,19 @@ fn l2_normalize(vec: &[f64]) -> Vec<f64> {
     }
 }
 
+/// Stores up to this size report how many rows were eligible. Counting more costs too much.
+const COUNTED_ROWS: i64 = crate::hnsw::INLINE_SYNC_ROWS;
+const WIDE_CANDIDATES: usize = 2_048;
+const STORED_EMBEDDINGS: &str = "vector_embeddings";
+
 fn build_aligned_vector_sql(
     conn: &Connection,
+    embeddings: &str,
     matched_models: &[String],
     dim: i64,
     scope: Option<&Scope>,
     include_historical: bool,
-    cap: Option<i64>,
-) -> Result<(String, String, Vec<SqlValue>, Vec<SqlValue>), CoreError> {
+) -> Result<(String, String, Vec<SqlValue>), CoreError> {
     let model_placeholders = std::iter::repeat_n("?", matched_models.len())
         .collect::<Vec<_>>()
         .join(", ");
@@ -351,7 +360,7 @@ fn build_aligned_vector_sql(
         format!(" AND {}", extra_clauses.join(" AND "))
     };
     let join_block = format!(
-        "FROM vector_embeddings ve
+        "FROM {embeddings} ve
          LEFT JOIN nodes n ON n.id=ve.source_node
          LEFT JOIN chunks c ON c.id=ve.item_id
          LEFT JOIN nodes pn ON pn.id=c.source_node
@@ -376,12 +385,116 @@ fn build_aligned_vector_sql(
          {where_block}"
     );
     base_params.extend(scope_params);
-    let count_params = base_params.clone();
-    let mut select_params = base_params;
-    if let Some(c) = cap {
-        select_params.push(SqlValue::Integer(c));
+    Ok((count_sql, select_sql, base_params))
+}
+
+/// The newest stored chunks, as rows that have no embedding yet.
+const UNEMBEDDED_CHUNKS: &str = "(SELECT position, id AS item_id, 'chunk' AS item_type, \
+     source_node, X'' AS embedding, 0 AS embedding_dim, '' AS embedding_model, \
+     '{}' AS metadata_json \
+     FROM (SELECT rowid AS position, id, source_node FROM chunks ORDER BY rowid DESC LIMIT 256) \
+     recent WHERE NOT EXISTS \
+     (SELECT 1 FROM vector_embeddings stored WHERE stored.item_id = recent.id))";
+
+/// The recent chunks without an embedding that a search of this scope may show, newest first.
+pub(crate) fn unembedded_chunks(
+    conn: &Connection,
+    scope: Option<&Scope>,
+    include_historical: bool,
+) -> Result<Vec<VectorRow>, CoreError> {
+    let (_, select_sql, params) = build_aligned_vector_sql(
+        conn,
+        UNEMBEDDED_CHUNKS,
+        &[String::new()],
+        0,
+        scope,
+        include_historical,
+    )?;
+    let rows = conn
+        .prepare(&format!("{select_sql} ORDER BY ve.position DESC"))?
+        .query_map(params_from_iter(params), vector_row_from)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+struct FreshMatches {
+    matches: Vec<(VectorRow, f64)>,
+    pending: usize,
+}
+
+/// Scores the newest chunks without an embedding row.
+///
+/// The hashing model embeds them here. A semantic query brings their vectors along.
+fn fresh_matches(
+    conn: &Connection,
+    input: VectorQueryInput<'_>,
+    query_vector: &[f64],
+    options: &VectorSearchOptions<'_>,
+) -> Result<FreshMatches, CoreError> {
+    let rows = unembedded_chunks(conn, options.scope, options.include_historical)?;
+    let total = rows.len();
+    let matches: Vec<(VectorRow, f64)> = rows
+        .into_iter()
+        .enumerate()
+        .filter_map(|(position, row)| {
+            let vector = match input {
+                VectorQueryInput::Precomputed { fresh, .. } => {
+                    let known = fresh.iter().find(|chunk| chunk.item_id == row.item_id)?;
+                    l2_normalize(&known.vector)
+                }
+                VectorQueryInput::Model(model) if position < FRESH_CHUNKS => {
+                    model.embed(row.chunk_text.as_deref()?)
+                }
+                VectorQueryInput::Model(_) => return None,
+            };
+            if vector.len() != query_vector.len() {
+                return None;
+            }
+            let score = query_vector.iter().zip(&vector).map(|(a, b)| a * b).sum();
+            Some((row, score))
+        })
+        .collect();
+    Ok(FreshMatches {
+        pending: total - matches.len(),
+        matches,
+    })
+}
+
+/// Rows of the nearest indexed items that the statement lets through, at least `wanted` of them.
+///
+/// Items of other scopes can crowd out a small one, so a second, wider look comes before giving
+/// up. An error is the reason why the caller has to scan the store.
+fn nearest_rows(
+    conn: &Connection,
+    (model_id, dim): (&str, usize),
+    query_vector: &[f64],
+    (select_sql, params): (&str, &[SqlValue]),
+    scope: Option<&Scope>,
+    wanted: usize,
+) -> Result<(Vec<VectorRow>, FenceState), String> {
+    let first = (wanted * 8).clamp(64, 256);
+    for count in [first, WIDE_CANDIDATES] {
+        let found =
+            crate::vector_hnsw::candidates(conn, model_id, dim, query_vector, count as i64, scope)?;
+        let placeholders = vec!["?"; found.ids.len()].join(",");
+        let sql = format!("{select_sql} AND ve.item_id IN ({placeholders})");
+        let ids = found.ids.into_iter().map(SqlValue::Text);
+        let rows = conn
+            .prepare(&sql)
+            .and_then(|mut statement| {
+                statement
+                    .query_map(
+                        params_from_iter(params.iter().cloned().chain(ids)),
+                        vector_row_from,
+                    )?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .map_err(|error| error.to_string())?;
+        if rows.len() >= wanted {
+            return Ok((rows, found.state));
+        }
     }
-    Ok((count_sql, select_sql, count_params, select_params))
+    Err("too few native HNSW candidates matched the search scope".into())
 }
 
 pub fn vector_search_aligned(
@@ -417,6 +530,7 @@ pub fn vector_search_aligned(
             model_id,
             vector,
             is_hash_fallback,
+            ..
         } => {
             let id = model_id.to_string();
             let dim = vector.len() as i64;
@@ -462,62 +576,41 @@ pub fn vector_search_aligned(
         ));
     }
 
-    let (count_sql, select_sql, count_params, select_params) = build_aligned_vector_sql(
+    let (count_sql, select_sql, params) = build_aligned_vector_sql(
         conn,
+        STORED_EMBEDDINGS,
         &plan.matched_models,
         active_dim,
         options.scope,
         options.include_historical,
-        cap,
     )?;
-
-    let candidates_total: i64 =
-        conn.query_row(&count_sql, params_from_iter(count_params), |row| row.get(0))?;
-
-    let order_by = "ORDER BY ve.indexed_at DESC";
-    let limit_clause = if cap.is_some() { " LIMIT ?" } else { "" };
+    let eligible = || -> Result<i64, CoreError> {
+        Ok(conn.query_row(&count_sql, params_from_iter(&params), |row| row.get(0))?)
+    };
+    let stored: i64 = stored_models
+        .iter()
+        .filter(|model| model.dim == active_dim && plan.matched_models.contains(&model.model_id))
+        .map(|model| model.row_count)
+        .sum();
+    let mut candidates_total = match stored > COUNTED_ROWS {
+        true => None,
+        false => Some(eligible()?),
+    };
     let mut effective_selection = selection.clone();
     let mut approximate = None;
-    if selection.name == "hnsw" && plan.matched_models.len() == 1 && candidates_total > 0 {
-        match crate::vector_hnsw::candidates(
-            conn,
-            &plan.matched_models[0],
-            active_dim as usize,
-            &query_vector,
-            limit,
-        ) {
-            Ok((ids, _)) => {
-                let placeholders = vec!["?"; ids.len()].join(",");
-                let cap_limits_candidates = cap.is_some_and(|cap| cap < candidates_total);
-                let (sql, base_params) = if cap_limits_candidates {
-                    (
-                        format!("SELECT * FROM ({select_sql} {order_by} LIMIT ?) WHERE item_id IN ({placeholders})"),
-                        select_params.as_slice(),
-                    )
-                } else {
-                    let base_len = select_params.len() - usize::from(cap.is_some());
-                    (
-                        format!("{select_sql} AND ve.item_id IN ({placeholders}) {order_by}"),
-                        &select_params[..base_len],
-                    )
-                };
-                let params = base_params
-                    .iter()
-                    .cloned()
-                    .chain(ids.into_iter().map(SqlValue::Text));
-                let mut stmt = conn.prepare(&sql)?;
-                let rows = stmt
-                    .query_map(params_from_iter(params), vector_row_from)?
-                    .filter_map(Result::ok)
-                    .collect::<Vec<_>>();
-                if rows.len() >= limit.min(candidates_total) as usize {
-                    effective_selection = crate::vector_hnsw::native_selection();
-                    approximate = Some(rows);
-                } else {
-                    effective_selection = crate::vector_hnsw::fallback_selection(
-                        "too few native HNSW candidates matched the search scope",
-                    );
-                }
+    let mut fence = None;
+    if selection.name == "hnsw"
+        && plan.matched_models.len() == 1
+        && candidates_total.is_none_or(|total| total > 0)
+    {
+        let wanted = candidates_total.map_or(limit, |total| limit.min(total)) as usize;
+        let statement = (select_sql.as_str(), params.as_slice());
+        let model = (plan.matched_models[0].as_str(), active_dim as usize);
+        match nearest_rows(conn, model, &query_vector, statement, options.scope, wanted) {
+            Ok((rows, state)) => {
+                effective_selection = crate::vector_hnsw::native_selection();
+                fence = crate::vector_hnsw::fence_report(state);
+                approximate = Some(rows);
             }
             Err(reason) => effective_selection = crate::vector_hnsw::fallback_selection(&reason),
         }
@@ -530,22 +623,29 @@ pub fn vector_search_aligned(
     let rows = match approximate {
         Some(rows) => rows,
         None => {
-            let mut stmt = conn.prepare(&format!("{select_sql} {order_by}{limit_clause}"))?;
-            let rows = stmt
-                .query_map(params_from_iter(select_params), vector_row_from)?
+            if candidates_total.is_none() {
+                candidates_total = Some(eligible()?);
+            }
+            let limit = cap.map(|cap| format!(" LIMIT {cap}")).unwrap_or_default();
+            conn.prepare(&format!("{select_sql} ORDER BY ve.indexed_at DESC{limit}"))?
+                .query_map(params_from_iter(&params), vector_row_from)?
                 .filter_map(Result::ok)
-                .collect::<Vec<VectorRow>>();
-            rows
+                .collect::<Vec<VectorRow>>()
         }
     };
-    let recall = crate::vector::recall_report_custom(
+    let scanned = rows.len() as i64;
+    let mut recall = crate::vector::recall_report_custom(
         &effective_selection.backend,
         cap,
-        candidates_total,
-        rows.len() as i64,
+        candidates_total.unwrap_or(scanned),
+        scanned,
         None,
         !effective_selection.approx,
     );
+    if candidates_total.is_none() {
+        recall["candidates_total"] = Value::Null;
+        recall["truncated"] = Value::Bool(true);
+    }
     let decoder = LocalEmbeddingModel::new(active_dim.max(1) as usize);
 
     let mut scored: Vec<Map<String, Value>> = Vec::new();
@@ -559,6 +659,14 @@ pub fn vector_search_aligned(
         };
         scored.push(vector_match(row, score));
     }
+    let fresh = fresh_matches(conn, query_input, &query_vector, options)?;
+    scored.extend(
+        fresh
+            .matches
+            .iter()
+            .filter(|(_, score)| *score >= options.min_score)
+            .map(|(row, score)| vector_match(row, *score)),
+    );
     scored.sort_by(|a, b| {
         sort_key(b)
             .partial_cmp(&sort_key(a))
@@ -594,5 +702,18 @@ pub fn vector_search_aligned(
     );
     out.insert("recall".into(), recall);
     out.insert("index".into(), effective_selection.as_json());
+    let mut freshness = Map::new();
+    if let Some(fence) = fence {
+        freshness.insert("index".into(), fence);
+    }
+    if !fresh.matches.is_empty() {
+        freshness.insert("fresh_chunks".into(), Value::from(fresh.matches.len()));
+    }
+    if fresh.pending > 0 {
+        freshness.insert("pending_chunks".into(), Value::from(fresh.pending));
+    }
+    if !freshness.is_empty() {
+        out.insert("freshness".into(), Value::Object(freshness));
+    }
     Ok(Value::Object(out))
 }

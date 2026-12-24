@@ -23,12 +23,12 @@ pub mod temporal_state;
 pub mod viewer_scope;
 
 pub use graph_write::{
-    graph_revision, inspect_seal, is_touch_trigger, prune_outbox, read_epoch,
+    graph_revision, inspect_seal, is_touch_trigger, prune_expired_outbox, prune_outbox, read_epoch,
     read_lifecycle_from_metadata, read_lineage, read_outbox, regenerate_lineage,
     register_graph_writer_functions, remove_touch_guards, serve_lineage, GraphEpoch,
     GraphOutboxEntry, GraphTouch, IngestStatus, KnowledgeLifecycleMetadata,
     KnowledgeLifecycleState, KnowledgeLifecycleUpdate, LifecycleHistoryEntry, ReadFence,
-    SealReport,
+    SealReport, EMBEDDINGS_TABLE,
 };
 pub use read::{
     column_json, filter_scoped_nodes, scoped_workspace_visible, sql_json, workspace_is_default,
