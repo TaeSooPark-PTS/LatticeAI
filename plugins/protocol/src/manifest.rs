@@ -131,12 +131,23 @@ pub enum Device {
     Usb,
 }
 
+/// A program on this computer that packs can join through its own local socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalApp {
+    Blender,
+}
+
 /// What only a native pack can have. Its sandbox is built from these.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct NativeCapabilities {
-    /// Devices it may open, each time after the effect `device.open` is approved.
+    /// Devices it may open, each time after the effect `device.open` is approved. The sandbox
+    /// opens only a device whose full name is in the field `port` or `device` of the input.
     pub devices: Vec<Device>,
+    /// Programs that are open on this computer and that it may join.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub apps: Vec<LocalApp>,
     /// Connections to programs on this computer.
     pub loopback: bool,
     /// Outside connections that the egress process opens.
@@ -308,6 +319,7 @@ impl Manifest {
                 native.loopback
                     || !native.streams.is_empty()
                     || !native.devices.is_empty()
+                    || !native.apps.is_empty()
                     || !native.child_processes.is_empty()
             });
         let inward = capabilities.graph

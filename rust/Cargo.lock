@@ -2845,6 +2845,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hmac",
  "lattice-base",
+ "lattice-ipc-proto",
  "lattice-plugin-api",
  "lattice-sandbox",
  "rusqlite",

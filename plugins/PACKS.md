@@ -142,7 +142,7 @@ and one hour. A call that goes over is stopped.
 | `http` | Requests with these methods to these hosts, through the egress process |
 | `store` | The pack's own records in this workspace |
 | `model` | Questions to the local chat model |
-| `native` | Devices, loopback, outside streams, child programs, GPU, shared inference |
+| `native` | Devices, open programs, loopback, outside streams, child programs, GPU, shared inference |
 
 **Streams.** `streams` takes `web_socket`, `imap`, `smtp`, `mqtt` and `tls`. The owner names the hosts
 and stores sign-ins, and the pack passes the name of one as `credential`. An IMAP stream starts after
@@ -150,6 +150,11 @@ the sign-in and an SMTP stream after the greeting and the sign-in. For MQTT send
 of version 3.1.1 without a user, and the sign-in is added to it. One write to a WebSocket is one
 message. The end of a stream is the error `unavailable`, and a read that returns nothing only means
 that nothing came in time.
+
+**Devices and open programs.** `devices` with `serial` opens a serial port when the field `port` or
+`device` of the input has its full name, and only for that run. `apps` lets a pack join a program that
+is already open through the socket of its add-on. `blender` is the only one now. All other paths
+stay closed.
 
 **Effects.** Anything that leaves the application or cannot be undone is an effect. The pack names
 its kinds, each action names which of them it may ask for, and the owner sees the request before it

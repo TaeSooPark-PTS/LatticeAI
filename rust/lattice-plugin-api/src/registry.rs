@@ -50,6 +50,7 @@ pub mod capability {
     pub const CHILD_PROCESSES: u32 = 1 << 8;
     pub const GPU: u32 = 1 << 9;
     pub const INFERENCE: u32 = 1 << 10;
+    pub const APPS: u32 = 1 << 11;
 }
 
 /// One installed pack, before it is written.
@@ -84,6 +85,7 @@ fn capabilities(manifest: &Manifest) -> u32 {
         ),
         (native.gpu, capability::GPU),
         (!native.inference.is_empty(), capability::INFERENCE),
+        (!native.apps.is_empty(), capability::APPS),
     ]
     .iter()
     .filter(|(set, _)| *set)

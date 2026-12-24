@@ -13,6 +13,7 @@ use lattice_plugin_api::manifest::{Manifest, Pool};
 use lattice_plugin_api::types::{ErrorCode, Outcome, PackError, PackResult, Request};
 
 use crate::child::Worker;
+use crate::doors::Doors;
 use crate::lock;
 use crate::services::Caller;
 
@@ -21,7 +22,7 @@ const LOOK: Duration = Duration::from_millis(100);
 
 /// What has to be equal for a process to be used again.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkerKey {
+pub(crate) struct WorkerKey {
     pub pack: String,
     /// The installed version.
     pub digest: Checksum,
@@ -29,10 +30,12 @@ pub struct WorkerKey {
     pub rights: Checksum,
     pub policy_epoch: u64,
     pub caller: Caller,
+    /// What this run needs from outside of the folders.
+    pub doors: Doors,
 }
 
 /// One run of a native pack.
-pub struct Job<'a> {
+pub(crate) struct Job<'a> {
     pub key: WorkerKey,
     pub manifest: &'a Manifest,
     pub program: &'a Path,
@@ -109,7 +112,7 @@ impl NativePacks {
     }
 
     /// Runs one action. `collect` gets the result and the work folder while the files are there.
-    pub fn run<T>(
+    pub(crate) fn run<T>(
         &self,
         job: &Job<'_>,
         collect: impl FnOnce(Outcome, &Path) -> PackResult<T>,
@@ -166,7 +169,13 @@ impl NativePacks {
         drop(old);
         match found {
             Some(worker) => Ok(worker),
-            None => Worker::start(job.manifest, job.program, job.bundle, folder),
+            None => Worker::start(
+                job.manifest,
+                job.program,
+                job.bundle,
+                &job.key.doors,
+                folder,
+            ),
         }
     }
 

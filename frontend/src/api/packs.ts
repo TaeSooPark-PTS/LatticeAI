@@ -29,7 +29,7 @@ export type Capabilities = {
   http?: { methods: string[]; hosts?: string[]; user_hosts?: boolean };
   store?: { max_mib: number; encrypted?: boolean };
   model?: boolean;
-  native?: { devices?: string[]; loopback?: boolean; streams?: string[]; child_processes?: string[]; gpu?: boolean; inference?: string[] };
+  native?: { devices?: string[]; apps?: string[]; loopback?: boolean; streams?: string[]; child_processes?: string[]; gpu?: boolean; inference?: string[] };
 };
 export type PackManifest = {
   id: string;

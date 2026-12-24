@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::approvals::Approvals;
+use crate::doors::Doors;
 use crate::native::{places_for_memory, Job, NativePacks, WorkerKey};
 use crate::records::Records;
 use crate::runs::{Finished, Run, Runs, SavedFile};
@@ -711,6 +712,7 @@ impl Packs {
                         rights: rights(manifest)?,
                         policy_epoch: lattice_base::runtime::epoch::policy(),
                         caller: run.caller.clone(),
+                        doors: Doors::of(manifest, &order.input),
                     },
                     manifest,
                     program: &pack.component.path,

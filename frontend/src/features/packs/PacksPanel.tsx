@@ -35,6 +35,7 @@ export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[
     native?.inference?.length && t(language, "packs.right.inference", list(native.inference)),
     native?.streams?.length && t(language, "packs.right.streams", list(native.streams)),
     native?.devices?.length && t(language, "packs.right.devices", list(native.devices)),
+    native?.apps?.length && t(language, "packs.right.apps", list(native.apps)),
     ...(manifest.effects ?? []).map((effect) => t(language, effect.grade === "a4" ? "packs.right.effectAsk" : "packs.right.effect", { name: effect.title[language] })),
   ].filter((right): right is string => Boolean(right));
   return rights.length ? rights : [t(language, "packs.right.none")];
