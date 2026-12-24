@@ -25,6 +25,30 @@ pub use scope::{Budget, Scope, MAX_DELEGATIONS, MAX_ENTRIES, MAX_NAME};
 pub use token::CapabilityToken;
 
 use std::fmt;
+use std::sync::{Arc, OnceLock};
+
+use lattice_base::runtime::epoch;
+
+/// The authority of this process. A new policy epoch ends all of its tokens at once.
+pub fn process() -> Result<Arc<Authority>, Refusal> {
+    static PROCESS: OnceLock<Arc<Authority>> = OnceLock::new();
+    if let Some(authority) = PROCESS.get() {
+        return Ok(Arc::clone(authority));
+    }
+    let made = Arc::new(Authority::new(epoch::policy())?);
+    let kept = PROCESS.get_or_init(|| Arc::clone(&made));
+    if Arc::ptr_eq(kept, &made) {
+        let listener = Arc::downgrade(kept);
+        epoch::on_policy_change(move |epoch| {
+            if let Some(authority) = listener.upgrade() {
+                authority.advance_epoch(epoch);
+            }
+        });
+        // WHY: an epoch may have begun between reading it above and listening.
+        kept.advance_epoch(epoch::policy());
+    }
+    Ok(Arc::clone(kept))
+}
 
 /// What a delegation tried to widen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

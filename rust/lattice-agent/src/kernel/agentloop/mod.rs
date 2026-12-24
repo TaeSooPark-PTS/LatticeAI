@@ -20,6 +20,7 @@ use crate::kernel::policy::PolicyTable;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::{PhaseBudgets, TranscriptBudget};
 use crate::seam::worker::WorkerClient;
+use crate::tools::capability::with_pass;
 use crate::tools::documents::document_output_target;
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
@@ -379,7 +380,25 @@ impl Runtime {
             .map(|exec| exec.ids().run_id.as_str().to_owned())
             .unwrap_or_default();
         let span = tracing::info_span!("agent_run", run_id = %run_id);
-        tracing::Instrument::instrument(self.drive_to_completion(ctx, req), span).await
+        let scope = crate::tools::CallScope {
+            user_email: req.user_email.clone(),
+            workspace_id: req.workspace_id.clone(),
+        };
+        let holder = format!("agent-run:{run_id}");
+        let policies = &self.deps.policies;
+        let pass = match self.deps.native.pass(&scope, &holder, policies) {
+            Ok(pass) => pass,
+            Err(error) => {
+                ctx.final_message = error.message;
+                ctx.state = AgentState::Failed;
+                return Ok(());
+            }
+        };
+        let run = tracing::Instrument::instrument(self.drive_to_completion(ctx, req), span);
+        match pass {
+            Some(pass) => with_pass(pass, run).await,
+            None => run.await,
+        }
     }
 
     async fn drive_to_completion(

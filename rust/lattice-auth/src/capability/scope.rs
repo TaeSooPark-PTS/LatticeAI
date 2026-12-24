@@ -105,6 +105,12 @@ impl Scope {
         Ok(self)
     }
 
+    /// Every host on this port. See [`HostRule::any`].
+    pub fn any_host(mut self, port: u16) -> Result<Self, Refusal> {
+        self.network.insert(HostRule::any(port)?);
+        Ok(self)
+    }
+
     #[must_use]
     pub fn budget(mut self, budget: Budget) -> Self {
         self.budget = budget;

@@ -1,5 +1,6 @@
 pub mod args;
 pub mod authorize;
+pub mod capability;
 pub mod catalog;
 pub mod command;
 pub mod desktop;

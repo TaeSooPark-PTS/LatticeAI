@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::Refusal;
 
 const WILDCARD: &str = "*.";
+const ANY: &str = "*";
 
 /// One port of one host, or of every name below a domain written as `*.example.com`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -25,7 +26,11 @@ impl TryFrom<RawRule> for HostRule {
     type Error = Refusal;
 
     fn try_from(raw: RawRule) -> Result<Self, Refusal> {
-        let rule = Self::new(&raw.host, raw.port)?;
+        let rule = if raw.host == ANY {
+            Self::any(raw.port)?
+        } else {
+            Self::new(&raw.host, raw.port)?
+        };
         if rule.host == raw.host {
             Ok(rule)
         } else {
@@ -54,6 +59,18 @@ impl HostRule {
         Ok(Self { host, port })
     }
 
+    /// One port of every host, for a person who browses. [`HostRule::new`] never makes this, so a
+    /// manifest or a model cannot ask for it by name.
+    pub fn any(port: u16) -> Result<Self, Refusal> {
+        if port == 0 {
+            return Err(Refusal::Scope);
+        }
+        Ok(Self {
+            host: ANY.to_owned(),
+            port,
+        })
+    }
+
     pub fn host(&self) -> &str {
         &self.host
     }
@@ -64,7 +81,8 @@ impl HostRule {
 
     pub(super) fn covers(&self, other: &Self) -> bool {
         self.port == other.port
-            && (self.host == other.host
+            && (self.host == ANY
+                || self.host == other.host
                 || self.host.strip_prefix(WILDCARD).is_some_and(|domain| {
                     let name = other.host.strip_prefix(WILDCARD).unwrap_or(&other.host);
                     name.strip_suffix(domain)

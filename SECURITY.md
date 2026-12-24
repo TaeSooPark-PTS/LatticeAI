@@ -292,6 +292,12 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   Seatbelt. On Linux and Windows a program could still ignore the proxy
   settings, and so could `brew` on macOS, which brings its own sandbox. An LM
   Studio app keeps its own connections.
+- **Capability tokens (unreleased):** Each agent run gets a signed token that
+  names its user, workspace, tools, files, web ports, budget and a life of 15
+  minutes, which only the run itself can renew. Every tool call, catalog call and
+  web redirect is checked against it. Whoever works for a run gets a token that
+  can only be narrower and ends with it. A change of roles or policy ends the
+  token, and the run has to be started again. The signing key stays in memory.
 - **Dual cloud credentials:** `api_key` (OpenAI-compatible, zero-billing
   `GET /models` live probe) and `cli_oauth` (locally authenticated `agy`/`grok`
   in a neutral temp dir with 120s timeout).

@@ -384,7 +384,10 @@ Send it again with that argument's value."
             workspace_id: req.workspace_id.clone(),
         };
         let outcome = match &self.deps.external {
-            Some(catalog) => catalog.execute(name, args, &scope).await,
+            Some(catalog) => match crate::tools::capability::check_external(name) {
+                Ok(()) => catalog.execute(name, args, &scope).await,
+                Err(error) => ToolOutcome::Error(error.message),
+            },
             None => ToolOutcome::Error(format!(
                 "'{name}' is not available: this run has no external tool catalog."
             )),

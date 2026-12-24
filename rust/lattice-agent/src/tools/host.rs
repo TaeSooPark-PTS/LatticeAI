@@ -6,10 +6,11 @@ use std::sync::Arc;
 use lattice_auth::TrustLabel;
 use serde_json::{Map, Value};
 
+use super::capability::Pass;
 use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::pointer::{self, PointerActuator};
-use super::{authorize, desktop, files, local, render, scaffold, shell, vault, web};
-use crate::kernel::policy::ToolPolicy;
+use super::{authorize, capability, desktop, files, local, render, scaffold, shell, vault, web};
+use crate::kernel::policy::{PolicyTable, ToolPolicy};
 use crate::seam::worker::{ToolOutcome, WorkerClient};
 use crate::tools::sandbox::{ToolError, Workspace};
 
@@ -68,6 +69,16 @@ pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = ToolOutcome> + Send + 'a>>
 pub trait ToolHost: std::fmt::Debug + Send + Sync {
     fn handles(&self, tool: &str) -> bool;
     fn execute<'a>(&'a self, call: NativeCall<'a>) -> ToolFuture<'a>;
+
+    /// What a run for `scope` may do here, or nothing when each call gets a pass of its own.
+    fn pass(
+        &self,
+        _scope: &CallScope,
+        _holder: &str,
+        _policies: &PolicyTable,
+    ) -> Result<Option<Pass>, ToolError> {
+        Ok(None)
+    }
 }
 
 pub trait HookSink: std::fmt::Debug + Send + Sync {
@@ -178,6 +189,14 @@ impl NativeTools {
         &self.config
     }
 
+    /// Where the tools of this host read and write.
+    pub fn places(&self) -> capability::Places<'_> {
+        capability::Places {
+            workspace: &self.workspace,
+            brain_dir: &self.config.brain_dir,
+        }
+    }
+
     async fn run(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
         authorize::check_role(call.tool, call.policy, &self.config.role)?;
         if matches!(call.tool, "computer_open_app" | "computer_open_url")
@@ -185,6 +204,7 @@ impl NativeTools {
         {
             return Err(ToolError::tool("Desktop launch requires explicit approval"));
         }
+        let files = capability::check(self.places(), &self.config.role, &call)?;
         if let Some(hooks) = &self.hooks {
             let keys: Vec<String> = call.args.keys().cloned().collect();
             if let Err(reason) = pre_tool(hooks, call.tool, keys, call.scope).await {
@@ -201,7 +221,18 @@ impl NativeTools {
                 .await
                 .map_err(ToolError::tool)?;
         }
-        let outcome = self.dispatch(call).await;
+        let outcome = match (call.tool, files.first()) {
+            ("local_read" | "local_list" | "local_write", Some(real)) => {
+                let mut args = call.args.clone();
+                args.insert("path".into(), Value::String(real.display().to_string()));
+                self.dispatch(NativeCall {
+                    args: &args,
+                    ..call
+                })
+                .await
+            }
+            _ => self.dispatch(call).await,
+        };
         if let Some(hooks) = &self.hooks {
             let (status, detail) = match &outcome {
                 Ok(_) => ("ok", String::new()),
@@ -399,6 +430,16 @@ impl ToolHost for NativeTools {
             return self.config.native_readonly && native_readonly::runs_natively(tool);
         }
         is_native(tool)
+    }
+
+    fn pass(
+        &self,
+        scope: &CallScope,
+        holder: &str,
+        policies: &PolicyTable,
+    ) -> Result<Option<Pass>, ToolError> {
+        let role = &self.config.role;
+        Pass::for_run(self.places(), role, Some(policies), scope, holder).map(Some)
     }
 
     fn execute<'a>(&'a self, call: NativeCall<'a>) -> ToolFuture<'a> {

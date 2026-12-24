@@ -367,6 +367,11 @@ async fn get_with_validated_redirects(initial_url: &str) -> Result<FetchedRespon
     .map_err(|err| ToolError::tool(err.to_string()))?;
 
     for hop in 0..=MAX_REDIRECTS {
+        let url = lattice_egress::Url::parse(&current_url)
+            .map_err(|error| ToolError::tool(format!("Invalid URL: {error}")))?;
+        if let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) {
+            crate::tools::capability::check_host("web_fetch", host, port)?;
+        }
         let mut response = client
             .get(&current_url)
             .header("User-Agent", "LatticeAI-WebHarness/1.0")
