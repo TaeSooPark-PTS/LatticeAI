@@ -7,3 +7,4 @@ publish=false
 [dependencies]
 chrono={version="0.4",default-features=false,features=["std"]}
 roxmltree="0.20"
+chrono-tz={version="0.10",default-features=false}

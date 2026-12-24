@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-#[derive(Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct Event {
     pub uid: String,
     pub summary: String,
@@ -11,6 +11,7 @@ pub fn read_ics(data: &str) -> Option<Cache> {
     let mut cache = Cache::new();
     let mut event = None;
     let mut start = None;
+    let mut repeat = None;
     let unfolded = data
         .replace("\r\n", "\n")
         .replace("\n ", "")
@@ -25,10 +26,20 @@ pub fn read_ics(data: &str) -> Option<Cache> {
                 start = None
             }
             "END:VEVENT" => {
-                let mut e = event.take()?;
-                e.starts = start.take()?;
-                if e.uid.is_empty() || cache.insert(e.uid.clone(), e).is_some() {
-                    return None;
+                let e = event.take()?;
+                let (local, zone): (chrono::NaiveDateTime, chrono_tz::Tz) = start.take()?;
+                let (count, days) = repeat.take().unwrap_or((1, 1));
+                for i in 0..count {
+                    let date = local.checked_add_days(chrono::Days::new(i * days))?;
+                    let mut instance = e.clone();
+                    instance.starts = date.and_local_timezone(zone).single()?.timestamp();
+                    if i != 0 {
+                        instance.uid = format!("{}#{}", e.uid, instance.starts)
+                    }
+                    let e = instance;
+                    if e.uid.is_empty() || cache.insert(e.uid.clone(), e).is_some() {
+                        return None;
+                    }
                 }
             }
             _ => {
@@ -38,18 +49,47 @@ pub fn read_ics(data: &str) -> Option<Cache> {
                         "UID" => e.uid = v.to_string(),
                         "SUMMARY" => e.summary = v.to_owned(),
                         "DTSTART" => {
-                            start = Some(
-                                chrono::NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%SZ")
-                                    .ok()?
-                                    .and_utc()
-                                    .timestamp(),
-                            )
+                            let zone = if k == "DTSTART" && v.ends_with('Z') {
+                                chrono_tz::UTC
+                            } else {
+                                k.strip_prefix("DTSTART;TZID=")?.parse().ok()?
+                            };
+                            start = Some((
+                                chrono::NaiveDateTime::parse_from_str(
+                                    v.trim_end_matches('Z'),
+                                    "%Y%m%dT%H%M%S",
+                                )
+                                .ok()?,
+                                zone,
+                            ));
                         }
                         "ATTENDEE" => {
                             e.people
                                 .insert(v.to_lowercase().trim_start_matches("mailto:").to_owned());
                         }
-                        "RRULE" | "RECURRENCE-ID" => return None,
+                        "RRULE" => {
+                            let mut freq = None;
+                            let mut count = None;
+                            let mut interval = 1u64;
+                            for pair in v.split(';') {
+                                match pair.split_once('=')? {
+                                    ("FREQ", "DAILY") => freq = Some(1),
+                                    ("FREQ", "WEEKLY") => freq = Some(7),
+                                    ("COUNT", n) => count = Some(n.parse::<u64>().ok()?),
+                                    ("INTERVAL", n) => interval = n.parse().ok()?,
+                                    _ => return None,
+                                }
+                            }
+                            let n = count?;
+                            if !(1..=1000).contains(&n)
+                                || !(1..=365).contains(&interval)
+                                || repeat.is_some()
+                            {
+                                return None;
+                            }
+                            repeat = Some((n, freq? * interval));
+                        }
+                        "EXDATE" | "RDATE" | "RECURRENCE-ID" => return None,
                         _ => (),
                     }
                 }
@@ -105,4 +145,13 @@ mod tests {
         assert_eq!(briefs(&c, &BTreeMap::new(), 0, &BTreeSet::new()).len(), 1);
         assert!(briefs(&c, &BTreeMap::new(), -1, &BTreeSet::new()).is_empty());
     }
+}
+#[test]
+fn daylight() {
+    let c=read_ics("BEGIN:VEVENT\nUID:event\nDTSTART;TZID=America/New_York:20260307T090000\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT").unwrap();
+    assert_eq!(c.len(), 2);
+    assert_eq!(
+        c.values().last().unwrap().starts - c["event"].starts,
+        23 * 3600
+    );
 }
