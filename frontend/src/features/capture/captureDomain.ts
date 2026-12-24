@@ -1,17 +1,18 @@
 import * as React from "react";
-import { FolderPlus, Globe2, Upload } from "lucide-react";
+import { FolderPlus, Globe2, Mic, Upload } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { t, type Language } from "@/i18n";
 import { isRecord } from "@/lib/utils";
 
 export const DOCUMENT_FETCH_LIMIT = 200;
 
-export type CaptureMethod = "files" | "local" | "browser";
+export type CaptureMethod = "files" | "local" | "browser" | "meetings";
 
 export const captureMethods: Array<{ id: CaptureMethod; labelKey: string; icon: typeof Upload; path: string }> = [
   { id: "files", labelKey: "capture.method.files", icon: Upload, path: "capture" },
   { id: "local", labelKey: "capture.method.local", icon: FolderPlus, path: "my-computer" },
   { id: "browser", labelKey: "capture.method.browser", icon: Globe2, path: "capture-browser" },
+  { id: "meetings", labelKey: "capture.method.meetings", icon: Mic, path: "meetings" },
 ];
 
 export function normalizeCaptureMethod(tab?: string): CaptureMethod {

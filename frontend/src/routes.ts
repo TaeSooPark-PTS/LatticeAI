@@ -59,6 +59,7 @@ export const compatibilityRouteAliases: Record<string, RouteTarget> = {
   files: { primary: "capture", tab: "files" },
   pipeline: { primary: "capture", tab: "pipeline" },
   "capture-browser": { primary: "capture", tab: "browser" },
+  meetings: { primary: "capture", tab: "meetings" },
   "my-computer": { primary: "capture", tab: "local" },
   agents: { primary: "act", tab: "agents" },
   runs: { primary: "act", tab: "runs" },

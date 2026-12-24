@@ -71,7 +71,7 @@ flowchart TB
 | L2 | `lattice-sandbox` | OS 강제 격리 실행기(macOS Seatbelt, Linux bwrap+seccomp-bpf, Windows AppContainer) | 6 | 1 | **2개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L2 | `lattice-engine` | 독립 네이티브 추론 엔진 사이드카, 시퀀스, 샘플러, 전문가 캐시 | 3 | 0 | **0개 크레이트** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-plugin-host` | WASM 팩을 실행하며 자체 권한이 없는 별도 `lattice-pluginhostd` 프로세스 | 1 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
-| L2 | `lattice-inferd` | 로컬 음성: 음성 감지, 끼어들기, 인식, 합성. 네트워크 연결 없음 | 4 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
+| L2 | `lattice-inferd` | 로컬 음성: 음성 감지, 끼어들기, 인식, 합성. 네트워크 연결 없음 | 4 | 1 | **2개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-sync` | 기기 간 직접 동기화: 페어링, 암호화 봉투, 편집 복제본, 오프라인 꾸러미, QUIC 작업 위임 | 0 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
 | L3 | `lattice-platform` | 에이전트 비의존 워크스페이스·관리·공유 라우트, 정적 UI MIME(`.glb`), `.latticebrain` 이식성 | 10 | 2 | **3개 크레이트** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-chat` | 대화 저장소, 근거 기반 채팅 파이프라인, SSE 스트리밍(`event: retrieval_edges`) | 12 | 2 | **2개 크레이트** | `rust-runtime`, `rust-windows` |
@@ -106,8 +106,8 @@ flowchart TB
 #### `lattice-harness-api`
 - **역할**: 외부 워크스페이스 의존성이 없는 최하위 계약 크레이트. `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `ComputerPort`, 메모리 검토 계약, `API_VERSION`을 정의합니다.
 - **직접 의존**: 없음.
-- **직접 참조자 (23개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
-- **전이 파급 반경 (31개 크레이트)**: 직접 참조자와 `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
+- **직접 참조자 (24개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
+- **전이 파급 반경 (31개 크레이트)**: 직접 참조자와 `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
 - **영향 표면**: 전체 Rust 내부 API, HTTP 오류 JSON 계약(`ActionableError`), 샌드박스 격리 계약, OpenAPI 오류 스키마, 프런트엔드 오류 처리기.
 - **수정 시 검증**: `cargo test --workspace`, `cargo xtask layers`.
 
@@ -330,9 +330,9 @@ flowchart TB
 #### `lattice-inferd`
 - **역할**: 이 컴퓨터에서 처리하는 음성 기능입니다. 음성 감지, 사람이 말하면 재생을 멈추는 끼어들기, 인식, 합성, 회의 기록과 여기에 쓰는 모델이 있습니다. 네트워크 연결은 열지 않습니다.
 - **직접 의존**: `lattice-harness-api`, `lattice-ipc-proto`, `lattice-store-api`, `lattice-sys` (dev-dep: `lattice-control-core`).
-- **직접 참조자 (0개)**: 없음.
-- **전이 파급 반경 (0개 크레이트)**: 없음.
-- **영향 표면**: 로컬 음성 입출력. 애플리케이션은 아직 호출하지 않습니다.
+- **직접 참조자 (1개)**: `lattice-host`.
+- **전이 파급 반경 (2개 크레이트)**: `lattice-host`, `lattice-bench`.
+- **영향 표면**: `/api/speech/*`, 음성 대화와 회의록 화면. 애플리케이션은 이 크레이트를 샌드박스 안의 별도 `lattice-inferd` 프로그램으로 실행합니다.
 - **수정 시 검증**: `cargo test -p lattice-inferd`.
 
 #### `lattice-sync`

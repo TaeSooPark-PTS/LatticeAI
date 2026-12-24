@@ -71,7 +71,7 @@ Blast radius counts all workspace crates that directly or transitively depend on
 | L2 | `lattice-sandbox` | OS isolation executors (macOS Seatbelt, Linux bwrap+seccomp-bpf, Windows AppContainer) | 6 | 1 | **2 crates** | `rust-core`, `rust-macos`, `rust-windows` |
 | L2 | `lattice-engine` | Standalone native inference sidecar binary, sequences, sampler, expert cache | 3 | 0 | **0 crates** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-plugin-host` | Separate `lattice-pluginhostd` process that runs WASM packs and holds no authority of its own | 1 | 0 | **0 crates** | `rust-core`, `rust-windows` |
-| L2 | `lattice-inferd` | Local speech: voice activity, interruption, recognition and synthesis, with no network connection | 4 | 0 | **0 crates** | `rust-core`, `rust-windows` |
+| L2 | `lattice-inferd` | Local speech: voice activity, interruption, recognition and synthesis, with no network connection | 4 | 1 | **2 crates** | `rust-core`, `rust-windows` |
 | L2 | `lattice-sync` | Direct device-to-device sync: pairing, encrypted envelopes, edit replicas, offline packages, delegated jobs over QUIC | 0 | 0 | **0 crates** | `rust-core`, `rust-windows` |
 | L3 | `lattice-platform` | Agent-free workspace/admin/sharing routes, static UI MIME (`.glb`), `.latticebrain` portability | 10 | 2 | **3 crates** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-chat` | Conversation store, grounded chat pipeline, SSE streaming (`event: retrieval_edges`) | 12 | 2 | **2 crates** | `rust-runtime`, `rust-windows` |
@@ -106,8 +106,8 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-harness-api`
 - **Role**: Zero-dependency contract crate defining `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `ComputerPort`, memory review contracts, and `API_VERSION`.
 - **Direct deps**: None.
-- **Direct dependents (23)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
-- **Transitive blast radius (31 crates)**: the direct dependents plus `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
+- **Direct dependents (24)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
+- **Transitive blast radius (31 crates)**: the direct dependents plus `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
 - **Impacted surfaces**: All Rust APIs, HTTP error JSON payloads (`ActionableError`), sandbox isolation contracts, OpenAPI error schemas, and frontend error handlers.
 - **Verify with**: `cargo test --workspace` and `cargo xtask layers`.
 
@@ -330,9 +330,9 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-inferd`
 - **Role**: Speech on this computer: voice activity detection, stopping playback when somebody talks, recognition, synthesis, meeting capture and the models behind them. Nothing in it opens a network connection.
 - **Direct deps**: `lattice-harness-api`, `lattice-ipc-proto`, `lattice-store-api`, `lattice-sys` (dev-dep: `lattice-control-core`).
-- **Direct dependents (0)**: None.
-- **Transitive blast radius (0 crates)**: None.
-- **Impacted surfaces**: Local voice input and output. The application does not call it yet.
+- **Direct dependents (1)**: `lattice-host`.
+- **Transitive blast radius (2 crates)**: `lattice-host`, `lattice-bench`.
+- **Impacted surfaces**: `/api/speech/*`, voice conversations and meeting notes. The application runs it as the separate `lattice-inferd` program in a sandbox.
 - **Verify with**: `cargo test -p lattice-inferd`.
 
 #### `lattice-sync`

@@ -12,7 +12,8 @@ use lattice_platform::workspaceos::permissions::{
     LocalTokenPending, LocalTokenSnapshot, LocalTokenStatus, LocalTokenTable,
 };
 use lattice_platform::workspaceos::{
-    features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
+    appearance, features, invitations, permission_mode, permissions, project_sessions, realtime,
+    workspace,
 };
 use lattice_platform::{network, network_boundary, portability, voice};
 use lattice_platform_agent::governance::{
@@ -105,6 +106,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("platform::network", network::MOUNTED),
         ("platform::network_boundary", network_boundary::MOUNTED),
         ("platform::permission_mode", permission_mode::MOUNTED),
+        ("platform::appearance", appearance::MOUNTED),
         ("platform::permissions", permissions::MOUNTED),
         ("platform::plugins", plugins::MOUNTED),
         ("platform::portability", portability::MOUNTED),
@@ -392,6 +394,10 @@ fn platform_router_with_files(
         .merge(models_catalog::router(
             models_catalog::ModelsCatalogState::new(auth(), &data_dir),
         ))
+        .merge(appearance::router(appearance::AppearanceState::new(
+            auth(),
+            &data_dir,
+        )))
         .merge(permission_mode::router(
             permission_mode::PermissionModeState::new(auth(), &data_dir),
         ))

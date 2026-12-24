@@ -292,6 +292,13 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   Seatbelt. On Linux and Windows a program could still ignore the proxy
   settings, and so could `brew` on macOS, which brings its own sandbox. An LM
   Studio app keeps its own connections.
+- **Speech (unreleased):** Listening, reading aloud and meeting notes run in
+  `lattice-inferd`, a sandboxed process without a network that reads only the
+  speech models. Sound is never stored or sent anywhere. The live socket checks
+  the origin and the session, and it asks again whether the person may hear an
+  answer before every piece of sound. Notes and transcripts are private to the
+  person and wait for a decision before they enter the graph. A model is
+  downloaded only when an admin asks for it, and its SHA-256 is checked.
 - **Packs (unreleased):** A pack bundle is installed only when a trusted key
   signed it, and a changed bundle is refused. A pack runs only after an admin
   agreed to exactly the rights of that version. New rights need new consent.

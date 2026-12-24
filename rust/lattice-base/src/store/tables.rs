@@ -290,6 +290,7 @@ pub mod state_files {
     pub const HOOKS_RUNS: &str = "hooks_runs.json";
     pub const PERMISSION_QUEUE: &str = "permission_queue.json";
     pub const PERMISSION_MODE: &str = "permission_mode.json";
+    pub const APPEARANCE: &str = "appearance.json";
     pub const AGENT_REGISTRY: &str = "agent_registry.json";
     pub const CUSTOM_MCPS: &str = "custom_mcps.json";
     pub const FUNNEL_METRICS: &str = "funnel_metrics.json";
@@ -351,6 +352,11 @@ pub mod state_files {
         },
         StateStore {
             name: PERMISSION_MODE,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-platform/src/workspaceos/permission_mode.rs",
+        },
+        StateStore {
+            name: APPEARANCE,
             owner: Owner::RustPlatform,
             written_by: "lattice-platform/src/workspaceos/permission_mode.rs",
         },

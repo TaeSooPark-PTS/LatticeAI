@@ -1,6 +1,24 @@
 {
   "components": {
     "schemas": {
+      "AppearanceChoice": {
+        "type": "object",
+        "properties": {
+          "bundle": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "bundle"
+        ]
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -550,8 +568,10 @@
   "family": "models_misc",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 32,
+  "operation_count": 34,
   "operation_order": [
+    "GET /api/appearance",
+    "PUT /api/appearance",
     "GET /api/permission-mode",
     "POST /api/permission-mode",
     "GET /api/permission-mode/catalog",
@@ -585,8 +605,9 @@
     "GET /workflows/api/triggers",
     "POST /workflows/api/validate"
   ],
-  "path_count": 29,
+  "path_count": 30,
   "path_order": [
+    "/api/appearance",
     "/api/permission-mode",
     "/api/permission-mode/catalog",
     "/engines",
@@ -618,6 +639,66 @@
     "/workflows/api/validate"
   ],
   "paths": {
+    "/api/appearance": {
+      "get": {
+        "operationId": "appearance_api_appearance_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Appearance"
+      },
+      "put": {
+        "operationId": "choose_an_appearance_api_appearance_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppearanceChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose an appearance"
+      }
+    },
     "/api/permission-mode": {
       "get": {
         "operationId": "get_permission_mode_api_permission_mode_get",
@@ -2160,7 +2241,7 @@
       }
     }
   },
-  "schema_count": 18,
+  "schema_count": 19,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",

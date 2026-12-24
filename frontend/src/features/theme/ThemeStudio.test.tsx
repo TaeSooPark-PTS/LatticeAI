@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { useAppStore } from "@/store/appStore";
-import { startAppearance, useAppearance } from "./appearance";
+import * as api from "@/api/appearance";
+import * as base from "@/api/base";
+import { fail, ok } from "@/test/renderPage";
+import { adoptAppearance, startAppearance, useAppearance } from "./appearance";
 import { PALETTES } from "./palettes";
 import { MAX_BUNDLE_BYTES, THEME_SCHEMA } from "./themeBundle";
 import ThemeStudio from "./ThemeStudio";
@@ -15,7 +18,10 @@ const upload = (content: string) =>
 
 let stop = () => {};
 
+let save: MockInstance<typeof api.saveAppearance>;
+
 beforeEach(() => {
+  save = vi.spyOn(api, "saveAppearance").mockResolvedValue(ok({}) as never);
   localStorage.clear();
   useAppStore.setState({ theme: "dark" });
   stop = startAppearance();
@@ -134,5 +140,58 @@ describe("ThemeStudio", () => {
     await userEvent.click(screen.getByLabelText("Focus"));
     expect(screen.getByRole("alert").textContent).toContain("could not save");
     expect(root.dataset.layout).toBe("focus");
+  });
+});
+
+describe("the appearance of a person", () => {
+  const night = { schema: THEME_SCHEMA, name: "Night", modes: { dark: { bg: "0 0% 5%" } } } as const;
+  const kept = (chosen: boolean, bundle: unknown) => vi.spyOn(api, "readAppearance").mockResolvedValue(ok({ chosen, bundle }) as never);
+  const bundle = () => useAppearance.getState().bundle;
+
+  it("follows them to another browser", async () => {
+    kept(true, night);
+    await act(() => adoptAppearance("same"));
+    expect(bundle()).toEqual(night);
+    expect(property("bg")).toBe("0 0% 5%");
+    expect(localStorage.getItem(KEY)).toContain("Night");
+    expect(save).not.toHaveBeenCalled();
+    await act(() => adoptAppearance("same"));
+    kept(true, null);
+    await act(() => adoptAppearance("same"));
+    expect(bundle()).toBeNull();
+  });
+
+  it("keeps what was chosen before there was a place for it, but not for somebody else", async () => {
+    kept(false, null);
+    await adoptAppearance("same");
+    expect(save).not.toHaveBeenCalled();
+    act(() => useAppearance.getState().apply(night));
+    save.mockClear();
+    await adoptAppearance("same");
+    expect(save).toHaveBeenCalledWith(night);
+    await act(() => adoptAppearance("other"));
+    expect(bundle()).toBeNull();
+  });
+
+  it("ignores a refusal, a broken theme and an answer that comes too late", async () => {
+    vi.spyOn(api, "readAppearance").mockResolvedValue(fail("no", { chosen: true, bundle: night }) as never);
+    await adoptAppearance("same");
+    kept(true, { ...night, script: "alert(1)" });
+    await adoptAppearance("same");
+    expect(bundle()).toBeNull();
+    kept(true, night);
+    const late = adoptAppearance("same");
+    act(() => useAppearance.getState().apply(null));
+    await late;
+    expect(bundle()).toBeNull();
+  });
+
+  it("is asked for and saved at one address", async () => {
+    save.mockRestore();
+    const get = vi.spyOn(base, "get").mockResolvedValue(ok({}) as never);
+    const put = vi.spyOn(base, "put").mockResolvedValue(ok({}) as never);
+    await Promise.all([api.readAppearance(), api.saveAppearance(null)]);
+    expect(get.mock.calls[0]![0]).toBe("/api/appearance");
+    expect(put.mock.calls[0]!.slice(0, 2)).toEqual(["/api/appearance", { bundle: null }]);
   });
 });

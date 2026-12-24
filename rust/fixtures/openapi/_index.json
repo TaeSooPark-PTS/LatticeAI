@@ -64,10 +64,10 @@
     {
       "family": "models_misc",
       "file": "models_misc.json",
-      "operations": 32,
-      "paths": 29,
-      "schemas": 18,
-      "sha256": "7071a6b901f6f41b372facf23c2661f17b73e51a62fd88670295a719ad49b13b"
+      "operations": 34,
+      "paths": 30,
+      "schemas": 19,
+      "sha256": "00ca0e194dc1a0d6515673152c035758c69d5bf3791c3847c2755ccf719c6c4f"
     },
     {
       "family": "packs",
@@ -161,8 +161,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 17,
-    "operations": 584,
-    "paths": 527,
-    "schemas": 308
+    "operations": 586,
+    "paths": 528,
+    "schemas": 309
   }
 }
