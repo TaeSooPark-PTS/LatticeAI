@@ -22,7 +22,11 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "documents": [
+      "text"
+    ]
+  },
   "actions": [
     {
       "name": "parse",
@@ -45,6 +49,9 @@
         "properties": {
           "result": {
             "type": "object"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [
@@ -61,6 +68,90 @@
           "required": true
         }
       ]
+    },
+    {
+      "name": "network",
+      "title": {
+        "en": "Build citation graph",
+        "ko": "인용 관계망 작성"
+      },
+      "description": {
+        "en": "Build citation graph",
+        "ko": "인용 관계망 작성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "compare",
+      "title": {
+        "en": "Compare methods, samples and results",
+        "ko": "방법·표본·결과와 모순 비교"
+      },
+      "description": {
+        "en": "Compare methods, samples and results",
+        "ko": "방법·표본·결과와 모순 비교"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

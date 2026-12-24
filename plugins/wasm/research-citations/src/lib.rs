@@ -54,6 +54,9 @@ pub fn records(mut s: &str) -> Option<BTreeMap<String, Fields>> {
     } else {
         while let Some((_, entry)) = s.split_once('@') {
             let i = entry.find(['{', '('])?;
+            if entry[..i].contains('@') {
+                return None;
+            }
             let end = if entry.as_bytes()[i] == b'{' {
                 '}'
             } else {

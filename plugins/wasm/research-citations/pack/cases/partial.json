@@ -1,0 +1,29 @@
+{
+  "action": "parse",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "media_type": "text/plain",
+      "path": "mixed.bib"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "a": {
+          "title": "서울"
+        },
+        "b": {
+          "title": "대전"
+        }
+      },
+      "warnings": [
+        {
+          "index": 1,
+          "reason": "invalid or duplicate entry"
+        }
+      ]
+    }
+  }
+}

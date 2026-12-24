@@ -10,6 +10,90 @@ use serde_json::json;
 impl Pack for ResearchCitations {
     const MANIFEST: &'static str = include_str!("../pack.json");
     fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        if matches!(request.action.as_str(), "network" | "compare") {
+            let bad = || PackError::invalid("invalid citation data");
+            let blob =
+                host.document_open(request.input["document"].as_str().ok_or_else(bad)?, "text")?;
+            let data = lattice_pack_sdk::read_all(host, &blob, 16000000)?;
+            let text = std::str::from_utf8(&data).map_err(|_| bad())?;
+            let mut catalog = std::collections::BTreeMap::new();
+            let mut warnings = vec![];
+            for (index, part) in text.split("\n@").enumerate() {
+                let item = if index == 0 {
+                    part.to_owned()
+                } else {
+                    format!("@{part}")
+                };
+                if let Some(entries) = lib::bibliography(&item) {
+                    catalog.extend(entries)
+                } else {
+                    warnings.push(json!({"index":index,"reason":"invalid bibliography entry"}))
+                }
+            }
+            if catalog.is_empty() {
+                return Err(bad());
+            }
+            let mut out = if request.action == "network" {
+                let mut links = vec![];
+                for (index, v) in request.input["links"]
+                    .as_array()
+                    .ok_or_else(bad)?
+                    .iter()
+                    .enumerate()
+                {
+                    if let Some(pair) = v[0]
+                        .as_str()
+                        .zip(v[1].as_str())
+                        .filter(|(a, b)| catalog.contains_key(*a) && catalog.contains_key(*b))
+                    {
+                        links.push(pair)
+                    } else {
+                        warnings.push(json!({"index":index,"reason":"unknown citation"}))
+                    }
+                }
+                json!({"result":{"catalog":catalog,"edges":lib::edges(&catalog,&links)}})
+            } else {
+                let mut rows = vec![];
+                let mut table = vec![];
+                for (index, v) in request.input["rows"]
+                    .as_array()
+                    .ok_or_else(bad)?
+                    .iter()
+                    .enumerate()
+                {
+                    let parse = || {
+                        Some(lib::Finding {
+                            paper: v["paper"].as_str()?,
+                            method: v["method"].as_str()?,
+                            sample: v["sample"].as_str()?,
+                            positive: v["positive"].as_bool()?,
+                            page: u32::try_from(v["page"].as_u64()?).ok()?,
+                            bbox: serde_json::from_value(v["bbox"].clone()).ok()?,
+                        })
+                    };
+                    if let Some(row) = parse().filter(|r| {
+                        catalog.contains_key(r.paper)
+                            && r.bbox[0] < r.bbox[2]
+                            && r.bbox[1] < r.bbox[3]
+                    }) {
+                        rows.push(row);
+                        table.push(v)
+                    } else {
+                        warnings.push(json!({"index":index,"reason":"invalid finding"}))
+                    }
+                }
+                let pairs = lib::contradictions(&catalog, &rows)
+                    .iter()
+                    .map(|(a, b)| (a.paper, b.paper))
+                    .collect::<Vec<_>>();
+                json!({"result":{"catalog":catalog,"table":table,"contradictions":pairs}})
+            };
+            if !warnings.is_empty() {
+                out["warnings"] = json!(warnings)
+            }
+            return Outcome::of(&out);
+        }
+
         if request.action != "parse" {
             return Err(PackError::invalid("unknown action"));
         }
@@ -20,6 +104,28 @@ impl Pack for ResearchCitations {
             16000000,
         )?;
         let document = std::str::from_utf8(&document).map_err(|_| invalid())?;
-        Outcome::of(&json!({"result":lib::records(document).ok_or_else(invalid)?}))
+        if let Some(records) = lib::records(document) {
+            return Outcome::of(&json!({"result":records}));
+        }
+        let mut records = std::collections::BTreeMap::new();
+        let mut warnings = vec![];
+        for (index, part) in document.split("\n@").enumerate() {
+            let entry = if index == 0 {
+                part.to_string()
+            } else {
+                format!("@{part}")
+            };
+            if let Some(rows) =
+                lib::records(&entry).filter(|rows| rows.keys().all(|k| !records.contains_key(k)))
+            {
+                records.extend(rows)
+            } else {
+                warnings.push(json!({"index":index,"reason":"invalid or duplicate entry"}))
+            }
+        }
+        if records.is_empty() {
+            return Err(invalid());
+        }
+        Outcome::of(&json!({"result":records,"warnings":warnings}))
     }
 }
