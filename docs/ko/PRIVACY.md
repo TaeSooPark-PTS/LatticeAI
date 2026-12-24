@@ -8,7 +8,7 @@ Lattice AI는 기본적으로 로컬 우선입니다. 프롬프트, 파일, 지�
 
 ## 16.0.0 구현 경계
 
-Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·읽기 전용 `POST /models/fit`(다운로드 없음)·DFlash-2 투기 디코딩, `lattice-harness`는 정책 기반 실행 조정을 담당합니다. 공간 북마크(`spatial_bookmarks`), 내보내기 작업 메타데이터(`spatial_export_jobs`), 생성된 `.glb`/`.blend` 파일은 데이터 디렉터리에 로컬로만 보관되며 옵트인 Blender 5.3.1은 네트워크가 차단된 OS 샌드박스 안에서 `--offline-mode`로 실행됩니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 책임을 명시한 33개 크레이트로 구성됩니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·읽기 전용 `POST /models/fit`(다운로드 없음)·DFlash-2 투기 디코딩, `lattice-harness`는 정책 기반 실행 조정을 담당합니다. 공간 북마크(`spatial_bookmarks`), 내보내기 작업 메타데이터(`spatial_export_jobs`), 생성된 `.glb`/`.blend` 파일은 데이터 디렉터리에 로컬로만 보관되며 옵트인 Blender 5.3.1은 네트워크가 차단된 OS 샌드박스 안에서 `--offline-mode`로 실행됩니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 로컬에 저장되는 데이터
 

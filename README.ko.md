@@ -55,7 +55,7 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [28개 크레이트 역할 및 변경 영향도 지도](docs/ko/CRATE_MAP.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v16.0.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [33개 크레이트 역할 및 변경 영향도 지도](docs/ko/CRATE_MAP.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v16.0.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
 [멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 로컬 모델이 로드되면 실제 역할별 LLM 추론을 실행합니다. 모델이 없으면 각 역할이 `unavailable`을 표시하고 결과를 흉내 내지 않고 실행을 멈춥니다. 모의 실행은 명시적으로 요청해야 하며 검증 완료로 표시될 수 없습니다.
 
@@ -65,4 +65,4 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 16.0.0 변경 사항
 
-Lattice AI 16.0.0은 **Spatial Intelligence Studio**를 도입합니다. 10개 웹 스튜디오 전 화면 UI/UX 전면 개편, Blender 5.3.1 프로시저럴 `.glb` 7종 기반 Three.js PBR 3D 지식 탐색기, 실시간 채팅 `event: retrieval_edges` SSE 검색 빔 시각화, 순수 Rust `.glb` 및 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기(`/api/spatial/*` 12개 엔드포인트), **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** 투기 디코딩 및 `POST /models/fit`·`MmprojCompatCache`, 그리고 28개 크레이트 역할·영향도 문서([`docs/ko/CRATE_MAP.md`](docs/ko/CRATE_MAP.md))를 제공합니다. 기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며 트리거 없는 추가형 공간 테이블만 더합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Lattice AI 16.0.0은 **Spatial Intelligence Studio**를 도입합니다. 10개 웹 스튜디오 전 화면 UI/UX 전면 개편, Blender 5.3.1 프로시저럴 `.glb` 7종 기반 Three.js PBR 3D 지식 탐색기, 실시간 채팅 `event: retrieval_edges` SSE 검색 빔 시각화, 순수 Rust `.glb` 및 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기(`/api/spatial/*` 12개 엔드포인트), **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** 투기 디코딩 및 `POST /models/fit`·`MmprojCompatCache`, 그리고 33개 크레이트 역할·영향도 문서([`docs/ko/CRATE_MAP.md`](docs/ko/CRATE_MAP.md))를 제공합니다. 기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며 트리거 없는 추가형 공간 테이블만 더합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.

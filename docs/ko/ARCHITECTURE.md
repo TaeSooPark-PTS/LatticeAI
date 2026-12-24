@@ -6,13 +6,13 @@
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 Three.js PBR 3D 지식 탐색기와 Blender 제작 `.glb` 공간 자산을 포함한 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 공간 북마크·내보내기 원장, 출처 정보, 대화 상태를 저장합니다. 호스트는 로컬 `llama.cpp` 추론을 네이티브로 실행하며 선택적 Apple Silicon MLX 연산에 한해 루프백 Python 워커를 시작합니다.
 
-각 크레이트의 계층, 소유 책임, 직접/전이 변경 영향 반경(Blast Radius) 및 검증 명령은 [**28개 크레이트 역할 및 변경 영향도 가이드**](CRATE_MAP.md)를 참고하세요.
+각 크레이트의 계층, 소유 책임, 직접/전이 변경 영향 반경(Blast Radius) 및 검증 명령은 [**33개 크레이트 역할 및 변경 영향도 가이드**](CRATE_MAP.md)를 참고하세요.
 
 ## 16.0.0 구현 경계
 
-Rust 워크스페이스는 `L0`–`L4` + `Dev` 6계층에 걸쳐 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`FitPlanner`(`POST /models/fit`)·DFlash-2 투기 디코딩(`--spec-type draft-dflash2`)·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 외부 의존성 없는 바이너리 glTF 2.0 내보내기, `lattice-search::graph_layout`은 결정적 3D 공간 레이아웃 및 `snapshot_id`, `lattice-chat::pipeline::spatial`은 `event: retrieval_edges` SSE 빔 스트리밍, `lattice-host::gateway::spatial`은 `GovernedSandbox` 내부의 SHA-256 TOFU 고정 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+Rust 워크스페이스는 `L0`–`L4` + `Dev` 6계층에 걸쳐 책임을 명시한 33개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`FitPlanner`(`POST /models/fit`)·DFlash-2 투기 디코딩(`--spec-type draft-dflash2`)·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 외부 의존성 없는 바이너리 glTF 2.0 내보내기, `lattice-search::graph_layout`은 결정적 3D 공간 레이아웃 및 `snapshot_id`, `lattice-chat::pipeline::spatial`은 `event: retrieval_edges` SSE 빔 스트리밍, `lattice-host::gateway::spatial`은 `GovernedSandbox` 내부의 SHA-256 TOFU 고정 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
 
-기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며, `spatial_bookmarks`와 `spatial_export_jobs`는 트리거 없는 순수 추가형 테이블(결정적 `graph_revision(conn)` 사용)로 `.latticebrain` 아카이브 복원 호환성을 그대로 보존합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`입니다(미배포, 16.0.0은 4). 이전 저장소는 사본을 만들고 검증한 뒤에 업그레이드하며, 사본이 없으면 열지 않습니다. `spatial_bookmarks`와 `spatial_export_jobs`는 트리거 없는 순수 추가형 테이블(결정적 `graph_revision(conn)` 사용)로 `.latticebrain` 아카이브 복원 호환성을 그대로 보존합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 파일이 검색 결과가 되기까지
 
@@ -50,12 +50,13 @@ flowchart LR
 | 문서 파싱, 청크 분할, 폴더 감시와 증분 동기화 | [`lattice-ingest-pipeline`](../../rust/lattice-ingest-pipeline/) |
 | 검색 엔진: BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립과 RAG 평가 | [`lattice-search`](../../rust/lattice-search/) |
 | 검색·기억·브레인·지식 그래프 HTTP 표면과 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
-| 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-knowledge`](../../rust/lattice-knowledge/) · [`lattice_ingest::jobs`](../../rust/lattice-ingest/src/jobs/) |
+| 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-graph-store`](../../rust/lattice-graph-store/) · [`lattice-store-api`](../../rust/lattice-store-api/) · [`lattice_ingest::jobs`](../../rust/lattice-ingest/src/jobs/) |
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
 | 하네스 계약, 추론 관문, 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
 | 네이티브 엔진 사이드카 프로토콜, 시퀀스, 샘플러, 전문가 캐시 | [`lattice-engine`](../../rust/lattice-engine/) |
-| 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-base`](../../rust/lattice-base/) |
-| 저장소, 추론 클라이언트, IPC 계약, 텍스트 처리와 코드 파싱 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-text`](../../rust/lattice-text/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
+| 메모리 원장, 압력 사다리, 전력 스케줄러, CPU 거버너, 엔진 슬롯 | [`lattice-base`](../../rust/lattice-base/) |
+| 외부로 나가는 HTTP 클라이언트와 허용 규칙 | [`lattice-egress`](../../rust/lattice-egress/) |
+| SQLite 풀, IPC 계약, 텍스트 처리와 코드 파싱 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-text`](../../rust/lattice-text/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
 | ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
 | 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform-agent` 구조](crates/lattice-platform-agent-ARCHITECTURE.md) · [워크스페이스·관리·아카이브·공유·공용 상태](crates/lattice-platform-ARCHITECTURE.md) |
 | 하드웨어 정보와 결정적 벤치 | [`lattice-sys`](../../rust/lattice-sys/) · [`lattice-bench`](../../rust/lattice-bench/) |
@@ -63,7 +64,7 @@ flowchart LR
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`lattice-backends`](../../rust/lattice-backends/src/runtime/) |
 | 웹 스튜디오 외의 클라이언트 | [데스크톱 셸](../../src-tauri/) · [VS Code](../../vscode-extension/) · [브라우저 캡처](../../browser-extension/) |
 
-[28개 크레이트 역할 및 변경 영향도 가이드](CRATE_MAP.md) · [Rust 워크스페이스 매니페스트](../../rust/Cargo.toml) · [개발 가이드](DEVELOPMENT.md)
+[33개 크레이트 역할 및 변경 영향도 가이드](CRATE_MAP.md) · [Rust 워크스페이스 매니페스트](../../rust/Cargo.toml) · [개발 가이드](DEVELOPMENT.md)
 
 ## 추론 실행 주체와 취소
 

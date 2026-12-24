@@ -177,8 +177,12 @@ pub(super) fn stem(word: &str) -> &str {
         .unwrap_or(word)
 }
 
+/// Syllables of the longest light verb and the longest ending together.
+const MAX_LIGHT_TAIL: usize = 6;
+
 fn before_light_verb(word: &str) -> Option<&str> {
-    (2..count(word)).find_map(|cut| {
+    let length = count(word);
+    (length.saturating_sub(MAX_LIGHT_TAIL).max(2)..length).find_map(|cut| {
         let (noun, rest) = word.split_at(cut * WIDTH);
         is_light_verb(rest).then_some(noun)
     })

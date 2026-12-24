@@ -46,7 +46,8 @@ pub(super) fn is_known(run: &str) -> bool {
 pub(super) fn ends_in_noun(run: &str) -> bool {
     let length = count(run);
     is_noun(run)
-        || (2..=length.saturating_sub(2)).any(|start| NOUNS.contains(&run[start * WIDTH..]))
+        || (length.saturating_sub(MAX_NOUN).max(2)..=length.saturating_sub(2))
+            .any(|start| NOUNS.contains(&run[start * WIDTH..]))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,10 +65,19 @@ struct Piece {
 }
 
 /// The cheapest cover of the word, or `None` when it holds no noun of the list.
+///
+/// The work grows with the length of the word, not with its square: a listed noun is short, and
+/// for an unlisted stretch only the cheapest place to begin it is kept.
 fn split(run: &str) -> Option<Vec<Piece>> {
     let mut best: Vec<Option<(u32, Piece)>> = vec![None; count(run) + 1];
+    let mut unknown_from = 0;
     for end in 1..=count(run) {
-        for start in 0..end {
+        if end > 2 && begins_cheaper(&best, end - 2, unknown_from) {
+            unknown_from = end - 2;
+        }
+        let near = end.saturating_sub(MAX_NOUN);
+        let far = (unknown_from < near).then_some(unknown_from);
+        for start in far.into_iter().chain(near..end) {
             let before = match (start, best[start]) {
                 (0, _) => None,
                 (_, Some(reached)) => Some(reached),
@@ -94,6 +104,21 @@ fn split(run: &str) -> Option<Vec<Piece>> {
         .iter()
         .any(|piece| piece.kind == Kind::Noun)
         .then_some(pieces)
+}
+
+/// Reports whether an unlisted stretch costs less when it begins at `start` than at `known`,
+/// wherever it ends.
+fn begins_cheaper(best: &[Option<(u32, Piece)>], start: usize, known: usize) -> bool {
+    let Some((spent, piece)) = best[start] else {
+        return false;
+    };
+    let known_spent = match (known, best[known]) {
+        (0, _) => 0,
+        (_, Some((spent, _))) => spent,
+        (_, None) => return true,
+    };
+    let saved = u32::try_from(start - known).unwrap_or(u32::MAX);
+    piece.kind != Kind::Unknown && spent < known_spent + UNKNOWN_SYLLABLE.saturating_mul(saved)
 }
 
 fn piece(run: &str, start: usize, end: usize, before: Option<Kind>) -> Option<(u32, Kind)> {

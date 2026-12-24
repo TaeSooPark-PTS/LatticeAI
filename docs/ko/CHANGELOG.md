@@ -5,6 +5,18 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [Unreleased]
+
+- **워크스페이스 구성**: 크레이트 33개. `lattice-store-api`와 `lattice-graph-store`가 `lattice-knowledge`에서 그래프 저장을 넘겨받고, `lattice-egress`가 모든 HTTP 클라이언트를 만들며, `lattice-control-core`와 `lattice-desktop-macos`가 데스크톱 제어 프로세스를 나눕니다. `cargo xtask layers`는 프로그램마다 연결할 수 있는 무거운 크레이트도 검사합니다.
+- **저장소 안전**: 커밋 로그가 있는 포맷 5입니다. 이전 저장소는 복사하고 검증한 뒤 업그레이드합니다. `ltcai doctor`로 사본을 나열·복원하고 손상된 색인을 다시 만들 수 있습니다. 3.51.3보다 오래된 SQLite는 거부합니다.
+- **검색**: 벡터 색인을 백그라운드에서 만들고 따라잡으며, 새 청크는 바로 검색됩니다. 키워드·벡터·그래프 검색을 나란히 실행합니다. 한국어는 조사, 어미, 복합 명사가 달라도 찾습니다.
+- **문서와 답변**: 표의 병합 셀과 머리글 경로를 보존합니다. 채팅과 에이전트 답변의 틀린 계산에는 보여 주기 전에 고친 값을 표시합니다.
+- **모델**: 멈춘 모델 서버는 다음 요청에서 다시 시작합니다. 프롬프트는 사람별 슬롯에서 이어집니다. 근거가 있는 기록 질문은 바뀌지 않은 답변을 다시 쓸 수 있습니다(`LATTICEAI_ANSWER_CACHE=0`이면 끔). 메모리가 부족하면 단계별로 모델을 내리고 실제로 비었는지 확인합니다.
+- **전력**: 백그라운드 작업이 타이머 하나를 함께 쓰고, 컴퓨터가 한가하고 전원에 연결됐을 때 실행하며, 쉬는 모델을 내립니다.
+- **신뢰**: 외부 요청은 용도별 규칙을 따르고, 공급자·MCP·워커로 가는 인터넷 주소의 평문 HTTP를 거부합니다. 관리자·에이전트·프로세스 메시지의 감사 기록은 동작 전에 하나의 해시 체인에 기록합니다.
+- **데스크톱 제어**: 캡처와 입력을 별도 프로세스에서 실행합니다. 실제 Mac이나 Windows PC가 필요한 부분은 컴파일만 확인했고 기기에서는 아직 확인하지 않았습니다.
+- **수정**: 작업 공간 상태 뷰가 든 아카이브 복원이 더는 실패하지 않고, 근사 검색이 최신 10,000행보다 많은 기록을 다루며, 띄어쓰기 없는 긴 한국어 때문에 질문이 멈추지 않습니다.
+
 ## [16.0.0] - 2026-12-20
 
 - **Spatial Intelligence Studio 및 3D Blender 5.3.1 파이프라인**: Blender 5.3.1 프로시저럴 PBR `.glb` 7종(`scripts/blender/` -> `frontend/src/assets/spatial/`, 총 588 KiB), `lattice-platform`의 `.glb`/`.gltf` MIME 서빙, `lattice-search`·`lattice-retrieval`의 결정적 3D `graph_layout` 및 `snapshot_id`/`community_index`, `lattice-knowledge`의 트리거 없는 추가형 공간 테이블(`spatial_bookmarks`, `spatial_export_jobs`, 결정적 `graph_revision`)과 `.latticebrain` 백업/복원 연동, `lattice-render::spatial::glb` 순수 Rust glTF 2.0 바이너리 인코더, `lattice-host::gateway::spatial`의 12개 `/api/spatial/*` 엔드포인트 및 SHA-256 TOFU 고정·강제 샌드박스 Blender 5.3.1 `.blend` 내보내기, `lattice-chat::pipeline::spatial`의 실시간 `event: retrieval_edges` SSE 추적을 추가했습니다.

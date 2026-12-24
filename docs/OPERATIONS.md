@@ -13,6 +13,8 @@
 | `~/.ltcai/users.json` | User accounts (scrypt password hashes) |
 | `~/.ltcai/knowledge_graph.sqlite` | Live Brain store — Knowledge Graph nodes/edges/chunks, conversation history, and provenance (`workspace_id`-scoped) |
 | `~/.ltcai/knowledge_graph_blobs/` | Uploaded originals / blob storage |
+| `~/.ltcai/cag.sqlite` | Answers that may be reused for an unchanged question; safe to delete while the host is stopped |
+| `~/.ltcai/backups/pre-upgrade/` | Verified copies of the Brain store taken before an upgrade (newest three) |
 | `~/.ltcai/audit.json` | Audit log (agent executions, user changes, etc.) |
 | `~/.ltcai/chat_history.json` | Legacy conversation history — imported once idempotently into SQLite on first boot, then unused |
 | `~/ltcai-agent/` | Default base path for agent workspaces — isolated per user/tenant/workspace on the server via `IsolatedRootSpec` when authenticated |
@@ -290,6 +292,27 @@ pip install --upgrade ltcai
   `LATTICEAI_AGENT_CONTEXT_CHARS` (default 24,000). Set
   `LATTICEAI_LEGACY_AGENT_LAYOUT=1` to send the previous single sliding
   context; the switch is kept for one release. Set `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1` to try retaining the prior user instruction and clean replies within the transcript budget for the duration of the run. The legacy switch takes precedence.
+
+### 6.9 Brain Store Format 5 and Repair (Unreleased)
+
+- The first start copies the Brain store, verifies the copy, and only then
+  upgrades it. Without room for the copy the host refuses to open the store.
+  Keep free space of at least the size of `knowledge_graph.sqlite`.
+- `ltcai doctor --backups` lists the copies. With the host stopped,
+  `ltcai doctor --restore-upgrade latest` puts the newest one back.
+- `ltcai doctor --repair` lists damaged indexes and changes nothing. With
+  `--apply` it copies the store aside and rebuilds them from the records. It
+  never edits records and refuses to run while the host is up.
+- `LATTICEAI_ANSWER_CACHE=0` turns off the reuse of answers. Reuse is limited
+  to grounded record questions from the same person, workspace, permissions,
+  model, and context, for at most seven days.
+- Plain HTTP to Internet hosts is refused for model providers, MCP servers,
+  and the worker. Use HTTPS; loopback and private-network addresses still work
+  where the setting allows them.
+- Administrative and agent actions wait for their audit record. When the audit
+  queue is full they answer `503` instead of running unrecorded.
+- Background upkeep runs when the computer is quiet and on mains power.
+  Scheduled workflows may start up to about 40 seconds late.
 
 ## 7. Public Server Checklist
 

@@ -126,6 +126,15 @@ fn every_text_is_accepted() {
 }
 
 #[test]
+fn a_long_run_without_spaces_is_still_split_at_its_nouns() {
+    let unknown = "뷁".repeat(20_000);
+    let found = parts(&format!("{unknown}보안정책{unknown}"));
+    assert_eq!(found, [unknown.as_str(), "보안", "정책", unknown.as_str()]);
+    assert_eq!(stem(&format!("{unknown}하였습니다")), unknown);
+    assert_eq!(parts(&"보안정책".repeat(5_000)).len(), 10_000);
+}
+
+#[test]
 fn fillers_carry_no_subject() {
     assert!(is_filler("알려줘") && is_filler("어떻게"));
     assert!(!is_filler("정책"));

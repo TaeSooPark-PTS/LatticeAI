@@ -10,7 +10,7 @@ contact third parties, and those paths are listed below.
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 28 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit` (strictly read-only, zero downloads), and DFlash-2 speculative decoding, and `lattice-harness` owns governed orchestration. Spatial bookmarks (`spatial_bookmarks`), export metadata (`spatial_export_jobs`), and generated `.glb`/`.blend` artifacts remain strictly local to your data directory; opt-in Blender 5.3.1 runs with `--offline-mode` inside a network-denied OS sandbox. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 33 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit` (strictly read-only, zero downloads), and DFlash-2 speculative decoding, and `lattice-harness` owns governed orchestration. Spatial bookmarks (`spatial_bookmarks`), export metadata (`spatial_export_jobs`), and generated `.glb`/`.blend` artifacts remain strictly local to your data directory; opt-in Blender 5.3.1 runs with `--offline-mode` inside a network-denied OS sandbox. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## What Is Stored Locally
 

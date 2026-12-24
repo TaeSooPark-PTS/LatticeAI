@@ -8,7 +8,7 @@ The first milestone lets people verify the program they installed and the conclu
 
 ## Current implementation — 16.0.0
 
-The Rust workspace contains 28 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. For the detailed 16.0.0 3-way consensus architecture and execution ledger, see [`docs/V16_0_0_PLAN.md`](V16_0_0_PLAN.md). Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 33 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. For the detailed 16.0.0 3-way consensus architecture and execution ledger, see [`docs/V16_0_0_PLAN.md`](V16_0_0_PLAN.md). Existing Brain data remains on `KG_DB_FORMAT_VERSION = 5`; stores of format 4 are copied before they are upgraded. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 The dated estimates and source measurements below are historical planning evidence. Current generated OpenAPI and Cargo metadata are authoritative.
 
@@ -31,19 +31,19 @@ Block a candidate on unverifiable artifacts, privacy failures, unapproved change
 
 [Architecture](../ARCHITECTURE.md) and [feature status](../FEATURE_STATUS.md) cover 15.6.0. The [gap roadmap](ROADMAP.md) describes 15.0.0. Its worker count, PDF delegation and port assumptions are historical. Changes in `17526afd`, `b551c24b` and `367f6a36` established isolation, teaching, handoff and inference improvements. Commits `4fc93e3d` and `5605247b` corrected the nightly package selection and moved sidecar filtering inside the job. The 211-file change in `3e57ab42` includes generated bundles, native HWP/HWPX, long inputs, authoring, cloud keys, live roles, neural evaluation support, CLI hydration and desktop fallback. The checked-in OpenAPI document has 484 paths and 532 operations.
 
-The 28 members of `rust/Cargo.toml` declare 113 internal normal dependencies. Tauri and fuzzing have separate builds. The table uses directory names under `rust/`.
+The 33 members of `rust/Cargo.toml` declare 162 internal normal dependencies. Tauri and fuzzing have separate builds. The table uses directory names under `rust/`.
 
 | Responsibility | Members |
 |---|---|
 | Host and lifecycle | `lattice-host` |
 | Foundations | `lattice-base`, `lattice-text`, `lattice-code-grammar` |
-| Identity and policy | `lattice-auth` |
-| Ingest and graph | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge` |
+| Identity and policy | `lattice-auth`, `lattice-egress` |
+| Ingest and graph | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-store-api`, `lattice-graph-store` |
 | Retrieval and knowledge APIs | `lattice-retrieval`, `lattice-search` |
 | Conversation and output | `lattice-chat`, `lattice-render` |
 | Agent and orchestration | `lattice-agent`, `lattice-harness-api`, `lattice-harness` |
 | Engines and capacity | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-sys` |
-| Harness implementations | `lattice-rag`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` |
+| Harness implementations | `lattice-rag`, `lattice-sandbox`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-macos`, `lattice-ipc`, `lattice-ipc-proto` |
 | Product surfaces | `lattice-platform`, `lattice-platform-agent` |
 | Measurement and tooling | `lattice-bench`, `lattice-xtask` |
 
@@ -56,7 +56,7 @@ The layer check reported zero warnings. Its longest source-weighted path runs th
 3. **Run isolation.** In `rust/lattice-platform-agent/src/toolsurface/agents/multi_agent.rs`, bind the 64-entry in-memory registry to verified owner and workspace. Test creation, listing, detail, stop, SSE, membership revocation and eviction of completed runs through the host. Keep active runs cancellable.
 4. **Verifier semantics.** The role adapter can assign Verified for nonempty text and deterministic fallback. Require evidence for each claim and conflict. Distinguish real, simulated, unavailable, cancelled and failed execution. Restrict overrides to test or simulation. Preserve traces and use NeedsReview for missing evidence, Rejected for explicit disproof. Require zero false successes.
 5. **Secrets.** In `rust/lattice-chat/src/cloud/keyref.rs`, verify user-only permissions before writing, serialize updates, rotate references atomically and report cleanup failures. Require consent for file fallback. Prevent key reuse across destination changes. Test redaction, redirects and zero outbound requests for local-only turns.
-6. **CI coverage.** Linux core and runtime nextest lists select all 28 packages. Check the union against Cargo metadata, include doctests and retain the Windows workspace run. Extend sidecar filters to gateway, supervisor, inference, caches and worker contracts. Consolidate both Dependabot workflows under the stricter eligibility policy. Never execute PR code in a privileged merge job.
+6. **CI coverage.** Linux core and runtime nextest lists select all 33 packages. Check the union against Cargo metadata, include doctests and retain the Windows workspace run. Extend sidecar filters to gateway, supervisor, inference, caches and worker contracts. Consolidate both Dependabot workflows under the stricter eligibility policy. Never execute PR code in a privileged merge job.
 
 ## 4. M1 runtime and release controls
 

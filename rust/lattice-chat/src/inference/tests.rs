@@ -411,6 +411,23 @@ fn engines_follow_the_configured_provider() {
 
 #[tokio::test]
 async fn chat_turns_name_the_slot_that_their_own_scope_filled() {
+    use lattice_base::runtime::epoch::ScopedKey;
+
+    let used = loop {
+        let undisturbed = ScopedKey::new("chat-slots", &["other tests of this process"]);
+        let used = turns_of_ann_ann_and_bob().await;
+        if undisturbed.is_current() {
+            break used;
+        }
+    };
+    assert_eq!(used[0]["cache_prompt"], false);
+    assert_eq!(used[1]["cache_prompt"], true);
+    assert_eq!(used[1]["id_slot"], used[0]["id_slot"]);
+    assert_eq!(used[2]["cache_prompt"], false);
+    assert_ne!(used[2]["id_slot"], used[0]["id_slot"]);
+}
+
+async fn turns_of_ann_ann_and_bob() -> Vec<serde_json::Value> {
     use lattice_base::resource::kv::{EngineIdentity, ServerSlots, SlotState};
 
     let (base, seen) = recording_server(Reply::Sse(vec!["ok".into()])).await;
@@ -430,15 +447,8 @@ async fn chat_turns_name_the_slot_that_their_own_scope_filled() {
             tokio::task::yield_now().await;
         }
     }
-    let used: Vec<serde_json::Value> = seen
-        .lock()
-        .unwrap()
-        .iter()
+    let used = seen.lock().unwrap();
+    used.iter()
         .map(|(_, body)| serde_json::from_str(body).unwrap())
-        .collect();
-    assert_eq!(used[0]["cache_prompt"], false);
-    assert_eq!(used[1]["cache_prompt"], true);
-    assert_eq!(used[1]["id_slot"], used[0]["id_slot"]);
-    assert_eq!(used[2]["cache_prompt"], false);
-    assert_ne!(used[2]["id_slot"], used[0]["id_slot"]);
+        .collect()
 }
