@@ -1,0 +1,8 @@
+[package]
+name="flamegraph-diff"
+version="16.1.0"
+edition="2021"
+publish=false
+[workspace]
+[dependencies]
+prost="0.14"
