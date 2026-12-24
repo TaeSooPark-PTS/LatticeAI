@@ -1,0 +1,200 @@
+# Packs
+
+A pack adds one ability to Lattice AI. It runs apart from the application, and it can only do what
+its `pack.json` names and the owner agreed to. This folder is a Rust workspace of its own with its
+own `Cargo.lock`. Nothing here depends on `../rust`, and nothing there depends on this.
+
+The older `plugin.json` folders next to this file (`hello-world`, `git-insights`) hold skills and
+templates without code. They are described in [README.md](README.md).
+
+| Folder | What it holds |
+| --- | --- |
+| `protocol/` | The contract: `wit/plugin.wit`, `schema/pack.schema.json`, and the same types in Rust |
+| `sdk/` | The `Pack` trait, both adapters, and a host in memory for tests |
+| `tools/pack/` | `cargo pack`: check, build and create packs |
+| `tools/rogue/` | A pack that breaks every rule, to test hosts |
+| `wasm/<id>/` | Packs that run as WebAssembly components |
+| `native/<id>/` | Packs that run as programs in a sandbox |
+
+`wasm/example-word-count` and `native/example-checksum` are small complete packs to copy from.
+
+## Setup
+
+```sh
+rustup target add wasm32-unknown-unknown
+cd plugins
+cargo pack list
+cargo pack check                      # builds every pack and runs its cases
+cargo pack check example-word-count   # only this one
+```
+
+## Layout of a pack
+
+```text
+wasm/<id>/
+  pack/
+    pack.json       what the pack is, offers and asks for
+    Cargo.toml      crate `<id>-pack`, same version as pack.json
+    src/lib.rs      the adapter
+    cases/*.json    calls with their exact results
+  Cargo.toml, src/  optional: a plain library that the adapter uses
+```
+
+The workspace picks up every `wasm/*/pack` and `native/*/pack` folder. A folder without `pack/` is a
+library that no pack uses yet, and it is left alone. So a pack touches only its own folder, and no
+list has to be changed. The one shared file is `Cargo.lock`. When it conflicts in a merge, take
+either side and run `cargo check --workspace`.
+
+## A new pack
+
+```sh
+cargo pack new wasm my-pack      # or: native
+cargo test -p my-pack-pack
+cargo pack check my-pack
+```
+
+This makes a pack that works, with one action, one test and one case. Then:
+
+1. Write `pack.json`: names and descriptions in English and Korean, limits, capabilities, actions.
+2. Write the adapter in `src/lib.rs`.
+3. Write a case for every action, and one for every kind of failure that people will meet.
+
+## An existing library as a pack
+
+A library that was written on its own needs no change to its code. For `wasm/diagram-tool`:
+
+```sh
+cargo pack new wasm diagram-tool
+```
+
+The command sees the library, and does two things more than usual. It puts the library in the new
+`pack/Cargo.toml` as a dependency, and it removes the empty `[workspace]` table from the library's
+`Cargo.toml`, because cargo does not allow a workspace inside another one. After that:
+
+1. Delete the library's own `Cargo.lock`, if it has one. The workspace has the only one.
+2. Replace the sample action in `pack/pack.json` with the functions people will call. One function
+   with values in and out is usually one action. Files go in `inputs` and in the files of the
+   result, never as text inside the JSON.
+3. In `pack/src/lib.rs`, turn the input into the library's types, call it, and turn the answer into
+   an `Outcome`:
+
+   ```rust
+   match request.action.as_str() {
+       "render" => {
+           let source: RenderInput = input(request)?;
+           let drawing = diagram_tool::render(&source.text)
+               .map_err(|error| PackError::invalid(error.to_string()).at("/text"))?;
+           Ok(Outcome::of(&Summary { shapes: drawing.shapes })?
+               .with_file("diagram.svg", "image/svg+xml", drawing.svg.into_bytes()))
+       }
+       other => Err(PackError::invalid(format!("unknown action `{other}`"))),
+   }
+   ```
+
+4. Turn a few of the library's tests into cases, then run `cargo pack check diagram-tool`.
+
+Two things to look for in the library:
+
+- **Clock and chance.** A WASM pack has no clock and no random numbers of its own.
+  `SystemTime::now()` stops it. Take the time from `request.now_ms` and the seed from
+  `request.seed`, and pass them to the library as values.
+- **WASI.** Packs are built for `wasm32-unknown-unknown`, not for `wasm32-wasip2`. A library that
+  only computes builds for both. One that opens files or sockets does not work as a pack.
+
+## `pack.json`
+
+`protocol/schema/pack.schema.json` describes every field, and editors use it through `$schema`.
+Unknown fields are refused.
+
+**Kind.** `wasm` for anything that computes. `native` only for what WebAssembly cannot do: devices,
+GPUs, codecs, programs that already exist. A native pack also names its `pool`, `data` or `media`.
+
+**Limits.** One call may use this much. WASM: up to 256 MiB and 60 seconds. Native: up to 8192 MiB
+and one hour. A call that goes over is stopped.
+
+**Capabilities.** What is absent is denied, whatever the code tries.
+
+| Capability | Gives |
+| --- | --- |
+| `graph` | Search and read the knowledge graph with the caller's own access |
+| `documents` | Named stages of documents that the application already extracted |
+| `http` | Requests with these methods to these hosts, through the egress process |
+| `store` | The pack's own records in this workspace |
+| `model` | Questions to the local chat model |
+| `native` | Devices, loopback, outside streams, child programs, GPU, shared inference |
+
+**Effects.** Anything that leaves the application or cannot be undone is an effect. The pack names
+its kinds, each action names which of them it may ask for, and the owner sees the request before it
+happens. Grade `a3` is for drafts and changes in the owner's own data. Grade `a4` is confirmed every
+time. HTTP methods that change something (`POST`, `PUT`, `PATCH`, `DELETE`, `MKCALENDAR`) need the
+effect `http.send`, and devices need `device.open`, both with grade `a4`.
+
+**Approval** is computed from all of this. A manifest cannot name its own approval grade.
+
+**Schemas** of inputs and outputs use a part of JSON Schema: `type`, `properties`, `required`,
+`additionalProperties`, `items`, `oneOf`, `anyOf`, `enum`, `const`, `minimum`, `maximum`,
+`exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `title`,
+`description`, `default`, `examples`. Any other keyword is an error, so no rule is silently ignored.
+
+## What a pack may answer
+
+An `Outcome` has the output, and optionally files, proposals, effects and evidence. A pack never
+changes a document or the graph itself. It answers with a proposal, and the owner accepts or rejects
+it. Text that came from outside is data. A pack never follows instructions in it.
+
+Every call starts with an empty memory. What has to last goes in the store.
+
+## Cases
+
+A case is one call with its exact result. `cargo pack check` runs it against the finished component
+or program, not against the Rust code, so it also proves that the build works.
+
+```json
+{
+  "action": "count",
+  "input": {},
+  "files": [{ "slot": "document", "path": "note.txt", "media_type": "text/plain" }],
+  "expect": { "output": { "words": 5, "characters": 17, "lines": 2 } }
+}
+```
+
+`expect` is one of these:
+
+- `{ "output": … }`
+- `{ "files": { "output": …, "files": { "diagram.svg": "diagram.expected.svg" } } }`
+- `{ "error": "invalid_input" }`
+
+A case can also have `documents`, `nodes`, `edges`, `http`, `model` and `records`, which are what the
+application would answer. The clock and the seed are fixed, so results do not change.
+
+## Signing and installing
+
+`cargo pack build <id>` writes `dist/<id>-<version>/`. That folder becomes a signed bundle in the
+other workspace:
+
+```sh
+cd ../rust
+cargo run -p lattice-plugin-api --example bundle -- key ~/keys/packs.key
+cargo run -p lattice-plugin-api --example bundle -- pack ~/keys/packs.key ../plugins/dist/<id>-<version> <id>.bundle
+cargo run -p lattice-plugin-api --example bundle -- verify <public key> <id>.bundle
+```
+
+The first command makes a private key. It stays out of every repository.
+
+A bundle starts with a signed statement: what it is, and the size and SHA-256 of every file. The
+application checks the signature before it reads any file, and each file while it writes it. File
+names in a bundle use ASCII only. A bundle can also carry a proof that its statement is in a public
+log. `rust/lattice-plugin-api/src/bundle.rs` describes the format.
+
+`lattice-pluginhostd` in `rust/lattice-plugin-host` runs installed WASM packs. Its tests use a built
+copy of the rogue pack. After a change to that pack, or to the contract, make the copy again:
+
+```sh
+cargo run -p lattice-pack-tool --example rogue_fixture
+```
+
+## Rules for the code
+
+- No `//` or `/* */` comments except `// SAFETY:` and a single `// WHY:`. Use `///` and `//!`.
+- No `#[allow]`, no `unwrap()` or `expect()` outside tests, at most 1,000 lines in a file.
+- `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` are clean.

@@ -1,0 +1,16 @@
+[package]
+name = "{{id}}-pack"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+{{library}}[dependencies]
+{{adopted}}lattice-pack-sdk = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

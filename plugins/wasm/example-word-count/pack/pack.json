@@ -1,0 +1,42 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "example-word-count",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": { "major": 3, "minor": 0 },
+  "name": { "en": "Word count example", "ko": "단어 수 세기 예시" },
+  "description": {
+    "en": "Counts words, characters and lines of a text or a text file. Shows how a WASM pack is made.",
+    "ko": "글이나 텍스트 파일의 단어, 글자, 줄 수를 셉니다. WASM 팩을 만드는 방법을 보여 주는 예시입니다."
+  },
+  "license": "MIT",
+  "example": true,
+  "limits": { "memory_mib": 16, "timeout_ms": 2000, "output_mib": 1 },
+  "actions": [
+    {
+      "name": "count",
+      "title": { "en": "Count words", "ko": "단어 수 세기" },
+      "description": {
+        "en": "Counts the text in `text`, or the file in the slot `document` when `text` is absent.",
+        "ko": "`text`의 글을 세고, `text`가 없으면 `document`에 넣은 파일을 셉니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": { "text": { "type": "string", "maxLength": 1000000 } },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "words": { "type": "integer", "minimum": 0 },
+          "characters": { "type": "integer", "minimum": 0 },
+          "lines": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["words", "characters", "lines"],
+        "additionalProperties": false
+      },
+      "inputs": [{ "slot": "document", "media_types": ["text/*"] }]
+    }
+  ]
+}

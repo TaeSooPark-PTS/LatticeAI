@@ -65,6 +65,39 @@
         "wasmtime*",
         "z3-sys"
       ]
+    },
+    {
+      "package": "lattice-plugin-api",
+      "reason": "the host links this contract, so no engine and no other part of the product comes with it",
+      "forbid": [
+        "cranelift*",
+        "lattice-*",
+        "reqwest",
+        "tokio",
+        "wasmtime*"
+      ]
+    },
+    {
+      "package": "lattice-plugin-host",
+      "reason": "the process that runs packs has no network, no storage and none of the user's data",
+      "forbid": [
+        "h2",
+        "hyper*",
+        "lattice-base",
+        "lattice-egress",
+        "lattice-graph-store",
+        "lattice-knowledge",
+        "libsqlite3-sys",
+        "native-tls",
+        "openssl*",
+        "reqwest",
+        "rusqlite",
+        "rustls",
+        "tokio",
+        "ureq",
+        "wasi-common",
+        "wasmtime-wasi*"
+      ]
     }
   ],
   "ceilings": [
