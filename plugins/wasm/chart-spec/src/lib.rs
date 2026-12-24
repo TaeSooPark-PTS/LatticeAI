@@ -92,3 +92,90 @@ fn marks() {
         assert_eq!(v["mark"], m)
     }
 }
+
+pub fn render(points: &[Point], mark: &str) -> Option<(Value, String, Vec<u8>)> {
+    if !matches!(mark, "bar" | "line" | "point") || points.len() > 400 {
+        return None;
+    }
+    let spec = vega(points, mark)?;
+    let w = points.len() * 72 + 100;
+    let mut pixels = vec![255; w * 260 * 3];
+    let mut dot = |x: usize, y: usize, color: [u8; 3]| {
+        let at = (y * w + x) * 3;
+        pixels[at..at + 3].copy_from_slice(&color)
+    };
+    let black = [20, 30, 40];
+    let teal = [0, 128, 128];
+    let max = points.iter().map(|p| p.value.abs()).fold(1., f64::max);
+    let mut svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="260"><path d="M64 20V220 M64 120H{w}" stroke="black"/>"#
+    );
+    for x in 64..w {
+        dot(x, 120, black)
+    }
+    for y in 20..=220 {
+        dot(64, y, black)
+    }
+    for i in 0..=4 {
+        let y = i * 50 + 20;
+        for x in 58..64 {
+            dot(x, y, black)
+        }
+        let tick = max * (1. - i as f64 / 2.);
+        svg.push_str(&format!(r#"<path d="M58 {y}h6" stroke="black"/><text x="55" y="{y}" text-anchor="end">{tick:.2}</text>"#))
+    }
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let mut last = None;
+    for (i, p) in points.iter().enumerate() {
+        let x = 100 + i * 72;
+        let y = (120. - p.value / max * 100.).round() as usize;
+        svg.push_str(&format!(r#"<g fill="teal"><title>{}</title><text x="{x}" y="245" text-anchor="middle">{}</text>"#,escape(p.evidence),escape(p.label)));
+        if mark == "bar" {
+            let left = x - 18;
+            let top = y.min(120);
+            let h = y.abs_diff(120);
+            svg.push_str(&format!(
+                r#"<rect x="{left}" y="{top}" width="36" height="{h}"/>"#
+            ));
+            for a in left..left + 36 {
+                for b in top..top + h {
+                    dot(a, b, teal)
+                }
+            }
+        } else {
+            if let Some(prev) = last.filter(|_| mark == "line") {
+                let from = x - 72;
+                svg.push_str(&format!(
+                    r#"<path d="M{from} {prev}L{x} {y}" stroke="teal"/>"#
+                ));
+                for n in 0..=216 {
+                    dot(from + n / 3, (prev * (216 - n) + y * n) / 216, teal)
+                }
+            }
+            svg.push_str(&format!(r#"<circle cx="{x}" cy="{y}" r="4"/>"#));
+            for a in x - 4..=x + 4 {
+                for b in y - 4..=y + 4 {
+                    if a.abs_diff(x).pow(2) + b.abs_diff(y).pow(2) <= 16 {
+                        dot(a, b, teal)
+                    }
+                }
+            }
+            last = Some(y);
+        }
+        svg.push_str("</g>")
+    }
+    svg.push_str("</svg>");
+    let mut png = vec![];
+    let mut encoder = png::Encoder::new(&mut png, w as u32, 260);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder
+        .write_header()
+        .ok()?
+        .write_image_data(&pixels)
+        .ok()?;
+    Some((spec, svg, png))
+}

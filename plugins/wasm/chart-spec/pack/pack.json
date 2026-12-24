@@ -22,7 +22,11 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "documents": [
+      "tables"
+    ]
+  },
   "actions": [
     {
       "name": "vega",
@@ -77,6 +81,50 @@
                 "type": "object"
               }
             }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "render",
+      "title": {
+        "en": "Export chart SVG and PNG",
+        "ko": "차트 SVG 및 PNG 내보내기"
+      },
+      "description": {
+        "en": "Export chart SVG and PNG",
+        "ko": "차트 SVG 및 PNG 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "mark": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array"
+          },
+          "document": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mark"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [
