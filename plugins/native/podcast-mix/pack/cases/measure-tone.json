@@ -1,0 +1,21 @@
+{
+  "action": "measure",
+  "input": {},
+  "files": [
+    {
+      "slot": "audio",
+      "path": "tone.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "output": {
+      "duration_ms": 2000,
+      "loudness_range_lu": 0.0,
+      "lufs": -22.99,
+      "momentary_max_lufs": -22.99,
+      "short_term_max_lufs": -22.99,
+      "true_peak_db": -22.95
+    }
+  }
+}
