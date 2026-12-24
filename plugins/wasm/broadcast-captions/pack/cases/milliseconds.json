@@ -1,0 +1,40 @@
+{
+  "action": "export",
+  "input": {
+    "format": "srt",
+    "tracks": {
+      "ko": [
+        {
+          "start_ms": 1,
+          "end_ms": 1001,
+          "text": "<i>A</i>"
+        }
+      ]
+    },
+    "width": 32,
+    "cps": 4,
+    "rate": [
+      24,
+      1
+    ]
+  },
+  "expect": {
+    "files": {
+      "output": {
+        "result": {
+          "ko": 1
+        },
+        "warnings": [
+          {
+            "language": "ko",
+            "index": 0,
+            "reason": "CPS"
+          }
+        ]
+      },
+      "files": {
+        "ko.srt": "tag.srt"
+      }
+    }
+  }
+}

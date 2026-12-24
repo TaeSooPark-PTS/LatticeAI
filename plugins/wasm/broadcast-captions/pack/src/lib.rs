@@ -96,10 +96,31 @@ impl Pack for BroadcastCaptions {
                     continue;
                 };
                 let mut cues = vec![];
+                let millis = rows.iter().any(|r| r.get("start_ms").is_some());
+                let frame_rate = rate;
+                let rate = if millis { (1000, 1) } else { rate };
                 for (index, row) in rows.iter().enumerate() {
+                    let time = |key: &str| {
+                        if let Some(ms) = row[format!("{key}_ms")].as_u64() {
+                            return Some(ms);
+                        }
+                        let frame = row[format!("{key}_frame")].as_u64()?;
+                        if !millis {
+                            return Some(frame);
+                        }
+                        let (n, d) = frame_rate;
+                        if n == 0 || d == 0 {
+                            return None;
+                        }
+                        u64::try_from(
+                            (u128::from(frame) * 1000 * u128::from(d) + u128::from(n) / 2)
+                                / u128::from(n),
+                        )
+                        .ok()
+                    };
                     let cue = lib::Cue {
-                        start_frame: row["start_frame"].as_u64().unwrap_or(u64::MAX),
-                        end_frame: row["end_frame"].as_u64().unwrap_or_default(),
+                        start_frame: time("start").unwrap_or(u64::MAX),
+                        end_frame: time("end").unwrap_or_default(),
                         text: row["text"].as_str().unwrap_or_default(),
                     };
                     match lib::export(std::slice::from_ref(&cue), rate, width, cps, vtt) {

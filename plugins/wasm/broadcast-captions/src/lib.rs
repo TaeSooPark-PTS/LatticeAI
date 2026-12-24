@@ -67,8 +67,8 @@ pub fn export(
         let body = lines
             .join("\n")
             .replace('&', if vtt { "&amp;" } else { "&" })
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
+            .replace('<', if vtt { "&lt;" } else { "<" })
+            .replace('>', if vtt { "&gt;" } else { ">" });
         out.push_str(&format!(
             "{}\n{} --> {}\n{}\n\n",
             i + 1,
