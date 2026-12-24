@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
+use lattice_base::embeddings::{hash_to_index, tokenize};
 use lattice_base::pytext::round6;
-use lattice_knowledge::embeddings::{hash_to_index, tokenize};
-use lattice_knowledge::LocalEmbeddingModel;
 use serde_json::Value;
 
 fn golden(name: &str) -> Value {
@@ -101,5 +101,9 @@ fn round6_matches_cpython_on_the_pinned_values() {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    use std::fmt::Write;
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
 }

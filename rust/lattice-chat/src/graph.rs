@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::read::read_tables;
 use lattice_search::hybrid::HybridOptions;
 use lattice_search::shape::{context_quality_signal, multimodal_signal};

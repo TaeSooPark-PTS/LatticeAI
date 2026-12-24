@@ -5,12 +5,13 @@ use std::sync::{Arc, Mutex};
 use lattice_base::runtime::lock;
 use lattice_computer::ControlClient;
 use lattice_harness_api::security::{AuditSink, IpcHandler, PolicyEngine, ProcessRole};
-use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle, JsonlAuditSink};
+use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle};
 use lattice_ipc_proto::current_uid;
 use lattice_ipc_proto::{socket_path, IpcGuard, RouteTable, UidPeerAuthenticator, SOCKET_DIR_MODE};
 
 use crate::gateway::harness::retrieval_models::RetrievalModels;
 
+use super::chain_audit::ChainAudit;
 use super::role_handlers::{
     ComputerRoleHandler, RagMemoryRoleHandler, SandboxRoleHandler, COMPUTER_METHODS,
     RAG_MEMORY_METHODS, SANDBOX_METHODS,
@@ -21,8 +22,6 @@ pub const HARNESS_ROLES: [ProcessRole; 3] = [
     ProcessRole::CodeSandboxWorker,
     ProcessRole::ComputerUseAgent,
 ];
-
-pub const AUDIT_DIR: &str = "audit";
 
 /// Methods that change the machine. They are refused when their audit event cannot be stored.
 pub const RECORDED_METHODS: [&str; 3] = ["sandbox.exec", "patch.apply", "computer.step"];
@@ -134,11 +133,7 @@ impl RoleServers {
             failures.push(format!("socket directory: {error}"));
             return failures;
         }
-        let audit: Option<Arc<dyn AuditSink>> =
-            JsonlAuditSink::open(&self.data_dir.join(AUDIT_DIR))
-                .map(|sink| Arc::new(sink) as Arc<dyn AuditSink>)
-                .map_err(|error| failures.push(format!("audit sink: {error}")))
-                .ok();
+        let audit: Arc<dyn AuditSink> = Arc::new(ChainAudit::new(&self.data_dir));
         let mut handles = self.handles.lock().await;
         for role in HARNESS_ROLES {
             if handles.get(&role).is_some_and(IpcServerHandle::is_running) {
@@ -153,15 +148,13 @@ impl RoleServers {
                 Arc::clone(&self.policy),
                 routes_for(role),
             ));
-            let mut server = IpcServer::new(
+            let server = IpcServer::new(
                 IpcServerConfig::new(&self.data_dir, role),
                 guard,
                 self.authenticator.clone(),
                 handler,
-            );
-            if let Some(audit) = &audit {
-                server = server.with_audit(Arc::clone(audit));
-            }
+            )
+            .with_audit(Arc::clone(&audit));
             match server.start().await {
                 Ok(handle) => {
                     lock(&self.errors).remove(&role);

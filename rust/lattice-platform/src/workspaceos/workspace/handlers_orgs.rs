@@ -8,7 +8,7 @@ use super::super::http::{detail, email_of, map_store, ok, user};
 use super::super::reqbody::{self, field, Kind};
 use super::super::routes::WorkspaceState;
 use super::super::store::StoreError;
-use super::audit;
+use super::{audit, begin};
 
 const CREATE: &[reqbody::Field] = &[
     field("name", Kind::RequiredStr),
@@ -176,6 +176,13 @@ pub async fn org_archive(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    let fields = [
+        ("user_email", json!(identity.email)),
+        ("workspace_id", json!(workspace_id)),
+    ];
+    if let Err(refusal) = begin(&state, &headers, "workspace_archived", &fields) {
+        return refusal;
+    }
     match state
         .resolver()
         .archive_workspace(&workspace_id, email_of(&identity))
@@ -184,14 +191,7 @@ pub async fn org_archive(
             if let Some(hook) = &state.on_workspace_archived {
                 hook(&workspace_id);
             }
-            audit(
-                &state,
-                "workspace_archived",
-                &[
-                    ("user_email", json!(identity.email)),
-                    ("workspace_id", json!(workspace_id)),
-                ],
-            );
+            audit(&state, "workspace_archived", &fields);
             ok(&json!({"workspace": workspace}))
         }
         Err(error) => map_store(error, "Workspace not found"),
@@ -212,6 +212,15 @@ pub async fn org_add_member(
         Ok(parsed) => parsed,
         Err(refusal) => return refusal,
     };
+    let fields = [
+        ("user_email", json!(identity.email)),
+        ("workspace_id", json!(workspace_id)),
+        ("member", json!(parsed.str("user_id"))),
+        ("role", json!(parsed.str("role"))),
+    ];
+    if let Err(refusal) = begin(&state, &headers, "workspace_member_added", &fields) {
+        return refusal;
+    }
     match state.resolver().add_member(
         &workspace_id,
         parsed.str("user_id"),
@@ -219,16 +228,7 @@ pub async fn org_add_member(
         email_of(&identity),
     ) {
         Ok(workspace) => {
-            audit(
-                &state,
-                "workspace_member_added",
-                &[
-                    ("user_email", json!(identity.email)),
-                    ("workspace_id", json!(workspace_id)),
-                    ("member", json!(parsed.str("user_id"))),
-                    ("role", json!(parsed.str("role"))),
-                ],
-            );
+            audit(&state, "workspace_member_added", &fields);
             ok(&json!({"workspace": workspace}))
         }
         Err(error) => map_store(error, "Workspace not found"),
@@ -249,6 +249,15 @@ pub async fn org_update_member(
         Ok(parsed) => parsed,
         Err(refusal) => return refusal,
     };
+    let fields = [
+        ("user_email", json!(identity.email)),
+        ("workspace_id", json!(workspace_id)),
+        ("member", json!(user_id)),
+        ("role", json!(parsed.str("role"))),
+    ];
+    if let Err(refusal) = begin(&state, &headers, "workspace_member_role_updated", &fields) {
+        return refusal;
+    }
     match state.resolver().update_member_role(
         &workspace_id,
         &user_id,
@@ -256,16 +265,7 @@ pub async fn org_update_member(
         email_of(&identity),
     ) {
         Ok(workspace) => {
-            audit(
-                &state,
-                "workspace_member_role_updated",
-                &[
-                    ("user_email", json!(identity.email)),
-                    ("workspace_id", json!(workspace_id)),
-                    ("member", json!(user_id)),
-                    ("role", json!(parsed.str("role"))),
-                ],
-            );
+            audit(&state, "workspace_member_role_updated", &fields);
             ok(&json!({"workspace": workspace}))
         }
         Err(error) => map_store(error, "Not found"),
@@ -281,20 +281,20 @@ pub async fn org_remove_member(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    let fields = [
+        ("user_email", json!(identity.email)),
+        ("workspace_id", json!(workspace_id)),
+        ("member", json!(user_id)),
+    ];
+    if let Err(refusal) = begin(&state, &headers, "workspace_member_removed", &fields) {
+        return refusal;
+    }
     match state
         .resolver()
         .remove_member(&workspace_id, &user_id, email_of(&identity))
     {
         Ok(workspace) => {
-            audit(
-                &state,
-                "workspace_member_removed",
-                &[
-                    ("user_email", json!(identity.email)),
-                    ("workspace_id", json!(workspace_id)),
-                    ("member", json!(user_id)),
-                ],
-            );
+            audit(&state, "workspace_member_removed", &fields);
             ok(&json!({"workspace": workspace}))
         }
         Err(error) => map_store(error, "Not found"),

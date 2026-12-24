@@ -5,9 +5,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lattice_base::store::CoreError;
 use lattice_base::store::{open_read_only, Store};
+use lattice_egress::Client;
 use lattice_knowledge::graph_write::types::IngestContentRequest;
 use lattice_knowledge::graph_write::GraphWriter;
-use reqwest::Client;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
@@ -371,13 +371,13 @@ async fn post_json(
 ) -> Result<Value, String> {
     let request = client
         .post(url)
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header(lattice_egress::header::CONTENT_TYPE, "application/json")
         .timeout(config.request_timeout)
         .body(body);
     read_json(request, url).await
 }
 
-async fn read_json(request: reqwest::RequestBuilder, what: &str) -> Result<Value, String> {
+async fn read_json(request: lattice_egress::RequestBuilder, what: &str) -> Result<Value, String> {
     let response = request
         .send()
         .await

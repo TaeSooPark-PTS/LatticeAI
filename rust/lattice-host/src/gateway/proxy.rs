@@ -45,7 +45,7 @@ pub async fn proxy_handler(State(state): State<Arc<GatewayState>>, request: Requ
             None
         }
         BodyPlan::Buffer(limit) => match axum::body::to_bytes(body, limit.max(1)).await {
-            Ok(bytes) => Some(reqwest::Body::from(bytes)),
+            Ok(bytes) => Some(lattice_egress::Body::from(bytes)),
             Err(err) => {
                 return (
                     StatusCode::BAD_REQUEST,
@@ -59,12 +59,14 @@ pub async fn proxy_handler(State(state): State<Arc<GatewayState>>, request: Requ
         },
         BodyPlan::Stream => {
             headers.remove(CONTENT_LENGTH);
-            Some(reqwest::Body::wrap_stream(body.into_data_stream()))
+            Some(lattice_egress::Body::wrap_stream(body.into_data_stream()))
         }
     };
 
     let mut request = state
         .proxy_client()
+        .clone()
+        .for_origin(&origin)
         .request(parts.method, url)
         .headers(headers);
     if let Some(body) = upstream_body {

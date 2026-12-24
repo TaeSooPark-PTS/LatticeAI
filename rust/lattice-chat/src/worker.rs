@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_base::chat_layout::{compose_turn, turn_system, HistoryMessage, TURN_CONTEXT_LAYOUT};
-use lattice_base::inference::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
-use lattice_base::inference::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
+use lattice_egress::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
+use lattice_egress::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use lattice_harness_api::model::TaskClass;
 use serde_json::{json, Value};
 
@@ -133,7 +133,7 @@ fn build_local_llm(
     timeout: Duration,
 ) -> Result<LocalLlm, WorkerSeamError> {
     let mut endpoint =
-        reqwest::Url::parse(url).map_err(|_| native_error(TransportError::Endpoint))?;
+        lattice_egress::Url::parse(url).map_err(|_| native_error(TransportError::Endpoint))?;
     match endpoint.host_str() {
         Some("localhost") => endpoint
             .set_host(Some("127.0.0.1"))
@@ -200,7 +200,7 @@ impl ChatWorker {
         })
     }
 
-    pub fn with_client(client: reqwest::Client, origin: impl AsRef<str>) -> Self {
+    pub fn with_client(client: lattice_egress::Client, origin: impl AsRef<str>) -> Self {
         Self {
             client: WorkerSeamClient::with_client(client, origin),
             inference: None,

@@ -1,7 +1,7 @@
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
-use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_egress::text_models::{TextModels, TextPurpose};
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::types::{ChunkPiece, SuppliedVector};
-use lattice_knowledge::text_models::{TextModels, TextPurpose};
 use serde_json::{json, Map, Value};
 
 pub(crate) use lattice_knowledge::extract::{ExtractKind, Extractor};

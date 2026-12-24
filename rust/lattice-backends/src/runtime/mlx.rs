@@ -14,7 +14,7 @@ pub type OriginProbe = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct MlxClient {
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     origin: OriginProbe,
     token: Arc<str>,
 }
@@ -77,7 +77,11 @@ pub const MLX_OFF: &str =
     "The MLX engine is off. Turn it on in System → Engines, then load the model again.";
 
 impl MlxClient {
-    pub fn new(client: reqwest::Client, origin: OriginProbe, token: impl Into<Arc<str>>) -> Self {
+    pub fn new(
+        client: lattice_egress::Client,
+        origin: OriginProbe,
+        token: impl Into<Arc<str>>,
+    ) -> Self {
         Self {
             client,
             origin,
@@ -94,7 +98,7 @@ impl MlxClient {
         path: &str,
         body: &Value,
         timeout: Duration,
-    ) -> Result<reqwest::RequestBuilder, String> {
+    ) -> Result<lattice_egress::RequestBuilder, String> {
         let origin = (self.origin)().ok_or_else(|| MLX_OFF.to_string())?;
         Ok(self
             .client
@@ -366,7 +370,15 @@ mod tests {
     async fn the_client_speaks_the_worker_contract_with_its_token() {
         let origin = serve().await;
         let probe: OriginProbe = Arc::new(move || Some(origin.clone()));
-        let client = MlxClient::new(reqwest::Client::new(), Arc::clone(&probe), "secret");
+        let client = MlxClient::new(
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+            Arc::clone(&probe),
+            "secret",
+        );
         assert_eq!(
             client.load("m", "/models/m", None).await.expect("load"),
             "mlx_lm"
@@ -385,7 +397,15 @@ mod tests {
             client.sysinfo().await.expect("sysinfo")["mlx_available"],
             true
         );
-        let wrong = MlxClient::new(reqwest::Client::new(), probe, "wrong");
+        let wrong = MlxClient::new(
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+            probe,
+            "wrong",
+        );
         assert_eq!(
             wrong.load("m", "/p", None).await.expect_err("token"),
             "bad token"
@@ -394,7 +414,15 @@ mod tests {
 
     #[tokio::test]
     async fn an_off_engine_is_reported_before_any_request() {
-        let client = MlxClient::new(reqwest::Client::new(), Arc::new(|| None), "t");
+        let client = MlxClient::new(
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+            Arc::new(|| None),
+            "t",
+        );
         assert!(!client.available());
         assert_eq!(client.generate(&prompt()).await.expect_err("off"), MLX_OFF);
         assert!(client.unload("m").await.is_ok());

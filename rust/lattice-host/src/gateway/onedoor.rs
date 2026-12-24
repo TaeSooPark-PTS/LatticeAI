@@ -4,8 +4,8 @@ use std::sync::Arc;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
@@ -19,7 +19,7 @@ use lattice_platform::workspaceos::workspace::{WorkspaceDeps, WorkspaceService, 
 use super::harness::retrieval_models::{self, RetrievalModels};
 use super::pointer::NativePointer;
 use super::GatewayError;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::text_models::TextModels;
 
 pub const BLOB_DIR: &str = lattice_base::store::tables::state_files::KNOWLEDGE_GRAPH_BLOBS;
 
@@ -31,7 +31,7 @@ pub struct OneDoorState {
     pub graph: GraphWriter,
     pub auth: Arc<AuthState>,
     pub seam: WorkerSeamClient,
-    pub client: reqwest::Client,
+    pub client: lattice_egress::Client,
     pub data_dir: PathBuf,
     pub agent_root: PathBuf,
     pub workspace: Workspace,
@@ -55,7 +55,7 @@ pub struct OneDoorState {
 impl OneDoorState {
     pub fn open(
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
         bind: Option<std::net::IpAddr>,
@@ -79,7 +79,7 @@ impl OneDoorState {
     pub fn open_with_config(
         config: RuntimeConfig,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
     ) -> Result<Self, GatewayError> {
@@ -96,7 +96,7 @@ impl OneDoorState {
     pub fn open_with_auth(
         config: RuntimeConfig,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
         auth_config: AuthConfig,
@@ -157,6 +157,10 @@ impl OneDoorState {
                 }
             }));
 
+        graph
+            .store()
+            .with_read_conn(lattice_knowledge::serve_lineage)
+            .map_err(|e| GatewayError::State(e.to_string()))?;
         lattice_search::bm25::changes::install(&graph)
             .map_err(|e| GatewayError::State(e.to_string()))?;
         graph

@@ -26,6 +26,7 @@ use lattice_control_core::protocol::{Greeting, NetworkIsolation, CONTROL_PROTOCO
 use lattice_control_core::target::WindowAtPoint;
 use lattice_control_core::AtomicKillSwitch;
 use lattice_control_core::{DesktopPort, HostClass, ProcessIdentity};
+use tokio::task::JoinSet;
 
 fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -510,6 +511,7 @@ pub struct ScriptedControl {
     pub guard: Arc<NearbyGuard>,
     pub session: Arc<ControlSession>,
     pub isolation: Option<NetworkIsolation>,
+    serving: Serving,
 }
 
 impl ScriptedControl {
@@ -536,6 +538,7 @@ impl ScriptedControl {
             guard,
             session,
             isolation: Some(NetworkIsolation::EmptyNetworkNamespace),
+            serving: Serving::default(),
         })
     }
 
@@ -544,15 +547,19 @@ impl ScriptedControl {
             Nearby {
                 session: self.session.clone(),
                 isolation: self.isolation,
+                serving: self.serving.clone(),
             },
             switch,
         )
     }
 }
 
+type Serving = Arc<Mutex<JoinSet<HarnessResult<()>>>>;
+
 struct Nearby {
     session: Arc<ControlSession>,
     isolation: Option<NetworkIsolation>,
+    serving: Serving,
 }
 
 impl Connector for Nearby {
@@ -566,7 +573,7 @@ impl Connector for Nearby {
             isolation: self.isolation,
             tcc: crate::tcc_report(),
         };
-        tokio::spawn(serve(
+        guard(&self.serving).spawn(serve(
             self.session.clone(),
             greeting,
             far_reader,

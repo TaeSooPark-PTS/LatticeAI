@@ -87,13 +87,15 @@ impl Install {
     }
 
     async fn vault(&self, body: Value) -> (u16, BTreeMap<String, String>, String) {
-        let mut request = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("client")
-            .post(format!("{}/api/knowledge-graph/export-vault", self.origin))
-            .header("content-type", "application/json");
+        let mut request = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("client")
+        .post(format!("{}/api/knowledge-graph/export-vault", self.origin))
+        .header("content-type", "application/json");
         if let Some(cookie) = &self.cookie {
             request = request.header("cookie", cookie);
         }

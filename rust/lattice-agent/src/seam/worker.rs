@@ -179,7 +179,7 @@ pub struct OpenAiCompatTransport {
     endpoint: String,
     model: String,
     api_key: Option<String>,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
 }
 
 impl std::fmt::Debug for OpenAiCompatTransport {
@@ -198,11 +198,12 @@ impl OpenAiCompatTransport {
         endpoint: &str,
         model: &str,
         api_key: Option<String>,
-    ) -> Result<Self, lattice_base::inference::http_client::HttpClientError> {
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::ModelProvider,
+    ) -> Result<Self, lattice_egress::http_client::HttpClientError> {
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::ModelProvider,
         )
-        .build()?;
+        .build()?
+        .for_origin(endpoint.trim());
         Ok(Self {
             endpoint: endpoint.trim().trim_end_matches('/').to_string(),
             model: model.trim().to_string(),
@@ -299,7 +300,7 @@ impl CompletionTransport for OpenAiCompatTransport {
 
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
-    transport: lattice_base::inference::worker::WorkerSeamClient,
+    transport: lattice_egress::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
     exec: Option<lattice_harness_api::exec::ExecContext>,
@@ -308,7 +309,7 @@ pub struct WorkerClient {
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
         Self {
-            transport: lattice_base::inference::worker::WorkerSeamClient::new(origin)
+            transport: lattice_egress::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
             stream: None,
             direct: None,
@@ -316,11 +317,9 @@ impl WorkerClient {
         }
     }
 
-    pub fn with_client(origin: impl AsRef<str>, client: reqwest::Client) -> Self {
+    pub fn with_client(origin: impl AsRef<str>, client: lattice_egress::Client) -> Self {
         Self {
-            transport: lattice_base::inference::worker::WorkerSeamClient::with_client(
-                client, origin,
-            ),
+            transport: lattice_egress::worker::WorkerSeamClient::with_client(client, origin),
             stream: None,
             direct: None,
             exec: None,

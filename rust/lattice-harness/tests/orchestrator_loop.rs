@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use lattice_harness::api::eval::{RunStatus, TrajectoryEvent};
+use lattice_harness::api::exec::{ExecContext, Principal, Priority, RunScope, WorkspaceScope};
 use lattice_harness::api::ids::RunId;
-use lattice_harness::api::model::{ContentPart, ModelBackend, ModelTier, Role};
+use lattice_harness::api::model::{ContentPart, ModelBackend, ModelTier, PromptCaching, Role};
 use lattice_harness::api::security::RiskLevel;
 use lattice_harness::api::tool::{ToolStatus, Verdict};
 use lattice_harness::api::HarnessError;
@@ -11,6 +12,7 @@ use lattice_harness::mock::{
     mock_profile, mock_tool, AllowAllPolicy, CollectingTrajectory, FixedVerifier, InMemoryMemory,
     ScriptedBackend, StaticRegistry, StaticRouter,
 };
+use lattice_harness::model_gateway::InferenceGateway;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, TaskRequest,
 };
@@ -40,6 +42,62 @@ fn deps(backends: Vec<Arc<ScriptedBackend>>) -> OrchestratorDeps {
         Arc::new(registry()),
         Arc::new(AllowAllPolicy),
     )
+}
+
+fn exec(workspace: &str, router: StaticRouter) -> ExecContext {
+    let workspace = WorkspaceScope {
+        workspace_id: workspace.into(),
+        root: None,
+    };
+    let scope =
+        RunScope::new("run-1", "test", Principal::local_owner(), workspace).with_session("s");
+    ExecContext::detached(scope, Priority::Interactive)
+        .with_inference(Arc::new(InferenceGateway::new(Arc::new(router))))
+}
+
+/// Runs one answer in a workspace and returns the keys it cached ahead and generated under.
+async fn cache_keys(workspace: Option<&str>, tools: StaticRegistry) -> (Vec<String>, String) {
+    let mut profile = mock_profile("local", ModelTier::Slm);
+    profile.prompt_caching = PromptCaching::KvPrefix;
+    let backend = Arc::new(ScriptedBackend::new(profile));
+    backend.push_text("Done.");
+    let mut deps = deps(vec![backend.clone()]);
+    deps.tools = Arc::new(tools);
+    let mut orchestrator = Orchestrator::new(deps, config());
+    if let Some(workspace) = workspace {
+        let router = StaticRouter::new(vec![backend.clone() as Arc<dyn ModelBackend>]);
+        orchestrator = orchestrator.within(exec(workspace, router));
+    }
+    let request = TaskRequest::new(RunId::new("run-1"), "Say done");
+    let outcome = orchestrator.run(request, CancelToken::new()).await;
+    assert_eq!(outcome.expect("outcome").status, RunStatus::Succeeded);
+    (backend.prewarmed(), backend.requests()[0].cache_key.clone())
+}
+
+#[tokio::test]
+async fn a_run_warms_the_cache_only_for_its_own_workspace() {
+    let (warmed, generated) = cache_keys(Some("ws-1"), registry()).await;
+    assert_eq!(warmed, vec![generated.clone()]);
+    let (_, again) = cache_keys(Some("ws-1"), registry()).await;
+    assert_eq!(again, generated);
+    let (other_warmed, other) = cache_keys(Some("ws-2"), registry()).await;
+    assert_ne!(other, generated);
+    assert!(!other_warmed.contains(&generated));
+}
+
+#[tokio::test]
+async fn a_run_without_a_scope_leaves_nothing_in_the_cache() {
+    let (warmed, generated) = cache_keys(None, registry()).await;
+    assert!(warmed.is_empty());
+    assert_eq!(generated, "");
+}
+
+#[tokio::test]
+async fn a_prefix_with_a_tool_described_by_someone_else_is_not_warmed() {
+    let external = mock_tool("mcp.shop.buy", RiskLevel::ReadOnly, |_| Ok(String::new()));
+    let (warmed, generated) = cache_keys(Some("ws-1"), registry().with(external)).await;
+    assert!(warmed.is_empty());
+    assert_ne!(generated, cache_keys(Some("ws-1"), registry()).await.1);
 }
 
 fn config() -> OrchestratorConfig {

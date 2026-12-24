@@ -1,9 +1,10 @@
-use std::sync::atomic::AtomicU64;
-
 use super::*;
+use lattice_auth::TrustLabel;
+use lattice_base::runtime::epoch::{self, CacheEpoch};
 use lattice_harness_api::model::{ContentPart, ModelLocality};
 
-static POLICY_EPOCH: AtomicU64 = AtomicU64::new(0);
+/// The least trusted text that may be put in a prompt cache ahead of the request that needs it.
+const LEAST_TRUSTED_PREWARM: TrustLabel = TrustLabel::LocalDocument;
 
 #[derive(Clone, Copy, Debug)]
 pub struct InferenceGovernor {
@@ -49,17 +50,40 @@ fn prompt_tokens(request: &GenerationRequest) -> u64 {
 impl InferenceGovernor {
     /// Current policy epoch, part of every scoped prompt-cache key.
     pub fn policy_epoch() -> u64 {
-        POLICY_EPOCH.load(Ordering::SeqCst)
+        epoch::policy()
     }
 
     /// Makes every prompt cached so far unreachable. Call after a policy or access change.
     pub fn advance_policy_epoch() -> u64 {
-        POLICY_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
+        epoch::advance_policy()
     }
 
-    /// The backend cache key for a prompt, unique to its workspace, principal, session and epoch.
+    /// The backend cache key for a prompt, unique to its workspace, principal, session,
+    /// policy epoch and graph lineage.
     pub fn scoped_cache_key(ctx: &ExecContext, cache_key: &str) -> String {
-        scoped_key(ctx, cache_key, Self::policy_epoch())
+        scoped_key(ctx, cache_key, &epoch::current())
+    }
+
+    /// Fills the backend's cache for a prefix under the key its generation will use.
+    ///
+    /// Refuses a prefix that holds text from an untrusted origin, and one of a cancelled run.
+    pub async fn prewarm(
+        ctx: &ExecContext,
+        backend: &dyn ModelBackend,
+        prefix: Vec<ChatMessage>,
+        label: TrustLabel,
+        cache_key: &str,
+    ) -> HarnessResult<PrewarmReport> {
+        ctx.check()?;
+        if label > LEAST_TRUSTED_PREWARM {
+            return Err(HarnessError::denied(
+                "prewarm_trust",
+                "a prefix with untrusted text is not cached ahead of time",
+            ));
+        }
+        backend
+            .prewarm(prefix, Self::scoped_cache_key(ctx, cache_key))
+            .await
     }
 
     pub(crate) async fn generate(
@@ -148,7 +172,7 @@ pub(super) struct GovernedBackend<'a> {
     pub governor: &'a InferenceGovernor,
 }
 
-fn scoped_key(ctx: &ExecContext, cache_key: &str, policy_epoch: u64) -> String {
+fn scoped_key(ctx: &ExecContext, cache_key: &str, epoch: &CacheEpoch) -> String {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     for field in [
@@ -160,7 +184,8 @@ fn scoped_key(ctx: &ExecContext, cache_key: &str, policy_epoch: u64) -> String {
         hash.update((field.len() as u64).to_le_bytes());
         hash.update(field.as_bytes());
     }
-    hash.update(policy_epoch.to_le_bytes());
+    hash.update(epoch.policy.to_le_bytes());
+    hash.update(epoch.lineage);
     lattice_base::runtime::hex_lower(&hash.finalize())
 }
 
@@ -304,9 +329,12 @@ mod tests {
     }
 
     #[test]
-    fn a_policy_change_retires_every_cached_prompt() {
+    fn a_policy_change_or_a_restored_graph_retires_every_cached_prompt() {
         let ctx = context("alice", "ws-1");
-        assert_ne!(scoped_key(&ctx, "prefix", 1), scoped_key(&ctx, "prefix", 2));
+        let at = |policy, lineage| scoped_key(&ctx, "prefix", &CacheEpoch { policy, lineage });
+        assert_eq!(at(1, [1; 16]), at(1, [1; 16]));
+        assert_ne!(at(1, [1; 16]), at(2, [1; 16]));
+        assert_ne!(at(1, [1; 16]), at(1, [2; 16]));
     }
 
     #[tokio::test]
@@ -321,6 +349,9 @@ mod tests {
             governor: &governor,
         };
         assert!(backend.prewarm(Vec::new(), "prefix".into()).await.is_err());
+        let label = TrustLabel::VerifiedLocal;
+        let direct = InferenceGovernor::prewarm(&ctx, &log, Vec::new(), label, "prefix").await;
+        assert!(direct.is_err());
         assert!(log.prewarmed.lock().unwrap().is_empty());
     }
 }

@@ -13,7 +13,7 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-backends/src/",
-        "rust/lattice-base/src/inference/",
+        "rust/lattice-egress/src/",
         "rust/lattice-bench/src/perf/",
         "rust/lattice-host/src/gateway/proxy/"
       ],
@@ -71,11 +71,7 @@
         "Client::builder("
       ],
       "allowed_prefixes": [
-        "rust/lattice-backends/src/",
-        "rust/lattice-base/src/inference/",
-        "rust/lattice-auth/src/",
-        "rust/lattice-ingest/src/",
-        "rust/lattice-bench/src/perf/"
+        "rust/lattice-egress/src/http_client.rs"
       ],
       "warn_only_prefixes": []
     },
@@ -98,7 +94,7 @@
         ".complete(completion)"
       ],
       "allowed_prefixes": [
-        "rust/lattice-base/src/inference/llm_http/",
+        "rust/lattice-egress/src/llm_http/",
         "rust/lattice-chat/src/inference/",
         "rust/lattice-agent/src/seam/gateway_wire.rs"
       ],

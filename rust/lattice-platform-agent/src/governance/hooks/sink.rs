@@ -3,6 +3,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use lattice_agent::tools::{CallScope, HookSink};
+use lattice_auth::TrustLabel;
 use serde_json::{json, Value};
 
 use super::HooksStore;
@@ -110,6 +111,25 @@ impl HookSink for NativeHookSink {
             Some(reason) => Err(reason),
             None => Ok(()),
         }
+    }
+
+    fn record_before(
+        &self,
+        tool: &str,
+        tier: &'static str,
+        origin: TrustLabel,
+        scope: &CallScope,
+    ) -> Result<(), String> {
+        let fields = json!({
+            "tool": tool,
+            "action_tier": tier,
+            "origin": origin,
+            "source": self.source,
+            "user_email": scope.user_email,
+            "workspace_id": scope.workspace_id,
+        });
+        let payload = fields.as_object().cloned().unwrap_or_default();
+        lattice_auth::audit::begin_action(self.hooks.data_dir(), "agent_tool_call", payload)
     }
 
     fn post_tool(&self, tool: &str, status: &str, detail: &str, scope: &CallScope) {
@@ -628,6 +648,32 @@ echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n
     }
 
     #[cfg(unix)]
+    #[test]
+    fn a_changing_tool_call_is_in_the_audit_chain_before_it_runs() {
+        use lattice_auth::audit_sqlite::{query_recent_events, sqlite_path};
+        let dir = tempfile::tempdir().unwrap();
+        let sink = NativeHookSink::new(HooksStore::open(dir.path()), "mcp");
+        let scope = CallScope {
+            user_email: Some("u@example.com".into()),
+            ..CallScope::default()
+        };
+        sink.record_before("write_file", "A3", TrustLabel::WebContent, &scope)
+            .unwrap();
+        let events = query_recent_events(dir.path(), 5, None).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event_type"], "agent_tool_call");
+        assert_eq!(events[0]["action_tier"], "A3");
+        assert_eq!(events[0]["origin"], "web_content");
+        assert_eq!(events[0]["outcome"], "started");
+
+        let blocked = tempfile::tempdir().unwrap();
+        std::fs::create_dir(sqlite_path(blocked.path())).unwrap();
+        let sink = NativeHookSink::new(HooksStore::open(blocked.path()), "mcp");
+        assert!(sink
+            .record_before("write_file", "A3", TrustLabel::UserDirect, &scope)
+            .is_err());
+    }
+
     #[tokio::test]
     async fn pre_tool_commands_fail_closed_on_invalid_or_missing_executables() {
         for command in [

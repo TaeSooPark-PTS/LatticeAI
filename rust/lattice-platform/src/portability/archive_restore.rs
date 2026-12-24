@@ -74,11 +74,12 @@ impl PreparedRestore {
                         (kind.as_str(), name.as_str()),
                         ("view", "kgv2_nodes" | "kgv2_edges")
                             | ("trigger", "node_fts_ai" | "node_fts_au" | "node_fts_ad")
-                    ) && !(kind == "trigger"
-                        && (lattice_knowledge::is_touch_trigger(name, sql)
-                            || state
-                                .known_index_trigger
-                                .is_some_and(|known| known(name, sql))))
+                    ) && !lattice_base::store::workspace::is_schema_object(sql)
+                        && !(kind == "trigger"
+                            && (lattice_knowledge::is_touch_trigger(name, sql)
+                                || state
+                                    .known_index_trigger
+                                    .is_some_and(|known| known(name, sql))))
                 })
                 .map(|(kind, name, _)| format!("{kind}:{name}"))
                 .collect();

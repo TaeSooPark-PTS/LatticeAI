@@ -50,7 +50,7 @@ async fn disabled_is_ready_without_resolving_python_and_rejects_worker_activatio
         .unwrap();
     assert_eq!(
         unavailable.status(),
-        reqwest::StatusCode::SERVICE_UNAVAILABLE
+        lattice_egress::StatusCode::SERVICE_UNAVAILABLE
     );
     server.abort();
     assert!(!supervisor.stop().await.ready);
@@ -97,7 +97,10 @@ async fn auto_defers_python_resolution_until_a_worker_request() {
         .send()
         .await
         .unwrap();
-    assert_eq!(request.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        request.status(),
+        lattice_egress::StatusCode::SERVICE_UNAVAILABLE
+    );
     let refused: serde_json::Value = request.json().await.unwrap();
     assert_eq!(refused["error"], "worker_unavailable");
     assert_eq!(refused["code"], "backend_offline");

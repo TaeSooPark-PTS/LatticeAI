@@ -1,8 +1,18 @@
+use lattice_harness_api::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 fn one() -> f64 {
     1.0
+}
+
+/// A model that can read concepts out of text, reached through whatever
+/// transport its owner chose.
+pub trait ExtractionWorker: Send + Sync {
+    fn ready(&self) -> BoxFuture<'_, bool>;
+
+    /// The raw reply, or `None` when the worker could not answer.
+    fn extract<'a>(&'a self, text: &'a str, kind: &'a str) -> BoxFuture<'a, Option<Value>>;
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

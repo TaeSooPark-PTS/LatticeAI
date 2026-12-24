@@ -26,7 +26,7 @@ pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
     matches!(
         embed.as_str(),
         "hash" | "ollama" | "openai" | "openai-compatible" | "openai_compatible"
-    ) && (lattice_base::inference::llm_http::Provider::parse(&llm).is_some()
+    ) && (lattice_egress::llm_http::Provider::parse(&llm).is_some()
         || matches!(llm.as_str(), "none" | "disabled")
         || (llm.is_empty()
             && probe
@@ -37,7 +37,7 @@ pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
 #[derive(Clone)]
 struct LazyWorker {
     supervisor: Supervisor,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
 }
 
 pub(super) async fn serve(supervisor: Supervisor) -> Result<JoinHandle<()>, SupervisorError> {
@@ -95,7 +95,7 @@ async fn forward(State(state): State<LazyWorker>, request: Request) -> Response 
     let mut request = state.client.request(parts.method, url);
     if has_body {
         headers.remove(header::CONTENT_LENGTH);
-        request = request.body(reqwest::Body::wrap_stream(body.into_data_stream()));
+        request = request.body(lattice_egress::Body::wrap_stream(body.into_data_stream()));
     }
     let Ok(upstream) = request.headers(headers).send().await else {
         return StatusCode::BAD_GATEWAY.into_response();

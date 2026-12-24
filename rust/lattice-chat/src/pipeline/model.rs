@@ -4,8 +4,8 @@ use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
 use lattice_base::chat_layout::HistoryMessage;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Value};
 
 use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};

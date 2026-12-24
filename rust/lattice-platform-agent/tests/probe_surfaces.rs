@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::extract::Json;
 use axum::routing::get;
 use axum::Router;
-use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_platform::modelops::models_catalog::{self, ModelsCatalogState};
 use lattice_platform::modelops::setup::{self, SetupState};
 use lattice_platform::workspaceos::workspace::{self, WorkspaceState};

@@ -61,11 +61,13 @@ async fn serve_chat(state: ChatState, auth: &AuthState) -> (String, String) {
     (format!("http://{addr}"), token)
 }
 
-fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client")
+fn client() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("client")
 }
 
 async fn spawn_mock_openai(status: u16, pieces: &[&str]) -> String {

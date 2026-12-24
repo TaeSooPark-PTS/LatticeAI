@@ -29,7 +29,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::embeddings::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{CoreError, Store};
 use rusqlite::{Transaction, TransactionBehavior};
 
@@ -40,7 +40,7 @@ pub use lifecycle::{
 };
 pub use outbox::{
     migrate_ladder, prune_outbox, read_epoch, read_lineage, read_outbox, regenerate_lineage,
-    GraphEpoch, GraphOutboxEntry, GraphTouch, MigrationReport, ReadFence,
+    serve_lineage, GraphEpoch, GraphOutboxEntry, GraphTouch, MigrationReport, ReadFence,
 };
 pub use revision::{RevisionOutcome, RevisionReplace};
 pub use seal::{

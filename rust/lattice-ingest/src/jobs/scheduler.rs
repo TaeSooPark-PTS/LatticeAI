@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use reqwest::Client;
+use lattice_egress::Client;
 use serde::Serialize;
 
 use crate::jobs::config::SchedulerConfig;
@@ -15,8 +15,8 @@ use crate::jobs::schedule::Backoff;
 use crate::jobs::tick::{self, pick_resumable, DrainOutcome, ResumeOutcome, TickReport};
 
 const MAX_DRAIN_WAVES: u32 = 32;
+use lattice_egress::text_models::TextModels;
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobsError(String);
@@ -61,8 +61,8 @@ pub struct Scheduler {
 
 impl Scheduler {
     pub fn new(config: SchedulerConfig) -> Result<Self, JobsError> {
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::LocalWorker,
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalWorker,
         )
         .bypass_proxy()
         .connect_timeout(Duration::from_secs(5))
@@ -74,8 +74,8 @@ impl Scheduler {
     pub fn with_client(config: SchedulerConfig, client: Client) -> Self {
         let backoff = Backoff::new(config.interval, config.max_backoff);
         Self {
+            client: client.for_origin(&config.worker_origin),
             config,
-            client,
             inner: Mutex::new(Inner {
                 backoff,
                 history: VecDeque::new(),

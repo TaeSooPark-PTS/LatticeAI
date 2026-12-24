@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Value};
 
 use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};

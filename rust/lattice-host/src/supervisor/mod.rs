@@ -1,3 +1,4 @@
+mod chain_audit;
 pub mod command;
 pub mod health;
 mod lazy;
@@ -259,7 +260,7 @@ impl Supervisor {
         origin_for(self.port())
     }
 
-    pub fn client(&self) -> reqwest::Client {
+    pub fn client(&self) -> lattice_egress::Client {
         self.shared.client.clone()
     }
 

@@ -462,7 +462,7 @@ async fn embed_for_file(state: &ChatState, text: &str) -> Option<SuppliedVector>
         .text_models
         .embed(
             &[text.to_string()],
-            lattice_knowledge::text_models::TextPurpose::Passage,
+            lattice_egress::text_models::TextPurpose::Passage,
         )
         .await
         .ok()?;

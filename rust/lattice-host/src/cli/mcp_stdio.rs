@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, Read, Write};
 
-use reqwest::{Method, StatusCode};
+use lattice_egress::{Method, StatusCode};
 use serde_json::{json, Value};
 
 use super::{failure, usage, Args, Gateway, Result};

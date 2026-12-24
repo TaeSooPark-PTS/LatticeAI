@@ -281,7 +281,7 @@ pub(super) fn search_notes_with_options(
     }
 
     let q_terms = tokenize_vault_bm25(&searched);
-    let embedder = lattice_knowledge::FallbackTextEmbedder::default();
+    let embedder = lattice_base::embeddings::FallbackTextEmbedder::default();
     let q_vec = embedder.embed(&searched);
 
     let n_docs = (notes.len() as f64).max(1.0);

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::audit_sink::{AuditReceipt, AuditRisk, AuditSinkError};
 use crate::AuthState;
 use fancy_regex::Regex;
 use lattice_base::pyjson::OrderedMap;
@@ -77,11 +78,10 @@ pub(crate) fn event_nonce() -> String {
     )
 }
 
-pub fn try_append_audit_event(
-    path: &Path,
+fn seal_event(
     event_type: &str,
     payload: Map<String, Value>,
-) -> Result<String, String> {
+) -> Result<(String, Map<String, Value>), String> {
     let safe = match redact_secrets(&Value::Object(payload)) {
         Value::Object(map) => map,
         other => {
@@ -116,23 +116,66 @@ pub fn try_append_audit_event(
     let contract = audit_event_contract(&event);
     event.insert("contract".into(), contract);
 
+    Ok((event_id, event))
+}
+
+fn append_to_log(path: &Path, event: Map<String, Value>) -> Result<(), String> {
     let lock = writer_lock(path);
     let _guard = lock
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut events = load_audit_log(path);
-    events.push(Value::Object(event.clone()));
+    events.push(Value::Object(event));
     if events.len() > AUDIT_CAP {
         events = events.split_off(events.len() - AUDIT_CAP);
     }
     let text = lattice_base::pyjson::dumps_indent2(&events)
         .map_err(|e| format!("render audit log: {e}"))?;
     crate::atomic::try_write_text(path, &text)
-        .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
+        .map_err(|e| format!("write audit log {}: {e}", path.display()))
+}
+
+/// Appends an event to the hash chain, then to the JSON log that the reports read.
+///
+/// A high-risk event is on disk when this returns; a low-risk one may still be queued.
+pub fn try_append_audit_event(
+    path: &Path,
+    event_type: &str,
+    payload: Map<String, Value>,
+) -> Result<String, String> {
+    let (event_id, event) = seal_event(event_type, payload)?;
     if let Some(data_dir) = path.parent() {
-        crate::audit_sqlite::record_event(data_dir, &event)?;
+        crate::audit_sink::sink_for(data_dir)
+            .and_then(|sink| sink.try_record(event.clone()))
+            .map_err(|error| error.to_string())?;
     }
+    append_to_log(path, event)?;
     Ok(event_id)
+}
+
+/// Appends an event to the hash chain only, leaving the JSON log that the reports read alone.
+pub fn record_in_chain(
+    data_dir: &Path,
+    event_type: &str,
+    payload: Map<String, Value>,
+    risk: AuditRisk,
+) -> Result<AuditReceipt, AuditSinkError> {
+    let (_, event) = seal_event(event_type, payload).map_err(AuditSinkError::Store)?;
+    crate::audit_sink::sink_for(data_dir)?.try_record_as(event, risk)
+}
+
+/// Records on disk that a high-risk action is about to run. On an error it must not run.
+///
+/// The event carries `outcome: "started"`; the caller appends the usual event once it is done.
+pub fn begin_action(
+    data_dir: &Path,
+    event_type: &str,
+    mut payload: Map<String, Value>,
+) -> Result<(), String> {
+    payload.insert("outcome".into(), json!("started"));
+    record_in_chain(data_dir, event_type, payload, AuditRisk::High)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Value>) {

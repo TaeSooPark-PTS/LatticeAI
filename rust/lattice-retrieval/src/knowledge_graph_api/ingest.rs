@@ -5,7 +5,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_knowledge::text_models::{TextModels, TextPurpose};
+use lattice_egress::text_models::{TextModels, TextPurpose};
 
 use serde_json::{json, Value};
 

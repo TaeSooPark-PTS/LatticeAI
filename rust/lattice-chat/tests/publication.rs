@@ -165,26 +165,28 @@ impl Rig {
             .node_id
     }
 
-    async fn ask(&self, message: &str, stream: bool) -> reqwest::Response {
+    async fn ask(&self, message: &str, stream: bool) -> lattice_egress::Response {
         self.post(json!({
             "message": message, "stream": stream, "model": "demo", "conversation_id": "c-1",
         }))
         .await
     }
 
-    async fn post(&self, body: Value) -> reqwest::Response {
-        reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .unwrap()
-            .post(format!("{}/chat", self.origin))
-            .header("cookie", format!("session_token={}", self.token))
-            .header("content-type", "application/json")
-            .body(body.to_string())
-            .send()
-            .await
-            .unwrap()
+    async fn post(&self, body: Value) -> lattice_egress::Response {
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .unwrap()
+        .post(format!("{}/chat", self.origin))
+        .header("cookie", format!("session_token={}", self.token))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .unwrap()
     }
 
     fn say(&self, text: &str) {
@@ -206,7 +208,7 @@ impl Rig {
     }
 }
 
-async fn read_until(response: &mut reqwest::Response, seen: &mut String, wanted: &str) {
+async fn read_until(response: &mut lattice_egress::Response, seen: &mut String, wanted: &str) {
     while !seen.contains(wanted) {
         let chunk = tokio::time::timeout(Duration::from_secs(10), response.chunk())
             .await

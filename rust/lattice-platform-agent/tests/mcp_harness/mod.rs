@@ -180,13 +180,15 @@ impl Install {
         session: Option<&str>,
         body: Option<Value>,
     ) -> Answer {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
-        let method = reqwest::Method::from_bytes(method.as_bytes()).expect("method");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .refuse_redirects()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
+        let method = lattice_egress::Method::from_bytes(method.as_bytes()).expect("method");
         let mut builder = client
             .request(method, format!("{}{path}", self.origin))
             .header("host", "127.0.0.1:4825")

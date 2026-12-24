@@ -307,7 +307,30 @@ pub(crate) async fn admin_audit(
     filters.insert("scoped_events", json!(scoped.len()));
     report.insert("filters", json_from_ordered(&filters));
     report.insert("graph", graph);
+    report.insert("chain", audit_chain_status(state.data_dir.clone()).await);
     Ok(json_ok(&report))
+}
+
+/// Recomputes the audit hash chain, so that an edited or missing event shows in the report.
+async fn audit_chain_status(data_dir: std::path::PathBuf) -> Value {
+    let verified = tokio::task::spawn_blocking(move || {
+        lattice_auth::audit_sqlite::verify_audit_chain(&data_dir)
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()));
+    match verified {
+        Ok(chain) => json!({
+            "status": if chain.is_intact() { "intact" } else { "broken" },
+            "events": chain.events,
+            "head": chain.head,
+            "broken_at": chain.broken_at.map(|at| json!({
+                "position": at.position,
+                "event_id": at.event_id,
+                "reason": at.reason,
+            })),
+        }),
+        Err(error) => json!({"status": "unavailable", "error": error}),
+    }
 }
 
 pub(crate) async fn admin_roles(
@@ -507,6 +530,22 @@ pub(crate) async fn admin_update_vpc(
     Ok(json_ok(&load_vpc_config(&state.data_dir)))
 }
 
+fn begin(
+    state: &AdminState,
+    event_type: &str,
+    admin: &str,
+    target: &str,
+    lang: &str,
+) -> Result<(), Response> {
+    let mut started = Map::new();
+    started.insert("user_email".into(), json!(admin));
+    started.insert("target_email".into(), json!(target));
+    lattice_auth::audit::begin_action(&state.data_dir, event_type, started).map_err(|error| {
+        tracing::error!(target: "lattice_audit", event_type, %error, "action refused");
+        message_error(503, "audit.unavailable", lang, &[])
+    })
+}
+
 pub(crate) async fn admin_update_user(
     State(state): State<AdminState>,
     AxumPath(email): AxumPath<String>,
@@ -542,6 +581,7 @@ pub(crate) async fn admin_update_user(
     }
     let mut next = users;
     next.insert(email.clone(), record.clone());
+    begin(&state, "user_update", &admin.email, &email, lang)?;
     state.auth.users().save(&next);
     let after = state
         .auth
@@ -574,6 +614,7 @@ pub(crate) async fn admin_delete_user(
     payload.insert("user_email".into(), json!(admin.email));
     payload.insert("target_email".into(), json!(email));
     payload.insert("deleted_user".into(), json_from_ordered(&deleted));
+    begin(&state, "user_delete", &admin.email, &email, lang)?;
     append_audit_event(&audit_log_path(&state.data_dir), "user_delete", payload);
     let mut next = lattice_auth::Users::new();
     for (e, rec) in users.iter() {

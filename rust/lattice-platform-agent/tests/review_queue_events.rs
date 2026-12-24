@@ -543,10 +543,12 @@ async fn a_plugin_toggle_and_a_review_write_cannot_erase_one_another() {
         .len();
 
     let toggles = async {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .build()
+        .expect("client");
         for index in 0..ROUNDS {
             let answer = client
                 .post(format!("{plugin_origin}/plugins/enable"))

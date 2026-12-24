@@ -185,7 +185,14 @@ mod tests {
 
     #[tokio::test]
     async fn an_unconfigured_adapter_refuses_before_it_dials() {
-        let adapter = OpenAiCompatibleAdapter::from_env(reqwest::Client::new()).with_api_key("");
+        let adapter = OpenAiCompatibleAdapter::from_env(
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+        )
+        .with_api_key("");
         assert!(!adapter.configured());
         let mut pieces: Vec<String> = Vec::new();
         let error = adapter

@@ -7,8 +7,8 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::Store;
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_platform::voice::{self, VoiceState};
 use serde_json::{json, Value};
@@ -85,11 +85,13 @@ impl Install {
 #[tokio::test]
 async fn a_text_only_voice_memo_keeps_the_callers_words() {
     let install = Install::start().await;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(15))
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{}/api/capture/voice", install.origin))
         .header("content-type", "application/json")
@@ -126,11 +128,13 @@ async fn a_text_only_voice_memo_keeps_the_callers_words() {
 #[tokio::test]
 async fn an_empty_unavailable_transcript_does_not_insert_a_node() {
     let install = Install::start().await;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(15))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(15))
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{}/api/capture/voice", install.origin))
         .header("content-type", "application/json")

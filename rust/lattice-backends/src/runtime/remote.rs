@@ -87,8 +87,14 @@ pub fn error_hint(endpoint: &Endpoint, raw: &str) -> String {
     )
 }
 
-fn request(client: &reqwest::Client, endpoint: &Endpoint, body: &Value) -> reqwest::RequestBuilder {
+fn request(
+    client: &lattice_egress::Client,
+    endpoint: &Endpoint,
+    body: &Value,
+) -> lattice_egress::RequestBuilder {
     let mut request = client
+        .clone()
+        .for_origin(&endpoint.base_url)
         .post(format!(
             "{}/chat/completions",
             endpoint.base_url.trim_end_matches('/')
@@ -102,10 +108,10 @@ fn request(client: &reqwest::Client, endpoint: &Endpoint, body: &Value) -> reqwe
 }
 
 async fn send(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     endpoint: &Endpoint,
     body: &Value,
-) -> Result<reqwest::Response, String> {
+) -> Result<lattice_egress::Response, String> {
     let response = request(client, endpoint, body)
         .send()
         .await
@@ -132,7 +138,7 @@ async fn send(
 }
 
 pub async fn complete(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     endpoint: &Endpoint,
     model: &str,
     turn: &ChatTurn,
@@ -163,7 +169,7 @@ pub fn delta_text(line: &str) -> Option<Option<String>> {
 }
 
 pub async fn stream(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     endpoint: &Endpoint,
     model: &str,
     turn: &ChatTurn,
@@ -271,7 +277,11 @@ mod tests {
             api_key: Some("k".into()),
             local_server: true,
         };
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         assert_eq!(
             complete(&client, &endpoint, "m1", &turn())
                 .await

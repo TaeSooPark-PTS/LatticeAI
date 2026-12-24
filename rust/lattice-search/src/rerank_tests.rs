@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use lattice_knowledge::text_models::FnReranker;
+use lattice_egress::text_models::FnReranker;
 
 fn item(id: &str, title: &str, summary: &str, score: f64) -> Value {
     json!({"id": id, "title": title, "summary": summary, "score": score})

@@ -3,10 +3,10 @@ use std::io::{BufWriter, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
 use lattice_bench::{sentence, Lcg, BM25_QUERY};
 use lattice_ingest_pipeline::{sync_document_incremental, IncrementalSyncRequest};
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_search::bm25::{Bm25SidecarIndex, Bm25fParams};
 use lattice_search::service::Scope;

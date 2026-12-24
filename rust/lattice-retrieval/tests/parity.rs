@@ -3,8 +3,8 @@ mod common;
 
 use common::{allowed_set, diff, golden, manifest, open_store, pin_environment};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::parse_iso;
-use lattice_knowledge::LocalEmbeddingModel;
 use lattice_search::hybrid::{hybrid_search, HybridOptions};
 use lattice_search::keyword::search;
 use lattice_search::vector::vector_search;

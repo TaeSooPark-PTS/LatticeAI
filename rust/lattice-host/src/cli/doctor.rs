@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use lattice_base::inference::llm_http::Provider;
-use reqwest::{Method, Url};
+use lattice_egress::llm_http::Provider;
+use lattice_egress::{Method, Url};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use tokio::net::TcpStream;

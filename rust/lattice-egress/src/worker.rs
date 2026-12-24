@@ -6,7 +6,11 @@ use bytes::Bytes;
 use futures_core::Stream;
 use serde_json::Value;
 
-use crate::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::extract_types::ExtractionWorker;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_harness_api::BoxFuture;
+
+use crate::{Client, RequestBuilder};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -128,7 +132,7 @@ pub struct WorkerCapabilities {
 
 #[derive(Debug, Clone)]
 pub struct WorkerSeamClient {
-    client: reqwest::Client,
+    client: Client,
     origin: String,
     headers: BTreeMap<String, String>,
     timeout: Duration,
@@ -136,22 +140,37 @@ pub struct WorkerSeamClient {
     capabilities: Arc<tokio::sync::Mutex<Option<(Instant, WorkerCapabilities)>>>,
 }
 
+impl ExtractionWorker for WorkerSeamClient {
+    fn ready(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async move { self.capabilities().await.llm_extraction_ready })
+    }
+
+    fn extract<'a>(&'a self, text: &'a str, kind: &'a str) -> BoxFuture<'a, Option<Value>> {
+        Box::pin(async move {
+            let body = serde_json::json!({ "text": text, "kind": kind });
+            self.post_idempotent_compute("/worker/extract", &body)
+                .await
+                .ok()
+        })
+    }
+}
+
 impl WorkerSeamClient {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
-        let client = crate::inference::http_client::HttpClientSpec::new(
-            crate::inference::http_client::HttpPurpose::LocalWorker,
-        )
-        .bypass_proxy()
-        .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-        .build()
-        .map_err(|error| WorkerSeamError::Client(error.to_string()))?;
+        let client =
+            crate::http_client::HttpClientSpec::new(crate::http_client::HttpPurpose::LocalWorker)
+                .bypass_proxy()
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .build()
+                .map_err(|error| WorkerSeamError::Client(error.to_string()))?;
         Ok(Self::with_client(client, origin))
     }
 
-    pub fn with_client(client: reqwest::Client, origin: impl AsRef<str>) -> Self {
+    pub fn with_client(client: Client, origin: impl AsRef<str>) -> Self {
+        let origin = origin.as_ref().trim().trim_end_matches('/').to_string();
         Self {
-            client,
-            origin: origin.as_ref().trim().trim_end_matches('/').to_string(),
+            client: client.for_origin(&origin),
+            origin,
             headers: BTreeMap::new(),
             capabilities: Arc::default(),
             timeout: deadline_from_env("LATTICEAI_WORKER_TIMEOUT_SECONDS", DEFAULT_TIMEOUT),
@@ -216,11 +235,7 @@ impl WorkerSeamClient {
         Ok((status.as_u16(), value))
     }
 
-    fn json_post(
-        &self,
-        path: &str,
-        body: &Value,
-    ) -> Result<reqwest::RequestBuilder, WorkerSeamError> {
+    fn json_post(&self, path: &str, body: &Value) -> Result<RequestBuilder, WorkerSeamError> {
         let payload =
             serde_json::to_vec(body).map_err(|error| WorkerSeamError::Client(error.to_string()))?;
         Ok(self
@@ -251,7 +266,7 @@ impl WorkerSeamClient {
         key_input.extend_from_slice(path.as_bytes());
         key_input.push(b'\n');
         key_input.extend_from_slice(&payload);
-        let digest = crate::runtime::sha256_bytes(&key_input);
+        let digest = lattice_base::runtime::sha256_bytes(&key_input);
         let key = format!("compute-{}", &digest[..32]);
         self.post_idempotent_json(path, &key, body, policy).await
     }
@@ -353,7 +368,7 @@ impl WorkerSeamClient {
         })
     }
 
-    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+    fn request(&self, method: reqwest::Method, path: &str) -> RequestBuilder {
         let mut request = self.client.request(method, self.url(path));
         for (name, value) in &self.headers {
             request = request.header(name.as_str(), value.as_str());
@@ -403,19 +418,27 @@ fn transport_error(path: &str, error: impl std::fmt::Display) -> WorkerSeamError
     }
 }
 
+/// A refusal by the egress policy is final, so it is not a transport error.
+fn request_error(path: &str, error: crate::Error) -> WorkerSeamError {
+    match error.denied() {
+        Some(denied) => WorkerSeamError::Client(denied.to_string()),
+        None => transport_error(path, error.without_url()),
+    }
+}
+
 fn deadline_error(path: &str, phase: &str) -> WorkerSeamError {
     transport_error(path, format!("{phase} timed out"))
 }
 
 pub async fn send_headers(
-    request: reqwest::RequestBuilder,
+    request: RequestBuilder,
     path: &str,
     timeout: Duration,
 ) -> Result<reqwest::Response, WorkerSeamError> {
     tokio::time::timeout(timeout, request.send())
         .await
         .map_err(|_| deadline_error(path, "response headers"))?
-        .map_err(|error| transport_error(path, error.without_url()))
+        .map_err(|error| request_error(path, error))
 }
 
 pub async fn read_stream_chunk(
@@ -462,11 +485,11 @@ pub async fn read_body(
     Ok(bytes)
 }
 
-async fn read_json(request: reqwest::RequestBuilder, path: &str) -> Result<Value, WorkerSeamError> {
+async fn read_json(request: RequestBuilder, path: &str) -> Result<Value, WorkerSeamError> {
     let response = request
         .send()
         .await
-        .map_err(|err| transport_error(path, err.without_url()))?;
+        .map_err(|error| request_error(path, error))?;
     let status = response.status();
     let bytes = read_body(response, path).await?;
     if !status.is_success() {

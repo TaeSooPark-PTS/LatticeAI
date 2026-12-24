@@ -1,4 +1,5 @@
 pub mod chat_layout;
+pub mod embeddings;
 pub mod extract_types;
 pub mod inference;
 pub mod messages;

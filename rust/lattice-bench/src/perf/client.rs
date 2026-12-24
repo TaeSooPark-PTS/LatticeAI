@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use lattice_backends::http::{sse_data, u64_at, LineBuffer};
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use serde_json::{json, Value};
 use sha2::{Digest as _, Sha256};
 
@@ -28,7 +29,7 @@ impl Protocol {
 
 #[derive(Debug, Clone)]
 pub struct ChatClient {
-    http: reqwest::Client,
+    http: lattice_egress::Client,
     base_url: String,
     model: String,
     api_key: Option<String>,
@@ -180,7 +181,8 @@ impl ChatClient {
         api_key: Option<String>,
         timeout: Duration,
     ) -> Result<Self, String> {
-        let url = reqwest::Url::parse(base_url).map_err(|e| format!("invalid engine URL: {e}"))?;
+        let url =
+            lattice_egress::Url::parse(base_url).map_err(|e| format!("invalid engine URL: {e}"))?;
         let host = url.host_str().unwrap_or("").trim_matches(['[', ']']);
         if !(host == "localhost"
             || host
@@ -196,9 +198,9 @@ impl ChatClient {
                 "expected a loopback engine URL without credentials, query or fragment".into(),
             );
         }
-        let http = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
+        let http = HttpClientSpec::new(HttpPurpose::LocalService)
+            .bypass_proxy()
+            .refuse_redirects()
             .timeout(timeout)
             .build()
             .map_err(|err| format!("http client: {err}"))?;
@@ -259,7 +261,7 @@ impl ChatClient {
         request
             .send()
             .await
-            .and_then(|r| r.error_for_status())
+            .and_then(|r| Ok(r.error_for_status()?))
             .map_err(|e| format!("{path}: {e}"))?
             .json()
             .await

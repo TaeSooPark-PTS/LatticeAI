@@ -18,7 +18,11 @@ pub fn product(directory: &Path, emails: &[&str]) -> (OneDoorState, Vec<String>)
     let state = OneDoorState::open_with_auth(
         config,
         origin,
-        reqwest::Client::new(),
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
         &root,
         LoopConfig {
             worker_origin: origin.into(),

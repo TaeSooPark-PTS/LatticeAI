@@ -1,6 +1,6 @@
 use super::*;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::Connection;
 use serde_json::Value;
 

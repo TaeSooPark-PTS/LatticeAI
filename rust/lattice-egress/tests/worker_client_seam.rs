@@ -12,7 +12,7 @@ use futures_core::Stream;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-use lattice_base::inference::worker::{WorkerSeamClient, WorkerSeamError};
+use lattice_egress::worker::{WorkerSeamClient, WorkerSeamError};
 
 #[derive(Default)]
 struct Seen {
@@ -91,7 +91,7 @@ fn record(seen: &Seen, headers: &HeaderMap, body: Value) {
 
 async fn echo(State(seen): State<Arc<Seen>>, headers: HeaderMap, body: String) -> Response {
     let parsed: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-    record(&seen, &headers, parsed.clone());
+    record(&seen, &headers, parsed);
     ([("content-type", "application/json")], body).into_response()
 }
 
@@ -349,7 +349,7 @@ async fn stream_header_and_idle_deadlines_are_separate() {
 
 #[tokio::test]
 async fn worker_replies_enforce_declared_and_measured_body_limits() {
-    use lattice_base::inference::worker::{MAX_ERROR_BODY, MAX_SUCCESS_BODY};
+    use lattice_egress::worker::{MAX_ERROR_BODY, MAX_SUCCESS_BODY};
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

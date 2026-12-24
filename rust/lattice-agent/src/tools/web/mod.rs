@@ -358,8 +358,8 @@ struct FetchedResponse {
 
 async fn get_with_validated_redirects(initial_url: &str) -> Result<FetchedResponse, ToolError> {
     let mut current_url = validate_web_url(initial_url)?;
-    let client = lattice_base::inference::http_client::HttpClientSpec::new(
-        lattice_base::inference::http_client::HttpPurpose::WebFetch,
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::WebFetch,
     )
     .refuse_redirects()
     .timeout(WEB_TIMEOUT)
@@ -387,7 +387,7 @@ async fn get_with_validated_redirects(initial_url: &str) -> Result<FetchedRespon
             }
             let location = response
                 .headers()
-                .get(reqwest::header::LOCATION)
+                .get(lattice_egress::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or_else(|| ToolError::tool("Redirect response is missing Location header."))?;
             let resolved = resolve_href(location, &current_url)
@@ -398,7 +398,7 @@ async fn get_with_validated_redirects(initial_url: &str) -> Result<FetchedRespon
 
         let content_type = response
             .headers()
-            .get(reqwest::header::CONTENT_TYPE)
+            .get(lattice_egress::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("text/plain")
             .to_string();

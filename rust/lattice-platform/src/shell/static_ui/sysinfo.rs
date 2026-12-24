@@ -7,7 +7,7 @@ use axum::http::{header, HeaderValue, Response};
 use axum::Router;
 use serde_json::{json, Map, Value};
 
-use lattice_base::inference::worker::{WorkerSeamClient, WorkerSeamError};
+use lattice_egress::worker::{WorkerSeamClient, WorkerSeamError};
 
 use super::*;
 

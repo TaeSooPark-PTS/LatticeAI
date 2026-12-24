@@ -2,7 +2,7 @@ use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 

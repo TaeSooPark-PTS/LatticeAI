@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::parse_iso;
 use lattice_base::store::Store;
 use lattice_knowledge::graph_write::types::IngestContentRequest;
 use lattice_knowledge::graph_write::{GraphWriter, RevisionReplace};
-use lattice_knowledge::LocalEmbeddingModel;
 use lattice_search::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
 use lattice_search::temporal::{ranked_search, SortBy, TemporalRanking};
 use rusqlite::Connection;

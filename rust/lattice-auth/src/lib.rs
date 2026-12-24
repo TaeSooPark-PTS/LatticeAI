@@ -33,7 +33,9 @@ pub mod trust;
 pub mod users;
 
 pub use audit_chain::{AuditChainBreak, AuditChainReport};
-pub use audit_sink::{AuditReceipt, AuditRisk, AuditSinkError, QueuedAuditSink};
+pub use audit_sink::{
+    flush_all as flush_audit, AuditReceipt, AuditRisk, AuditSinkError, QueuedAuditSink,
+};
 pub use clock::Clock;
 pub use config::{AuthConfig, SsoSettings};
 pub use cookies::SESSION_COOKIE_NAME;
@@ -46,7 +48,7 @@ pub use enterprise::{
     ScimPolicyError, ScimProvisionResult, ScimUserProvision, TenantError, TENANT_HEADER,
 };
 pub use extract::{AdminUser, ClientIp, CurrentUser, RequestedWorkspace};
-pub use governance::location::ExecutionLocation;
+pub use governance::location::{BackendDescriptor, ExecutionLocation};
 pub use install_token::{InstallToken, LocalTokenPolicy};
 pub use middleware::csrf_guard;
 pub use password::{hash_password, stored_is_hashed, verify_password, PasswordError};

@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use lattice_base::inference::llm_http::TransportError;
+use lattice_base::embeddings::LocalEmbeddingModel;
+use lattice_egress::embed_http::{HttpEmbedder, Protocol};
+use lattice_egress::llm_http::TransportError;
 use lattice_harness_api::retrieval::{EmbedKind, Embedder};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_knowledge::embed_http::{HttpEmbedder, Protocol};
-use lattice_knowledge::LocalEmbeddingModel;
 
 pub trait IndexedEmbedder: Embedder {
     fn index_model_id(&self) -> String;
@@ -160,6 +160,7 @@ pub fn transport_error(error: TransportError) -> HarnessError {
         | TransportError::Connection => true,
         TransportError::Rejected(status) => matches!(*status, 408 | 425 | 429) || *status >= 500,
         TransportError::Endpoint
+        | TransportError::Refused
         | TransportError::Model
         | TransportError::InvalidResponse
         | TransportError::Provider

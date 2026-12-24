@@ -2,6 +2,11 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
+use crate::client::{offline, Client};
+use crate::policy;
+
+const MAX_REDIRECTS: usize = 10;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HttpPurpose {
     ModelProvider,
@@ -57,6 +62,8 @@ pub struct HttpClientSpec {
     read_timeout: Option<Duration>,
     redirects: Redirects,
     proxy: ProxyRoute,
+    user_agent: Option<&'static str>,
+    local_only: bool,
 }
 
 impl HttpClientSpec {
@@ -68,6 +75,8 @@ impl HttpClientSpec {
             read_timeout: None,
             redirects: Redirects::Follow,
             proxy: ProxyRoute::System,
+            user_agent: None,
+            local_only: false,
         }
     }
 
@@ -96,6 +105,17 @@ impl HttpClientSpec {
         self
     }
 
+    pub const fn user_agent(mut self, agent: &'static str) -> Self {
+        self.user_agent = Some(agent);
+        self
+    }
+
+    /// Refuses every host other than this machine, whatever the purpose allows.
+    pub const fn local_only(mut self) -> Self {
+        self.local_only = true;
+        self
+    }
+
     pub const fn purpose(&self) -> HttpPurpose {
         self.purpose
     }
@@ -108,13 +128,36 @@ impl HttpClientSpec {
         self.proxy
     }
 
-    pub fn build(self) -> Result<reqwest::Client, HttpClientError> {
-        let mut builder = reqwest::ClientBuilder::new();
+    fn redirect_policy(self, local_only: bool) -> reqwest::redirect::Policy {
+        if self.redirects == Redirects::Refuse {
+            return reqwest::redirect::Policy::none();
+        }
+        let purpose = self.purpose;
+        reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() > MAX_REDIRECTS {
+                return attempt.error("too many redirects");
+            }
+            let allowed = attempt
+                .previous()
+                .last()
+                .is_some_and(|from| policy::may_follow(purpose, from, attempt.url(), local_only));
+            if allowed {
+                attempt.follow()
+            } else {
+                attempt.error("the redirect leaves the hosts approved for this purpose")
+            }
+        })
+    }
+
+    /// Builds the client. `LATTICEAI_NETWORK_MODE=offline` makes it local only.
+    pub fn build(self) -> Result<Client, HttpClientError> {
+        let local_only = self.local_only || offline();
+        let mut builder = reqwest::ClientBuilder::new().redirect(self.redirect_policy(local_only));
         if self.proxy == ProxyRoute::Bypass {
             builder = builder.no_proxy();
         }
-        if self.redirects == Redirects::Refuse {
-            builder = builder.redirect(reqwest::redirect::Policy::none());
+        if let Some(agent) = self.user_agent {
+            builder = builder.user_agent(agent);
         }
         if let Some(limit) = self.timeout {
             builder = builder.timeout(limit);
@@ -125,10 +168,13 @@ impl HttpClientSpec {
         if let Some(limit) = self.read_timeout {
             builder = builder.read_timeout(limit);
         }
-        builder.build().map_err(|error| HttpClientError {
-            purpose: self.purpose,
-            detail: error.to_string(),
-        })
+        builder
+            .build()
+            .map(|inner| Client::new(inner, self.purpose, local_only))
+            .map_err(|error| HttpClientError {
+                purpose: self.purpose,
+                detail: error.to_string(),
+            })
     }
 }
 

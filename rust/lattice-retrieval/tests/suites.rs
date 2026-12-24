@@ -3,9 +3,9 @@ mod common;
 
 use common::{allowed_set, diff, golden, manifest, open_store, pin_environment};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::parse_iso;
 use lattice_base::store::CoreError;
-use lattice_knowledge::LocalEmbeddingModel;
 use lattice_search::context::{assemble_context, ContextRequest};
 use lattice_search::docgen::{multi_hop_context, search_for_document_generation};
 use lattice_search::docgen_context::{

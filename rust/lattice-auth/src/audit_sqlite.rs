@@ -29,18 +29,47 @@ fn text<'a>(event: &'a Map<String, Value>, keys: &[&str], default: &'a str) -> &
         .unwrap_or(default)
 }
 
+fn audit_row(event: &Map<String, Value>) -> Result<AuditRow, String> {
+    let event_id = text(event, &["event_id"], "");
+    if event_id.is_empty() {
+        return Err("an audit event without an event_id cannot be stored".into());
+    }
+    let detail_json = serde_json::to_string(&Value::Object(event.clone()))
+        .map_err(|e| format!("serialize audit event: {e}"))?;
+    Ok(AuditRow {
+        event_id: event_id.to_string(),
+        workspace_id: text(event, &["workspace_id"], "personal").to_string(),
+        actor_id: text(event, &["user_email", "actor"], "system").to_string(),
+        action: text(event, &["event_type"], "event").to_string(),
+        target: text(event, &["target_email", "scope", "conversation_id"], "").to_string(),
+        outcome: text(event, &["outcome", "sensitivity"], "ok").to_string(),
+        detail_json,
+        created_at: text(event, &["timestamp"], "").to_string(),
+    })
+}
+
 impl AuditStore {
     pub fn open(data_dir: &Path) -> Result<Self, String> {
         std::fs::create_dir_all(data_dir)
             .map_err(|e| format!("create audit directory {}: {e}", data_dir.display()))?;
         let path = sqlite_path(data_dir);
         let mut conn = Connection::open(&path).map_err(|e| format!("open audit store: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("restrict audit store: {e}"))?;
+        }
         conn.busy_timeout(BUSY_TIMEOUT)
             .map_err(|e| format!("set audit busy_timeout: {e}"))?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|e| format!("enable audit WAL: {e}"))?;
         conn.pragma_update(None, "synchronous", "FULL")
             .map_err(|e| format!("enable audit durability: {e}"))?;
+        for barrier in ["fullfsync", "checkpoint_fullfsync"] {
+            conn.pragma_update(None, barrier, true)
+                .map_err(|e| format!("enable audit {barrier}: {e}"))?;
+        }
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| format!("begin audit migration: {e}"))?;
@@ -70,27 +99,37 @@ impl AuditStore {
     }
 
     pub fn record(&self, event: &Map<String, Value>) -> Result<(), String> {
-        let event_id = text(event, &["event_id"], "");
-        if event_id.is_empty() {
-            return Err("an audit event without an event_id cannot be stored".into());
-        }
-        let detail_json = serde_json::to_string(&Value::Object(event.clone()))
-            .map_err(|e| format!("serialize audit event: {e}"))?;
-        let row = AuditRow {
-            event_id: event_id.to_string(),
-            workspace_id: text(event, &["workspace_id"], "personal").to_string(),
-            actor_id: text(event, &["user_email", "actor"], "system").to_string(),
-            action: text(event, &["event_type"], "event").to_string(),
-            target: text(event, &["target_email", "scope", "conversation_id"], "").to_string(),
-            outcome: text(event, &["outcome", "sensitivity"], "ok").to_string(),
-            detail_json,
-            created_at: text(event, &["timestamp"], "").to_string(),
-        };
+        let row = audit_row(event)?;
         self.with_conn(|conn| {
             let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
             append_row(&tx, &row)?;
             tx.commit()
         })
+    }
+
+    /// Appends several events in one durable commit, with one outcome per event.
+    ///
+    /// A refused event does not stop the others; a failed commit fails them all.
+    pub fn record_batch(&self, events: &[Map<String, Value>]) -> Vec<Result<(), String>> {
+        if events.is_empty() {
+            return Vec::new();
+        }
+        let rows: Vec<_> = events.iter().map(audit_row).collect();
+        let outcomes = self.with_conn(|conn| {
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            let outcomes = rows
+                .iter()
+                .map(|row| {
+                    let row = row.as_ref().map_err(Clone::clone)?;
+                    append_row(&tx, row)
+                        .map(|_| ())
+                        .map_err(|e| format!("audit store: {e}"))
+                })
+                .collect();
+            tx.commit()?;
+            Ok(outcomes)
+        });
+        outcomes.unwrap_or_else(|error| events.iter().map(|_| Err(error.clone())).collect())
     }
 
     /// Recomputes the hash chain over every stored event.
@@ -150,12 +189,20 @@ pub fn query_recent_events(
     if !sqlite_path(data_dir).exists() {
         return Ok(Vec::new());
     }
+    flush(data_dir)?;
     store_for(data_dir)?.recent(limit, workspace)
 }
 
 /// Recomputes the audit hash chain stored under `data_dir`.
 pub fn verify_audit_chain(data_dir: &Path) -> Result<AuditChainReport, String> {
+    flush(data_dir)?;
     store_for(data_dir)?.verify_audit_chain()
+}
+
+fn flush(data_dir: &Path) -> Result<(), String> {
+    let sink = crate::audit_sink::sink_for(data_dir).map_err(|error| error.to_string())?;
+    sink.flush();
+    Ok(())
 }
 
 #[cfg(test)]

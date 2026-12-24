@@ -114,7 +114,7 @@ pub fn measured_hardware_probe() -> HardwareProbe {
 
 #[derive(Clone)]
 pub struct ServerManager {
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     processes: Arc<Mutex<BTreeMap<String, Child>>>,
     lmstudio_cache: LmStudioCache,
     published: PublishedEndpoints,
@@ -125,7 +125,7 @@ pub struct ServerManager {
 }
 
 impl ServerManager {
-    pub fn new(client: reqwest::Client) -> Self {
+    pub fn new(client: lattice_egress::Client) -> Self {
         Self {
             client,
             processes: Arc::new(Mutex::new(BTreeMap::new())),
@@ -175,7 +175,7 @@ impl ServerManager {
     async fn get_json(&self, url: &str, auth: Option<&str>, timeout: Duration) -> Option<Value> {
         let mut request = self.client.get(url).timeout(timeout);
         if let Some(auth) = auth {
-            request = request.header(reqwest::header::AUTHORIZATION, auth);
+            request = request.header(lattice_egress::header::AUTHORIZATION, auth);
         }
         let response = request.send().await.ok()?;
         if !response.status().is_success() {
@@ -451,7 +451,7 @@ impl ServerManager {
         let response = self
             .client
             .post(url)
-            .header(reqwest::header::AUTHORIZATION, auth)
+            .header(lattice_egress::header::AUTHORIZATION, auth)
             .json(body)
             .timeout(timeout)
             .send()
@@ -659,7 +659,7 @@ impl ServerManager {
         let base = endpoint("omlx", env, None)
             .map(|endpoint| endpoint.base_url)
             .unwrap_or_else(|| "http://127.0.0.1:8000/v1".into());
-        let port = reqwest::Url::parse(&base)
+        let port = lattice_egress::Url::parse(&base)
             .ok()
             .and_then(|url| url.port())
             .unwrap_or(8000);

@@ -69,8 +69,8 @@ impl StatusProvider for Supervisor {
 
 pub struct GatewayState {
     provider: Arc<dyn StatusProvider>,
-    client: reqwest::Client,
-    proxy_client: reqwest::Client,
+    client: lattice_egress::Client,
+    proxy_client: lattice_egress::Client,
     db_path: PathBuf,
     agent_root: PathBuf,
     agent_runs_dir: Option<PathBuf>,
@@ -96,7 +96,7 @@ impl GatewayState {
 
     pub fn with_client(
         provider: Arc<dyn StatusProvider>,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
     ) -> Result<Self, GatewayError> {
         let proxy_client = proxy_client().map_err(|err| {
             GatewayError::Client(format!(
@@ -298,11 +298,11 @@ impl GatewayState {
         self.provider.worker_origin()
     }
 
-    pub fn client(&self) -> &reqwest::Client {
+    pub fn client(&self) -> &lattice_egress::Client {
         &self.client
     }
 
-    pub fn proxy_client(&self) -> &reqwest::Client {
+    pub fn proxy_client(&self) -> &lattice_egress::Client {
         &self.proxy_client
     }
 
@@ -565,7 +565,7 @@ where
             tracing::warn!("harness role server did not start: {failure}");
         }
     }
-    let maintenance = tokio::spawn(async {
+    let maintenance = lattice_base::resource::tasks::spawn("host.index_maintenance", async {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             if let Err(error) =
@@ -588,6 +588,9 @@ where
     maintenance.abort();
     if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {
         tracing::warn!("ANN shutdown flush failed: {error}")
+    }
+    if let Err(error) = tokio::task::spawn_blocking(lattice_auth::flush_audit).await {
+        tracing::warn!("audit shutdown flush failed: {error}")
     }
     served
 }

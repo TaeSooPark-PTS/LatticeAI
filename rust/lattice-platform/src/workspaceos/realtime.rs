@@ -642,7 +642,12 @@ mod tests {
             }
         });
 
-        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .build()
+        .unwrap();
         let resp = client
             .get(format!(
                 "http://{addr}/api/realtime/stream?live=1&max_events=1&workspace_id=personal"
@@ -650,7 +655,7 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(resp.status(), reqwest::StatusCode::OK);
+        assert_eq!(resp.status(), lattice_egress::StatusCode::OK);
         let text = resp.text().await.unwrap();
         publisher.await.unwrap();
 

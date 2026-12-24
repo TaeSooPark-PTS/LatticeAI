@@ -35,14 +35,14 @@ pub struct SetupBody {
 }
 
 pub struct HttpModelFetcher {
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     max_bytes: u64,
 }
 
 impl HttpModelFetcher {
     pub fn new() -> HarnessResult<Self> {
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::ModelDownload,
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::ModelDownload,
         )
         .connect_timeout(Duration::from_secs(30))
         .build()
@@ -59,7 +59,7 @@ impl HttpModelFetcher {
         destination: &Path,
         progress: Option<(&str, &dyn SetupObserver)>,
     ) -> HarnessResult<u64> {
-        let parsed = reqwest::Url::parse(url)
+        let parsed = lattice_egress::Url::parse(url)
             .map_err(|error| HarnessError::invalid(format!("model url {url}: {error}")))?;
         if !download_allowed(&parsed) {
             return Err(HarnessError::denied(
@@ -98,7 +98,7 @@ impl HttpModelFetcher {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|error| fetch_error(&error))?
+            .map_err(|error| fetch_error(&error.into()))?
         {
             if let Some((_, observer)) = progress {
                 if observer.cancelled() {
@@ -125,7 +125,7 @@ impl HttpModelFetcher {
     }
 }
 
-pub fn download_allowed(url: &reqwest::Url) -> bool {
+pub fn download_allowed(url: &lattice_egress::Url) -> bool {
     match url.scheme() {
         "https" => true,
         "http" => matches!(
@@ -136,7 +136,7 @@ pub fn download_allowed(url: &reqwest::Url) -> bool {
     }
 }
 
-fn fetch_error(error: &reqwest::Error) -> HarnessError {
+fn fetch_error(error: &lattice_egress::Error) -> HarnessError {
     let transient = error.is_timeout() || error.is_connect() || error.is_request();
     HarnessError::backend("model_download", error.to_string(), transient)
 }

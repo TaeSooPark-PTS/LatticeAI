@@ -19,6 +19,7 @@ use lattice_sys::backoff::Restarts;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::Child;
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinSet;
 
 const GREETING_LIMIT: Duration = Duration::from_secs(10);
 /// Calls that may wait to be written.
@@ -81,6 +82,8 @@ struct Link {
     waiting: Waiting,
     open: Arc<AtomicBool>,
     greeting: Greeting,
+    /// The reader and the writer, which end with the link.
+    _pumps: JoinSet<()>,
     _child: Option<Child>,
 }
 
@@ -168,7 +171,8 @@ impl ControlClient {
         let waiting = Waiting::default();
         let open = Arc::new(AtomicBool::new(true));
         let mut stops = self.stop.subscribe();
-        tokio::spawn(async move {
+        let mut pumps = JoinSet::new();
+        pumps.spawn(async move {
             loop {
                 let call = tokio::select! {
                     biased;
@@ -188,7 +192,7 @@ impl ControlClient {
         });
         let (answers, alive) = (waiting.clone(), open.clone());
         let (switch, stopped) = (self.switch.clone(), self.helper_stopped.clone());
-        tokio::spawn(async move {
+        pumps.spawn(async move {
             while let Ok(Some(message)) = read_frame::<_, ControlMessage>(&mut reader).await {
                 match message {
                     ControlMessage::Answer { id, result } => {
@@ -224,6 +228,7 @@ impl ControlClient {
             waiting,
             open,
             greeting,
+            _pumps: pumps,
             _child: child,
         }))
     }

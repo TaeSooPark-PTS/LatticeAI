@@ -292,7 +292,7 @@ async fn a_redirect_carries_the_query_across_the_hash() {
 #[tokio::test]
 async fn these_are_get_routes_and_say_so() {
     let install = Install::serve(router(), std::path::PathBuf::from(".")).await;
-    for method in [reqwest::Method::HEAD, reqwest::Method::POST] {
+    for method in [lattice_egress::Method::HEAD, lattice_egress::Method::POST] {
         let response = install
             .client
             .request(method.clone(), format!("{}/chat", install.origin))

@@ -282,7 +282,7 @@ pub struct LoadedModelMetadata {
 
 pub struct ModelRuntime {
     config: RuntimeConfig,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     registry: ModelRegistry,
     servers: ServerManager,
     board: DownloadBoard,
@@ -300,7 +300,7 @@ pub struct ModelRuntime {
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
 
 impl ModelRuntime {
-    pub fn new(mut config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
+    pub fn new(mut config: RuntimeConfig, client: lattice_egress::Client, mlx: MlxClient) -> Self {
         let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
             .and_then(|value| value.trim().parse::<usize>().ok())
             .unwrap_or(1);

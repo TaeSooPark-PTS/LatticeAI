@@ -39,6 +39,17 @@ CREATE TRIGGER workspace_update INSTEAD OF UPDATE ON workspace_os_state BEGIN
 END;
 "#;
 
+/// Reports whether a view or trigger is exactly one this version installs, by its whole statement.
+pub fn is_schema_object(sql: &str) -> bool {
+    SCHEMA
+        .split("\nCREATE ")
+        .map(|statement| statement.trim_end().trim_end_matches(';'))
+        .any(|statement| {
+            sql.strip_prefix("CREATE ")
+                .is_some_and(|body| body == statement)
+        })
+}
+
 fn schema_type(conn: &Connection) -> rusqlite::Result<Option<String>> {
     use rusqlite::OptionalExtension;
     conn.query_row(
@@ -76,6 +87,24 @@ pub fn migrate(txn: &Transaction<'_>) -> rusqlite::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_installed_statements_are_schema_objects() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        ensure_schema(&mut conn).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT sql FROM sqlite_master WHERE type IN ('view','trigger')")
+            .unwrap();
+        let objects: Vec<String> = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(objects.len(), 3);
+        assert!(objects.iter().all(|sql| is_schema_object(sql)));
+        assert!(!is_schema_object(&objects[1].replace("DELETE", "SELECT")));
+        assert!(!is_schema_object(""));
+    }
 
     #[test]
     fn migration_preserves_types_order_and_legacy_writes() {

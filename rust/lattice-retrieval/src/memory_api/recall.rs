@@ -225,7 +225,7 @@ pub fn recall_with_query_vector(
 
     let mut vector_used = false;
     if graph_enabled && !q.is_empty() {
-        let model = lattice_knowledge::LocalEmbeddingModel::from_env();
+        let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
         let vector_result = if let Some(reason) = semantic_degraded {
             Err(CoreError::InvalidRequest(reason.to_string()))
         } else {

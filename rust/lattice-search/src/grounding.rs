@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::numeric::ComputedReceipt;
-use lattice_knowledge::LocalEmbeddingModel;
 use serde::{Deserialize, Serialize};
 
 use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;

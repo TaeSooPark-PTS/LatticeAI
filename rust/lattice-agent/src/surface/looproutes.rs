@@ -31,7 +31,7 @@ use lattice_harness_api::exec::{ExecContext, Principal, Priority, RunScope, Work
 pub struct LoopConfig {
     pub worker_origin: String,
     pub runs_dir: std::path::PathBuf,
-    pub client: Option<reqwest::Client>,
+    pub client: Option<lattice_egress::Client>,
     pub proposals: Option<Arc<dyn lattice_auth::governance::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,

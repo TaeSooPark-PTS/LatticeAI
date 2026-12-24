@@ -1,3 +1,5 @@
+pub mod epoch;
+
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 

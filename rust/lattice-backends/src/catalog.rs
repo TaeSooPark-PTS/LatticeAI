@@ -1,6 +1,6 @@
+use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::BackendKind;
 use lattice_harness_api::HarnessResult;
-use reqwest::RequestBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

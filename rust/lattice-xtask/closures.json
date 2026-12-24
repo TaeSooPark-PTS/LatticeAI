@@ -49,16 +49,7 @@
       "dependency": "reqwest",
       "reason": "only the egress policy may open a connection",
       "packages": [
-        "lattice-agent",
-        "lattice-backends",
-        "lattice-base",
-        "lattice-bench",
-        "lattice-chat",
-        "lattice-host",
-        "lattice-ingest",
-        "lattice-knowledge",
-        "lattice-platform",
-        "lattice-platform-agent"
+        "lattice-egress"
       ]
     },
     {

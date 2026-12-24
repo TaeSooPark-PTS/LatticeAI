@@ -1,5 +1,5 @@
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::inference::embedding_contract::{EmbeddingIndexContract, DEFAULT_INDEX_VERSION};
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 
 #[test]
 fn embedding_index_contract_distinguishes_semantic_from_hash_and_validates_dims() {

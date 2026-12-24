@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::clean_text;
 use lattice_base::runtime::sha256_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::graph_write::chunk_parents::chunk_index_text_json;
 use lattice_knowledge::graph_write::types::{ChunkParentPiece, ChunkPiece, SuppliedVector};
 use lattice_knowledge::graph_write::GraphWriter;

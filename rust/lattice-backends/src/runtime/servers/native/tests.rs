@@ -82,7 +82,13 @@ async fn authenticated_process_accounts_for_sequences_and_generates_schema_until
         env: &env,
     };
     assert!(binaries.native_enabled() && binaries.installed("llamacpp", false));
-    let manager = ServerManager::new(reqwest::Client::new());
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    );
     let ledger = MemoryLedger::for_host();
     let resident = || {
         ledger
@@ -196,7 +202,11 @@ async fn runtime_load_forks_each_candidate_rewinds_loop_and_reaps_on_unload() {
             _ => None,
         }),
     };
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let runtime = Arc::new(ModelRuntime::new(
         config,
         client.clone(),

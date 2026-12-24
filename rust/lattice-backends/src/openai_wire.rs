@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::{
     ChatMessage, Constraint, ContentPart, GenerationRequest, Role, StopReason, TokenSink,
     TokenUsage, ToolCall, ToolSpec,
 };
 use lattice_harness_api::{HarnessError, HarnessResult};
-use reqwest::RequestBuilder;
 use serde_json::{json, Map, Value};
 
 use crate::http::{

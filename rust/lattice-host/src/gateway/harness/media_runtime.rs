@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use lattice_auth::{BackendDescriptor, ExecutionLocation};
 use lattice_base::resource::slots::UnifiedMemorySlots;
 use lattice_base::runtime::lock;
 use lattice_harness_api::ids::ModelId;
@@ -25,6 +26,8 @@ pub const CAPTION_IDLE_TTL: Duration = Duration::from_secs(300);
 pub const GENERATOR_IDLE_TTL: Duration = Duration::from_secs(60);
 
 pub trait MediaLoader: Send + Sync {
+    /// Where the models this loader opens run.
+    fn location(&self) -> ExecutionLocation;
     fn installed(&self, kind: ModelKind) -> Option<(String, u64)>;
     fn load_captioner(&self) -> HarnessResult<Arc<dyn ImageCaptioner>>;
     fn load_generator(&self) -> HarnessResult<Arc<dyn ImageGenerator>>;
@@ -54,6 +57,10 @@ impl OnnxMediaLoader {
 }
 
 impl MediaLoader for OnnxMediaLoader {
+    fn location(&self) -> ExecutionLocation {
+        ExecutionLocation::LocalOnly
+    }
+
     fn installed(&self, kind: ModelKind) -> Option<(String, u64)> {
         let root = models_root(&self.data_dir);
         let name = read_active(&root).ok()?.get(kind)?.to_string();
@@ -144,6 +151,19 @@ impl MediaRuntime {
         self.caption_ttl = caption;
         self.generator_ttl = generator;
         self
+    }
+
+    /// The installed media models and where they run.
+    pub fn descriptors(&self) -> Vec<BackendDescriptor> {
+        let installed = |kind| self.loader.installed(kind).map(|(name, _)| name);
+        [
+            installed(ModelKind::Caption).map(|name| caption_model_id(&name)),
+            installed(ModelKind::ImageGen).map(|name| image_gen_model_id(&name)),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|model| BackendDescriptor::new(model, self.loader.location()))
+        .collect()
     }
 
     pub fn status(&self, modality: Modality) -> ModalityStatus {

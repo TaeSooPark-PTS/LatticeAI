@@ -63,11 +63,13 @@ impl Install {
 
     async fn ingest(&self) -> (u16, Value) {
         let folder_s = self.folder.to_string_lossy().to_string();
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let probe = client
             .post(format!("{}/api/ingestion/folder", self.origin))
             .header("content-type", "application/json")

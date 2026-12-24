@@ -1,9 +1,13 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use serde_json::{json, Value};
 
 use super::bridge::bridge_configured;
+
+const PUBLIC_IP_URL: &str = "https://api.ipify.org";
+const PUBLIC_IP_TIMEOUT: Duration = Duration::from_secs(3);
 
 async fn capture(program: &str, args: &[&str]) -> String {
     let Some(path) = crate::tools::exec::which(program) else {
@@ -65,6 +69,25 @@ fn hostname() -> String {
         .unwrap_or_default()
 }
 
+/// The address the internet sees, or nothing when the egress policy or the network says no.
+async fn public_ip() -> String {
+    let Ok(client) = HttpClientSpec::new(HttpPurpose::WebFetch)
+        .refuse_redirects()
+        .timeout(PUBLIC_IP_TIMEOUT)
+        .build()
+    else {
+        return String::new();
+    };
+    let Ok(response) = client.get(PUBLIC_IP_URL).send().await else {
+        return String::new();
+    };
+    let body = response.text().await.unwrap_or_default();
+    body.trim()
+        .parse::<std::net::IpAddr>()
+        .map(|address| address.to_string())
+        .unwrap_or_default()
+}
+
 pub async fn network_status() -> Value {
     let mut local_ips: BTreeMap<String, String> = BTreeMap::new();
     if cfg!(target_os = "macos") {
@@ -87,7 +110,7 @@ pub async fn network_status() -> Value {
     if host.is_empty() {
         host = capture("hostname", &[]).await;
     }
-    let public_ip = capture("curl", &["-sS", "--max-time", "3", "https://api.ipify.org"]).await;
+    let public_ip = public_ip().await;
     let wifi_info = if cfg!(target_os = "macos") {
         capture("networksetup", &["-getinfo", "Wi-Fi"]).await
     } else {

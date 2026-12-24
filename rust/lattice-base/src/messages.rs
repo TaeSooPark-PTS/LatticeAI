@@ -26,6 +26,7 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("archive.invalid_import_mode", "가져오기 모드는 merge 또는 replace여야 합니다.", "Archive import mode must be merge or replace."),
     ("archive.invalid_restore_mode", "복원 모드는 replace여야 합니다.", "Archive restore mode must be replace."),
     ("archive.merge_requires_export", "병합하려면 graph_export.json이 필요합니다. 이 아카이브는 교체 모드로 복원할 수 있습니다.", "Merge requires graph_export.json. Use replace mode to restore a SQLite-only archive."),
+    ("audit.unavailable", "감사 기록을 남길 수 없어 작업을 실행하지 않았습니다.", "The action was not run because it could not be recorded in the audit log."),
     ("auth.account_disabled", "비활성화된 계정입니다.", "This account has been disabled."),
     ("auth.bad_credentials", "이메일 또는 비밀번호가 틀렸습니다.", "That email address or password is not correct."),
     ("auth.current_password_wrong", "현재 비밀번호가 틀렸습니다.", "Your current password is not correct."),

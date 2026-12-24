@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::extract_types::ConceptSpec;
 use lattice_base::store::Store;
 use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::viewer_scope::workspace_scope;
-use lattice_knowledge::LocalEmbeddingModel;
 use lattice_retrieval::knowledge_graph_api::{
     filter_scoped, list_documents, neighbors, scoped_documents,
 };

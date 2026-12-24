@@ -68,11 +68,13 @@ impl Install {
     }
 
     async fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let response = client
             .post(format!("{}{path}", self.origin))
             .header("content-type", "application/json")

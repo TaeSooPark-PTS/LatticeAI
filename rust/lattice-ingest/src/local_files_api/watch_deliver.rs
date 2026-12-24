@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_egress::worker::WorkerSeamClient;
 
 use crate::local_files_api::enrich;
 use crate::worker::{NoteIngestor, NoteSubmission};
@@ -164,8 +164,7 @@ async fn try_incremental_sync_async(
         }
         Some(batch.rows.clone())
     } else {
-        let local_model =
-            lattice_knowledge::embeddings::LocalEmbeddingModel::new(contract.dimension);
+        let local_model = lattice_base::embeddings::LocalEmbeddingModel::new(contract.dimension);
         Some(texts.iter().map(|t| local_model.embed(t)).collect())
     };
 

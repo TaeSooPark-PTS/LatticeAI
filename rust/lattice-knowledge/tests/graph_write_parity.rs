@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::graph_write::dump::{digest_dump, dump_store, Blobs};
 use lattice_knowledge::graph_write::types::{
     CurateNoiseRequest, CurateRequest, EdgeSpec, ImportRequest, IngestContentRequest,

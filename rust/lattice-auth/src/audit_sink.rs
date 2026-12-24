@@ -1,7 +1,8 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 
 use lattice_base::runtime::lock;
@@ -102,9 +103,47 @@ pub enum AuditReceipt {
 
 type Ack = SyncSender<Result<(), String>>;
 
-struct Message {
-    event: Map<String, Value>,
-    ack: Option<Ack>,
+enum Message {
+    Record {
+        event: Map<String, Value>,
+        ack: Option<Ack>,
+    },
+    Flush(SyncSender<()>),
+}
+
+/// Events the shared sink holds before it starts refusing high-risk actions.
+pub const AUDIT_QUEUE_CAPACITY: usize = 1024;
+
+const BATCH: usize = 64;
+
+type Sinks = Mutex<HashMap<PathBuf, Arc<QueuedAuditSink>>>;
+
+fn sinks() -> &'static Sinks {
+    static SINKS: OnceLock<Sinks> = OnceLock::new();
+    SINKS.get_or_init(Sinks::default)
+}
+
+/// The sink every audited action under `data_dir` goes through.
+pub fn sink_for(data_dir: &Path) -> Result<Arc<QueuedAuditSink>, AuditSinkError> {
+    let store = store_for(data_dir).map_err(AuditSinkError::Store)?;
+    let mut sinks = lock(sinks());
+    if let Some(sink) = sinks.get(store.path()) {
+        if Arc::ptr_eq(&sink.store, &store) {
+            return Ok(Arc::clone(sink));
+        }
+    }
+    let key = store.path().to_path_buf();
+    let sink = Arc::new(QueuedAuditSink::with_store(store, AUDIT_QUEUE_CAPACITY)?);
+    sinks.insert(key, Arc::clone(&sink));
+    Ok(sink)
+}
+
+/// Waits until every event accepted so far, in any data directory, has been written.
+pub fn flush_all() {
+    let open: Vec<_> = lock(sinks()).values().cloned().collect();
+    for sink in open {
+        sink.flush();
+    }
 }
 
 /// Bounded queue in front of the SQLite audit chain.
@@ -112,7 +151,9 @@ struct Message {
 /// High-risk events return only once stored, and fail when the queue is full. Low-risk events
 /// never block: when the queue is full they are dropped, and the count is appended to the chain
 /// as an `audit_events_dropped` event.
+#[derive(Debug)]
 pub struct QueuedAuditSink {
+    store: Arc<AuditStore>,
     sender: Mutex<Option<SyncSender<Message>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
     dropped: Arc<AtomicU64>,
@@ -134,11 +175,13 @@ impl QueuedAuditSink {
         let dropped = Arc::new(AtomicU64::new(0));
         let failed = Arc::new(AtomicU64::new(0));
         let (worker_dropped, worker_failed) = (Arc::clone(&dropped), Arc::clone(&failed));
+        let worker_store = Arc::clone(&store);
         let worker = std::thread::Builder::new()
             .name("lattice-audit-chain".into())
-            .spawn(move || write_loop(&store, &receiver, &worker_dropped, &worker_failed))
+            .spawn(move || write_loop(&worker_store, &receiver, &worker_dropped, &worker_failed))
             .map_err(|error| AuditSinkError::Store(error.to_string()))?;
         Ok(Self {
+            store,
             sender: Mutex::new(Some(sender)),
             worker: Mutex::new(Some(worker)),
             dropped,
@@ -166,7 +209,7 @@ impl QueuedAuditSink {
             }
             AuditRisk::Low => (None, None),
         };
-        match sender.try_send(Message { event, ack }) {
+        match sender.try_send(Message::Record { event, ack }) {
             Ok(()) => {}
             Err(TrySendError::Disconnected(_)) => return Err(AuditSinkError::Closed),
             Err(TrySendError::Full(_)) if risk == AuditRisk::High => {
@@ -186,6 +229,17 @@ impl QueuedAuditSink {
                 .map_err(|_| AuditSinkError::Closed)?
                 .map(|()| AuditReceipt::Stored)
                 .map_err(AuditSinkError::Store),
+        }
+    }
+
+    /// Waits until every event accepted so far has been written.
+    pub fn flush(&self) {
+        let Some(sender) = lock(&self.sender).clone() else {
+            return;
+        };
+        let (done, written) = sync_channel(1);
+        if sender.send(Message::Flush(done)).is_ok() {
+            let _ = written.recv();
         }
     }
 
@@ -220,17 +274,42 @@ fn write_loop(
     dropped: &AtomicU64,
     failed: &AtomicU64,
 ) {
-    while let Ok(Message { event, ack }) = receiver.recv() {
+    while let Ok(first) = receiver.recv() {
         record_drops(store, dropped);
-        let outcome = store.record(&event);
-        match ack {
-            Some(ack) => {
-                let _ = ack.send(outcome);
+        let mut events = Vec::new();
+        let mut acks = Vec::new();
+        let mut flushed = None;
+        let mut next = Some(first);
+        while let Some(message) = next.take() {
+            match message {
+                Message::Record { event, ack } => {
+                    events.push(event);
+                    acks.push(ack);
+                }
+                Message::Flush(done) => {
+                    flushed = Some(done);
+                    break;
+                }
             }
-            None if outcome.is_err() => {
-                failed.fetch_add(1, Ordering::SeqCst);
+            if events.len() < BATCH {
+                next = receiver.try_recv().ok();
             }
-            None => {}
+        }
+        for (ack, outcome) in acks.into_iter().zip(store.record_batch(&events)) {
+            match ack {
+                Some(ack) => {
+                    let _ = ack.send(outcome);
+                }
+                None => {
+                    if let Err(error) = outcome {
+                        failed.fetch_add(1, Ordering::SeqCst);
+                        tracing::error!(target: "lattice_audit", %error, "a queued audit event was not stored");
+                    }
+                }
+            }
+        }
+        if let Some(done) = flushed {
+            let _ = done.send(());
         }
     }
     record_drops(store, dropped);

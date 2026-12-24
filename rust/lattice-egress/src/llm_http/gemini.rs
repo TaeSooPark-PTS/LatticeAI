@@ -35,8 +35,8 @@ pub(super) fn prepare(
         .iter()
         .map(|turn| {
             let role = match turn.role {
-                crate::chat_layout::HistoryRole::User => "user",
-                crate::chat_layout::HistoryRole::Assistant => "model",
+                lattice_base::chat_layout::HistoryRole::User => "user",
+                lattice_base::chat_layout::HistoryRole::Assistant => "model",
             };
             json!({"role": role, "parts": [{"text": turn.content}]})
         })

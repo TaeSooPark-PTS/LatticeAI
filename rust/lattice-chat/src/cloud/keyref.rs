@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::cloud::{CLOUD_PROVIDER_FILE, DEFAULT_CLOUD_BASE_URL};
-use lattice_base::inference::llm_http::Provider;
+use lattice_egress::llm_http::Provider;
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretStore, SecretValue};
 use lattice_harness_api::HarnessError;
 use lattice_ipc::{secret_ref_from_json, KeychainSecretStore};
@@ -82,8 +82,8 @@ pub(crate) fn validate_base_url(raw: &str) -> Result<String, String> {
     if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("base_url contains control or whitespace characters".into());
     }
-    let parsed =
-        reqwest::Url::parse(trimmed).map_err(|error| format!("base_url is not a URL: {error}"))?;
+    let parsed = lattice_egress::Url::parse(trimmed)
+        .map_err(|error| format!("base_url is not a URL: {error}"))?;
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err("base_url must not embed credentials".into());
     }

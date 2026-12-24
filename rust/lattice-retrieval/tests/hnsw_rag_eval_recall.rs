@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::hnsw::NativeHnswGraph;
 use serde::Deserialize;
 

@@ -64,17 +64,19 @@ impl Install {
     }
 
     async fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("client")
-            .post(format!("{}{path}", self.origin))
-            .header("content-type", "application/json")
-            .body(serde_json::to_vec(&body).expect("encode"))
-            .send()
-            .await
-            .expect("request");
+        let response = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("client")
+        .post(format!("{}{path}", self.origin))
+        .header("content-type", "application/json")
+        .body(serde_json::to_vec(&body).expect("encode"))
+        .send()
+        .await
+        .expect("request");
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
         (

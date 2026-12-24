@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
+use std::sync::{Arc, PoisonError, RwLock};
 
-use super::location::ExecutionLocation;
+use super::location::{BackendDescriptor, BackendDirectory, ExecutionLocation};
 use lattice_harness_api::security::{
     ActionKind, ActionRequest, AutonomyMode, Capability, NetworkPolicy, PolicyDecision,
     PolicyEngine, PrivilegeManifest, ProcessRole, RiskLevel, TccPermission,
@@ -96,7 +98,11 @@ pub fn is_within(path: &str, root: &str) -> bool {
 
 pub fn is_loopback_host(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    host == "localhost" || host == "::1" || host == "[::1]" || host.starts_with("127.")
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare == "localhost"
+        || bare
+            .parse::<IpAddr>()
+            .is_ok_and(|address| address.to_canonical().is_loopback())
 }
 
 pub fn host_allowed(policy: &NetworkPolicy, host: &str) -> bool {
@@ -262,7 +268,7 @@ fn approve(rule: &str, reason: impl Into<String>) -> PolicyDecision {
 pub struct DefaultPolicyEngine {
     config: PolicyConfig,
     manifests: BTreeMap<ProcessRole, PrivilegeManifest>,
-    model_locations: BTreeMap<String, ExecutionLocation>,
+    backends: Arc<RwLock<BackendDirectory>>,
 }
 
 impl DefaultPolicyEngine {
@@ -271,26 +277,38 @@ impl DefaultPolicyEngine {
         Self {
             config,
             manifests,
-            model_locations: BTreeMap::new(),
+            backends: Arc::default(),
         }
     }
 
-    /// Declares where a model executes. A declaration always overrides its identifier.
+    /// The same declared backends under another configuration.
     #[must_use]
-    pub fn with_model_location(
-        mut self,
-        model: impl Into<String>,
-        location: ExecutionLocation,
-    ) -> Self {
-        self.model_locations.insert(model.into(), location);
-        self
+    pub fn reconfigured(&self, config: PolicyConfig) -> Self {
+        Self {
+            backends: Arc::clone(&self.backends),
+            ..Self::new(config)
+        }
     }
 
+    /// Declares the backends one part of the host runs, in place of its earlier ones.
+    pub fn declare_backends(&self, source: &'static str, backends: Vec<BackendDescriptor>) {
+        self.backends
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .declare(source, backends);
+    }
+
+    /// Where a model executes. A name nobody declared counts as cloud egress.
     pub fn model_location(&self, model: &str) -> ExecutionLocation {
-        self.model_locations
-            .get(model)
-            .copied()
-            .unwrap_or_else(|| ExecutionLocation::from_model_id(model))
+        self.declared_location(model)
+            .unwrap_or(ExecutionLocation::CloudEgress)
+    }
+
+    fn declared_location(&self, model: &str) -> Option<ExecutionLocation> {
+        self.backends
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .locate(model)
     }
 
     pub fn config(&self) -> &PolicyConfig {
@@ -540,11 +558,13 @@ impl PolicyEngine for DefaultPolicyEngine {
                 }
             }
             ActionKind::ModelEgress {
+                model,
                 cloud,
                 contains_sensitive,
-                ..
             } => {
-                if !*cloud {
+                let declared = self.declared_location(model.as_str());
+                let leaves = *cloud || declared.is_some_and(|location| !location.is_local());
+                if !leaves {
                     PolicyDecision::Allow
                 } else if !self.config.cloud_allowed {
                     deny(
@@ -645,16 +665,20 @@ mod tests {
             model: "onnx-caption:vit".into(),
             modality: lattice_harness_api::modality::Modality::ImageCaption,
         };
-        assert!(ask(
-            ProcessRole::Orchestrator,
-            AutonomyMode::Strict,
-            local.clone()
-        )
-        .is_allowed());
-        assert_eq!(
-            ask(ProcessRole::ComputerUseAgent, AutonomyMode::Strict, local).label(),
-            "deny"
+        let declared = engine();
+        declared.declare_backends(
+            "media",
+            vec![BackendDescriptor::in_process("onnx-caption:vit")],
         );
+        let judge = |actor| {
+            declared.evaluate(&ActionRequest::new(
+                actor,
+                AutonomyMode::Strict,
+                local.clone(),
+            ))
+        };
+        assert!(judge(ProcessRole::Orchestrator).is_allowed());
+        assert_eq!(judge(ProcessRole::ComputerUseAgent).label(), "deny");
         let remote = ActionKind::LocalInference {
             model: "openai:dall-e".into(),
             modality: lattice_harness_api::modality::Modality::ImageGeneration,
@@ -677,18 +701,73 @@ mod tests {
                 },
             )
         };
-        for model in ["onnx-cloud-evil", "onnx-cloud-evil:vit", "onnx://evil/vit"] {
+        for model in [
+            "onnx:vit",
+            "onnx-caption:vit",
+            "onnx-cloud-evil",
+            "onnx-cloud-evil:vit",
+            "onnx://evil/vit",
+        ] {
             assert_eq!(
                 engine().evaluate(&request(model)).label(),
                 "deny",
                 "{model}"
             );
         }
-        let declared = engine()
-            .with_model_location("onnx:mesh", ExecutionLocation::LanMesh)
-            .with_model_location("house-model", ExecutionLocation::LocalOnly);
+        let declared = engine();
+        declared.declare_backends(
+            "media",
+            vec![
+                BackendDescriptor::new("onnx:mesh", ExecutionLocation::LanMesh),
+                BackendDescriptor::in_process("house-model"),
+            ],
+        );
         assert_eq!(declared.evaluate(&request("onnx:mesh")).label(), "deny");
         assert!(declared.evaluate(&request("house-model")).is_allowed());
+        let same = declared.reconfigured(declared.config().clone());
+        assert!(same.evaluate(&request("house-model")).is_allowed());
+    }
+
+    #[test]
+    fn a_backend_declared_elsewhere_cannot_call_itself_local() {
+        let egress = |model: &str| {
+            ActionRequest::new(
+                ProcessRole::Orchestrator,
+                AutonomyMode::Bypass,
+                ActionKind::ModelEgress {
+                    model: model.into(),
+                    cloud: false,
+                    contains_sensitive: false,
+                },
+            )
+        };
+        let engine = engine();
+        engine.declare_backends(
+            "lanes",
+            vec![
+                BackendDescriptor::new("mesh", ExecutionLocation::LanMesh),
+                BackendDescriptor::new("far", ExecutionLocation::CloudEgress),
+                BackendDescriptor::in_process("near"),
+            ],
+        );
+        assert_eq!(engine.evaluate(&egress("mesh")).label(), "deny");
+        assert_eq!(engine.evaluate(&egress("far")).label(), "deny");
+        assert!(engine.evaluate(&egress("near")).is_allowed());
+    }
+
+    #[test]
+    fn a_name_that_only_looks_like_loopback_is_not() {
+        for host in ["127.0.0.1", "127.8.9.1", "localhost", "LOCALHOST.", "[::1]"] {
+            assert!(is_loopback_host(host), "{host}");
+        }
+        for host in [
+            "127.evil.example",
+            "127.0.0.1.evil.example",
+            "localhost.evil",
+            "10.0.0.1",
+        ] {
+            assert!(!is_loopback_host(host), "{host}");
+        }
     }
 
     #[test]

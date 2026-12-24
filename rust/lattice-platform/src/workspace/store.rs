@@ -255,6 +255,16 @@ impl WorkspaceOsStore {
         Ok(outcome)
     }
 
+    /// Saves a change to who may use a workspace, and retires prompts cached under the old rights.
+    pub fn mutate_access<T>(
+        &self,
+        body: impl FnOnce(&mut Value) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let outcome = self.mutate(body)?;
+        lattice_base::runtime::epoch::advance_policy();
+        Ok(outcome)
+    }
+
     pub fn record_durable_notification(
         &self,
         workspace_id: &str,

@@ -286,7 +286,7 @@ pub fn archive_workspace(
     workspace_id: &str,
     actor: Option<&str>,
 ) -> Result<Value, StoreError> {
-    let record = store.mutate(|state| {
+    let record = store.mutate_access(|state| {
         let workspace = load_org(state, workspace_id)?;
         require_permission(workspace, actor, "manage_workspace")?;
         workspace["status"] = json!("archived");
@@ -319,7 +319,7 @@ pub fn add_member(
     if user_id.trim().is_empty() {
         return Err(StoreError::Value("user_id is required".into()));
     }
-    let record = store.mutate(|state| {
+    let record = store.mutate_access(|state| {
         let workspace = load_org(state, workspace_id)?;
         require_permission(workspace, actor, "manage_members")?;
         let mut members = listify(workspace.get("members"));
@@ -358,7 +358,7 @@ pub fn update_member_role(
     if !WORKSPACE_ROLES.contains(&role) {
         return Err(StoreError::Value(format!("unknown role: {role}")));
     }
-    let record = store.mutate(|state| {
+    let record = store.mutate_access(|state| {
         let workspace = load_org(state, workspace_id)?;
         require_permission(workspace, actor, "manage_members")?;
         if workspace.get("owner_user_id").and_then(Value::as_str) == Some(user_id)
@@ -394,7 +394,7 @@ pub fn remove_member(
     user_id: &str,
     actor: Option<&str>,
 ) -> Result<Value, StoreError> {
-    let record = store.mutate(|state| {
+    let record = store.mutate_access(|state| {
         let workspace = load_org(state, workspace_id)?;
         require_permission(workspace, actor, "manage_members")?;
         if workspace.get("owner_user_id").and_then(Value::as_str) == Some(user_id) {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::graph_write::{GraphWriter, SystemClock};
 use serde_json::Value;
 

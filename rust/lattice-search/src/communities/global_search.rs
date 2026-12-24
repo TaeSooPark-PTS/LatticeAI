@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use serde::Serialize;
 use serde_json::{json, Value};
 

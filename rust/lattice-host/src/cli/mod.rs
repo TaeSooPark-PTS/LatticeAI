@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use reqwest::{Client, Method, RequestBuilder, Response, Url};
+use lattice_egress::{Client, Method, RequestBuilder, Response, Url};
 use serde_json::Value;
 
 type Result<T = ()> = std::result::Result<T, Error>;
@@ -128,15 +128,16 @@ impl Gateway {
             .ok_or_else(|| usage("port must be a number from 1 to 65535"))?;
         let origin = Url::parse(&format!("http://{host}:{port}"))
             .map_err(|_| usage("host must be a bare host"))?;
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::LocalService,
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
         )
         .refuse_redirects()
         .bypass_proxy()
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(Duration::from_secs(120))
         .build()
-        .map_err(failure)?;
+        .map_err(failure)?
+        .for_origin(origin.as_str());
         let discovered_token = discovery
             .filter(|record| {
                 record.port == port

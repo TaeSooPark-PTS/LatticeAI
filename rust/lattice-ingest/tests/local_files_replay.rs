@@ -105,11 +105,13 @@ async fn boot(data: &Path) -> (String, String, Arc<LocalApprovals>, PathBuf) {
 async fn local_files_replay_auth_probe_and_approval_dance() {
     let data = tempfile::tempdir().unwrap();
     let (origin, token, permissions, corpus) = boot(data.path()).await;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .unwrap();
     let corpus_s = corpus.to_string_lossy().into_owned();
 
     let denied = client
@@ -289,11 +291,13 @@ async fn local_files_replay_auth_probe_and_approval_dance() {
 async fn local_agent_status_is_probed_not_hardcoded() {
     let data = tempfile::tempdir().unwrap();
     let (origin, token, _, _) = boot(data.path()).await;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .unwrap();
     let response = client
         .get(format!("{origin}/api/local-agent/status"))
         .header("cookie", format!("session_token={token}"))
@@ -307,7 +311,7 @@ async fn local_agent_status_is_probed_not_hardcoded() {
     assert!(body["filesystem_access"].as_bool().unwrap());
 }
 
-async fn json_of(response: reqwest::Response) -> Value {
+async fn json_of(response: lattice_egress::Response) -> Value {
     let text = response.text().await.unwrap();
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("not JSON ({err}): {text}"))
 }
@@ -385,7 +389,12 @@ fn greedy_path_params_do_not_apply_to_this_slice() {
 async fn native_obsidian_and_interop_ingest_write_directly_through_graph_writer() {
     let data = tempfile::tempdir().unwrap();
     let (origin, token, permissions, _) = boot(data.path()).await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
     let post_json = |path: &str, payload: serde_json::Value| {
         let client = client.clone();
         let url = format!("{origin}{path}");
@@ -627,7 +636,12 @@ async fn unwired_graph_writer_returns_503_consistently() {
         .await;
     });
     let origin = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let dir_s = dir.path().to_string_lossy().to_string();
 

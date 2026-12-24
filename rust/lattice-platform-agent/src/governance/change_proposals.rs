@@ -277,6 +277,14 @@ pub async fn apply_proposal(
     let workspace = Workspace::new(&state.agent_root).map_err(|error| {
         ProposalConflict::Unavailable(format!("agent workspace is unavailable: {error}"))
     })?;
+    let mut started = serde_json::Map::new();
+    started.insert("user_email".into(), json!(user.email));
+    started.insert("workspace_id".into(), json!(scope));
+    started.insert("proposal_id".into(), json!(item_id));
+    started.insert("path".into(), json!(path));
+    started.insert("kind".into(), json!(kind));
+    lattice_auth::audit::begin_action(&state.data_dir, "change_proposal_applied", started)
+        .map_err(ProposalConflict::Unavailable)?;
     let mut moves = apply_staged_change(&workspace, &payload, &path, &kind)?;
     let undo_proposal_id = if kind == REORG_KIND {
         stage_reorganization_undo(state, item_id, &path, &payload, moves.as_mut(), user, scope)

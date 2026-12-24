@@ -246,7 +246,11 @@ async fn an_uninstalled_model_is_404_and_nothing_is_downloaded() {
         mlx_ready: Arc::new(|| false),
         user_keys: None,
     };
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let mlx = MlxClient::new(client.clone(), Arc::new(|| None), "token");
     let runtime = ModelRuntime::new(config, client, mlx);
     let error = runtime.fit_model(muse_request()).await.expect_err("404");

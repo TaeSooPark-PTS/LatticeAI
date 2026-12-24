@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
@@ -250,8 +251,34 @@ impl UserStore {
     fn try_write(&self, users: &Users) -> std::io::Result<()> {
         let text = dumps_indent2(&users.map)
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-        lattice_base::store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
+        let before = self.access();
+        lattice_base::store::local_state::write(&self.path, &text, crate::atomic::try_write_text)?;
+        if before != access_of(&users.map) {
+            lattice_base::runtime::epoch::advance_policy();
+        }
+        Ok(())
     }
+
+    fn access(&self) -> BTreeMap<String, [Value; 5]> {
+        lattice_base::store::local_state::read(&self.path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<OrderedMap>(&text).ok())
+            .map(|raw| access_of(&raw))
+            .unwrap_or_default()
+    }
+}
+
+/// What decides each account's reach. Any difference retires prompts cached under the old rights.
+fn access_of(users: &OrderedMap) -> BTreeMap<String, [Value; 5]> {
+    let field = |record: &Value, key: &str| record.get(key).cloned().unwrap_or(Value::Null);
+    users
+        .iter()
+        .map(|(email, record)| {
+            let rights = ["role", "disabled", "tenant_id", "org_id", "tenants"]
+                .map(|key| field(record, key));
+            (normalize_email(email), rights)
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -322,6 +322,9 @@ impl GraphWriter {
             }
             Ok(())
         })?;
+        if request.mode == "replace" {
+            self.store.with_read_conn(super::outbox::serve_lineage)?;
+        }
         outcome.imported = true;
         outcome.index = Some(self.rebuild_vector_index(&RebuildRequest {
             full: false,

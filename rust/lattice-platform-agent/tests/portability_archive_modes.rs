@@ -77,13 +77,17 @@ impl Node {
     }
 
     async fn call(&self, route: &str, body: Value) -> (u16, Value) {
-        let response = reqwest::Client::new()
-            .post(format!("{}{route}", self.origin))
-            .header("x-lattice-language", "en")
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let response = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client")
+        .post(format!("{}{route}", self.origin))
+        .header("x-lattice-language", "en")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
         let status = response.status().as_u16();
         (status, response.json().await.unwrap())
     }

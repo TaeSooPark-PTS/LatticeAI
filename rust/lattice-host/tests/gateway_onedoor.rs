@@ -167,8 +167,8 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
     (TestGateway::start_with_state(state).await, scratch)
 }
 
-async fn is_unmounted(response: reqwest::Response) -> bool {
-    if response.status() != reqwest::StatusCode::NOT_FOUND {
+async fn is_unmounted(response: lattice_egress::Response) -> bool {
+    if response.status() != lattice_egress::StatusCode::NOT_FOUND {
         return false;
     }
     let text = response.text().await.unwrap_or_default();
@@ -187,8 +187,8 @@ async fn every_mounted_family_answers_and_nothing_leaks_to_the_worker() {
     let mut families: BTreeSet<String> = BTreeSet::new();
     for file in FIXTURE_FILES {
         for probe in probes_from(file) {
-            let method = reqwest::Method::from_bytes(probe.method.as_bytes())
-                .unwrap_or(reqwest::Method::GET);
+            let method = lattice_egress::Method::from_bytes(probe.method.as_bytes())
+                .unwrap_or(lattice_egress::Method::GET);
             let mut request = http.request(method, gateway.url(&probe.path));
             if !probe.query.is_empty() {
                 request = request.query(&probe.query);
@@ -236,7 +236,7 @@ async fn every_mounted_family_answers_and_nothing_leaks_to_the_worker() {
             );
             assert_ne!(
                 status,
-                reqwest::StatusCode::METHOD_NOT_ALLOWED,
+                lattice_egress::StatusCode::METHOD_NOT_ALLOWED,
                 "{} {} is mounted for another method only",
                 probe.method,
                 probe.path
@@ -258,8 +258,8 @@ async fn every_mounted_family_answers_and_nothing_leaks_to_the_worker() {
         .requests()
         .iter()
         .filter(|request| {
-            let method = reqwest::Method::from_bytes(request.method.as_bytes())
-                .unwrap_or(reqwest::Method::GET);
+            let method = lattice_egress::Method::from_bytes(request.method.as_bytes())
+                .unwrap_or(lattice_egress::Method::GET);
             !allowlist.allows(&method, request.path())
         })
         .map(|request| format!("{} {}", request.method, request.path()))
@@ -308,7 +308,7 @@ async fn streamable_mcp_is_answered_natively() {
         !is_unmounted(response).await,
         "POST /mcp must be mounted on the product router, not the gateway 404"
     );
-    assert_ne!(status, reqwest::StatusCode::METHOD_NOT_ALLOWED);
+    assert_ne!(status, lattice_egress::StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(
         worker.requests().len(),
         0,

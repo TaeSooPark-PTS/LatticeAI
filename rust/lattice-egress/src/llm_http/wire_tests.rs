@@ -2,7 +2,7 @@ use reqwest::Url;
 use serde_json::{json, Value};
 
 use super::{anthropic, gemini, openai, Completion};
-use crate::chat_layout::{HistoryMessage, HistoryRole};
+use lattice_base::chat_layout::{HistoryMessage, HistoryRole};
 
 fn history() -> Vec<HistoryMessage> {
     vec![

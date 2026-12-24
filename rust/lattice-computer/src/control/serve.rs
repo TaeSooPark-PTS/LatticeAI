@@ -51,7 +51,8 @@ where
 {
     let (out, mut queue) = mpsc::channel::<ControlMessage>(QUEUE);
     let (stops, mut stopped) = watch::channel(String::new());
-    let writing = tokio::spawn(async move {
+    let mut writing = JoinSet::new();
+    writing.spawn(async move {
         loop {
             let message = tokio::select! {
                 biased;
@@ -116,6 +117,6 @@ where
     stop(&session, "the application closed");
     while running.join_next().await.is_some() {}
     drop(out);
-    let _finished = writing.await;
+    while writing.join_next().await.is_some() {}
     ended
 }

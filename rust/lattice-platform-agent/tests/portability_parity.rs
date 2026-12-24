@@ -97,11 +97,13 @@ fn computer_use_routes_match_the_committed_contract() {
 async fn project_sessions_fixtures_replay() {
     let install = Install::start().await;
     let fixture = load_fixture("tools_misc.json");
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(std::time::Duration::from_secs(10))
+    .build()
+    .unwrap();
     let seeded = client
         .post(format!("{}/api/projects", install.origin))
         .header("host", "127.0.0.1:4825")

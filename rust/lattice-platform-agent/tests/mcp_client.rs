@@ -77,7 +77,12 @@ async fn http_mcp_discover_and_call_work_via_gateway() {
 
     let dir = tempfile::tempdir().unwrap();
     let (origin, handle) = spawn_platform_mcp(dir.path()).await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let discover = client
         .post(format!("{origin}/mcp/servers/http-demo/discover"))
@@ -140,7 +145,12 @@ for line in sys.stdin:
 "#;
 
     let (origin, handle) = spawn_platform_mcp(dir.path()).await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let discovered = client
         .post(format!("{origin}/mcp/servers/stdio-demo/discover"))

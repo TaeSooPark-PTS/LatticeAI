@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{open_read_write, CoreError, Store};
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::graph_write::seal::{
     inspect_seal, is_touch_trigger, register_graph_writer_functions, remove_touch_guards,
     TRACKED_TABLES,

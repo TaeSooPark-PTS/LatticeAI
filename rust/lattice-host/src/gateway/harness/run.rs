@@ -10,7 +10,6 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
-use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, RunOutcome, TaskRequest,
 };
@@ -30,7 +29,6 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use super::actionable::respond_as;
-use super::models::cloud_hosts;
 use super::registry::{HarnessRegistry, RegistryContext};
 use super::summary::{loop_summary, outcome_json};
 use super::verifier::ModelVerifier;
@@ -150,10 +148,7 @@ fn run_policy(runtime: &HarnessRuntime, allow_cloud: bool) -> Arc<dyn PolicyEngi
     if !allow_cloud {
         return runtime.policy();
     }
-    let mut config = runtime.settings().policy_config();
-    config.cloud_allowed = true;
-    config.egress_hosts = cloud_hosts(runtime.data_dir());
-    Arc::new(DefaultPolicyEngine::new(config))
+    runtime.cloud_policy()
 }
 
 pub fn plan_run(

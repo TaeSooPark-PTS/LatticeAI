@@ -192,7 +192,11 @@ async fn metrics_correlate_proxied_requests_and_export_bounded_route_labels() {
     let gateway = format!("http://{}", listener.local_addr().unwrap());
     let state = Arc::new(GatewayState::new(Arc::new(Worker(worker))).unwrap());
     tokio::spawn(serve_gateway(listener, state, std::future::pending()));
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
 
     let id = "a9241cb2-9a77-4f58-9dde-01020af79070";
     let response = client

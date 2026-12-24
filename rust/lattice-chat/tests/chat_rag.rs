@@ -174,18 +174,20 @@ impl Rig {
     }
 
     async fn post(&self, body: Value) -> String {
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .expect("client")
-            .post(format!("{}/chat", self.origin))
-            .header("cookie", format!("session_token={}", self.token))
-            .header("content-type", "application/json")
-            .body(body.to_string())
-            .send()
-            .await
-            .expect("chat");
+        let response = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .expect("client")
+        .post(format!("{}/chat", self.origin))
+        .header("cookie", format!("session_token={}", self.token))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .expect("chat");
         assert_eq!(response.status(), 200);
         response.text().await.expect("body")
     }

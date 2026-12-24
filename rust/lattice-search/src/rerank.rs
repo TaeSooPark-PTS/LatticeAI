@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use lattice_base::pytext::{round6, truncate_chars};
-use lattice_knowledge::text_models::{TextModelError, TextModels};
+use lattice_egress::text_models::{TextModelError, TextModels};
 use serde_json::{json, Map, Value};
 
 pub const RERANK_UNAVAILABLE: &str = "rerank_unavailable";

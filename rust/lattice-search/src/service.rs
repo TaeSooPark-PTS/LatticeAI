@@ -1,9 +1,9 @@
 use std::collections::{BTreeSet, HashMap};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::{clean_text, round6, truncate_chars};
 use lattice_base::store::CoreError;
 use lattice_knowledge::read::filter_scoped_nodes;
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

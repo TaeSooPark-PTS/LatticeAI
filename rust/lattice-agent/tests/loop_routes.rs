@@ -11,11 +11,11 @@ struct Harness {
     origin: String,
     runs_dir: PathBuf,
     worker: std::sync::Arc<common::ReplayWorker>,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
 }
 
 impl Harness {
-    async fn post(&self, path: &str, body: Value) -> reqwest::Response {
+    async fn post(&self, path: &str, body: Value) -> lattice_egress::Response {
         self.client
             .post(format!("{}{path}", self.origin))
             .header("content-type", "application/json")
@@ -40,7 +40,7 @@ impl Harness {
     }
 }
 
-async fn json_of(response: reqwest::Response) -> Value {
+async fn json_of(response: lattice_egress::Response) -> Value {
     let bytes = response.bytes().await.expect("body");
     serde_json::from_slice(&bytes).unwrap_or(Value::Null)
 }
@@ -92,7 +92,11 @@ async fn harness(name: &str, completions: &[&str]) -> Harness {
         origin,
         runs_dir,
         worker: server.worker,
-        client: reqwest::Client::new(),
+        client: lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
     }
 }
 
@@ -436,13 +440,17 @@ async fn an_unreachable_worker_ends_the_run_as_a_bad_gateway() {
     tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
-    let response = reqwest::Client::new()
-        .post(format!("{origin}/rust/agent/run"))
-        .header("content-type", "application/json")
-        .body(r#"{"message": "make a note"}"#)
-        .send()
-        .await
-        .expect("request");
+    let response = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client")
+    .post(format!("{origin}/rust/agent/run"))
+    .header("content-type", "application/json")
+    .body(r#"{"message": "make a note"}"#)
+    .send()
+    .await
+    .expect("request");
     assert_eq!(response.status(), 502);
     let payload = json_of(response).await;
     assert!(payload["detail"]

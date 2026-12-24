@@ -1,7 +1,7 @@
-use lattice_knowledge::embed_http::Embedder;
+use lattice_egress::embed_http::Embedder;
+use lattice_egress::text_models::{TextModels, TextPurpose};
 use lattice_knowledge::graph_write::types::SuppliedVector;
 use lattice_knowledge::graph_write::{Clock, GraphWriter, SystemClock};
-use lattice_knowledge::text_models::{TextModels, TextPurpose};
 
 use super::status;
 

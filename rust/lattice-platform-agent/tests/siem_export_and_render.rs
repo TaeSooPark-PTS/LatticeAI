@@ -39,7 +39,12 @@ async fn audit_events_persist_to_sqlite_and_export_as_siem_ndjson() {
         let _ = axum::serve(listener, admin_router(state)).await;
     });
     let origin = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let json_resp = client
         .get(format!("{origin}/admin/enterprise/siem-export"))
@@ -94,7 +99,12 @@ async fn create_document_tools_render_all_four_formats_natively_without_worker()
         let _ = axum::serve(listener, tools_router(state)).await;
     });
     let origin = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let docx = client
         .post(format!("{origin}/tools/create_docx"))
@@ -154,7 +164,12 @@ async fn workflow_run_stream_serves_sse_snapshot_for_completed_run() {
         let _ = axum::serve(listener, app).await;
     });
     let origin = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let created = client
         .post(format!("{origin}/workflows/api/definitions"))

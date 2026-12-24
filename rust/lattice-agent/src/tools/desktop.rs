@@ -117,8 +117,8 @@ fn encode_query_component(input: &str) -> String {
 }
 
 async fn bridge_post_act(base: &str, payload: Value) -> Result<Value, ToolError> {
-    let client = lattice_base::inference::http_client::HttpClientSpec::new(
-        lattice_base::inference::http_client::HttpPurpose::LocalBridge,
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalBridge,
     )
     .timeout(INSPECT_TIMEOUT)
     .build()
@@ -194,8 +194,8 @@ pub async fn computer_ui_inspect(args: &Map<String, Value>) -> Result<Value, Too
             Some(app) => format!("{base}/ui/inspect?app={}", encode_query_component(app)),
             None => format!("{base}/ui/inspect"),
         };
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::LocalBridge,
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalBridge,
         )
         .timeout(INSPECT_TIMEOUT)
         .build()

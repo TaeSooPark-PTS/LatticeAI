@@ -376,7 +376,7 @@ pub async fn vector_freshness(state: &BrainState) -> OrderedMap {
 }
 
 fn sidecar_status(conn: &rusqlite::Connection, db_path: &str) -> Value {
-    let fallback = lattice_knowledge::LocalEmbeddingModel::from_env();
+    let fallback = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let (active_model, active_dim) =
         match lattice_knowledge::graph_write::GraphWriter::read_index_contract(conn) {
             Some(contract) if !contract.model_id.is_empty() && contract.dimension > 0 => {

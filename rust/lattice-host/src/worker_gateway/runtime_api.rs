@@ -64,7 +64,7 @@ impl NativeRuntime {
     pub fn new(
         auth: Arc<AuthState>,
         data_dir: PathBuf,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         mlx_origin: OriginProbe,
         mlx_ready: ReadyProbe,
     ) -> Self {
@@ -74,7 +74,7 @@ impl NativeRuntime {
     pub fn with_worker_token(
         auth: Arc<AuthState>,
         data_dir: PathBuf,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         mlx_origin: OriginProbe,
         mlx_ready: ReadyProbe,
         worker_token: Option<Arc<str>>,
@@ -414,7 +414,11 @@ mod tests {
         Arc::new(NativeRuntime::new(
             auth,
             dir.to_path_buf(),
-            reqwest::Client::new(),
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
             Arc::new(|| None),
             Arc::new(|| false),
         ))

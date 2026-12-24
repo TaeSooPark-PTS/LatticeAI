@@ -72,6 +72,14 @@ pub trait ToolHost: std::fmt::Debug + Send + Sync {
 
 pub trait HookSink: std::fmt::Debug + Send + Sync {
     fn pre_tool(&self, tool: &str, arg_keys: &[String], scope: &CallScope) -> Result<(), String>;
+    /// Records a call that changes something before it runs. On an error the call must not run.
+    fn record_before(
+        &self,
+        tool: &str,
+        tier: &'static str,
+        origin: TrustLabel,
+        scope: &CallScope,
+    ) -> Result<(), String>;
     fn post_tool(&self, tool: &str, status: &str, detail: &str, scope: &CallScope);
 }
 
@@ -187,6 +195,11 @@ impl NativeTools {
                 };
                 return Err(ToolError::tool(reason));
             }
+        }
+        if let (Some(hooks), Some(tier)) = (&self.hooks, action_tier(call.policy)) {
+            record_before(hooks, tier, call)
+                .await
+                .map_err(ToolError::tool)?;
         }
         let outcome = self.dispatch(call).await;
         if let Some(hooks) = &self.hooks {
@@ -318,8 +331,32 @@ async fn pre_tool(
     let (hooks, tool, scope) = (Arc::clone(hooks), tool.to_string(), scope.clone());
     match tokio::task::spawn_blocking(move || hooks.pre_tool(&tool, &keys, &scope)).await {
         Ok(verdict) => verdict,
-        Err(_) => Ok(()),
+        Err(error) => Err(format!("the pre_tool hook did not finish: {error}")),
     }
+}
+
+/// The audit tier of a call that changes something; `None` for a read.
+fn action_tier(policy: &ToolPolicy) -> Option<&'static str> {
+    if policy.is_destructive() || policy.shell || policy.risk() == "exec" {
+        Some("A4")
+    } else if policy.risk() == "read" {
+        None
+    } else {
+        Some("A3")
+    }
+}
+
+async fn record_before(
+    hooks: &Arc<dyn HookSink>,
+    tier: &'static str,
+    call: NativeCall<'_>,
+) -> Result<(), String> {
+    let (hooks, tool, scope) = (Arc::clone(hooks), call.tool.to_string(), call.scope.clone());
+    let origin = call.origin;
+    tokio::task::spawn_blocking(move || hooks.record_before(&tool, tier, origin, &scope))
+        .await
+        .unwrap_or_else(|error| Err(format!("the audit record was not written: {error}")))
+        .map_err(|error| format!("'{}' was not run: {error}", call.tool))
 }
 
 async fn post_tool(
@@ -565,6 +602,7 @@ mod tests {
     struct RecordingHooks {
         events: Mutex<Vec<String>>,
         block: Mutex<Option<String>>,
+        unrecorded: Mutex<Option<String>>,
     }
 
     impl HookSink for RecordingHooks {
@@ -581,6 +619,23 @@ mod tests {
                 .expect("lock")
                 .push(format!("pre:{tool}:{}", arg_keys.join(",")));
             match self.block.lock().expect("lock").clone() {
+                Some(reason) => Err(reason),
+                None => Ok(()),
+            }
+        }
+
+        fn record_before(
+            &self,
+            tool: &str,
+            tier: &'static str,
+            _origin: TrustLabel,
+            _scope: &CallScope,
+        ) -> Result<(), String> {
+            self.events
+                .lock()
+                .expect("lock")
+                .push(format!("record:{tool}:{tier}"));
+            match self.unrecorded.lock().expect("lock").clone() {
                 Some(reason) => Err(reason),
                 None => Ok(()),
             }
@@ -611,12 +666,23 @@ mod tests {
             hooks.events.lock().expect("lock").clone(),
             vec![
                 "pre:write_file:content,path".to_string(),
+                "record:write_file:A3".to_string(),
                 "post:write_file:ok:".to_string(),
                 "pre:write_file:content,path".to_string(),
+                "record:write_file:A3".to_string(),
                 "post:write_file:error:Path escapes the agent workspace.".to_string(),
             ],
             "post_tool fires on the error path too"
         );
+
+        *hooks.unrecorded.lock().expect("lock") = Some("the audit queue is full".into());
+        let unrecorded = args(json!({"path": "unrecorded.md", "content": "x"}));
+        assert_eq!(
+            host.execute(call("write_file", &unrecorded, &policy, &scope))
+                .await,
+            ToolOutcome::Error("'write_file' was not run: the audit queue is full".into())
+        );
+        assert!(!host.workspace().root().join("unrecorded.md").exists());
 
         *hooks.block.lock().expect("lock") = Some("blocked by policy".into());
         assert_eq!(

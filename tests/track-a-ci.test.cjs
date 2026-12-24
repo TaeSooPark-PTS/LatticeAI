@@ -68,7 +68,7 @@ test("only verified Dependabot patch and minor updates can queue a merge", () =>
 test("sidecar filters cover runtime and worker changes", () => {
   const pattern = new RegExp(workflow("e2e-sidecar").match(/if grep -E '([^']+)'/)[1]);
   for (const path of ["rust/lattice-host/src/supervisor/mod.rs", "rust/lattice-host/src/worker_gateway/allowlist.rs",
-    "rust/lattice-base/src/inference/worker.rs", "rust/fixtures/worker_allowlist.json",
+    "rust/lattice-egress/src/worker.rs", "rust/fixtures/worker_allowlist.json",
     "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py",
     "rust/lattice-ingest/src/api.rs", "rust/lattice-ingest-pipeline/src/lib.rs",
     "rust/lattice-retrieval/src/lib.rs", "rust/lattice-search/src/state/wsos.rs",

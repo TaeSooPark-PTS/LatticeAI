@@ -266,7 +266,11 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
             Some(local_dir.path()),
         ),
         local_origin,
-        reqwest::Client::new(),
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
         &local_root,
         lattice_agent::surface::looproutes::LoopConfig {
             worker_origin: local_origin.into(),

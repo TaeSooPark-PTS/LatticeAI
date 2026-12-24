@@ -241,7 +241,7 @@ impl Install {
             },
         )
         .with_worker(ChatWorker::new(&worker_origin).expect("worker"))
-        .with_text_models(lattice_knowledge::text_models::TextModels::none())
+        .with_text_models(lattice_egress::text_models::TextModels::none())
         .with_graph(graph)
         .with_workspace(Arc::new(Personal));
         let app = router(state);
@@ -266,12 +266,14 @@ impl Install {
         }
     }
 
-    fn client(&self) -> reqwest::Client {
-        reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("client")
+    fn client(&self) -> lattice_egress::Client {
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("client")
     }
 
     async fn chat(&self, body: Value) -> (u16, Value) {
@@ -284,7 +286,7 @@ impl Install {
         )
     }
 
-    async fn send(&self, body: Value) -> reqwest::Response {
+    async fn send(&self, body: Value) -> lattice_egress::Response {
         self.client()
             .post(format!("{}/chat", self.origin))
             .header("cookie", format!("session_token={}", self.token))

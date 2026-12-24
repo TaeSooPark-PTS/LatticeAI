@@ -499,7 +499,12 @@ mod tests {
         origin
     }
 
-    async fn expect_streams(client: &reqwest::Client, origin: &str, transport: &str, count: u8) {
+    async fn expect_streams(
+        client: &lattice_egress::Client,
+        origin: &str,
+        transport: &str,
+        count: u8,
+    ) {
         let line = format!("lattice_active_streams{{transport=\"{transport}\"}} {count}");
         timeout(Duration::from_secs(3), async {
             loop {
@@ -599,7 +604,11 @@ mod tests {
             }),
         );
         let origin = server(app).await;
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         let response = client
             .get(format!("{origin}/api/realtime/ws"))
             .header(header::CONNECTION, "Upgrade")
@@ -633,7 +642,11 @@ mod tests {
             }),
         );
         let origin = server(app).await;
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         let mut response = client
             .get(format!("{origin}/host/status"))
             .send()

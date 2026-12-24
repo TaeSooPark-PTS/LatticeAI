@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::history::{history as read_history, HistoryScope};
 use lattice_search::mmr::{diversify, DiversityConfig};
 use lattice_search::query_plan::QueryPlan;

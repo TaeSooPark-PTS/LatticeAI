@@ -73,7 +73,7 @@ where
 
 pub fn ranked_hybrid_search(
     conn: &Connection,
-    model: &lattice_knowledge::LocalEmbeddingModel,
+    model: &lattice_base::embeddings::LocalEmbeddingModel,
     query: &str,
     options: &crate::hybrid::HybridOptions,
     ranking: &TemporalRanking,

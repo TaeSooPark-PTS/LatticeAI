@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use lattice_auth::ExecutionLocation;
 use lattice_base::resource::slots::UnifiedMemorySlots;
 use lattice_harness_api::modality::{
     Caption, CaptionRequest, GeneratedImage, ImageCaptioner, ImageGenerationRequest,
@@ -70,6 +71,10 @@ struct StubLoader {
 }
 
 impl MediaLoader for StubLoader {
+    fn location(&self) -> ExecutionLocation {
+        ExecutionLocation::LocalOnly
+    }
+
     fn installed(&self, kind: ModelKind) -> Option<(String, u64)> {
         match kind {
             ModelKind::Caption => self.caption_bytes.map(|bytes| ("stub".into(), bytes)),

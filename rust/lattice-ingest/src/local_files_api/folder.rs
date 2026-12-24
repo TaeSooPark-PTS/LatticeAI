@@ -420,7 +420,7 @@ pub(super) async fn resume_folder_job(
 async fn ingest_one_folder_file(
     ingestor: &NoteIngestor,
     store: &lattice_base::store::Store,
-    seam: Option<&lattice_base::inference::worker::WorkerSeamClient>,
+    seam: Option<&lattice_egress::worker::WorkerSeamClient>,
     file: &ScannedFile,
     owner: Option<&str>,
     workspace_id: Option<&str>,

@@ -85,7 +85,7 @@ pub fn scratch(name: &str) -> PathBuf {
 
 pub struct Install {
     pub origin: String,
-    pub client: reqwest::Client,
+    pub client: lattice_egress::Client,
     pub static_dir: PathBuf,
 }
 
@@ -109,10 +109,12 @@ impl Install {
         });
         Self {
             origin,
-            client: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .expect("client"),
+            client: lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .refuse_redirects()
+            .build()
+            .expect("client"),
             static_dir,
         }
     }
@@ -120,7 +122,7 @@ impl Install {
     pub async fn replay(&self, case: &Value) {
         let name = case["name"].as_str().expect("name");
         let method =
-            reqwest::Method::from_bytes(case["method"].as_str().expect("method").as_bytes())
+            lattice_egress::Method::from_bytes(case["method"].as_str().expect("method").as_bytes())
                 .expect("method");
         let path = case["path"].as_str().expect("path");
         let mut request = self

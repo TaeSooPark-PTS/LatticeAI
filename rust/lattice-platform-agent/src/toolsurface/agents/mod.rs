@@ -11,8 +11,8 @@ use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, WorkspaceResolver};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
+use lattice_egress::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{

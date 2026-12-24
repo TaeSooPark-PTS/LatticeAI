@@ -3,13 +3,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, Constraint, ContentPart, GenerationRequest, GenerationResponse,
     GrammarKind, ModelBackend, ModelCapabilityProfile, PrewarmReport, PromptCaching, Role,
     StopReason, TokenSink, TokenUsage,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use reqwest::RequestBuilder;
 use serde_json::{json, Map, Value};
 
 use crate::http::{

@@ -4,10 +4,10 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
 
 use lattice_search::service::Scope;
 

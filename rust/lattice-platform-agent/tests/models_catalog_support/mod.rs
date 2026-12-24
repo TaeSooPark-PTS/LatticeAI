@@ -133,12 +133,14 @@ pub async fn issue(
     body: &Value,
     install: &Install,
 ) -> Answer {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .refuse_redirects()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let mut url = format!("{origin}{path}");
     if let Some(object) = query.as_object() {
         if !object.is_empty() {
@@ -156,7 +158,7 @@ pub async fn issue(
             url.push_str(&pairs.join("&"));
         }
     }
-    let method = reqwest::Method::from_bytes(method.as_bytes()).expect("method");
+    let method = lattice_egress::Method::from_bytes(method.as_bytes()).expect("method");
     let mut builder = client.request(method, &url);
     builder = builder.header("host", "127.0.0.1:4825");
     if let Some(object) = headers.as_object() {

@@ -276,6 +276,12 @@ fn platform_router_with_files(
         if let Err(error) = lattice_search::bm25::changes::install_at(path) {
             tracing::error!("the BM25 change journal was not installed after a restore: {error}");
         }
+        let served = lattice_base::store::open_read_only(path)
+            .and_then(|conn| lattice_knowledge::serve_lineage(&conn));
+        if let Err(error) = served {
+            lattice_base::runtime::epoch::advance_policy();
+            tracing::error!("the restored graph has no readable lineage: {error}");
+        }
     }));
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)

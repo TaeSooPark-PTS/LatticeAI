@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::context::{evidence_label, merge_query_matches};
 use lattice_search::hybrid::{hybrid_search, HybridOptions};
 use lattice_search::mmr::{diversify, DiversityConfig};

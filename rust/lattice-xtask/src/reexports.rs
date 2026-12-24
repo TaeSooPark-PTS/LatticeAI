@@ -139,7 +139,7 @@ mod tests {
         let source = "
             pub use lattice_base::redact::{redact, mask as hide};
             pub use lattice_search::*;
-            pub(crate) use lattice_base::inference::worker;
+            pub(crate) use lattice_egress::worker;
             use lattice_base::paths;
             pub use lattice_self::inner;
             pub use crate::local::thing;

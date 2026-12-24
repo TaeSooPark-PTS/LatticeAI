@@ -1,6 +1,6 @@
 use super::*;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 

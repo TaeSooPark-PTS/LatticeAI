@@ -6,10 +6,10 @@ use std::time::Duration;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use lattice_base::store::Store;
+use lattice_egress::text_models::{FnEmbedder, TextModels};
 use lattice_ingest::api::{router, IngestApiConfig, CHUNK_PATH, PLAN_PATH};
 use lattice_ingest::worker::{NoteIngestError, NoteIngestor, NoteSubmission};
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{FnEmbedder, TextModels};
 use serde_json::{json, Value};
 
 async fn serve(app: Router) -> (String, tokio::task::JoinHandle<()>) {
@@ -23,12 +23,14 @@ async fn serve(app: Router) -> (String, tokio::task::JoinHandle<()>) {
     (format!("http://{addr}"), handle)
 }
 
-fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .expect("client")
+fn client() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .expect("client")
 }
 
 async fn get_json(origin: &str, path_and_query: &str) -> (u16, Value) {
@@ -289,7 +291,7 @@ impl SeamLog {
 }
 
 fn models_for(seams: SeamLog, embedder: Option<(String, usize)>) -> TextModels {
-    let native = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
+    let native = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let (provider, model_id, dim) = match embedder {
         Some((model_id, dim)) => ("onnx", model_id, dim),
         None => ("hash", native.model_id().to_string(), native.dim()),

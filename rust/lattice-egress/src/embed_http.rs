@@ -1,13 +1,13 @@
 use std::time::Duration;
 
-use reqwest::{Client, Url};
+use crate::{Client, Url};
 use serde_json::{json, Value};
 
-use crate::embeddings::FallbackTextEmbedder;
-use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
-use lattice_base::inference::llm_http::{
+use crate::llm_http::{
     append, json_response, parse_endpoint, provider_client, send, TransportError,
 };
+use lattice_base::embeddings::FallbackTextEmbedder;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Protocol {
@@ -68,7 +68,7 @@ impl Embedder {
             .parse()
             .ok()
             .filter(|&dim| dim > 0);
-        let timeout = lattice_base::inference::worker::deadline_from_env(
+        let timeout = crate::worker::deadline_from_env(
             "LATTICEAI_EMBEDDING_TIMEOUT",
             Duration::from_secs(30),
         );
@@ -106,9 +106,10 @@ impl HttpEmbedder {
         if model.trim().is_empty() {
             return Err(TransportError::Model);
         }
+        let endpoint = parse_endpoint(endpoint)?;
         Ok(Self {
-            client: provider_client()?,
-            endpoint: parse_endpoint(endpoint)?,
+            client: provider_client()?.for_origin(endpoint.as_str()),
+            endpoint,
             protocol,
             model,
             key: key.into(),

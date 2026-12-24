@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+lattice-egress = { workspace = true }
 tracing = { workspace = true }
 lattice-base = { workspace = true }
 lattice-text = { workspace = true }
@@ -18,7 +19,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
-reqwest = { workspace = true }
 fancy-regex = { workspace = true }
 sha2 = { workspace = true }
 base64 = { workspace = true }

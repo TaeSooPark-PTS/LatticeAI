@@ -119,6 +119,16 @@ pub fn regenerate_lineage(conn: &Connection) -> Result<Option<[u8; 16]>, CoreErr
     read_lineage(conn)
 }
 
+/// Makes this store's lineage part of every prompt-cache key.
+///
+/// Call when a store starts being served and after its content was replaced. If the lineage cannot
+/// be read, prompts cached so far are retired all the same.
+pub fn serve_lineage(conn: &Connection) -> Result<(), CoreError> {
+    let lineage = read_lineage(conn);
+    lattice_base::runtime::epoch::adopt_lineage(lineage.as_ref().ok().copied().flatten());
+    lineage.map(|_| ())
+}
+
 /// Reads the current lineage and last commit sequence without scanning graph rows.
 pub fn read_epoch(conn: &Connection) -> Result<Option<GraphEpoch>, CoreError> {
     if !outbox_exists(conn)? {

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use reqwest::Client;
+use lattice_egress::Client;
 use tokio::sync::{oneshot, watch};
 
 use super::command::{resolve_worker_command, HostProbe, WorkerCommand};
@@ -406,7 +406,11 @@ mod tests {
         let busy = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let taken = busy.local_addr().expect("addr").port();
         let config = SupervisorConfig::new(taken.saturating_sub(1).max(1));
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         let deferred = Shared::with_mode(
             config.clone(),
             Arc::new(StaticProbe::new()),

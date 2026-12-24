@@ -90,7 +90,7 @@ fn policy_gate(
                 .with_detail(runtime.kill_switch().reason().unwrap_or_default()),
         )));
     }
-    let decision = runtime.policy().evaluate(&ActionRequest::new(
+    let decision = runtime.media_policy().evaluate(&ActionRequest::new(
         ProcessRole::Orchestrator,
         AutonomyMode::Strict,
         ActionKind::LocalInference {

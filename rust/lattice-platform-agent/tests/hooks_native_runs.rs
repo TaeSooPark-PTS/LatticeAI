@@ -62,11 +62,13 @@ async fn a_hook_fired_by_a_native_tool_shows_up_on_the_runs_route() {
         let _ = axum::serve(listener, app).await;
     });
 
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let get = |path: String| {
         let client = client.clone();
         let token = token.clone();
@@ -174,11 +176,13 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
     let server = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let post = |path: &'static str, body: Value| {
         let (client, token, origin) = (client.clone(), token.clone(), origin.clone());
         async move {

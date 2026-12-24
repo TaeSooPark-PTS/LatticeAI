@@ -1,9 +1,7 @@
 use std::time::Duration;
 
-use lattice_base::inference::llm_http::{Completion, LlmHttp, Provider};
-use lattice_base::inference::worker::{
-    deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT,
-};
+use lattice_egress::llm_http::{Completion, LlmHttp, Provider};
+use lattice_egress::worker::{deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT};
 use lattice_harness_api::model::TaskClass;
 use serde_json::{json, Map, Value};
 
@@ -67,7 +65,7 @@ pub struct OpenAiCompatibleAdapter {
     api_key: String,
     base_url: String,
     default_model: String,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     header_timeout: Duration,
     idle_timeout: Duration,
 }
@@ -84,7 +82,7 @@ impl std::fmt::Debug for OpenAiCompatibleAdapter {
 impl OpenAiCompatibleAdapter {
     pub const PROVIDER_NAME: &'static str = "openai_compatible";
 
-    pub fn from_env(client: reqwest::Client) -> Self {
+    pub fn from_env(client: lattice_egress::Client) -> Self {
         let read = |name: &str| std::env::var(name).unwrap_or_default().trim().to_string();
         let base_url = read(CLOUD_BASE_URL_ENV);
         let model = read(CLOUD_MODEL_ENV);
@@ -108,9 +106,9 @@ impl OpenAiCompatibleAdapter {
         api_key: impl Into<String>,
         base_url: impl Into<String>,
         model: impl Into<String>,
-    ) -> Result<Self, lattice_base::inference::http_client::HttpClientError> {
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::ModelProvider,
+    ) -> Result<Self, lattice_egress::http_client::HttpClientError> {
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::ModelProvider,
         )
         .refuse_redirects()
         .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
@@ -122,7 +120,7 @@ impl OpenAiCompatibleAdapter {
         api_key: impl Into<String>,
         base_url: impl Into<String>,
         model: impl Into<String>,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
     ) -> Self {
         Self {
             protocol: Provider::OpenAi,
@@ -156,7 +154,7 @@ impl OpenAiCompatibleAdapter {
         Ok(transport)
     }
 
-    pub fn with_client(mut self, client: reqwest::Client) -> Self {
+    pub fn with_client(mut self, client: lattice_egress::Client) -> Self {
         self.client = client;
         self
     }

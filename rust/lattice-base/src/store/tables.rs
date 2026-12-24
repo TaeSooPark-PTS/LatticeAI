@@ -83,7 +83,7 @@ pub const TABLES: &[TableOwnership] = &[
         table: "vector_embeddings",
         owner: Owner::RustPlatform,
         written_by: "lattice-knowledge/src/graph_write/schema.rs",
-        note: "the vector VALUES come from the native ONNX embedder (lattice_knowledge::text_models); the ROW is written by GraphWriter",
+        note: "the vector VALUES come from the native ONNX embedder (lattice_egress::text_models); the ROW is written by GraphWriter",
     },
     TableOwnership {
         file: GRAPH_DB,

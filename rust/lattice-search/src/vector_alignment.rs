@@ -1,6 +1,6 @@
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::CoreError;
 use lattice_knowledge::read::{vector_row_from, VectorRow};
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 

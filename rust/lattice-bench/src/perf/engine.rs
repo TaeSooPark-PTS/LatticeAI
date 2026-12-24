@@ -1,3 +1,4 @@
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -202,9 +203,9 @@ async fn wait_ready(
     timeout: Duration,
     log: &Path,
 ) -> Result<(), String> {
-    let http = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
+    let http = HttpClientSpec::new(HttpPurpose::LocalService)
+        .bypass_proxy()
+        .refuse_redirects()
         .timeout(Duration::from_secs(2))
         .build()
         .map_err(|err| format!("http client: {err}"))?;

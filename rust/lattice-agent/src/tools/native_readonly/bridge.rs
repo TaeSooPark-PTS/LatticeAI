@@ -11,16 +11,16 @@ pub fn bridge_configured() -> bool {
     matches!(bridge_url(), Ok(Some(_)))
 }
 
-fn client() -> Result<reqwest::Client, ToolError> {
-    lattice_base::inference::http_client::HttpClientSpec::new(
-        lattice_base::inference::http_client::HttpPurpose::LocalBridge,
+fn client() -> Result<lattice_egress::Client, ToolError> {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalBridge,
     )
     .timeout(BRIDGE_TIMEOUT)
     .build()
     .map_err(|err| ToolError::tool(err.to_string()))
 }
 
-async fn decode(response: reqwest::Response, route: &str) -> Result<Value, ToolError> {
+async fn decode(response: lattice_egress::Response, route: &str) -> Result<Value, ToolError> {
     let status = response.status();
     let bytes = response.bytes().await.map_err(|err| {
         ToolError::tool(format!(

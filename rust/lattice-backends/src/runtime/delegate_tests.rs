@@ -47,7 +47,11 @@ async fn recording_server(fail: bool) -> (String, Seen) {
 
 fn runtime(home: &std::path::Path, base_url: &str) -> Arc<ModelRuntime> {
     let env: SharedEnv = Arc::new(|_: &str| None);
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let mlx = MlxClient::new(client.clone(), Arc::new(|| None), "token");
     let runtime = Arc::new(ModelRuntime::new(
         RuntimeConfig {
@@ -369,7 +373,11 @@ async fn mlx_recording_server() -> (String, MlxSeen) {
 
 fn mlx_runtime(home: &std::path::Path, origin: String) -> Arc<ModelRuntime> {
     let env: SharedEnv = Arc::new(|_: &str| None);
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let mlx = MlxClient::new(
         client.clone(),
         Arc::new(move || Some(origin.clone())),

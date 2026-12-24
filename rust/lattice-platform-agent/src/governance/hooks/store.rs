@@ -12,6 +12,7 @@ use super::*;
 
 #[derive(Clone)]
 pub struct HooksStore {
+    data_dir: PathBuf,
     path: PathBuf,
     runs_path: PathBuf,
     inner: Arc<Mutex<HooksInner>>,
@@ -32,6 +33,7 @@ impl HooksStore {
         ensure_brain_event_trigger(&mut custom);
         let runs = load_runs(&runs_path);
         Self {
+            data_dir,
             path,
             runs_path,
             inner: Arc::new(Mutex::new(HooksInner {
@@ -40,6 +42,10 @@ impl HooksStore {
                 runs,
             })),
         }
+    }
+
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.data_dir
     }
 
     fn persist(&self, inner: &HooksInner) {

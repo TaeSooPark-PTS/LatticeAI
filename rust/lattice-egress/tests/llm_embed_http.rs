@@ -4,9 +4,8 @@ use axum::extract::Request;
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use lattice_base::inference::llm_http::{Completion, LlmHttp, Provider, TransportError};
-use lattice_knowledge::cloud_budget::BudgetLedger;
-use lattice_knowledge::embed_http::{HttpEmbedder, Protocol};
+use lattice_egress::embed_http::{HttpEmbedder, Protocol};
+use lattice_egress::llm_http::{Completion, LlmHttp, Provider, TransportError};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
@@ -115,28 +114,6 @@ async fn openai_and_ollama_embeddings_match_vector_input_order() {
         assert_eq!(response.vectors, [vec![1.0, 0.0], vec![0.0, 1.0]]);
     }
     server.abort();
-}
-
-#[test]
-fn budget_reservations_and_actual_usage_survive_reopening_sqlite() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("graph.sqlite");
-    let key = "user@local|workspace";
-    {
-        let ledger = BudgetLedger::open(&db).unwrap();
-        let (budget, reservation) = ledger.try_reserve(key, 37).unwrap();
-        assert_eq!(reservation, 37);
-        assert_eq!(budget.session_used, 37);
-    }
-    let ledger = BudgetLedger::open(&db).unwrap();
-    assert_eq!(ledger.budget_for(key).unwrap().session_used, 37);
-    assert_eq!(ledger.settle(key, 37, 22).unwrap().session_used, 22);
-    let conn = rusqlite::Connection::open(db).unwrap();
-    let row: (i64, i64, i64) = conn.query_row(
-        "SELECT session_tokens, reserved_tokens, daily_tokens FROM cloud_budget_ledger WHERE scope_key=?1",
-        [key], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    ).unwrap();
-    assert_eq!(row, (22, 0, 22));
 }
 
 #[tokio::test]

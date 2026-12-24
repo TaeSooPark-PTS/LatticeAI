@@ -1,8 +1,8 @@
 use blake2::digest::consts::U8;
 use blake2::{Blake2b, Digest};
 
-use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
-use lattice_base::store::CoreError;
+use crate::inference::embedding_contract::EmbeddingIndexContract;
+use crate::store::CoreError;
 
 pub const VECTOR_DIM_ENV: &str = "LATTICEAI_VECTOR_DIM";
 pub const DEFAULT_EMBEDDING_DIM: usize = 384;

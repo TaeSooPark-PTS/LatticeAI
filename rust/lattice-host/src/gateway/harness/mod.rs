@@ -192,7 +192,7 @@ impl HarnessRuntime {
     pub fn from_product(
         product: &OneDoorState,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
     ) -> Self {
         Self::from_product_with_supervisor(product, worker_origin, client, None)
     }
@@ -200,7 +200,7 @@ impl HarnessRuntime {
     pub fn from_product_with_supervisor(
         product: &OneDoorState,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         supervisor: Option<crate::supervisor::Supervisor>,
     ) -> Self {
         let mut runtime = Self::assemble(
@@ -350,13 +350,32 @@ impl HarnessRuntime {
     pub fn router(&self) -> Option<Arc<dyn ModelRouter>> {
         match &self.router_override {
             Some(router) => Some(Arc::clone(router)),
-            None => models::configured_router(
-                &self.settings.data_dir,
-                self.policy(),
-                self.secrets(),
-                &self.slots,
-            ),
+            None => {
+                let lanes = models::configured_lanes(&self.settings.data_dir, &|name| {
+                    std::env::var(name).ok()
+                });
+                self.policy.declare_backends(
+                    "lanes",
+                    lanes.iter().map(models::ModelLane::descriptor).collect(),
+                );
+                models::router_for_lanes(&lanes, self.policy(), self.secrets(), Some(&self.slots))
+            }
         }
+    }
+
+    /// Declares the installed media models, then hands out the policy that judges them.
+    pub fn media_policy(&self) -> Arc<dyn PolicyEngine> {
+        self.policy
+            .declare_backends("media", self.media.descriptors());
+        self.policy()
+    }
+
+    /// The same declared backends under a configuration that allows the cloud lanes.
+    pub fn cloud_policy(&self) -> Arc<dyn PolicyEngine> {
+        let mut config = self.settings.policy_config();
+        config.cloud_allowed = true;
+        config.egress_hosts = models::cloud_hosts(&self.settings.data_dir);
+        Arc::new(self.policy.reconfigured(config))
     }
 
     pub fn slots(&self) -> Arc<UnifiedMemorySlots> {

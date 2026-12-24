@@ -1,4 +1,4 @@
-use reqwest::Method;
+use lattice_egress::Method;
 use serde_json::json;
 
 use super::{body, clean, failure, print_json, usage, Args, Gateway, Result};

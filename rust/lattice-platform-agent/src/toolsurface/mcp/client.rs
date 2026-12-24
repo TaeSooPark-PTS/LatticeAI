@@ -415,13 +415,14 @@ async fn http_exchange(
     params: Value,
     limit: Duration,
 ) -> Result<Value, McpClientError> {
-    let client = lattice_base::inference::http_client::HttpClientSpec::new(
-        lattice_base::inference::http_client::HttpPurpose::McpServer,
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::McpServer,
     )
     .bypass_proxy()
     .timeout(limit)
     .build()
-    .map_err(|e| McpClientError::Transport(e.to_string()))?;
+    .map_err(|e| McpClientError::Transport(e.to_string()))?
+    .for_origin(url);
 
     let init_req = json!({
         "jsonrpc": "2.0",
@@ -445,7 +446,7 @@ async fn http_exchange(
 }
 
 async fn http_rpc_post(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     url: &str,
     extra_headers: &BTreeMap<String, String>,
     payload: &Value,

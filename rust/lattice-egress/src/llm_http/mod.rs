@@ -8,7 +8,7 @@ mod wire_tests;
 use std::fmt;
 use std::time::Duration;
 
-use reqwest::{Client, RequestBuilder, Response, Url};
+use crate::{Client, RequestBuilder, Response, Url};
 use serde_json::Value;
 
 pub use stream::LlmStream;
@@ -65,6 +65,8 @@ pub enum TransportError {
     Provider,
     Limit,
     UnsupportedImage,
+    /// The egress policy refused the request before a connection opened.
+    Refused,
 }
 
 impl fmt::Display for TransportError {
@@ -81,6 +83,7 @@ impl fmt::Display for TransportError {
                 Self::Provider => "provider reported an error",
                 Self::Limit => "provider response exceeds size limit",
                 Self::UnsupportedImage => "provider does not support this image input",
+                Self::Refused => "the network policy refused the provider's address",
                 Self::Rejected(_) => unreachable!(),
             }),
         }
@@ -93,7 +96,7 @@ impl std::error::Error for TransportError {}
 pub struct Completion<'a> {
     pub model: &'a str,
     pub system: &'a str,
-    pub history: &'a [crate::chat_layout::HistoryMessage],
+    pub history: &'a [lattice_base::chat_layout::HistoryMessage],
     pub user: &'a str,
     pub max_tokens: i64,
     pub temperature: f64,
@@ -116,14 +119,14 @@ impl LlmHttp {
         endpoint: &str,
         key: impl Into<String>,
     ) -> Result<Self, TransportError> {
-        let client = provider_client()?;
+        let endpoint = parse_endpoint(endpoint)?;
         Ok(Self {
-            client,
+            client: provider_client()?.for_origin(endpoint.as_str()),
             provider,
-            endpoint: parse_endpoint(endpoint)?,
+            endpoint,
             key: key.into(),
-            headers: crate::inference::worker::DEFAULT_TIMEOUT,
-            idle: crate::inference::worker::DEFAULT_TIMEOUT,
+            headers: crate::worker::DEFAULT_TIMEOUT,
+            idle: crate::worker::DEFAULT_TIMEOUT,
         })
     }
 
@@ -134,7 +137,7 @@ impl LlmHttp {
     }
 
     pub fn with_client(mut self, client: Client) -> Self {
-        self.client = client;
+        self.client = client.for_origin(self.endpoint.as_str());
         self
     }
 
@@ -206,14 +209,12 @@ impl LlmHttp {
 }
 
 pub fn provider_client() -> Result<Client, TransportError> {
-    crate::inference::http_client::HttpClientSpec::new(
-        crate::inference::http_client::HttpPurpose::ModelProvider,
-    )
-    .bypass_proxy()
-    .refuse_redirects()
-    .connect_timeout(crate::inference::worker::DEFAULT_CONNECT_TIMEOUT)
-    .build()
-    .map_err(|_| TransportError::Connection)
+    crate::http_client::HttpClientSpec::new(crate::http_client::HttpPurpose::ModelProvider)
+        .bypass_proxy()
+        .refuse_redirects()
+        .connect_timeout(crate::worker::DEFAULT_CONNECT_TIMEOUT)
+        .build()
+        .map_err(|_| TransportError::Connection)
 }
 
 pub fn parse_endpoint(raw: &str) -> Result<Url, TransportError> {
@@ -243,7 +244,13 @@ pub async fn send(request: RequestBuilder, timeout: Duration) -> Result<Response
     let response = tokio::time::timeout(timeout, request.send())
         .await
         .map_err(|_| TransportError::HeadersTimeout)?
-        .map_err(|_| TransportError::Connection)?;
+        .map_err(|error| {
+            if error.denied().is_some() {
+                TransportError::Refused
+            } else {
+                TransportError::Connection
+            }
+        })?;
     if !response.status().is_success() {
         return Err(TransportError::Rejected(response.status().as_u16()));
     }

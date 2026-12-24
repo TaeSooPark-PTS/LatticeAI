@@ -141,7 +141,7 @@ fn v2_stats(
     conn: &Connection,
     scope: &Option<(String, Vec<String>)>,
 ) -> Result<OrderedMap, CoreError> {
-    let dim = lattice_knowledge::LocalEmbeddingModel::from_env().dim() as i64;
+    let dim = lattice_base::embeddings::LocalEmbeddingModel::from_env().dim() as i64;
     let (nodes, edges, by_node, by_edge) = match scope {
         None => (
             scalar(conn, "SELECT COUNT(*) FROM nodes_v2"),

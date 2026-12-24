@@ -109,12 +109,14 @@ impl TestNode {
         }
     }
 
-    fn client(&self) -> reqwest::Client {
-        reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(15))
-            .build()
-            .expect("http client")
+    fn client(&self) -> lattice_egress::Client {
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .expect("http client")
     }
 
     async fn post_json(&self, path: &str, body: &Value) -> (u16, Value) {

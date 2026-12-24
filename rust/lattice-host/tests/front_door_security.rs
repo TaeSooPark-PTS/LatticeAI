@@ -199,12 +199,14 @@ async fn a_rebound_host_header_is_refused_everywhere() {
     worker.shutdown();
 }
 
-fn no_redirect() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("client")
+fn no_redirect() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .refuse_redirects()
+    .build()
+    .expect("client")
 }
 
 #[tokio::test]

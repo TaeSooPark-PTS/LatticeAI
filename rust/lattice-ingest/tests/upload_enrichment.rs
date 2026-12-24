@@ -8,12 +8,12 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::text_models::{FnEmbedder, TextModelError, TextModels};
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{FnEmbedder, TextModelError, TextModels};
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
@@ -85,7 +85,7 @@ impl Default for WorkerSpec {
 }
 
 fn embed_models(embed_ok: bool, log: SeamLog) -> TextModels {
-    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),
@@ -222,10 +222,12 @@ async fn post_bytes(
     filename: &str,
     content_type: &str,
 ) -> (u16, Value) {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{origin}/upload/document"))
         .header("cookie", format!("session_token={token}"))
@@ -401,10 +403,12 @@ async fn multipart_unwraps_the_spa_file_field() {
     let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
     let (origin, token, _) = boot(data.path(), &worker, models).await;
     let body = b"--xyz\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.1\nfixture\n%%EOF\r\n--xyz--\r\n";
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{origin}/upload/document"))
         .header("cookie", format!("session_token={token}"))

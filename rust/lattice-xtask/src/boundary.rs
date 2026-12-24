@@ -314,7 +314,7 @@ mod tests {
             assert!(!findings[0].warn_only, "{snippet}");
         }
         let factory = scan_text(
-            "rust/lattice-base/src/inference/http_client.rs",
+            "rust/lattice-egress/src/http_client.rs",
             "let b = reqwest::ClientBuilder::new();",
             &rules,
         );
@@ -359,7 +359,7 @@ mod tests {
             assert!(!findings[0].warn_only, "{id}");
         }
         let owner = scan_text(
-            "rust/lattice-base/src/inference/llm_http/openai.rs",
+            "rust/lattice-egress/src/llm_http/openai.rs",
             "let url = \"/v1/chat/completions\";",
             &rules,
         );

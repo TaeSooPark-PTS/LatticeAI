@@ -9,11 +9,12 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::{tables, RuntimeConfig};
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::types::IngestContentRequest;
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::http::{
@@ -503,9 +504,9 @@ fn is_public_ip(address: IpAddr) -> bool {
 }
 
 async fn fetch_url(url: &str) -> Result<(String, String), String> {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
+    let client = HttpClientSpec::new(HttpPurpose::WebFetch)
+        .bypass_proxy()
+        .refuse_redirects()
         .timeout(URL_FETCH_TIMEOUT)
         .build()
         .map_err(|error| format!("Could not reach the page: {error}"))?;

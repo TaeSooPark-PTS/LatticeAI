@@ -444,9 +444,9 @@ pub(crate) fn vector_text_for_node(
 #[cfg(test)]
 mod supplied_vector_door {
     use super::*;
-    use crate::embeddings::LocalEmbeddingModel;
     use crate::graph_write::types::SuppliedVector;
     use crate::graph_write::{GraphWriter, SystemClock};
+    use lattice_base::embeddings::LocalEmbeddingModel;
     use lattice_base::store::Store;
     use std::sync::Arc;
 

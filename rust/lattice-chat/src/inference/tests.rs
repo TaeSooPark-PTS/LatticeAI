@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 use lattice_base::chat_layout::{HistoryMessage, HistoryRole};
-use lattice_base::inference::llm_http::{Completion, LlmHttp, Provider};
+use lattice_egress::llm_http::{Completion, LlmHttp, Provider};
 use lattice_harness::gateway_factory::GatewayFactory;
 use lattice_harness_api::exec::InferencePortFactory;
 use lattice_harness_api::model::{BackendKind, DecisionCode, ModelLocality, StopReason, TaskClass};

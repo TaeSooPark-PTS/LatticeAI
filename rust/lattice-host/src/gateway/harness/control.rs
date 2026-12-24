@@ -53,7 +53,8 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
             json!({
                 "label": lane.label,
                 "model": lane.model,
-                "locality": lane.locality,
+                "locality": lane.locality(),
+                "location": lane.location,
                 "keyed": lane.key.is_some(),
             })
         })

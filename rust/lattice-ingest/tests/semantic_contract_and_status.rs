@@ -8,17 +8,17 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::text_models::{
+    FnEmbedder, ModelFuture, TextEmbedder, TextModelError, TextModelSource, TextModels,
+    TextReranker,
+};
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_ingest::browser_api::{self, BrowserState};
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use lattice_ingest::{NoteIngestor, NoteSubmission};
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{
-    FnEmbedder, ModelFuture, TextEmbedder, TextModelError, TextModelSource, TextModels,
-    TextReranker,
-};
 use lattice_knowledge::IngestStatus;
 use serde_json::{json, Value};
 
@@ -230,7 +230,12 @@ async fn post_upload(
     filename: &str,
     content_type: &str,
 ) -> (u16, Value) {
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
     let response = client
         .post(format!("{origin}/upload/document"))
         .header("cookie", format!("session_token={token}"))
@@ -426,7 +431,12 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         .await;
     });
 
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
     let payload = json!({
         "url": "https://example.com/spec",
         "title": "Semantic Spec",
