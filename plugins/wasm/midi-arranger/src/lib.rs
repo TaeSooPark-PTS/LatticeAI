@@ -66,3 +66,70 @@ mod tests {
         assert_eq!(render(&s).unwrap(), data);
     }
 }
+
+pub fn progression(tonic: u8, degrees: &[u8], broken: bool) -> Option<Vec<u8>> {
+    use midly::{Format, Header, MetaMessage, Timing, TrackEvent};
+    let mut smf = Smf::new(Header::new(
+        Format::SingleTrack,
+        Timing::Metrical(480.into()),
+    ));
+    let mut track = vec![];
+    let scale = [0, 2, 4, 5, 7, 9, 11];
+    for &degree in degrees {
+        if !(1..=7).contains(&degree) || tonic > 108 {
+            return None;
+        }
+        for i in 0..3 {
+            let d = usize::from(degree) - 1 + i * 2;
+            let key = (tonic + scale[d % 7] + 12 * (d / 7) as u8).into();
+            track.push(TrackEvent {
+                delta: 0.into(),
+                kind: TrackEventKind::Midi {
+                    channel: 0.into(),
+                    message: MidiMessage::NoteOn {
+                        key,
+                        vel: 90.into(),
+                    },
+                },
+            });
+            if broken {
+                track.push(TrackEvent {
+                    delta: 640.into(),
+                    kind: TrackEventKind::Midi {
+                        channel: 0.into(),
+                        message: MidiMessage::NoteOff { key, vel: 0.into() },
+                    },
+                })
+            }
+        }
+        if !broken {
+            for i in 0..3 {
+                let d = usize::from(degree) - 1 + i * 2;
+                let key = (tonic + scale[d % 7] + 12 * (d / 7) as u8).into();
+                track.push(TrackEvent {
+                    delta: if i == 0 { 1920.into() } else { 0.into() },
+                    kind: TrackEventKind::Midi {
+                        channel: 0.into(),
+                        message: MidiMessage::NoteOff { key, vel: 0.into() },
+                    },
+                });
+            }
+        }
+    }
+    track.push(TrackEvent {
+        delta: 0.into(),
+        kind: TrackEventKind::Meta(MetaMessage::EndOfTrack),
+    });
+    smf.tracks.push(track);
+    let mut bytes = vec![];
+    smf.write_std(&mut bytes).ok()?;
+    Some(bytes)
+}
+#[test]
+fn harmony() {
+    let sequence = [1, 5, 6, 4];
+    let a = progression(60, &sequence, false).unwrap();
+    assert_eq!(a, progression(60, &sequence, false).unwrap());
+    assert_ne!(a, progression(60, &sequence, true).unwrap());
+    assert_eq!(Smf::parse(&a).unwrap().tracks[0].len(), 25);
+}
