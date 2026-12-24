@@ -104,3 +104,109 @@ mod tests {
         }
     }
 }
+
+pub fn edl24(text: &str) -> Option<Vec<Cut>> {
+    fn frames(t: &str) -> Option<u32> {
+        let mut parts = t.split(':').map(|v| v.parse::<u32>().ok());
+        let h = parts.next()??;
+        let m = parts.next()??;
+        let s = parts.next()??;
+        let f = parts.next()??;
+        (h < 24 && m < 60 && s < 60 && f < 24 && parts.next().is_none())
+            .then(|| ((h * 60 + m) * 60 + s) * 24 + f)
+    }
+    let mut cuts = vec![];
+    for line in text.lines().map(str::trim) {
+        if line.starts_with("FCM: DROP") {
+            return None;
+        }
+        if !line.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let p: Vec<_> = line.split_whitespace().collect();
+        let [_, reel, "V", "C", a, b, c, d] = p.as_slice() else {
+            return None;
+        };
+        let source = frames(a)?;
+        let length = frames(b)?.checked_sub(source)?;
+        if length == 0 || frames(d)?.checked_sub(frames(c)?)? != length {
+            return None;
+        }
+        cuts.push(Cut {
+            source,
+            length,
+            marker: reel.to_string(),
+            caption: String::new(),
+            graph: String::new(),
+        });
+    }
+    (!cuts.is_empty()).then_some(cuts)
+}
+#[test]
+fn external() {
+    let cuts = edl24("001 AX V C 00:00:01:23 00:00:02:02 01:00:00:00 01:00:00:03").unwrap();
+    assert_eq!((cuts[0].source, cuts[0].length), (47, 3));
+}
+
+pub fn import24(text: &str, format: Format) -> Option<Vec<Cut>> {
+    let empty = |source, length, marker: String| Cut {
+        source,
+        length,
+        marker,
+        caption: String::new(),
+        graph: String::new(),
+    };
+    let mut cuts = vec![];
+    match format {
+        Format::Edl => return edl24(text),
+        Format::Fcpxml => {
+            let frames = |t: &str| -> Option<u32> {
+                let raw = t.strip_suffix('s')?;
+                let (n, d) = raw.split_once('/').unwrap_or((raw, "1"));
+                let count = n.parse::<u64>().ok()?.checked_mul(24)?;
+                let denom = d.parse::<u64>().ok()?;
+                if count.checked_rem(denom)? != 0 {
+                    return None;
+                }
+                u32::try_from(count / denom).ok()
+            };
+            let doc = roxmltree::Document::parse(text).ok()?;
+            for node in doc.descendants().filter(|n| {
+                n.has_tag_name("asset-clip") || n.has_tag_name("clip") || n.has_tag_name("gap")
+            }) {
+                cuts.push(empty(
+                    frames(node.attribute("start").unwrap_or("0s"))?,
+                    frames(node.attribute("duration")?)?,
+                    node.attribute("name").unwrap_or_default().to_owned(),
+                ));
+            }
+        }
+        Format::Otio => {
+            let json: serde_json::Value = serde_json::from_str(text).ok()?;
+            let frames = |n: &serde_json::Value| {
+                let value = n["value"].as_f64()?;
+                let rate = n["rate"].as_f64()?;
+                let f = value * 24. / rate;
+                (rate > 0. && f.fract() == 0. && (0.0..=u32::MAX as f64).contains(&f))
+                    .then_some(f as u32)
+            };
+            for child in json["children"].as_array()? {
+                let range = &child["source_range"];
+                cuts.push(empty(
+                    frames(&range["start_time"])?,
+                    frames(&range["duration"])?,
+                    child["name"].as_str().unwrap_or_default().into(),
+                ));
+            }
+        }
+    }
+    (!cuts.is_empty() && cuts.iter().all(|c| c.length > 0)).then_some(cuts)
+}
+#[test]
+fn external_ranges() {
+    let xml = r#"<fcpxml><asset-clip name="A" start="3s" duration="1/2s"/></fcpxml>"#;
+    let json = r#"{"children":[{"name":"A","source_range":{"start_time":{"value":72,"rate":24},"duration":{"value":12,"rate":24}}}]}"#;
+    let a = import24(xml, Format::Fcpxml).unwrap();
+    assert_eq!(a, import24(json, Format::Otio).unwrap());
+    assert_eq!(a[0].length, 12);
+}
