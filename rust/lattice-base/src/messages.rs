@@ -75,6 +75,7 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("decision.unit_mismatch", "단위가 다릅니다. 기대는 {expected}, 실제는 {actual}입니다.", "The units differ: expected {expected}, got {actual}."),
     ("decision.unknown_assumption", "결정에 없는 가정을 골랐습니다.", "That assumption is not part of the decision."),
     ("decision.unknown_choice", "고른 선택지가 목록에 없습니다.", "The chosen option is not in the list."),
+    ("decision.unknown_scope", "범위는 personal 또는 team이어야 합니다.", "The scope must be personal or team."),
     ("decision.unreadable_amount", "'{text}'을(를) 금액이나 수량으로 읽을 수 없습니다. 1,250만 원처럼 하나만 적어 주세요.", "'{text}' could not be read as one amount. Write it like 1,250 USD."),
     ("decision.unreadable_day", "'{text}'을(를) 날짜로 읽을 수 없습니다. 2026년 12월 24일처럼 적어 주세요.", "'{text}' could not be read as a day. Write it like 2026-12-24."),
     ("features.allow_multimodal.label", "사진·녹음도 기억하기", "Remember pictures and recordings"),

@@ -143,6 +143,151 @@
         "title": "BrainIntegrityRepairRequest",
         "type": "object"
       },
+      "Calibration": {
+        "properties": {
+          "brier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "enum": [
+              "not_enough",
+              "fitting",
+              "overconfident",
+              "underconfident"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/CalibrationBin"
+            },
+            "type": "array"
+          },
+          "happened": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "leaning": {
+            "enum": [
+              "not_enough",
+              "even",
+              "too_hopeful",
+              "too_cautious"
+            ],
+            "type": "string"
+          },
+          "needed": {
+            "type": "integer"
+          },
+          "reference_brier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "right": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "enum": [
+              "personal",
+              "team"
+            ],
+            "type": "string"
+          },
+          "stated": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sureness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "count",
+          "needed",
+          "brier",
+          "reference_brier",
+          "stated",
+          "happened",
+          "sureness",
+          "right",
+          "confidence",
+          "leaning",
+          "curve"
+        ],
+        "title": "Calibration",
+        "type": "object"
+      },
+      "CalibrationBin": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "from": {
+            "type": "integer"
+          },
+          "happened": {
+            "type": "string"
+          },
+          "stated": {
+            "type": "string"
+          },
+          "to": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "count",
+          "stated",
+          "happened"
+        ],
+        "title": "CalibrationBin",
+        "type": "object"
+      },
       "ClearRequest": {
         "properties": {
           "confirm": {
@@ -1222,7 +1367,7 @@
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 71,
+  "operation_count": 72,
   "operation_order": [
     "GET /api/brain/clusters",
     "GET /api/brain/communities",
@@ -1294,9 +1439,10 @@
     "GET /api/brain/decisions",
     "POST /api/brain/decisions",
     "GET /api/brain/decisions/{decision_id}",
-    "POST /api/brain/decisions/{decision_id}/outcomes"
+    "POST /api/brain/decisions/{decision_id}/outcomes",
+    "GET /api/brain/calibration"
   ],
-  "path_count": 66,
+  "path_count": 67,
   "path_order": [
     "/api/brain/clusters",
     "/api/brain/communities",
@@ -1363,9 +1509,53 @@
     "/api/brain/whatif/scenarios/{scenario_id}",
     "/api/brain/decisions",
     "/api/brain/decisions/{decision_id}",
-    "/api/brain/decisions/{decision_id}/outcomes"
+    "/api/brain/decisions/{decision_id}/outcomes",
+    "/api/brain/calibration"
   ],
   "paths": {
+    "/api/brain/calibration": {
+      "get": {
+        "description": "Compare stated chances with what happened.",
+        "operationId": "api_brain_calibration_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "personal",
+                "team"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare stated chances with what happened"
+      }
+    },
     "/api/brain/clusters": {
       "get": {
         "description": "Detect deterministic topic clusters over the authorized workspace graph.",
@@ -3595,7 +3785,7 @@
       }
     }
   },
-  "schema_count": 41,
+  "schema_count": 43,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",

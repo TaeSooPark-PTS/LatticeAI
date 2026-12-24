@@ -181,3 +181,82 @@ async fn the_graph_node_holds_the_choice_but_never_the_probability() {
     let found = call(&install, "GET", "/api/brain/decisions", Value::Null).await;
     assert_eq!(found["decisions"].as_array().map(Vec::len), Some(1));
 }
+
+fn dump_of(install: &Install) -> Vec<String> {
+    let conn = connection(install);
+    let mut rows = conn
+        .prepare(
+            "SELECT id || title || COALESCE(summary, '') || metadata_json || raw_json FROM nodes
+             UNION ALL SELECT id || attrs FROM nodes_v2
+             UNION ALL SELECT id || metadata_json FROM edges ORDER BY 1",
+        )
+        .expect("rows");
+    let found = rows
+        .query_map([], |row| row.get::<_, String>(0))
+        .expect("dump");
+    found.map(|row| row.expect("row")).collect()
+}
+
+#[tokio::test]
+async fn calibration_is_counted_from_the_results_and_stays_out_of_the_graph() {
+    let install = Install::start().await;
+    let empty = call(&install, "GET", "/api/brain/calibration", Value::Null).await;
+    assert_eq!(
+        (&empty["count"], &empty["brier"]),
+        (&json!(0), &Value::Null)
+    );
+    for index in 0..10 {
+        let mut body = decision();
+        body["probability"] = json!(90);
+        body["shared"] = json!(index < 2);
+        let made = call(&install, "POST", "/api/brain/decisions", body).await;
+        let actual = if index % 2 == 0 {
+            "1,200만 원"
+        } else {
+            "1,300만 원"
+        };
+        call(
+            &install,
+            "POST",
+            &format!(
+                "/api/brain/decisions/{}/outcomes",
+                made["decision_id"].as_str().expect("id")
+            ),
+            json!({"actual": actual}),
+        )
+        .await;
+    }
+    call(&install, "POST", "/api/brain/decisions", decision()).await;
+    let before = dump_of(&install);
+    let mine = call(&install, "GET", "/api/brain/calibration", Value::Null).await;
+    assert_eq!(mine["count"], 10);
+    assert_eq!(mine["brier"], "0.4100");
+    assert_eq!(mine["reference_brier"], "0.2500");
+    assert_eq!(mine["confidence"], "overconfident");
+    assert_eq!(mine["leaning"], "too_hopeful");
+    assert_eq!(
+        mine["curve"],
+        json!([{"from": 80, "to": 100, "count": 10, "stated": "90.0", "happened": "50.0"}])
+    );
+    let again = call(&install, "GET", "/api/brain/calibration", Value::Null).await;
+    assert_eq!(mine, again);
+    assert_eq!(dump_of(&install), before);
+    assert!(before
+        .iter()
+        .all(|row| !row.contains("brier") && !row.contains("probability")));
+
+    let (status, _, text) = install
+        .issue(&json!({
+            "method": "GET",
+            "path": "/api/brain/calibration",
+            "query": {"scope": "team"},
+            "request_headers": {"cookie": format!("session_token={}", install.token)},
+        }))
+        .await;
+    assert_eq!(status, 200, "{text}");
+    let team: Value = serde_json::from_str(&text).expect("team");
+    assert_eq!(
+        (&team["count"], &team["confidence"]),
+        (&json!(2), &json!("not_enough"))
+    );
+}

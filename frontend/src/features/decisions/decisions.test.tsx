@@ -79,6 +79,7 @@ const field = (name: string | RegExp) => screen.getByLabelText(name);
 beforeEach(() => {
   vi.spyOn(decisionsApi, "list");
   vi.spyOn(decisionsApi, "load").mockResolvedValue(ok({ ...decision(), evidence_now: ["changed"] }) as never);
+  vi.spyOn(decisionsApi, "calibration").mockResolvedValue(ok(null) as never);
   vi.spyOn(decisionsApi, "record").mockResolvedValue(ok(decision()) as never);
   vi.spyOn(decisionsApi, "report").mockResolvedValue(ok(decision()) as never);
 });

@@ -367,7 +367,9 @@ was recorded and the graph revision. The detail view compares that with today.
 
 A decision is also a `Decision` node with `REFERENCES` edges to its evidence.
 The node is flagged `local_only`, so shares, paired devices and cloud answers
-leave it out, and it never holds the stated probability. Only the owner adds a
+leave it out, and it never holds the stated probability.
+`GET /api/brain/calibration` computes how well those probabilities matched each
+time it is asked and stores nothing. Only the owner adds a
 result or replaces a decision. Members of the workspace read it when the owner
 shares it, without the text of evidence that they may not see.
 

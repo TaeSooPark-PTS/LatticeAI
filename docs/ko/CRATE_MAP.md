@@ -208,7 +208,7 @@ flowchart TB
 - **직접 의존**: `lattice-base`, `lattice-store-api`, `lattice-text` (dev-dep: `lattice-egress`).
 - **직접 참조자 (9개)**: `lattice-backends`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-platform`, `lattice-platform-agent`, `lattice-retrieval`, `lattice-search`.
 - **전이 파급 반경 (11개 크레이트)**: 직접 참조자와 `lattice-bench`, `lattice-rag`.
-- **영향 표면**: 수집 중 추출, `/api/brain/task-specs/*`, `/api/brain/decisions/*`, `/api/brain/whatif/*`, 아카이브 가져오기 한도.
+- **영향 표면**: 수집 중 추출, `/api/brain/task-specs/*`, `/api/brain/decisions/*`, `/api/brain/calibration`, `/api/brain/whatif/*`, 아카이브 가져오기 한도.
 - **수정 시 검증**: `cargo test -p lattice-knowledge -p lattice-platform -p lattice-retrieval -p lattice-host` (이식성 아카이브 복원 테스트 필수 확인).
 
 #### `lattice-graph-store`

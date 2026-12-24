@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
+import { CalibrationReminder } from "./CalibrationPanel";
 import { Field, KnowledgePicker, lines, Problem, problemOf, selectClass, useLanguage, type Picked } from "./parts";
 
 export function DecisionForm({ replaces, onDone }: { replaces: Decision | null; onDone: () => void }) {
@@ -117,6 +118,7 @@ export function DecisionForm({ replaces, onDone }: { replaces: Decision | null; 
           )}
         </Field>
       </div>
+      <CalibrationReminder probability={probability} />
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={shared} onChange={(event) => setShared(event.target.checked)} />
         {t(language, "decisions.form.shared")}

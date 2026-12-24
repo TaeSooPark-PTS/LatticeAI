@@ -8,6 +8,7 @@ use lattice_graph_store::decision_store::{
     evidence_states, list_decisions, load_decision, Asker, DecisionRecord, EvidenceAsk, NewDecision,
 };
 use lattice_graph_store::graph_write::GraphWriter;
+use lattice_knowledge::calibration::{calibrate, Judgement};
 use lattice_knowledge::decision::{
     compare, Comparator, DecisionBody, DecisionError, Expectation, ReportedOutcome, Target,
 };
@@ -16,11 +17,12 @@ use serde_json::{json, Value};
 
 use super::{auth_scope, parse_json_body};
 use lattice_search::state::shared::{
-    detail_response, lang_of, message_response, ok_json, BrainState,
+    detail_response, lang_of, message_response, ok_json, BrainState, Query,
 };
 
 pub fn router(state: BrainState) -> Router {
     Router::new()
+        .route("/api/brain/calibration", get(calibration))
         .route("/api/brain/decisions", get(list).post(record))
         .route("/api/brain/decisions/{decision_id}", get(load))
         .route("/api/brain/decisions/{decision_id}/outcomes", post(report))
@@ -156,6 +158,57 @@ async fn list(State(state): State<BrainState>, req: Request) -> Response {
                 "due": views.iter().filter(|v| v["status"] == "due" && v["mine"] == true).count(),
                 "decisions": views,
             }))
+        })
+        .await
+    {
+        Ok(body) => ok_json(&body),
+        Err(refusal) => refusal,
+    }
+}
+
+/// What a decision says about its owner's judgement, if its result is known and untouched.
+fn judgement(record: &DecisionRecord) -> Option<Judgement> {
+    if !record.intact {
+        return None;
+    }
+    let probability = record.body["expected"]["probability"].as_u64()?;
+    Some(Judgement {
+        probability: u8::try_from(probability).ok()?,
+        came_true: record.outcomes.last()?.comparison["came_true"].as_bool()?,
+    })
+}
+
+/// How well stated chances matched the results: one's own, or those the workspace shares.
+async fn calibration(State(state): State<BrainState>, req: Request) -> Response {
+    let caller = match Caller::of(&state, &req, false) {
+        Ok(caller) => caller,
+        Err(refusal) => return refusal,
+    };
+    let scope = Query::from_uri(req.uri())
+        .get("scope")
+        .unwrap_or("personal")
+        .to_string();
+    let team = match scope.as_str() {
+        "personal" => false,
+        "team" => true,
+        _ => return message_response(422, "decision.unknown_scope", caller.lang, &[]),
+    };
+    match state
+        .read(move |conn| {
+            let judgements: Vec<Judgement> = list_decisions(conn, caller.asker())?
+                .iter()
+                .filter(|record| {
+                    if team {
+                        record.shared
+                    } else {
+                        record.owner == caller.email
+                    }
+                })
+                .filter_map(judgement)
+                .collect();
+            let mut body = json!(calibrate(&judgements));
+            body["scope"] = json!(scope);
+            Ok(body)
         })
         .await
     {

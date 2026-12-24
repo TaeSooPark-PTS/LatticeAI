@@ -15,12 +15,15 @@ describe("decisionsApi", () => {
     await decisionsApi.load("dec:1/2");
     await decisionsApi.record({ title: "번역" } as never);
     await decisionsApi.report("dec:1", { happened: true });
+    await decisionsApi.calibration("team");
     expect(calls.map((call) => `${call.method} ${call.url.pathname}`)).toEqual([
       "GET /api/brain/decisions",
       "GET /api/brain/decisions/dec%3A1%2F2",
       "POST /api/brain/decisions",
       "POST /api/brain/decisions/dec%3A1/outcomes",
+      "GET /api/brain/calibration",
     ]);
+    expect(calls[4]!.url.searchParams.get("scope")).toBe("team");
     expect(calls[3]!.body).toEqual({ happened: true });
   });
 });

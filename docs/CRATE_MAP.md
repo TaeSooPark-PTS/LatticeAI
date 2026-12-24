@@ -208,7 +208,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Direct deps**: `lattice-base`, `lattice-store-api`, `lattice-text` (dev-dep: `lattice-egress`).
 - **Direct dependents (9)**: `lattice-backends`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-platform`, `lattice-platform-agent`, `lattice-retrieval`, `lattice-search`.
 - **Transitive blast radius (11 crates)**: the direct dependents plus `lattice-bench`, `lattice-rag`.
-- **Impacted surfaces**: Extraction during ingestion, `/api/brain/task-specs/*`, `/api/brain/decisions/*`, `/api/brain/whatif/*`, and archive import limits.
+- **Impacted surfaces**: Extraction during ingestion, `/api/brain/task-specs/*`, `/api/brain/decisions/*`, `/api/brain/calibration`, `/api/brain/whatif/*`, and archive import limits.
 - **Verify with**: `cargo test -p lattice-knowledge -p lattice-platform -p lattice-retrieval -p lattice-host` (always check portability archive restore tests).
 
 #### `lattice-graph-store`

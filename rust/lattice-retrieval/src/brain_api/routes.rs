@@ -22,6 +22,7 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/brain/corrections"),
     ("POST", "/api/brain/corrections/:correction_id/revert"),
     ("POST", "/api/brain/corrections/:correction_id/status"),
+    ("GET", "/api/brain/calibration"),
     ("GET", "/api/brain/decisions"),
     ("POST", "/api/brain/decisions"),
     ("GET", "/api/brain/decisions/:decision_id"),
