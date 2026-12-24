@@ -22,10 +22,14 @@ pub enum HttpPurpose {
     ChildProgram,
     /// A pack of the plugin system, to an address that its owner agreed to.
     Pack,
+    /// Another device of the same owner, over QUIC on the local network.
+    PairedDevice,
+    /// A relay that passes sealed frames between two paired devices.
+    DeviceRelay,
 }
 
 impl HttpPurpose {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::ModelProvider,
         Self::LocalWorker,
         Self::LocalService,
@@ -35,6 +39,8 @@ impl HttpPurpose {
         Self::ModelDownload,
         Self::ChildProgram,
         Self::Pack,
+        Self::PairedDevice,
+        Self::DeviceRelay,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -48,6 +54,8 @@ impl HttpPurpose {
             Self::ModelDownload => "model download",
             Self::ChildProgram => "child program",
             Self::Pack => "pack",
+            Self::PairedDevice => "paired device",
+            Self::DeviceRelay => "device relay",
         }
     }
 }

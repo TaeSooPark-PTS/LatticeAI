@@ -1,174 +1,151 @@
-use ed25519_dalek::{Signature, VerifyingKey};
-use sha2::{Digest, Sha256};
+//! Direct synchronisation between the devices of one owner.
+//!
+//! Devices are known by an Ed25519 key ([`identity`]) and pair once with a code and six digits that
+//! a person compares ([`pairing`]). They talk over QUIC with mutual TLS on the local network
+//! ([`link`]) or through a relay that sees sealed frames only ([`relay`]). What they exchange is a
+//! causal log of edits, sealed with a key per workspace ([`ledger`], [`exchange`]).
+//!
+//! Every byte leaves through `lattice-egress`. This crate opens no socket of its own.
+
 use std::collections::BTreeSet;
+
+use ed25519_dalek::VerifyingKey;
+
+pub mod exchange;
+pub mod handoff;
+pub mod identity;
+pub mod jobs;
+pub mod ledger;
+pub mod link;
+pub mod pack;
+pub mod pairing;
+pub mod relay;
+pub mod replica;
+pub mod seal;
+pub mod selection;
+mod socket;
+mod tls;
+
+pub use ed25519_dalek::Signature;
+pub use tls::Gate;
+
 pub type Id = [u8; 32];
-#[derive(Debug, PartialEq)]
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
+    /// The other device, the person or a rule said no.
     Denied,
+    /// What arrived is damaged, forged or not understood.
     Invalid,
     Conflict,
+    /// It was done before and is not done again.
     Replay,
+    /// The other device did not answer or the connection ended.
+    Unreachable,
+    /// The disk of this device failed.
+    Storage,
 }
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Denied => "refused",
+            Self::Invalid => "damaged or not genuine",
+            Self::Conflict => "in conflict with what is here",
+            Self::Replay => "done before",
+            Self::Unreachable => "the device cannot be reached",
+            Self::Storage => "the sync ledger could not be read or written",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// A signing key that may live in hardware and is only asked for signatures.
 pub trait HardwareKey {
     fn public(&self) -> Id;
     fn sign(&self, message: &[u8]) -> Result<Signature>;
 }
-pub trait MutualQuic {
-    fn authenticated_peer(&self) -> Id;
-    fn tls_exporter(&self) -> Result<Id>;
-}
-pub fn verify(peer: Id, msg: &[u8], sig: &Signature) -> Result<()> {
+
+pub fn verify(peer: Id, message: &[u8], signature: &Signature) -> Result<()> {
     VerifyingKey::from_bytes(&peer)
-        .and_then(|k| k.verify_strict(msg, sig))
+        .and_then(|key| key.verify_strict(message, signature))
         .map_err(|_| Error::Invalid)
 }
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-pub struct Peers {
-    trusted: BTreeSet<Id>,
-    revoked: BTreeSet<Id>,
+
+/// 32 bytes from the operating system.
+pub fn random() -> Result<Id> {
+    use chacha20poly1305::aead::{rand_core::RngCore, OsRng};
+    let mut bytes = [0; 32];
+    OsRng
+        .try_fill_bytes(&mut bytes)
+        .map_err(|_| Error::Invalid)?;
+    Ok(bytes)
 }
+
+pub fn hex_id(id: Id) -> String {
+    use std::fmt::Write;
+    id.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+pub fn parse_id(text: &str) -> Result<Id> {
+    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Error::Invalid);
+    }
+    let mut id = [0; 32];
+    for (index, byte) in id.iter_mut().enumerate() {
+        *byte =
+            u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).map_err(|_| Error::Invalid)?;
+    }
+    Ok(id)
+}
+
+/// The devices that this one trusts, and those it never trusts again.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Peers {
+    pub(crate) trusted: BTreeSet<Id>,
+    pub(crate) revoked: BTreeSet<Id>,
+}
+
 impl Peers {
+    /// The devices that are trusted now.
+    pub fn trusted(&self) -> impl Iterator<Item = Id> + '_ {
+        self.trusted.iter().copied()
+    }
+
     pub fn revoke(&mut self, id: Id) {
         self.trusted.remove(&id);
         self.revoked.insert(id);
     }
+
     pub fn authorize(&self, id: Id) -> Result<()> {
         self.trusted
             .contains(&id)
             .then_some(())
             .ok_or(Error::Denied)
     }
-    pub fn pair(&mut self, p: &Pairing, proof: &Signature, observed: &str) -> Result<()> {
-        if self.revoked.contains(&p.peer) || observed != p.sas() {
+
+    pub fn is_revoked(&self, id: Id) -> bool {
+        self.revoked.contains(&id)
+    }
+
+    /// Trusts a device whose digits a person saw on both screens.
+    pub fn pair(
+        &mut self,
+        pairing: &pairing::Pairing,
+        proof: &Signature,
+        observed: &str,
+    ) -> Result<()> {
+        if self.revoked.contains(&pairing.peer) || observed != pairing.sas() {
             return Err(Error::Denied);
         }
-        verify(p.peer, &p.challenge, proof)?;
-        self.trusted.insert(p.peer);
+        pairing.verify(proof)?;
+        self.trusted.insert(pairing.peer);
         Ok(())
-    }
-}
-pub struct Pairing {
-    peer: Id,
-    challenge: Id,
-}
-impl Pairing {
-    pub fn start(local: Id, qr: Id, channel: &impl MutualQuic) -> Result<Self> {
-        if qr == local || qr != channel.authenticated_peer() {
-            return Err(Error::Denied);
-        }
-        let challenge = Sha256::new()
-            .chain_update(b"lattice.pair.v1")
-            .chain_update(local.min(qr))
-            .chain_update(local.max(qr))
-            .chain_update(channel.tls_exporter()?)
-            .finalize()
-            .into();
-        Ok(Self {
-            peer: qr,
-            challenge,
-        })
-    }
-    pub fn proof(&self, key: &impl HardwareKey) -> Result<Signature> {
-        key.sign(&self.challenge)
-    }
-    pub fn sas(&self) -> String {
-        let [a, b, c, d, ..] = self.challenge;
-        format!("{:06}", u32::from_be_bytes([a, b, c, d]) % 1000000)
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ed25519_dalek::{Signer, SigningKey};
-    #[test]
-    fn pairing() {
-        let k = SigningKey::from_bytes(&[8; 32]);
-        let peer = k.verifying_key().to_bytes();
-        let p = || Pairing {
-            peer,
-            challenge: [0; 32],
-        };
-        let s = Signer::sign(&k, &p().challenge);
-        let mut peers = Peers::default();
-        assert!(peers.pair(&p(), &s, "000001").is_err());
-        peers.pair(&p(), &s, "000000").unwrap();
-        peers.revoke(peer);
-        assert!(peers.authorize(peer).is_err());
-        assert!(peers.pair(&p(), &s, "000000").is_err());
-    }
-}
-pub mod m151;
-pub mod m152;
-pub mod m153;
-pub mod m154;
-pub mod m158;
-pub mod transport;
-
-mod disk;
-pub fn qr(id: Id) -> String {
-    format!("lattice:pair:v1:{}", hex_id(id))
-}
-fn hex_id(id: Id) -> String {
-    use std::fmt::Write;
-    id.iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
-}
-pub fn parse_qr(s: &str) -> Result<Id> {
-    let hex = s
-        .strip_prefix("lattice:pair:v1:")
-        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or(Error::Invalid)?;
-    let mut id = [0; 32];
-    for (i, b) in id.iter_mut().enumerate() {
-        *b = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).map_err(|_| Error::Invalid)?
-    }
-    VerifyingKey::from_bytes(&id).map_err(|_| Error::Invalid)?;
-    Ok(id)
-}
-impl Peers {
-    pub fn save(&self, path: &std::path::Path) -> Result<()> {
-        disk::save(path, self)
-    }
-    pub fn load(path: &std::path::Path) -> Result<Self> {
-        let peers: Self = disk::load(path)?;
-        if !peers.trusted.is_disjoint(&peers.revoked) {
-            return Err(Error::Invalid);
-        }
-        Ok(peers)
-    }
-}
-#[test]
-fn restore_trust() {
-    let dir = tempfile::tempdir().unwrap();
-    let p = dir.path().join("trust");
-    let id = ed25519_dalek::SigningKey::from_bytes(&[1; 32])
-        .verifying_key()
-        .to_bytes();
-    assert_eq!(parse_qr(&qr(id)), Ok(id));
-    let mut peers = Peers::default();
-    peers.trusted.insert(id);
-    peers.save(&p).unwrap();
-    let mut peers = Peers::load(&p).unwrap();
-    peers.authorize(id).unwrap();
-    peers.revoke(id);
-    peers.save(&p).unwrap();
-    assert!(Peers::load(&p).unwrap().revoked.contains(&id));
-}
-
-pub struct KeyHandle<F> {
-    pub id: Id,
-    pub signer: F,
-}
-impl<F: Fn(&[u8]) -> Result<Signature>> HardwareKey for KeyHandle<F> {
-    fn public(&self) -> Id {
-        self.id
-    }
-    fn sign(&self, message: &[u8]) -> Result<Signature> {
-        let sig = (self.signer)(message)?;
-        verify(self.id, message, &sig)?;
-        Ok(sig)
     }
 }

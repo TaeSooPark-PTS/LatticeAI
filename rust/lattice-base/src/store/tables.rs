@@ -303,6 +303,10 @@ pub mod state_files {
     /// Derived data only: never backed up, exported or restored.
     pub const ANSWER_CACHE: &str = "cag.sqlite";
     pub const DEVICE_IDENTITY: &str = "device_identity.key";
+    /// Never backed up or restored: a second copy of these would count edits twice.
+    pub const DEVICE_LEDGER: &str = "device_sync.sqlite";
+    pub const DEVICE_SYNC_KEY: &str = "device_sync.key";
+    pub const DEVICE_SETTINGS: &str = "device_sync.json";
 
     pub const STATE_FILES: &[StateStore] = &[
         StateStore {
@@ -414,6 +418,21 @@ pub mod state_files {
             name: DEVICE_IDENTITY,
             owner: Owner::RustPlatform,
             written_by: "lattice-platform/src/device_identity.rs",
+        },
+        StateStore {
+            name: DEVICE_LEDGER,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-sync/src/ledger.rs",
+        },
+        StateStore {
+            name: DEVICE_SYNC_KEY,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-host/src/gateway/devices/settings.rs",
+        },
+        StateStore {
+            name: DEVICE_SETTINGS,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-host/src/gateway/devices/settings.rs",
         },
     ];
 

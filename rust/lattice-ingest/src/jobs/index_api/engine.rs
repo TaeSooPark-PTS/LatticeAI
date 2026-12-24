@@ -85,7 +85,7 @@ async fn embed_texts_batched(
             let ids: Vec<String> = batch.iter().map(|item| item.1.clone()).collect();
             set.spawn(async move {
                 let embedded = models
-                    .embed(&texts, TextPurpose::Passage)
+                    .embed_items(&ids, &texts, TextPurpose::Passage)
                     .await
                     .map_err(|error| error.to_string());
                 (ids, embedded)
@@ -128,6 +128,15 @@ fn release_claim(graph: &GraphWriter, ids: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+const QUEUE: &str = "CREATE TABLE IF NOT EXISTS vector_jobs (
+    node_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    detail TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)";
+
 fn enqueue_on(conn: &rusqlite::Connection, batch_cap: usize) -> usize {
     let raw_contract: Option<String> = conn
         .query_row(
@@ -149,6 +158,9 @@ fn enqueue_on(conn: &rusqlite::Connection, batch_cap: usize) -> usize {
     }
     let target_model = contract.model_id.trim();
     if target_model.is_empty() {
+        return 0;
+    }
+    if conn.execute_batch(QUEUE).is_err() {
         return 0;
     }
     let sql = "SELECT DISTINCT COALESCE(NULLIF(ve.source_node, ''), ve.item_id) AS nid

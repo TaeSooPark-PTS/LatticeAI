@@ -56,6 +56,7 @@ lattice-egress = { path = "lattice-egress" }
 lattice-inferd = { path = "lattice-inferd" }
 lattice-plugin-api = { path = "lattice-plugin-api" }
 lattice-packs = { path = "lattice-packs" }
+lattice-sync = { path = "lattice-sync" }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }

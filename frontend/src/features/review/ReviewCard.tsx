@@ -89,7 +89,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
   const snoozed = item.effective_status === "snoozed";
   const actionable = isActionableReview(item);
   const isProposal = item.source === "change_proposal";
-  const canRunNow = item.source !== "chat_followup" && item.source !== "agent_followup" && !isProposal;
+  const canRunNow = item.source !== "chat_followup" && item.source !== "agent_followup" && item.source !== "device_sync" && !isProposal;
   const diff = Array.isArray(payload.diff) ? (payload.diff as string[]) : [];
   const proposalTier = String(payload.tier || "small");
   const diffPath = typeof payload.path === "string" && payload.path.trim() ? payload.path : undefined;
@@ -214,6 +214,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
                   canRunNow ? "review.runNow.detail"
                     : isProposal ? "review.proposal.detail"
                     : item.source === "agent_followup" ? "review.agent.detail"
+                    : item.source === "device_sync" ? "review.device.detail"
                     : "review.chat.detail",
                 )}
               </p>

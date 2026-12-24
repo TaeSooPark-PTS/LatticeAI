@@ -132,7 +132,8 @@
         "lattice-platform-agent",
         "lattice-rag",
         "lattice-retrieval",
-        "lattice-search"
+        "lattice-search",
+        "lattice-sync"
       ]
     }
   ]

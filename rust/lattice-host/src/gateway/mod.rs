@@ -1,6 +1,7 @@
 pub mod agent_bind;
 pub mod agent_catalog;
 pub mod agent_inference;
+pub mod devices;
 pub mod discovery;
 pub mod harness;
 pub mod host_guard;
@@ -581,6 +582,13 @@ where
         .as_ref()
         .and_then(|product| product.answers.clone());
     let upkeep = upkeep::Upkeep::start(graph, answers);
+    let devices = state.product.as_ref().map(|product| {
+        lattice_base::resource::tasks::spawn_service(
+            "host.devices",
+            lattice_base::resource::WorkClass::Background,
+            Arc::clone(&product.devices).run(),
+        )
+    });
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
@@ -590,6 +598,11 @@ where
     .map_err(|err| GatewayError::Serve(err.to_string()));
     if let Some(runtime) = roles {
         runtime.stop_roles().await;
+    }
+    if let Some(devices) = devices {
+        devices.abort();
+        // WHY: an aborted task ends with an error by design, and the ports are free after it.
+        let _ = devices.await;
     }
     upkeep.stop().await;
     if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {

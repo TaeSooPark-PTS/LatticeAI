@@ -114,6 +114,18 @@ pub trait TextEmbedder: Send + Sync {
         texts: Vec<String>,
         purpose: TextPurpose,
     ) -> ModelFuture<'_, Result<Vec<Vec<f64>>, TextModelError>>;
+
+    /// Embeds texts of the graph. `items` names the node or chunk of each text, for an embedder
+    /// that has to know what it works on.
+    fn embed_items(
+        &self,
+        items: Vec<String>,
+        texts: Vec<String>,
+        purpose: TextPurpose,
+    ) -> ModelFuture<'_, Result<Vec<Vec<f64>>, TextModelError>> {
+        drop(items);
+        self.embed(texts, purpose)
+    }
 }
 
 pub trait TextReranker: Send + Sync {
@@ -327,6 +339,16 @@ impl TextModels {
         texts: &[String],
         purpose: TextPurpose,
     ) -> Result<TextEmbeddings, TextModelError> {
+        self.embed_items(&[], texts, purpose).await
+    }
+
+    /// [`TextModels::embed`] for texts of the graph, with the node or chunk that each one is of.
+    pub async fn embed_items(
+        &self,
+        items: &[String],
+        texts: &[String],
+        purpose: TextPurpose,
+    ) -> Result<TextEmbeddings, TextModelError> {
         if self.configured_embedding {
             if let Some(configured) = ConfiguredEmbedder::from_env() {
                 let configured =
@@ -353,7 +375,12 @@ impl TextModels {
                 vectors: Vec::new(),
             });
         }
-        let vectors = embedder.embed(texts.to_vec(), purpose).await?;
+        let vectors = if items.is_empty() {
+            embedder.embed(texts.to_vec(), purpose).await?
+        } else {
+            let named = embedder.embed_items(items.to_vec(), texts.to_vec(), purpose);
+            named.await?
+        };
         checked(contract, vectors, texts.len())
     }
 

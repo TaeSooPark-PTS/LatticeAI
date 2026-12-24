@@ -57,6 +57,9 @@ lattice-computer = { workspace = true }
 lattice-control-core = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-sys = { workspace = true }
+# Paired devices: pairing, sealed edits and rounds. Off until an administrator turns it on.
+lattice-sync = { workspace = true }
+qrcode = { version = "0.14", default-features = false }
 lattice-inferd = { workspace = true }
 lattice-ingest-pipeline = { workspace = true }
 rusqlite = { workspace = true }

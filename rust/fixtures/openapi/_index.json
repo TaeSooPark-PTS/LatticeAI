@@ -30,6 +30,14 @@
       "sha256": "8e8172438fd27286d401bb452aaed3adb250b8c60c204068314f89af0eefa726"
     },
     {
+      "family": "devices",
+      "file": "devices.json",
+      "operations": 22,
+      "paths": 18,
+      "schemas": 7,
+      "sha256": "647c77c55e93a9214273f3aff74348dcdbd8abb0d51c6cbf28155aa5c80ad97f"
+    },
+    {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
       "operations": 78,
@@ -74,8 +82,8 @@
       "file": "packs.json",
       "operations": 19,
       "paths": 17,
-      "schemas": 5,
-      "sha256": "e649689c88d01d5ed715eb6a0c7ead1f78c64a85397a18de3b388e753ae75271"
+      "schemas": 6,
+      "sha256": "5e7a1b9a8c050ecc7b38de7069a38e37a1b0ecb6f4acf2f952ee38069a4e6546"
     },
     {
       "family": "portability_network",
@@ -115,7 +123,7 @@
       "operations": 32,
       "paths": 32,
       "schemas": 52,
-      "sha256": "c29783b0ccbb1611c7953e2a8d462d0248c80b0e584002ab02283e55d18606cf"
+      "sha256": "4fd2489d768c5beed28c3e289078d67d9bac412ad080a779551f58153b007bc2"
     },
     {
       "family": "ui_redirects",
@@ -160,9 +168,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 17,
-    "operations": 586,
-    "paths": 528,
-    "schemas": 309
+    "families": 18,
+    "operations": 608,
+    "paths": 546,
+    "schemas": 317
   }
 }

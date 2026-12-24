@@ -48,7 +48,7 @@ impl Reach {
         }
     }
 
-    fn of_address(address: IpAddr) -> Self {
+    pub fn of_address(address: IpAddr) -> Self {
         let local = match address {
             // WHY: a connection to the unspecified address ends on this machine.
             _ if address.is_unspecified() => true,
@@ -77,6 +77,8 @@ impl Reach {
 pub enum Hosts {
     /// This machine only.
     Loopback,
+    /// This machine and the local network. The internet is never reached.
+    Nearby,
     /// This machine and the origins that the operator configured.
     Configured,
     /// Any host, for requests that carry nothing of the user's.
@@ -109,6 +111,8 @@ impl Rule {
             HttpPurpose::LocalBridge => sends(Hosts::Loopback, 8),
             HttpPurpose::ModelProvider | HttpPurpose::ChildProgram => sends(Hosts::Configured, 64),
             HttpPurpose::McpServer | HttpPurpose::Pack => sends(Hosts::Configured, 16),
+            HttpPurpose::PairedDevice => sends(Hosts::Nearby, 1),
+            HttpPurpose::DeviceRelay => sends(Hosts::Configured, 1),
             HttpPurpose::WebFetch => Self {
                 hosts: Hosts::Any,
                 writes: false,
@@ -211,6 +215,7 @@ pub fn check(
         }
         let approved = match rule.hosts {
             Hosts::Loopback => false,
+            Hosts::Nearby => reach == Reach::LocalNetwork,
             Hosts::Configured => configured.contains(&origin(outgoing.url)),
             Hosts::Any => true,
         };
@@ -222,8 +227,12 @@ pub fn check(
         }
     }
     let reads = matches!(*outgoing.method, Method::GET | Method::HEAD);
+    let may_tunnel = matches!(
+        outgoing.purpose,
+        HttpPurpose::ChildProgram | HttpPurpose::DeviceRelay
+    );
     let tunnels = *outgoing.method == Method::CONNECT;
-    if (!rule.writes && !reads) || (tunnels && outgoing.purpose != HttpPurpose::ChildProgram) {
+    if (!rule.writes && !reads) || (tunnels && !may_tunnel) {
         return refuse(Refusal::Method);
     }
     match outgoing.body_bytes {
@@ -245,7 +254,7 @@ pub(crate) fn may_follow(purpose: HttpPurpose, from: &Url, to: &Url, local_only:
     }
     match rule.hosts {
         Hosts::Loopback => reach == Reach::Loopback,
-        Hosts::Configured => origin(from) == origin(to),
+        Hosts::Configured | Hosts::Nearby => origin(from) == origin(to),
         Hosts::Any => !rule.tls_outside || to.scheme() == "https" || reach == Reach::Loopback,
     }
 }

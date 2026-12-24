@@ -103,6 +103,8 @@ Example `logrotate` config (`/etc/logrotate.d/ltcai`):
 | `agent_blocked` | Agent attempted to write to a system path and was blocked |
 | `model_load` | Model loaded |
 | `model_switch` | Model switched |
+| `device_sync_changed` | Administrator changed paired devices, shares or relays |
+| `device_work` | Another device did indexing work, with its receipt |
 
 ### 4.1 Inspecting Audit Logs
 ```bash
@@ -313,6 +315,35 @@ pip install --upgrade ltcai
   queue is full they answer `503` instead of running unrecorded.
 - Background upkeep runs when the computer is quiet and on mains power.
   Scheduled workflows may start up to about 40 seconds late.
+
+### 6.10 Paired Devices (Unreleased)
+
+1. As an administrator open Settings, My devices, and turn it on on both
+   computers. The operating system may ask to allow incoming connections. The
+   port is chosen once and then kept. Both computers must be on the same network.
+2. Show a code on one computer, enter it on the other, compare the six digits and
+   confirm on both.
+3. Share the workspace, choose what to send, and accept it on the other computer.
+   Accepting merges it into the workspace that is open there.
+
+Changes travel within seconds, and every device is asked again each minute.
+Conflicts appear in the review queue and under My devices. Files stay on the
+device that has them until you fetch them, up to the limit in the settings.
+A workflow that moved does not come back by itself when the other computer is lost.
+
+**Relay.** Build it with `cargo build --release -p zk-relay` in `plugins`. Enter
+its `https://` address for the device, save `relay.json`, and enter the invitation
+on the other computer. Start `zk-relay relay.json` on the server, with the port of
+the address open. The relay speaks its own protocol on that port, so no web server
+or certificate goes in front of it. One relay process serves one pair of devices.
+The file holds secrets, so make it readable only for the account that runs it.
+After a computer is cut off, meeting again can take about 90 seconds.
+
+**Backups.** `device_sync.sqlite`, `device_sync.key`, `device_sync.json` and
+`device_files/` belong to one computer and are not part of a `.latticebrain`
+archive. Do not copy them to another computer. After a restore on new hardware,
+revoke the old device and pair again. Synced knowledge is in the Brain store and
+is backed up with it.
 
 ## 7. Public Server Checklist
 

@@ -207,6 +207,12 @@ describe("ReviewCard decision panel", () => {
     expect(screen.queryByRole("button", { name: "지금 실행" })).toBeNull();
   });
 
+  it("tells what approving a device conflict keeps", () => {
+    render(item({ source: "device_sync", kind: "device_conflict" }), "basic");
+    expect(document.body.textContent).toContain("두 기기에서 동시에 바꾼 항목입니다.");
+    expect(screen.queryByRole("button", { name: "지금 실행" })).toBeNull();
+  });
+
   it("says 'regenerated' rather than 'executed' for an item that already ran", () => {
     render(item({ source: "workflow_run", payload: { last_run_id: "run-1" } }), "basic");
     expect(screen.getByRole("button", { name: "지금 실행" })).toBeTruthy();

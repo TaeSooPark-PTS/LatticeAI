@@ -86,6 +86,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
     vec![
         ("host::metrics", super::metrics::MOUNTED),
         ("host::packs", super::packs::MOUNTED),
+        ("host::devices", super::devices::MOUNTED),
         ("host::speech", super::speech::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
@@ -443,7 +444,10 @@ fn knowledge_router_with_files(
     let index = Arc::new(
         lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
-            .with_text_models(state.text_models.clone()),
+            .with_text_models(super::devices::with_devices(
+                &state.text_models,
+                &state.devices,
+            )),
     );
 
     let review = Arc::new(super::sinks::PlatformReview::new(Arc::new(
@@ -531,6 +535,11 @@ fn knowledge_router_with_files(
         .merge(lattice_retrieval::command_center_api::router(brain.clone()))
         .merge(lattice_retrieval::evidence_api::router(brain))
         .merge(super::packs::router(packs))
+        .merge(super::devices::router(super::devices::DevicesState::new(
+            auth(),
+            Arc::clone(&retrieval),
+            Arc::clone(&state.devices),
+        )))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,

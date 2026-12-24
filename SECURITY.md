@@ -292,6 +292,27 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   Seatbelt. On Linux and Windows a program could still ignore the proxy
   settings, and so could `brew` on macOS, which brings its own sandbox. An LM
   Studio app keeps its own connections.
+- **Paired devices (unreleased):** Off until an administrator turns it on. Until
+  then no port is open and no key exists. QUIC runs over UDP, which the outbound
+  proxy cannot carry, so `lattice-egress` opens this one socket itself under its
+  own purpose, `paired_device`. It needs a permit and an audit record first,
+  reaches only loopback, private and link-local addresses, and closes when the
+  network mode or a permission changes. A relay is reached through the outbound
+  proxy like any other host.
+  - Both sides prove an Ed25519 key in TLS. A stranger gets a connection only
+    while a pairing code is shown. The code lasts 180 seconds and allows five
+    wrong tries, and nothing is trusted before both people confirm the same six
+    digits. Revoking closes open connections, changes the workspace keys and is
+    final for that device.
+  - Changes are sealed with a key per workspace. A relay sees equal-sized frames,
+    the two device keys, addresses, times and amounts, but no content or names.
+  - Private and `local_only` knowledge is never offered, also not in exchange
+    files or as work for another device. Screens, permits and input-guard work
+    are never sent.
+  - The device key is in the system keychain in macOS release builds and
+    otherwise in a file that only the account can read
+    (`LATTICEAI_DEVICE_KEY_STORE=file` forces the file). A revoked device keeps
+    what it already received.
 - **Speech (unreleased):** Listening, reading aloud and meeting notes run in
   `lattice-inferd`, a sandboxed process without a network that reads only the
   speech models. Sound is never stored or sent anywhere. The live socket checks

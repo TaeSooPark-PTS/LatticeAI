@@ -222,8 +222,10 @@ macOS and Linux targets also ship `lattice-inferd` for speech, `lattice-pluginho
 
 After a build run `node scripts/smoke_packs.mjs` to start that host in an empty home and run the recorded cases of every pack through `/api/packs`. Name packs as arguments to run only those.
 
-## Device delegation and offline pack checks
+## Paired devices and offline pack checks
 
-Run `cargo test -p lattice-sync` from `rust` with UDP loopback available. The caller supplies a trusted peer registry, a QUIC endpoint with certificate verification, and an independent six-digit comparison on each device. Keep latency samples per peer and workload in microseconds. Seed the window with measured samples. An empty window denies delegation. The fabric returns a signed digest and receives no screen, permit or guard jobs.
+Run `cargo test -p lattice-sync` from `rust` with UDP and TCP loopback available. `cargo test -p lattice-host --test paired_devices --test paired_binaries` starts two whole hosts with their own folders and ports, the second file as two real programs. They pair over HTTP and check sync, conflicts, a killed host, a revoked device, chosen collections, a moved workflow, a relay and delegated indexing.
+
+`lattice-sync` keeps keys, edits and trust and never touches the graph. `rust/lattice-host/src/gateway/devices` connects it to the graph, the review queue, workflows and the text models. Indexing goes to another device only after both were measured with meaningless text, and only when the remote p95 plus a margin beats the local one. An empty window denies it. The answer carries a signed receipt that is checked and stored in the audit chain.
 
 Use `rustup target add wasm32-wasip2` and run `cargo build --target wasm32-wasip2` in each changed pack. These libraries operate on caller-provided data. Building them does not install a plugin or migrate a workspace. Run the native relay tests with TCP loopback enabled. Provision fresh session IDs and one-time tokens over a private channel and encrypt content before framing.
