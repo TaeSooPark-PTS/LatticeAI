@@ -84,3 +84,104 @@ mod tests {
         assert_eq!(Graph::mermaid(&g.text()).unwrap(), g);
     }
 }
+
+pub fn render(source: &str) -> Option<String> {
+    let mut clean = String::new();
+    for line in source.lines() {
+        let lower = line.trim().to_ascii_lowercase();
+        if lower.starts_with("click ") || lower.starts_with("%%") || lower.contains("<script") {
+            continue;
+        }
+        if lower.contains(['<', '>'])
+            && (lower.contains("</") || lower.contains("<!") || lower.contains("<svg"))
+        {
+            return None;
+        }
+        if [
+            "javascript:",
+            "url(",
+            "@import",
+            "</style",
+            "onload=",
+            "onerror=",
+            "foreignobject",
+            "data:",
+            "\\",
+            "---\n",
+        ]
+        .iter()
+        .any(|t| lower.contains(t))
+        {
+            return None;
+        }
+        clean.push_str(line);
+        clean.push('\n');
+    }
+    let head = clean.split_whitespace().next()?;
+    if !matches!(
+        head,
+        "graph"
+            | "flowchart"
+            | "sequenceDiagram"
+            | "stateDiagram"
+            | "stateDiagram-v2"
+            | "erDiagram"
+            | "classDiagram"
+    ) {
+        return None;
+    }
+    let svg = mermaid_rs_renderer::render(&clean).ok()?;
+    let doc = roxmltree::Document::parse(&svg).ok()?;
+    for n in doc.descendants().filter(|n| n.is_element()) {
+        if !matches!(
+            n.tag_name().name(),
+            "svg"
+                | "g"
+                | "defs"
+                | "marker"
+                | "path"
+                | "circle"
+                | "ellipse"
+                | "rect"
+                | "text"
+                | "tspan"
+                | "line"
+                | "polyline"
+                | "polygon"
+                | "style"
+                | "clipPath"
+                | "title"
+                | "desc"
+                | "linearGradient"
+                | "stop"
+                | "use"
+        ) {
+            return None;
+        }
+        for a in n.attributes() {
+            let k = a.name().to_ascii_lowercase();
+            if k.starts_with("on") || k == "href" && !a.value().starts_with('#') {
+                return None;
+            }
+        }
+    }
+    Some(svg)
+}
+#[test]
+fn diagrams() {
+    for s in [
+        "flowchart LR\nsubgraph One\nA[Hello] -->|ok| B\nend\nstyle A fill:#ffeecc",
+        "graph TD\nA --> B",
+        "sequenceDiagram\nAlice->>Bob: Hello",
+        "stateDiagram-v2\n[*] --> Idle",
+        "erDiagram\nUSER ||--o{ POST : owns",
+        "classDiagram\nAnimal <|-- Dog",
+    ] {
+        let svg = render(&format!(
+            "{s}\n<script>alert(1)</script>\nclick A \"javascript:bad\""
+        ))
+        .unwrap_or_else(|| panic!("{s}"));
+        assert!(svg.contains("<svg") && !svg.contains("alert") && !svg.contains("javascript:"));
+    }
+    assert!(render("graph LR\nA[<img onerror=bad>] --> B").is_none());
+}
