@@ -20,6 +20,8 @@
     "lattice-backends": { "layer": "L2", "enforce": true },
     "lattice-engine": { "layer": "L2", "enforce": true },
     "lattice-desktop-macos": { "layer": "L2", "enforce": true },
+    "lattice-desktop-windows": { "layer": "L2", "enforce": true },
+    "lattice-desktop-linux": { "layer": "L2", "enforce": true },
     "lattice-inferd": { "layer": "L2", "enforce": true },
     "lattice-computer": { "layer": "L3", "enforce": true },
     "lattice-harness": { "layer": "L2", "enforce": true },

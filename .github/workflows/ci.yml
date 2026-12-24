@@ -276,8 +276,8 @@ jobs:
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos
-          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos
+          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
+          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
 
   rust-macos:
     if: github.event_name != 'schedule'

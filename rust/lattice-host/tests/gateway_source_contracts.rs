@@ -69,6 +69,26 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     (
+        "/org/a11y/atspi/accessible/root",
+        "lattice-desktop-linux/src/atspi.rs",
+        "the D-Bus object of a program's accessibility tree",
+    ),
+    (
+        "/org/a11y/atspi/null",
+        "lattice-desktop-linux/src/atspi.rs",
+        "the D-Bus object that stands for no element",
+    ),
+    (
+        "/org/freedesktop/Notifications",
+        "lattice-desktop-linux/src/panel.rs",
+        "the D-Bus object of the desktop's notifications",
+    ),
+    (
+        "/org/freedesktop/portal/desktop",
+        "lattice-desktop-linux/src/probe.rs",
+        "the D-Bus object of the desktop portal",
+    ),
+    (
         "/worker/graph/mutate",
         "lattice-host/src/worker_gateway/allowlist.rs",
         "the retired graph-write seam, named only by the proxy allowlist's own \

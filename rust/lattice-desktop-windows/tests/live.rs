@@ -1,0 +1,431 @@
+#![cfg(windows)]
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use lattice_control_core::consent::{ConsentRequest, FieldValue};
+use lattice_control_core::coords::PixelRect;
+use lattice_control_core::grab::{FrameSource, GrabPlan};
+use lattice_control_core::held::{Gesture, GuardPlatform, HeldInput, HeldInputLedger};
+use lattice_control_core::physical::InputOrigin;
+use lattice_control_core::port::{DesktopPort, Holds, Question};
+use lattice_control_core::BootMs;
+use lattice_desktop_windows::capture::ScreenCapture;
+use lattice_desktop_windows::geometry::{self, Pixel};
+use lattice_desktop_windows::guard::Hands;
+use lattice_desktop_windows::port::WindowsDesktop;
+use lattice_desktop_windows::uia::UiaInspector;
+use lattice_desktop_windows::{display, process, watch};
+use lattice_harness_api::computer::{InputEvent, LogicalPoint, MouseButton};
+use windows::core::w;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, SetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
+    VIRTUAL_KEY,
+};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+const PLACE: (i32, i32, i32, i32) = (200, 150, 400, 300);
+
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn say(line: &str) {
+    println!("\n{line}");
+    std::io::stdout().flush().expect("write");
+}
+
+unsafe extern "system" fn target(window: HWND, kind: u32, word: WPARAM, long: LPARAM) -> LRESULT {
+    let name = match kind {
+        WM_LBUTTONDOWN => "left-down",
+        WM_LBUTTONUP => "left-up",
+        WM_LBUTTONDBLCLK => "left-double",
+        WM_RBUTTONDOWN => "right-down",
+        WM_MOUSEWHEEL => "wheel",
+        WM_CHAR => "char",
+        WM_KEYDOWN => "key",
+        // SAFETY: The arguments are passed on as they came.
+        _ => return unsafe { DefWindowProcW(window, kind, word, long) },
+    };
+    let mut at = POINT {
+        x: i32::from(long.0 as i16),
+        y: i32::from((long.0 >> 16) as i16),
+    };
+    if name.contains('-') {
+        // SAFETY: The window exists while it handles a message, and `at` is writable.
+        let _ = unsafe { ClientToScreen(window, &mut at) };
+    }
+    // SAFETY: The call only reads what came with the current message.
+    let marker = unsafe { GetMessageExtraInfo() }.0;
+    say(&format!("{name} {} {} {} {marker}", word.0, at.x, at.y));
+    LRESULT(0)
+}
+
+#[test]
+#[ignore = "the window that the other tests drive, in a process of its own"]
+fn target_window() {
+    let (x, y, width, height) = PLACE;
+    // SAFETY: The class and its window belong to this thread, which handles their messages until it is ended.
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let module = GetModuleHandleW(None).expect("module");
+        let class = WNDCLASSW {
+            style: CS_DBLCLKS,
+            lpfnWndProc: Some(target),
+            hInstance: module.into(),
+            lpszClassName: w!("LatticeTarget"),
+            ..Default::default()
+        };
+        assert_ne!(RegisterClassW(&class), 0);
+        let window = CreateWindowExW(
+            WS_EX_TOPMOST,
+            w!("LatticeTarget"),
+            w!("target"),
+            WS_POPUP | WS_VISIBLE,
+            x,
+            y,
+            width,
+            height,
+            None,
+            None,
+            Some(module.into()),
+            None,
+        )
+        .expect("window");
+        let _ = SetForegroundWindow(window);
+        let _ = SetFocus(Some(window));
+        say("ready");
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+struct Target {
+    child: Child,
+    lines: Receiver<String>,
+}
+
+impl Target {
+    fn open() -> Self {
+        let mut child = Command::new(std::env::current_exe().expect("own program"))
+            .args(["--ignored", "--exact", "target_window", "--nocapture"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("target");
+        let output = child.stdout.take().expect("output");
+        let (send, lines) = channel();
+        thread::spawn(move || {
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                if send.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let target = Self { child, lines };
+        target.wait("ready");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while desktop().front().map(|front| front.process.pid).ok() != Some(target.child.id()) {
+            assert!(
+                Instant::now() < deadline,
+                "the target never came to the front"
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+        target
+    }
+
+    /// The numbers of the next line that starts with `name`.
+    fn wait(&self, name: &str) -> Vec<i64> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let line = self
+                .lines
+                .recv_timeout(left)
+                .unwrap_or_else(|_| panic!("no {name}"));
+            let mut parts = line.split(' ');
+            if parts.next() == Some(name) {
+                return parts.filter_map(|part| part.parse().ok()).collect();
+            }
+        }
+    }
+}
+
+impl Drop for Target {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn desktop() -> WindowsDesktop {
+    let inspector = UiaInspector::new().expect("inspector");
+    WindowsDesktop::new(inspector.cache()).expect("desktop")
+}
+
+fn logical(at: Pixel) -> LogicalPoint {
+    let monitors = display::monitors().expect("monitors");
+    let spot = lattice_control_core::coords::PixelRect {
+        x: at.x,
+        y: at.y,
+        width: 1,
+        height: 1,
+    };
+    geometry::logical_rect(&monitors, spot)
+        .expect("rect")
+        .center()
+}
+
+fn act(desktop: &WindowsDesktop, event: &InputEvent, at: LogicalPoint) {
+    let displays: Vec<_> = display::monitors()
+        .expect("monitors")
+        .iter()
+        .map(|monitor| monitor.display())
+        .collect();
+    let shown =
+        lattice_control_core::coords::resolve_display(&displays, None, at).expect("display");
+    let ledger = HeldInputLedger::default();
+    let holds = Holds::new(&ledger, 1, &|| 1);
+    desktop
+        .actuate(event, &shown, &holds, &|| true)
+        .expect("event");
+    assert!(ledger.held().is_empty());
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn clicks_land_on_the_pixel_and_carry_the_marker() {
+    let _alone = alone();
+    let target = Target::open();
+    let desktop = desktop();
+    for (x, y) in [(210, 160), (333, 271), (598, 448)] {
+        let at = logical(Pixel { x, y });
+        let seen = desktop.windows_at(&[at]).expect("window");
+        assert_eq!(seen[0].process.pid, target.child.id());
+        let click = InputEvent::Click {
+            at,
+            button: MouseButton::Left,
+            count: 1,
+        };
+        act(&desktop, &click, at);
+        let down = target.wait("left-down");
+        assert!(
+            (down[1] - x).abs() <= 1 && (down[2] - y).abs() <= 1,
+            "{down:?}"
+        );
+        assert_eq!(down[3], desktop.marker());
+        target.wait("left-up");
+        thread::sleep(Duration::from_millis(600));
+    }
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn text_chords_and_the_wheel_arrive() {
+    let _alone = alone();
+    let target = Target::open();
+    let desktop = desktop();
+    let at = logical(Pixel { x: 300, y: 300 });
+    let text = InputEvent::Type {
+        text: "a한😀".into(),
+    };
+    act(&desktop, &text, at);
+    for unit in "a한😀".encode_utf16() {
+        assert_eq!(target.wait("char")[0], i64::from(unit));
+    }
+    let chord = InputEvent::Key {
+        chord: vec!["ctrl".into(), "z".into()],
+    };
+    act(&desktop, &chord, at);
+    let keys = [target.wait("key")[0], target.wait("key")[0]];
+    assert_eq!(keys, [0x11, 0x5A]);
+    act(&desktop, &InputEvent::Scroll { at, dx: 0, dy: 3 }, at);
+    assert_eq!(target.wait("wheel")[0] >> 16, 120);
+}
+
+fn press_key(key: u16, marker: usize, flags: KEYBD_EVENT_FLAGS) {
+    let input = INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(key),
+                dwExtraInfo: marker,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    // SAFETY: The input is complete and its size is given.
+    assert_eq!(unsafe { SendInput(&[input], size_of::<INPUT>() as i32) }, 1);
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn the_watch_reports_markers_and_the_guard_lets_go() {
+    let _alone = alone();
+    let _target = Target::open();
+    let (send, seen) = channel();
+    let send = Mutex::new(send);
+    let _watch = watch::watch_person(Arc::new(move |marker| {
+        let _ = send.lock().expect("lock").send(marker);
+    }))
+    .expect("watch");
+    let mut hands = Hands::new().expect("hands");
+    press_key(0x41, 77, KEYBD_EVENT_FLAGS(0));
+    let marker = seen.recv_timeout(Duration::from_secs(3)).expect("marker");
+    assert_eq!(marker, 77);
+    let held = HeldInput {
+        slot: 0,
+        gesture: Gesture::Key,
+        code: 0x41,
+        posted: true,
+        x: 0.0,
+        y: 0.0,
+    };
+    assert!(hands.is_down(&held));
+    assert!(!hands.is_physically_down(&held));
+    assert!(hands.release(&held));
+    assert!(!hands.is_down(&held));
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn a_process_is_known_by_its_start_and_ended_only_with_it() {
+    let _alone = alone();
+    let mut target = Target::open();
+    let pid = target.child.id();
+    let start = process::started(pid).expect("start");
+    let mut hands = Hands::new().expect("hands");
+    assert!(hands.end_worker(pid, start + 1));
+    assert!(target.child.try_wait().expect("state").is_none());
+    assert!(hands.end_worker(pid, start));
+    assert!(target.child.wait().expect("ended").code().is_some());
+}
+
+fn question() -> Question {
+    Question::Action(Box::new(ConsentRequest {
+        action_digest: [0; 32],
+        app: "notepad.exe".into(),
+        origin: None,
+        document_id: "Draft".into(),
+        fields: vec![FieldValue {
+            name: "type".into(),
+            value: "안녕하세요".into(),
+        }],
+        evidence: vec!["You asked for a greeting.".into()],
+        asked_at: BootMs::new([0; 16], 0),
+    }))
+}
+
+/// Answers the panel with the button `id`, pressed by a program.
+fn press_button(id: i32) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let button = loop {
+        // SAFETY: The calls take plain values and only read window state.
+        let found = unsafe {
+            FindWindowW(w!("#32770"), None).and_then(|panel| GetDlgItem(Some(panel), id))
+        };
+        match found {
+            Ok(button) => break button,
+            Err(_) => assert!(Instant::now() < deadline, "no panel"),
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    thread::sleep(Duration::from_millis(700));
+    let mut place = RECT::default();
+    // SAFETY: `place` is writable, every input is complete and its size is given.
+    unsafe {
+        GetWindowRect(button, &mut place).expect("button");
+        SetCursorPos(
+            (place.left + place.right) / 2,
+            (place.top + place.bottom) / 2,
+        )
+        .expect("move");
+        let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(|flags| INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        });
+        assert_eq!(SendInput(&click, size_of::<INPUT>() as i32), 2);
+    }
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn a_program_that_presses_the_panel_is_not_taken_for_a_person() {
+    let _alone = alone();
+    let asked = thread::spawn(|| desktop().ask(&question()));
+    press_button(100);
+    let answer = asked.join().expect("thread").expect("answer");
+    assert!(answer.approved);
+    assert_eq!(answer.input, InputOrigin::Own);
+    let asked = thread::spawn(|| desktop().ask(&question()));
+    press_button(2);
+    assert!(!asked.join().expect("thread").expect("answer").approved);
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn return_refuses() {
+    let _alone = alone();
+    let asked = thread::spawn(|| desktop().ask(&question()));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    // SAFETY: The calls take plain values and only read window state.
+    while !unsafe {
+        FindWindowW(w!("#32770"), None).is_ok_and(|panel| GetForegroundWindow() == panel)
+    } {
+        assert!(Instant::now() < deadline, "no panel");
+        thread::sleep(Duration::from_millis(20));
+    }
+    thread::sleep(Duration::from_millis(700));
+    press_key(0x0D, 0, KEYBD_EVENT_FLAGS(0));
+    press_key(0x0D, 0, KEYEVENTF_KEYUP);
+    assert!(!asked.join().expect("thread").expect("answer").approved);
+}
+
+#[test]
+#[ignore = "drives the live desktop"]
+fn every_monitor_is_read_in_its_own_pixels() {
+    let _alone = alone();
+    let screen = ScreenCapture::new().expect("capture");
+    for display in screen.displays().expect("monitors") {
+        let native = PixelRect {
+            x: 0,
+            y: 0,
+            width: display.pixel_width,
+            height: display.pixel_height,
+        };
+        let frame = screen
+            .grab(&GrabPlan {
+                region: display.logical,
+                native,
+                width: native.width,
+                height: native.height,
+                app_bundle_id: None,
+                display,
+            })
+            .expect("frame");
+        assert_eq!((frame.width, frame.height), (native.width, native.height));
+        assert!(frame.rgba.iter().any(|part| *part != frame.rgba[0]));
+    }
+}
