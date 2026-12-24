@@ -23,6 +23,16 @@ pub fn update<T: serde::Serialize + serde::de::DeserializeOwned + Default, R>(
     path: &Path,
     change: impl FnOnce(&mut T) -> Result<R>,
 ) -> Result<R> {
+    locked(path, |data| {
+        let out = change(data)?;
+        save(path, data)?;
+        Ok(out)
+    })
+}
+pub fn locked<T: serde::de::DeserializeOwned + Default, R>(
+    path: &Path,
+    change: impl FnOnce(&mut T) -> Result<R>,
+) -> Result<R> {
     let mut lock = path.as_os_str().to_owned();
     lock.push(".lock");
     let guard = std::fs::File::options()
@@ -38,7 +48,5 @@ pub fn update<T: serde::Serialize + serde::de::DeserializeOwned + Default, R>(
     } else {
         T::default()
     };
-    let out = change(&mut data)?;
-    save(path, &data)?;
-    Ok(out)
+    change(&mut data)
 }

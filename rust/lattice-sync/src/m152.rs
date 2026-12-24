@@ -146,7 +146,13 @@ fn incremental() {
 }
 
 pub struct DiskStore(pub std::path::PathBuf);
-type Queue = Vec<(Id, Handoff, bool)>;
+#[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
+#[serde(untagged)]
+enum Status {
+    Finished(bool),
+    NeedsReview { intent: Id },
+}
+type Queue = Vec<(Id, Handoff, Status)>;
 impl DurableStore for DiskStore {
     fn verify_and_accept_once(&mut self, mut transfer: Handoff) -> Result<()> {
         transfer.blobs.sort_by_key(|v| v.0);
@@ -164,19 +170,40 @@ impl DurableStore for DiskStore {
             if q.iter().any(|v| v.0 == id) {
                 return Err(Error::Replay);
             }
-            q.push((id, transfer, false));
+            q.push((id, transfer, Status::Finished(false)));
             Ok(())
         })
     }
 }
 impl DiskStore {
-    pub fn resume_next(&self, execute: impl FnOnce(Id, &Handoff) -> Result<()>) -> Result<bool> {
+    pub fn needs_review(&self) -> Result<Vec<Id>> {
+        disk::locked(&self.0, |q: &mut Queue| {
+            Ok(q.iter()
+                .filter_map(|(id, _, s)| matches!(s, Status::NeedsReview { .. }).then_some(*id))
+                .collect())
+        })
+    }
+    pub fn resolve(&self, id: Id, confirmed_executed: bool) -> Result<()> {
         disk::update(&self.0, |q: &mut Queue| {
-            let Some((id, h, done)) = q.iter_mut().find(|v| !v.2) else {
+            let item = q
+                .iter_mut()
+                .find(|v| v.0 == id && v.2 == (Status::NeedsReview { intent: id }))
+                .ok_or(Error::Conflict)?;
+            item.2 = Status::Finished(confirmed_executed);
+            Ok(())
+        })
+    }
+    pub fn resume_next(&self, execute: impl FnOnce(Id, &Handoff) -> Result<()>) -> Result<bool> {
+        disk::locked(&self.0, |q: &mut Queue| {
+            let Some(i) = q.iter().position(|v| v.2 == Status::Finished(false)) else {
                 return Ok(false);
             };
-            execute(*id, h)?;
-            *done = true;
+            let id = q[i].0;
+            q[i].2 = Status::NeedsReview { intent: id };
+            disk::save(&self.0, q)?;
+            execute(id, &q[i].1)?;
+            q[i].2 = Status::Finished(true);
+            disk::save(&self.0, q)?;
             Ok(true)
         })
     }
@@ -202,4 +229,28 @@ fn disk_resume() {
         Ok(true)
     );
     assert_eq!(DiskStore(path).resume_next(|_, _| panic!()), Ok(false))
+}
+#[test]
+fn interrupted_effect_is_quarantined() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = DiskStore(dir.path().join("queue"));
+    store
+        .verify_and_accept_once(Handoff {
+            checkpoint: vec![1],
+            blobs: vec![],
+        })
+        .unwrap();
+    let effect = dir.path().join("effect");
+    assert!(std::panic::catch_unwind(|| store.resume_next(|id, _| {
+        disk::save(&effect, &id)?;
+        panic!("after effect")
+    }))
+    .is_err());
+    let reopened = DiskStore(store.0);
+    let key: Id = disk::load(&effect).unwrap();
+    assert_eq!(reopened.needs_review().unwrap(), [key]);
+    assert_eq!(reopened.resume_next(|_, _| panic!()), Ok(false));
+    reopened.resolve(key, true).unwrap();
+    assert_eq!(reopened.resolve(key, false), Err(Error::Conflict));
+    assert_eq!(reopened.resume_next(|_, _| panic!()), Ok(false));
 }
