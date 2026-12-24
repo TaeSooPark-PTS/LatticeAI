@@ -2618,7 +2618,10 @@ name = "vector-prepress"
 version = "16.1.0"
 dependencies = [
  "geo",
+ "lopdf 0.35.0",
+ "lopdf 0.47.0",
  "moxcms",
+ "roxmltree 0.21.3",
 ]
 
 [[package]]

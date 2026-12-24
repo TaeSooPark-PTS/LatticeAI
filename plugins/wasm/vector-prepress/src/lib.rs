@@ -150,3 +150,22 @@ fn printer_profile() -> Vec<u8> {
     p[140..144].copy_from_slice(&(n - 144).to_be_bytes());
     p
 }
+
+pub fn polygons(a: Vec<Point>, b: Vec<Point>, op: Op) -> Option<Vec<Vec<Vec<Point>>>> {
+    if a.len() < 3 || b.len() < 3 {
+        return None;
+    }
+    let polygon = |p: Vec<Point>| Polygon::new(p.into(), vec![]);
+    Some(
+        boolean(&polygon(a), &polygon(b), op)
+            .iter()
+            .map(|p| {
+                std::iter::once(p.exterior())
+                    .chain(p.interiors())
+                    .map(|r| r.0.iter().map(|c| [c.x, c.y]).collect())
+                    .collect()
+            })
+            .collect(),
+    )
+}
+pub mod paths;
