@@ -115,6 +115,21 @@ fn embedded(doc: &mut Document, bytes: &[u8], label: &str) -> ResultPdf<(Object,
         Object::String(codes, lopdf::StringFormat::Hexadecimal),
     ))
 }
+pub type Inspection = (Vec<Entry>, Vec<(u32, String)>);
+pub fn inspect(bytes: &[u8]) -> ResultPdf<Inspection> {
+    let doc = Document::load_mem(bytes)?;
+    let fields = entries(&doc)?;
+    let warnings = doc
+        .objects
+        .iter()
+        .filter_map(|(id, obj)| {
+            let d = obj.as_dict().ok()?;
+            (d.get(b"FT").and_then(Object::as_name).ok() == Some(b"Sig"))
+                .then(|| (id.0, "signature field unsupported".into()))
+        })
+        .collect();
+    Ok((fields, warnings))
+}
 pub fn read(bytes: &[u8]) -> ResultPdf<Vec<Entry>> {
     entries(&Document::load_mem(bytes)?)
 }
@@ -180,9 +195,6 @@ pub fn propose_with_font(
             doc.get_dictionary_mut(f.id)?.remove(b"I");
         }
         if f.radio {
-            if flatten {
-                return Err("radio flatten unsupported".into());
-            }
             let mut matched = false;
             for &id in &f.widgets {
                 let states = doc
@@ -197,6 +209,13 @@ pub fn propose_with_font(
                 } else {
                     "Off"
                 };
+                if flatten {
+                    let appearance = states.get(state.as_bytes())?.as_reference()?;
+                    let rect = doc.get_dictionary(id)?.get(b"Rect")?.as_array()?;
+                    let x = rect.first().ok_or("radio rectangle")?.as_float()?;
+                    let y = rect.get(1).ok_or("radio rectangle")?.as_float()?;
+                    paint(&mut doc, id, appearance, x, y)?;
+                }
                 doc.get_dictionary_mut(id)?
                     .set("AS", Object::Name(state.as_bytes().to_vec()));
             }
@@ -280,40 +299,22 @@ pub fn propose_with_font(
             }
             d.set("AP", dictionary! {"N"=>normal});
             if flatten {
-                let page = doc
-                    .get_pages()
-                    .into_values()
-                    .find(|&p| {
-                        doc.get_dictionary(p)
-                            .and_then(|d| d.get(b"Annots"))
-                            .and_then(Object::as_array)
-                            .is_ok_and(|a| a.iter().any(|o| o.as_reference().ok() == Some(widget)))
-                    })
-                    .ok_or("missing widget")?;
-                let key = format!("Lattice{}", appearance.0);
-                doc.add_xobject(page, key.clone(), appearance)?;
-                doc.add_page_contents(
-                    page,
-                    format!("\nq 1 0 0 1 {x} {y} cm /{key} Do Q\n").into_bytes(),
-                )?;
-                doc.get_dictionary_mut(page)?
-                    .get_mut(b"Annots")?
-                    .as_array_mut()?
-                    .retain(|a| a.as_reference().ok() != Some(widget));
+                paint(&mut doc, widget, appearance, x, y)?;
             }
         }
     }
     if flatten {
-        let form = doc
-            .dereference(doc.catalog()?.get(b"AcroForm")?)?
-            .1
-            .as_dict()?;
-        let roots = doc.dereference(form.get(b"Fields")?)?.1.as_array()?;
-        if roots
-            .iter()
-            .any(|o| !fields.iter().any(|f| Some(f.id) == o.as_reference().ok()))
+        if doc
+            .objects
+            .values()
+            .filter_map(|obj| obj.as_dict().ok())
+            .any(|d| {
+                d.get(b"FT").is_ok()
+                    && (d.get(b"FT").and_then(Object::as_name).ok() == Some(b"Sig")
+                        || d.get(b"Ff").and_then(Object::as_i64).unwrap_or_default() & 0x10001 != 0)
+            })
         {
-            return Err("cannot flatten protected or nested form".into());
+            return Err("cannot flatten signature or protected field".into());
         }
         doc.catalog_mut()?.remove(b"AcroForm");
     }
@@ -406,5 +407,35 @@ fn mixed_form() -> ResultPdf<()> {
         .objects
         .values()
         .any(|o| o.as_stream().is_ok_and(|s| s.content == font)));
+    Ok(())
+}
+
+fn paint(
+    doc: &mut Document,
+    widget: ObjectId,
+    appearance: ObjectId,
+    x: f32,
+    y: f32,
+) -> ResultPdf<()> {
+    let page = doc
+        .get_pages()
+        .into_values()
+        .find(|&p| {
+            doc.get_dictionary(p)
+                .and_then(|d| d.get(b"Annots"))
+                .and_then(Object::as_array)
+                .is_ok_and(|a| a.iter().any(|o| o.as_reference().ok() == Some(widget)))
+        })
+        .ok_or("missing widget")?;
+    let key = format!("Lattice{}", appearance.0);
+    doc.add_xobject(page, key.clone(), appearance)?;
+    doc.add_page_contents(
+        page,
+        format!("\nq 1 0 0 1 {x} {y} cm /{key} Do Q\n").into_bytes(),
+    )?;
+    doc.get_dictionary_mut(page)?
+        .get_mut(b"Annots")?
+        .as_array_mut()?
+        .retain(|a| a.as_reference().ok() != Some(widget));
     Ok(())
 }

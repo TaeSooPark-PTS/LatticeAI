@@ -1,0 +1,41 @@
+{
+  "action": "fill",
+  "input": {
+    "flatten": false,
+    "values": [
+      [
+        "user.name",
+        "가",
+        "p1"
+      ],
+      [
+        "color",
+        "red",
+        "p1"
+      ],
+      [
+        "radio",
+        "On",
+        "p1"
+      ]
+    ],
+    "formats": {
+      "user.name": "email"
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "form.pdf",
+      "media_type": "application/pdf"
+    },
+    {
+      "slot": "font",
+      "path": "ga.ttf",
+      "media_type": "font/ttf"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}
