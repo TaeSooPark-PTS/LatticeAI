@@ -146,7 +146,18 @@ pub fn parse<'a>(input: &'a str, warnings: &mut Vec<String>) -> Option<BTreeMap<
     let mut parent = String::new();
     let mut paragraph = String::new();
     let mut counts = BTreeMap::new();
-    let mut starts = header.captures_iter(input).peekable();
+    let date =
+        regex::Regex::new(r"^([0-9]{4})\.[ \t]*([0-9]{1,2})\.[ \t]*([0-9]{1,2})(?:[^0-9]|$)")
+            .ok()?;
+    let mut starts = header
+        .captures_iter(input)
+        .filter(|h| {
+            let line = h.get(1).map_or("", |m| &input[m.start()..]);
+            !date
+                .captures(line)
+                .is_some_and(|d| valid_date(&format!("{}-{}-{}", &d[1], &d[2], &d[3])))
+        })
+        .peekable();
     let mut out = BTreeMap::new();
     while let Some(h) = starts.next() {
         let m = h.get(0)?;
@@ -225,4 +236,17 @@ fn renumber_does_not_hide_deletions() {
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].before, Some("A"));
     assert_eq!(changes[0].after, None);
+}
+
+#[test]
+fn a_date_at_the_start_of_a_line_is_not_a_clause() {
+    for date in ["2027.06.30.", "2027.06.30", "2027. 6. 30."] {
+        let body = format!("(해지)\n계약은\n{date}까지 해지할 수 있다.");
+        let source = format!("제1조 {body}\n1. 통지한다.");
+        let found = clauses(&source).unwrap();
+        assert_eq!(found.len(), 2, "{date}");
+        assert_eq!(found["제1조"], body);
+        assert_eq!(found["제1조 1."], "통지한다.");
+    }
+    assert_eq!(clauses("2027.13.40. A\n1.2.3 B").unwrap().len(), 2);
 }

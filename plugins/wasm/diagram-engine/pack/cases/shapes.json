@@ -1,0 +1,21 @@
+{
+  "action": "svg",
+  "input": {},
+  "expect": {
+    "files": {
+      "output": {
+        "result": 1
+      },
+      "files": {
+        "diagram.svg": "shapes.svg"
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "shapes.mmd",
+      "media_type": "text/plain"
+    }
+  ]
+}

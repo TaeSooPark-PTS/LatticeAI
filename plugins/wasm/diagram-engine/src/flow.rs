@@ -24,6 +24,24 @@ fn split_outer(text: &str, delimiter: char) -> impl Iterator<Item = &str> {
         depth == 0 && !label && c == delimiter
     })
 }
+/// Removes one bracket pair that wraps the whole label, as in `([stadium])` or `[(cylinder)]`.
+fn unwrap(label: &str, open: char, close: char) -> &str {
+    let Some(inner) = label.strip_prefix(open).and_then(|s| s.strip_suffix(close)) else {
+        return label;
+    };
+    let mut depth = 0usize;
+    for c in inner.chars() {
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            let Some(left) = depth.checked_sub(1) else {
+                return label;
+            };
+            depth = left;
+        }
+    }
+    inner
+}
 impl Flow {
     fn nodes(&mut self, raw: &str, group: &str) -> Option<Vec<String>> {
         let names = split_outer(raw, '&')
@@ -39,9 +57,18 @@ impl Flow {
         let (kind, label) = match &raw[at..] {
             "" if self.nodes.contains_key(&name) => return Some(name),
             "" => ("rectangle", name.as_str()),
-            s if s.starts_with('[') => ("rectangle", s.strip_prefix('[')?.strip_suffix(']')?),
-            s if s.starts_with('(') => ("ellipse", s.trim_start_matches('(').trim_end_matches(')')),
-            s => ("diamond", s.strip_prefix('{')?.strip_suffix('}')?),
+            s if s.starts_with('[') => {
+                let label = s.strip_prefix('[')?.strip_suffix(']')?;
+                ("rectangle", unwrap(unwrap(label, '(', ')'), '[', ']'))
+            }
+            s if s.starts_with('(') => {
+                let label = s.trim_start_matches('(').trim_end_matches(')');
+                ("ellipse", unwrap(label, '[', ']'))
+            }
+            s => {
+                let label = s.strip_prefix('{')?.strip_suffix('}')?;
+                ("diamond", unwrap(label, '{', '}'))
+            }
         };
         self.nodes.insert(
             name.clone(),
@@ -284,4 +311,25 @@ fn labels() {
     let first = Flow::parse(source).unwrap().draw().0;
     let second = Flow::parse(&to_mermaid(&first).unwrap()).unwrap().draw().0;
     assert_eq!(first, second)
+}
+#[test]
+fn shape_brackets_stay_out_of_labels() {
+    let source = "flowchart LR\nA([대시보드]) --> B[(DB)]\nC[[작업]] --> D{{준비}}\nE[(주) 회사 (본사)] --> F((끝))";
+    let flow = Flow::parse(source).unwrap();
+    let labels: Vec<_> = flow
+        .nodes
+        .values()
+        .map(|(kind, label, _)| (kind.as_str(), label.as_str()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            ("ellipse", "대시보드"),
+            ("rectangle", "DB"),
+            ("rectangle", "작업"),
+            ("diamond", "준비"),
+            ("rectangle", "(주) 회사 (본사)"),
+            ("ellipse", "끝"),
+        ]
+    );
 }

@@ -1,0 +1,27 @@
+{
+  "action": "clauses",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "date.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "notice": "For review only. This is not legal advice.",
+        "review": [
+          {
+            "clause": "제1조",
+            "obligations": [
+              "termination"
+            ],
+            "reminder": "2027.06.30"
+          }
+        ]
+      }
+    }
+  }
+}
