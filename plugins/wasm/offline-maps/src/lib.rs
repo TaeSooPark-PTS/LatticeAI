@@ -7,6 +7,10 @@ pub struct Tile {
 }
 #[derive(Message, PartialEq)]
 pub struct Layer {
+    #[prost(string, repeated, tag = "3")]
+    pub keys: Vec<String>,
+    #[prost(message, repeated, tag = "4")]
+    pub values: Vec<Attr>,
     #[prost(string, tag = "1")]
     pub name: String,
     #[prost(message, repeated, tag = "2")]
@@ -15,7 +19,14 @@ pub struct Layer {
     pub extent: u32,
 }
 #[derive(Message, PartialEq)]
+pub struct Attr {
+    #[prost(string, tag = "1")]
+    pub text: String,
+}
+#[derive(Message, PartialEq)]
 pub struct Feature {
+    #[prost(uint32, repeated, tag = "2")]
+    pub tags: Vec<u32>,
     #[prost(uint64, tag = "1")]
     pub id: u64,
     #[prost(uint32, tag = "3")]
@@ -70,6 +81,7 @@ pub fn paths(feature: &Feature) -> Option<Vec<Vec<[i32; 2]>>> {
     }
     Some(paths)
 }
+#[derive(Clone)]
 pub struct Pin {
     pub lat: f64,
     pub lon: f64,
@@ -97,6 +109,7 @@ mod tests {
     fn behavior() {
         let f = Feature {
             id: 1,
+            tags: vec![],
             kind: 2,
             geometry: vec![9, 4, 6, 10, 1, 2],
         };
@@ -106,8 +119,76 @@ mod tests {
                 name: "roads".into(),
                 features: vec![f],
                 extent: 4096,
+                keys: vec![],
+                values: vec![],
             }],
         };
         assert_eq!(decode_tile(&t.encode_to_vec()).unwrap(), t);
+    }
+}
+
+mod sqlite;
+pub fn tile(data: &[u8], z: u8, x: u32, y: u32) -> Option<Tile> {
+    let coord = pmtiles::TileCoord::new(z, x, y).ok()?;
+    if data.starts_with(b"PMTiles") {
+        let reader =
+            pmtiles::PmTilesReader::try_from_source(bytes::Bytes::copy_from_slice(data)).ok()?;
+        decode_tile(&reader.get_tile(coord).ok()??)
+    } else {
+        decode_tile(&sqlite::read(
+            data,
+            [z.into(), x.into(), (1u64 << z) - 1 - u64::from(y)],
+        )?)
+    }
+}
+pub fn reverse(tile: &Tile, z: u8, x: u32, y: u32, lat: f64, lon: f64) -> Option<Pin> {
+    let mut pins = vec![];
+    let scale = 2f64.powi(z.into());
+    for l in &tile.layers {
+        if l.extent == 0 {
+            continue;
+        }
+        for f in &l.features {
+            if f.kind != 1 {
+                continue;
+            }
+            let Some(address) = f.tags.as_chunks::<2>().0.iter().find_map(|p| {
+                let key = l.keys.get(p[0] as usize)?;
+                if !matches!(key.as_str(), "addr:full" | "name" | "address") {
+                    return None;
+                }
+                Some(&l.values.get(p[1] as usize)?.text).filter(|s| !s.is_empty())
+            }) else {
+                continue;
+            };
+            for path in paths(f)? {
+                let [a, b] = *path.first()?;
+                let u = (x as f64 + a as f64 / l.extent as f64) / scale;
+                let v = (y as f64 + b as f64 / l.extent as f64) / scale;
+                pins.push(Pin {
+                    lat: (std::f64::consts::PI * (1. - 2. * v))
+                        .sinh()
+                        .atan()
+                        .to_degrees(),
+                    lon: 360. * u - 180.,
+                    address: address.clone(),
+                    graph_note: String::new(),
+                    photo: None,
+                });
+            }
+        }
+    }
+    nearest(&pins, lat, lon).cloned()
+}
+#[test]
+fn containers() {
+    for data in [
+        include_bytes!("center.mbtiles").as_slice(),
+        include_bytes!("center.pmtiles").as_slice(),
+    ] {
+        let t = tile(data, 0, 0, 0).unwrap();
+        let pin = reverse(&t, 0, 0, 0, 0.01, 0.).unwrap();
+        assert_eq!((pin.address.as_str(), pin.lat, pin.lon), ("Center", 0., 0.));
+        assert!(tile(data, 1, 1, 1).is_none());
     }
 }
