@@ -439,3 +439,78 @@ fn paint(
         .retain(|a| a.as_reference().ok() != Some(widget));
     Ok(())
 }
+#[test]
+fn rotated_pages_shared_widgets_and_choices() -> ResultPdf<()> {
+    let mut d = Document::with_version("1.7");
+    let pages = d.new_object_id();
+    let widget = || dictionary! {"Type"=>"Annot","Subtype"=>"Widget","Rect"=>vec![10.into(),20.into(),110.into(),50.into()]};
+    let a = d.add_object(widget());
+    let b = d.add_object(widget());
+    let shared=d.add_object(dictionary!{"FT"=>"Tx","T"=>Object::string_literal("name"),"Kids"=>vec![a.into(),b.into()]});
+    for id in [a, b] {
+        d.get_dictionary_mut(id)?.set("Parent", shared)
+    }
+    let mut check = widget();
+    check.set("FT", "Btn");
+    check.set("T", Object::string_literal("check"));
+    let c = d.add_object(check);
+    let mut combo = widget();
+    combo.set("FT", "Ch");
+    combo.set("Ff", 131072);
+    combo.set("T", Object::string_literal("combo"));
+    combo.set(
+        "Opt",
+        vec![
+            Object::string_literal("Red"),
+            Object::string_literal("Blue"),
+        ],
+    );
+    let e = d.add_object(combo);
+    let mut kids = vec![];
+    for (rotate, x, y) in [(0, a, c), (90, b, e)] {
+        let page=d.add_object(dictionary!{"Type"=>"Page","Parent"=>pages,"Rotate"=>rotate,"MediaBox"=>vec![0.into(),0.into(),300.into(),400.into()],"Annots"=>vec![x.into(),y.into()]});
+        kids.push(Object::Reference(page));
+    }
+    d.objects.insert(
+        pages,
+        dictionary! {"Type"=>"Pages","Count"=>2,"Kids"=>kids}.into(),
+    );
+    let root=d.add_object(dictionary!{"Type"=>"Catalog","Pages"=>pages,"AcroForm"=>dictionary!{"Fields"=>vec![shared.into(),c.into(),e.into()]}});
+    d.trailer.set("Root", root);
+    let mut data = vec![];
+    d.save_to(&mut data)?;
+    assert_eq!(read(&data)?[0].widgets.len(), 2);
+    for flat in [false, true] {
+        let out = propose(
+            &data,
+            &BTreeMap::from([
+                ("name", ("Kim", "p")),
+                ("check", ("Yes", "p")),
+                ("combo", ("Blue", "p")),
+            ]),
+            &BTreeMap::new(),
+            flat,
+        )?;
+        let doc = Document::load_mem(&out)?;
+        let pages = doc.get_pages();
+        assert_eq!(doc.get_dictionary(pages[&2])?.get(b"Rotate")?.as_i64()?, 90);
+        if flat {
+            for id in pages.values() {
+                assert_eq!(
+                    doc.get_page_content(*id)
+                        .windows(3)
+                        .filter(|w| *w == b" Do")
+                        .count(),
+                    2
+                )
+            }
+        } else {
+            for id in [a, b] {
+                assert!(doc.get_dictionary(id)?.has(b"AP"))
+            }
+            assert_eq!(doc.get_dictionary(c)?.get(b"AS")?.as_name()?, b"Yes");
+            assert_eq!(doc.get_dictionary(e)?.get(b"V")?.as_str()?, b"Blue");
+        }
+    }
+    Ok(())
+}

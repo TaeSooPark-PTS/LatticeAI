@@ -122,7 +122,8 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "application/pdf"
           ],
           "required": true
         }
