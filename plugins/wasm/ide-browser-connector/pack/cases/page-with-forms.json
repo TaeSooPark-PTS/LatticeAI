@@ -1,0 +1,171 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://shop.example/cart",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://shop.example/cart",
+      "origin": "https://shop.example",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "title": "장바구니",
+      "forms": [
+        {
+          "id": "q",
+          "method": "get",
+          "role": "search",
+          "action": "/search",
+          "fields": [
+            {
+              "name": "q",
+              "type": "search",
+              "label": "검색"
+            }
+          ]
+        },
+        {
+          "id": "pay",
+          "method": "post",
+          "action": "https://pay.example/go",
+          "fields": [
+            {
+              "name": "name",
+              "type": "text",
+              "label": "받는 사람",
+              "required": true
+            },
+            {
+              "name": "card",
+              "type": "text",
+              "autocomplete": "cc-number"
+            },
+            {
+              "name": "trap",
+              "type": "text",
+              "visible": false
+            }
+          ],
+          "submits": [
+            "결제하기"
+          ]
+        },
+        {
+          "id": "mail",
+          "action": "http://list.example/",
+          "method": "post",
+          "fields": [
+            {
+              "name": "email",
+              "type": "email"
+            }
+          ],
+          "submits": [
+            "구독 신청"
+          ]
+        }
+      ]
+    },
+    "window_url": "https://shop.example/cart"
+  },
+  "expect": {
+    "output": {
+      "document": {
+        "id": "browser:286790a31599d4f0e2e29fb8ba7340101014e538a9c822736fbca4a7d5a63e77",
+        "revision": 3,
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "forms": [
+        {
+          "effects": [
+            "search"
+          ],
+          "fields": [
+            {
+              "label": "검색",
+              "name": "q",
+              "required": false
+            }
+          ],
+          "id": "q",
+          "leaves_site": false,
+          "name": "",
+          "readable_on_the_way": false,
+          "to": {
+            "host": "shop.example",
+            "port": 443,
+            "scheme": "https"
+          }
+        },
+        {
+          "effects": [
+            "pay",
+            "sign_in"
+          ],
+          "fields": [
+            {
+              "label": "받는 사람",
+              "name": "name",
+              "required": true
+            },
+            {
+              "closed": "secret",
+              "label": "",
+              "name": "card",
+              "required": false
+            },
+            {
+              "closed": "hidden",
+              "label": "",
+              "name": "trap",
+              "required": false
+            }
+          ],
+          "id": "pay",
+          "leaves_site": true,
+          "name": "",
+          "readable_on_the_way": false,
+          "to": {
+            "host": "pay.example",
+            "port": 443,
+            "scheme": "https"
+          }
+        },
+        {
+          "effects": [
+            "send"
+          ],
+          "fields": [
+            {
+              "label": "",
+              "name": "email",
+              "required": false
+            }
+          ],
+          "id": "mail",
+          "leaves_site": true,
+          "name": "",
+          "readable_on_the_way": true,
+          "to": {
+            "host": "list.example",
+            "port": 80,
+            "scheme": "http"
+          }
+        }
+      ],
+      "origin": {
+        "host": "shop.example",
+        "port": 443,
+        "scheme": "https"
+      },
+      "places": [],
+      "shown_host": "shop.example",
+      "signs": [],
+      "surface": "ordinary",
+      "title": "장바구니",
+      "usable": true
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "action": "listen",
+  "input": {
+    "port": "/dev/cu.lattice-no-such-port",
+    "seconds": 1
+  },
+  "expect": {
+    "error": "not_found"
+  }
+}

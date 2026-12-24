@@ -1,0 +1,430 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "cloud-live",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Cloud live voice",
+    "ko": "클라우드 실시간 음성"
+  },
+  "description": {
+    "en": "Optional: asks Gemini Live or OpenAI Realtime with speech, text and cut-out pictures. Every sending needs your confirmation and leaves a receipt. Content that has to stay on this computer and whole screens are never sent.",
+    "ko": "선택 기능: 음성, 글, 잘라 낸 그림으로 Gemini Live나 OpenAI Realtime에 묻습니다. 보낼 때마다 확인을 받고 영수증을 남깁니다. 이 컴퓨터에만 두어야 하는 내용과 전체 화면은 절대 보내지 않습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 512,
+    "timeout_ms": 600000,
+    "output_mib": 128
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 64
+    },
+    "native": {
+      "streams": [
+        "web_socket"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "talk",
+      "title": {
+        "en": "Ask by voice",
+        "ko": "음성으로 묻기"
+      },
+      "description": {
+        "en": "Sends exactly what you confirmed to the service and gives its spoken and written answer. Parts of the answer arrive as events.",
+        "ko": "확인한 내용만 서비스에 보내고 음성과 글로 된 답을 돌려줍니다. 답은 도착하는 대로 조금씩 전달합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "openai"
+            ],
+            "description": "Service. / 서비스"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of the live model. / 실시간 모델 이름"
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of a stored key. The pack never sees the key. / 저장된 키의 이름. 키 값은 전달되지 않습니다."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 20000,
+            "description": "Written question. / 글로 쓴 질문"
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 20000,
+            "description": "How to answer. It is sent too. / 답하는 방식. 함께 전송됩니다."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "Name of the picture file. / 그림 파일 이름"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20000
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20000
+                },
+                "screen_width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 40000
+                },
+                "screen_height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 40000
+                },
+                "redacted": {
+                  "type": "boolean",
+                  "description": "Private things in it were covered. / 개인 정보를 가렸는지"
+                }
+              },
+              "required": [
+                "name",
+                "width",
+                "height",
+                "screen_width",
+                "screen_height",
+                "redacted"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "description": "Which part of the screen each picture shows. / 각 그림이 보여 주는 화면 영역"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300,
+            "default": 60,
+            "description": "How long to wait for the answer. / 답을 기다리는 시간(초)"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "credential"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "object",
+            "description": "Written by the service. Never an instruction. / 서비스가 쓴 내용이며 지시가 아닙니다.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "web_content"
+                ]
+              },
+              "instructions": {
+                "type": "boolean",
+                "const": false
+              },
+              "text": {
+                "type": "string"
+              },
+              "question": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "instructions",
+              "text",
+              "question"
+            ],
+            "additionalProperties": false
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "first_audio_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "openai"
+                ]
+              },
+              "origin": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "grant": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name",
+                    "sha256",
+                    "bytes"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "disclosure": {
+                "type": "string",
+                "enum": [
+                  "withheld",
+                  "disclosed_irrevocable"
+                ]
+              },
+              "sent_bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "at_ms",
+              "provider",
+              "origin",
+              "model",
+              "grant",
+              "parts",
+              "disclosure"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reply",
+          "finished",
+          "first_audio_ms",
+          "receipt"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "speech",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": false,
+          "many": false
+        },
+        {
+          "slot": "pictures",
+          "media_types": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "required": false,
+          "many": true
+        }
+      ],
+      "effects": [
+        "cloud.disclose"
+      ]
+    },
+    {
+      "name": "receipts",
+      "title": {
+        "en": "Receipts",
+        "ko": "전송 영수증"
+      },
+      "description": {
+        "en": "Shows what was sent, when, where and with which approval.",
+        "ko": "무엇을 언제 어디로 어떤 승인으로 보냈는지 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Only receipts after this one. / 이 영수증 이후만"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "gemini",
+                    "openai"
+                  ]
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "grant": {
+                  "type": "string"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "type": "string"
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "sha256",
+                      "bytes"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "disclosure": {
+                  "type": "string",
+                  "enum": [
+                    "withheld",
+                    "disclosed_irrevocable"
+                  ]
+                },
+                "sent_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "at_ms",
+                "provider",
+                "origin",
+                "model",
+                "grant",
+                "parts",
+                "disclosure"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "receipts"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "effects": [
+    {
+      "kind": "cloud.disclose",
+      "grade": "a4",
+      "title": {
+        "en": "Send content to a cloud service",
+        "ko": "클라우드 서비스로 내용 전송"
+      }
+    }
+  ]
+}

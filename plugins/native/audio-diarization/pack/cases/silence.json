@@ -1,0 +1,23 @@
+{
+  "action": "diarize",
+  "input": {},
+  "files": [
+    {
+      "slot": "recording",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "duration_ms": 1000,
+        "speakers": [],
+        "turns": []
+      },
+      "files": {
+        "turns.rttm": "silence.turns.rttm"
+      }
+    }
+  }
+}

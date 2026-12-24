@@ -1,0 +1,14 @@
+{
+  "action": "index",
+  "input": {},
+  "files": [
+    {
+      "slot": "video",
+      "path": "broken.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

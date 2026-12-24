@@ -1,0 +1,9 @@
+{
+  "action": "watch",
+  "input": {
+    "seconds": 1
+  },
+  "expect": {
+    "error": "unavailable"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "action": "render",
+  "input": {
+    "timeline": {
+      "clips": [
+        {
+          "end_frame": 40,
+          "end_pts": 40,
+          "start_frame": 20,
+          "start_pts": 20
+        },
+        {
+          "end_frame": 10,
+          "end_pts": 10,
+          "start_frame": 0,
+          "start_pts": 0
+        }
+      ],
+      "crossfade_ms": 10,
+      "schema": "lattice.video-timeline.v1",
+      "source": {
+        "duration_ms": 4000,
+        "frames": 40,
+        "height": 18,
+        "name": "meeting.y4m",
+        "sha256": "57fcdd139b072658f3b3dc68683533f4398a58bc8448625dd4367e6001cd0062",
+        "time_base": "1/10",
+        "width": 32
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "video",
+      "path": "meeting.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    },
+    {
+      "slot": "sound",
+      "path": "meeting.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "duration_ms": 3000,
+        "encoder": "none",
+        "frames": 30,
+        "has_sound": true
+      },
+      "files": {
+        "edited.y4m": "render.edited.y4m",
+        "edited.wav": "render.edited.wav"
+      }
+    }
+  }
+}

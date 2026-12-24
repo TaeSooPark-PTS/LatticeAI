@@ -1,0 +1,12 @@
+{
+  "action": "talk",
+  "input": {
+    "provider": "openai",
+    "model": "live-model-1",
+    "credential": "내 키",
+    "text": " "
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

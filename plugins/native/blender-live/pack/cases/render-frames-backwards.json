@@ -1,0 +1,21 @@
+{
+  "action": "render",
+  "input": {
+    "first": 1,
+    "last": 0,
+    "step": 1,
+    "width": 64,
+    "height": 36,
+    "samples": 4
+  },
+  "files": [
+    {
+      "slot": "scene",
+      "path": "not-a-scene.blend",
+      "media_type": "application/x-blender"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "action": "check",
+  "input": {
+    "variables": [
+      {
+        "name": "인건비",
+        "kind": "decimal",
+        "least": "600"
+      },
+      {
+        "name": "장비",
+        "kind": "decimal",
+        "least": "0"
+      }
+    ],
+    "rules": [
+      {
+        "name": "a",
+        "rule": "인건 = 1"
+      }
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

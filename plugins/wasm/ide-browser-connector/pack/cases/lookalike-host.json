@@ -1,0 +1,28 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://аpple.com/",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://аpple.com/",
+      "origin": "https://аpple.com",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    }
+  },
+  "expect": {
+    "output": {
+      "forms": [],
+      "places": [],
+      "signs": [
+        "lookalike_host"
+      ],
+      "surface": "unknown",
+      "title": "",
+      "usable": false
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "action": "render",
+  "input": {
+    "timeline": {
+      "clips": [
+        {
+          "end_frame": 40,
+          "end_pts": 40,
+          "start_frame": 20,
+          "start_pts": 20
+        },
+        {
+          "end_frame": 10,
+          "end_pts": 10,
+          "start_frame": 0,
+          "start_pts": 0
+        }
+      ],
+      "crossfade_ms": 10,
+      "schema": "lattice.video-timeline.v1",
+      "source": {
+        "duration_ms": 4000,
+        "frames": 40,
+        "height": 18,
+        "name": "meeting.y4m",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "time_base": "1/10",
+        "width": 32
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "video",
+      "path": "meeting.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "error": "conflict"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "action": "translate",
+  "input": {
+    "text": "漢字를 읽다"
+  },
+  "expect": {
+    "output": {
+      "lines": [
+        {
+          "braille": "⠿⠿⠐⠮⠀⠕⠂⠁⠊",
+          "from": 0
+        }
+      ],
+      "unknown": [
+        "漢",
+        "字"
+      ]
+    }
+  }
+}

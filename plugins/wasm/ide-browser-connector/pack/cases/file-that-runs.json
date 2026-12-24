@@ -1,0 +1,32 @@
+{
+  "action": "editor",
+  "input": {
+    "editor": "vscode",
+    "file": "vscode-remote://ssh-remote+server/srv/app/.github/workflows/ci.yml",
+    "revision": 7,
+    "sha256": "abababababababababababababababababababababababababababababababab",
+    "language": "rust",
+    "trusted": true,
+    "folders": [
+      "vscode-remote://ssh-remote+server/srv/app"
+    ]
+  },
+  "expect": {
+    "output": {
+      "document": {
+        "id": "editor:7f606d519b8768ce4d0ca6cb59f3f8f6e2bb8755de85f30c7c5bbc5fb2a33b8c",
+        "revision": 7,
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "language": "rust",
+      "places": [],
+      "remote": true,
+      "runs_when_saved": true,
+      "signs": [],
+      "surface": "hosts_pty",
+      "trusted": true,
+      "unsaved": false,
+      "usable": true
+    }
+  }
+}

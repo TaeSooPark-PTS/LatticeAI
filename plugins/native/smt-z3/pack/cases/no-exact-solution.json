@@ -1,0 +1,23 @@
+{
+  "action": "check",
+  "input": {
+    "variables": [
+      {
+        "name": "x",
+        "kind": "decimal"
+      }
+    ],
+    "rules": [
+      {
+        "name": "제곱",
+        "rule": "x * x = 2"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "reason": "not_confirmed",
+      "result": "unknown"
+    }
+  }
+}

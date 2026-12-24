@@ -1,0 +1,708 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "ide-browser-connector",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Editor and browser connector",
+    "ko": "편집기·브라우저 연결"
+  },
+  "description": {
+    "en": "Checks what the extensions for VS Code, JetBrains, Chrome and Firefox report about the open document: its origin, its state, what its forms do, and where text would run as code. Notices forged origins. Needs no permission.",
+    "ko": "VS Code, JetBrains, Chrome, Firefox 확장이 알려 준 문서 정보를 확인합니다. 출처와 상태, 폼이 하는 일, 입력이 코드로 실행되는 곳을 알려 주고 위조된 출처를 찾아냅니다. 권한이 필요 없습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 8
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "browser",
+      "title": {
+        "en": "Check a page",
+        "ko": "페이지 확인"
+      },
+      "description": {
+        "en": "Compares what a page says about itself with what the browser and the window say, and describes its forms.",
+        "ko": "페이지가 스스로 밝힌 정보를 브라우저와 창의 정보와 비교하고 폼을 설명합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "string",
+            "enum": [
+              "chrome",
+              "edge",
+              "firefox"
+            ],
+            "description": "Browser. / 브라우저"
+          },
+          "sender": {
+            "type": "object",
+            "description": "What the browser says about the sender. / 브라우저가 알려 준 정보",
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000,
+                "description": "Address from the browser. / 브라우저가 알려 준 주소"
+              },
+              "origin": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 8000,
+                "description": "Origin from the browser. / 브라우저가 알려 준 출처"
+              },
+              "document_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "frame_id": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "url",
+              "document_id"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "object",
+            "description": "What the page says about itself. / 페이지가 스스로 밝힌 정보",
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000,
+                "description": "Address from the page. / 페이지가 밝힌 주소"
+              },
+              "origin": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 8000,
+                "description": "Origin from the page. / 페이지가 밝힌 출처"
+              },
+              "base": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 8000,
+                "description": "Base address. / 기준 주소"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 2000
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Grows with every change. / 바뀔 때마다 커지는 번호"
+              },
+              "sha256": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64,
+                "description": "SHA-256 of the content. / 내용의 SHA-256"
+              },
+              "forms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 500
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 500
+                    },
+                    "action": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 8000
+                    },
+                    "method": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 20
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 50
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 500
+                          },
+                          "type": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 50
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 1000
+                          },
+                          "autocomplete": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 200
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "read_only": {
+                            "type": "boolean"
+                          },
+                          "visible": {
+                            "type": "boolean",
+                            "default": true
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0,
+                      "maxItems": 500
+                    },
+                    "submits": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 500
+                      },
+                      "minItems": 0,
+                      "maxItems": 50,
+                      "description": "Texts on the buttons that send. / 보내기 버튼의 글"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 200
+              },
+              "places": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "terminal",
+                    "notebook",
+                    "console",
+                    "code_editor",
+                    "remote_screen",
+                    "task",
+                    "debugger"
+                  ]
+                },
+                "minItems": 0,
+                "maxItems": 50,
+                "description": "Places that run code. / 코드를 실행하는 곳"
+              }
+            },
+            "required": [
+              "url",
+              "origin",
+              "revision",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "around": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8000,
+              "description": "Origin. / 출처"
+            },
+            "minItems": 0,
+            "maxItems": 20,
+            "description": "Origins of the pages around a frame, innermost first. / 프레임을 감싼 페이지의 출처, 안쪽부터"
+          },
+          "window_url": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 8000,
+            "description": "Address that the application read from the window. / 앱이 창에서 직접 읽은 주소"
+          },
+          "before": {
+            "type": "object",
+            "description": "State that was seen before. / 이전에 본 상태",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "browser",
+          "sender",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "usable": {
+            "type": "boolean"
+          },
+          "signs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "origin_differs",
+                "address_differs",
+                "window_differs",
+                "no_origin",
+                "name_before_host",
+                "lookalike_host",
+                "older_revision",
+                "content_differs",
+                "inside_another_site",
+                "outside_workspace",
+                "crooked_path"
+              ]
+            }
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "ordinary",
+              "hosts_pty",
+              "exec_surface",
+              "opaque_remote",
+              "unknown"
+            ]
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origin": {
+            "type": "object",
+            "properties": {
+              "scheme": {
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            },
+            "required": [
+              "scheme",
+              "host",
+              "port"
+            ],
+            "additionalProperties": false
+          },
+          "shown_host": {
+            "type": "string"
+          },
+          "document": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "title": {
+            "type": "string"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "to": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 65535
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "host",
+                        "port"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "leaves_site": {
+                  "type": "boolean"
+                },
+                "readable_on_the_way": {
+                  "type": "boolean"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "closed": {
+                        "type": "string",
+                        "enum": [
+                          "secret",
+                          "hidden",
+                          "read_only",
+                          "not_text"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "label",
+                      "required"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "effects": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "search",
+                      "send",
+                      "pay",
+                      "delete",
+                      "publish",
+                      "sign_in"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "to",
+                "leaves_site",
+                "readable_on_the_way",
+                "fields",
+                "effects"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "usable",
+          "signs",
+          "surface",
+          "places",
+          "title",
+          "forms"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "editor",
+      "title": {
+        "en": "Check an open file",
+        "ko": "열린 파일 확인"
+      },
+      "description": {
+        "en": "Describes the file that is open in an editor, whether it lies in the open folders, and whether saving it changes what programs run.",
+        "ko": "편집기에 열린 파일이 작업 폴더 안에 있는지, 저장하면 실행되는 내용이 바뀌는지 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "editor": {
+            "type": "string",
+            "enum": [
+              "vscode",
+              "jetbrains"
+            ],
+            "description": "Editor. / 편집기"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000,
+            "description": "Address of the file, such as file:///Users/me/a.rs. / 파일 주소"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Version of the document. / 문서 버전"
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "SHA-256 of the content. / 내용의 SHA-256"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100
+          },
+          "unsaved": {
+            "type": "boolean"
+          },
+          "trusted": {
+            "type": "boolean"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000,
+              "description": "Address of a folder. / 폴더 주소"
+            },
+            "minItems": 0,
+            "maxItems": 100,
+            "description": "Open folders. / 열린 폴더"
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "terminal",
+                "notebook",
+                "console",
+                "code_editor",
+                "remote_screen",
+                "task",
+                "debugger"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 50,
+            "description": "Places that run code. / 코드를 실행하는 곳"
+          },
+          "before": {
+            "type": "object",
+            "description": "State that was seen before. / 이전에 본 상태",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "editor",
+          "file",
+          "revision",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "usable": {
+            "type": "boolean"
+          },
+          "signs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "origin_differs",
+                "address_differs",
+                "window_differs",
+                "no_origin",
+                "name_before_host",
+                "lookalike_host",
+                "older_revision",
+                "content_differs",
+                "inside_another_site",
+                "outside_workspace",
+                "crooked_path"
+              ]
+            }
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "ordinary",
+              "hosts_pty",
+              "exec_surface",
+              "opaque_remote",
+              "unknown"
+            ]
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "document": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "remote": {
+            "type": "boolean"
+          },
+          "runs_when_saved": {
+            "type": "boolean"
+          },
+          "unsaved": {
+            "type": "boolean"
+          },
+          "trusted": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "usable",
+          "signs",
+          "surface",
+          "places",
+          "remote",
+          "runs_when_saved",
+          "unsaved",
+          "trusted",
+          "language"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

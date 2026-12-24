@@ -1,0 +1,31 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://shop.example/cart",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://shop.example/cart",
+      "origin": "https://shop.example",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "forms": [
+        {
+          "id": "a",
+          "fields": [
+            {
+              "name": "pw",
+              "type": "password",
+              "value": "1234"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

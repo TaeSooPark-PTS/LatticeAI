@@ -1,0 +1,15 @@
+[package]
+name = "ocr-math-handwriting-pack"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lattice-pack-sdk = { workspace = true }
+png = "=0.18.1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

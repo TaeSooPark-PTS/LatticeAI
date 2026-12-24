@@ -1,0 +1,11 @@
+{
+  "action": "log",
+  "input": {
+    "limit": 5
+  },
+  "expect": {
+    "output": {
+      "entries": []
+    }
+  }
+}

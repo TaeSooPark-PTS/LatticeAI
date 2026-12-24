@@ -1,0 +1,21 @@
+{
+  "action": "listen",
+  "input": {
+    "start_ms": 9000
+  },
+  "files": [
+    {
+      "slot": "recording",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "restored",
+      "path": "cut.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

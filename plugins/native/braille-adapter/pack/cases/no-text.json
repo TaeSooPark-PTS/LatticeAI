@@ -1,0 +1,9 @@
+{
+  "action": "translate",
+  "input": {
+    "text": ""
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

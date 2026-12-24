@@ -1,0 +1,11 @@
+{
+  "action": "read",
+  "input": {
+    "device": "/dev/hidraw987654",
+    "text": "안녕하세요",
+    "seconds": 1
+  },
+  "expect": {
+    "error": "not_found"
+  }
+}

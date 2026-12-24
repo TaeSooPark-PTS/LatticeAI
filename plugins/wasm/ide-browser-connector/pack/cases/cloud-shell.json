@@ -1,0 +1,42 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://shell.cloud.google.com/",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://shell.cloud.google.com/",
+      "origin": "https://shell.cloud.google.com",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "places": [
+        "terminal"
+      ]
+    }
+  },
+  "expect": {
+    "output": {
+      "document": {
+        "id": "browser:b30b6f972e3c941439df9ae25e4244d0b2ae669d7948411aae79809d7457c6b0",
+        "revision": 3,
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "forms": [],
+      "origin": {
+        "host": "shell.cloud.google.com",
+        "port": 443,
+        "scheme": "https"
+      },
+      "places": [
+        "terminal"
+      ],
+      "shown_host": "shell.cloud.google.com",
+      "signs": [],
+      "surface": "exec_surface",
+      "title": "",
+      "usable": true
+    }
+  }
+}

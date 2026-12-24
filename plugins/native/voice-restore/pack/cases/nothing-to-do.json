@@ -1,0 +1,30 @@
+{
+  "action": "restore",
+  "input": {
+    "noise": "off",
+    "clipping": false,
+    "format": "pcm16"
+  },
+  "files": [
+    {
+      "slot": "recording",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "duration_ms": 1000,
+        "gain_db": 0.0,
+        "level_after_db": -17.79,
+        "level_before_db": -17.79,
+        "noise": "off",
+        "repaired_samples": 0
+      },
+      "files": {
+        "restored.wav": "nothing-to-do.restored.wav"
+      }
+    }
+  }
+}
