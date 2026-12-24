@@ -1,5 +1,6 @@
 mod archive;
 mod docx;
+mod formulas;
 mod html;
 pub mod hwp;
 pub mod hwpx;
@@ -125,9 +126,11 @@ pub struct ParsedDocument {
     pub table_issues: Vec<TableIssue>,
 }
 
-/// Parses a supported document and keeps its tables as [`DocIR::Table`] blocks.
+/// Parses a supported document and keeps its tables as [`DocIR::Table`] blocks, followed by its
+/// formulas as [`DocIR::Math`] blocks.
 ///
-/// Covers DOCX, XLSX, HWPX and PDF. Other formats report `TableIssueReason::Format`.
+/// Tables cover DOCX, XLSX, HWPX and PDF. Other formats report `TableIssueReason::Format`.
+/// Formulas cover DOCX and HTML.
 pub fn parse_document_bytes(
     filename: &str,
     bytes: &[u8],
@@ -138,7 +141,13 @@ pub fn parse_document_bytes(
     let mut sink = TableSink::default();
     let limit = FULL_CONTENT_CHARS;
     let fields = parse_bytes(filename, bytes, format, ext, limit, true, Some(&mut sink))?;
-    let (blocks, table_issues) = sink.finish();
+    let (mut blocks, table_issues) = sink.finish();
+    let formulas = match format {
+        Format::Docx => formulas::docx(bytes)?,
+        Format::Html => formulas::html(bytes),
+        _ => Vec::new(),
+    };
+    blocks.extend(formulas.into_iter().map(DocIR::Math));
     Ok(Some(ParsedDocument {
         fields,
         blocks,

@@ -8,6 +8,7 @@ pub mod fingerprint;
 pub mod hashes;
 pub mod incremental_sync;
 pub mod incremental_watch;
+pub mod math;
 pub mod pages;
 pub mod parse;
 #[cfg(test)]
