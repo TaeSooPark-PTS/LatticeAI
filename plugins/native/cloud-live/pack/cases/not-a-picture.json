@@ -1,0 +1,19 @@
+{
+  "action": "talk",
+  "input": {
+    "provider": "openai",
+    "model": "live-model-1",
+    "credential": "내 키",
+    "text": "안녕?"
+  },
+  "files": [
+    {
+      "slot": "pictures",
+      "path": "broken.wav",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}
