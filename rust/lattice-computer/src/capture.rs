@@ -1,10 +1,10 @@
-use lattice_harness_api::computer::UiSnapshot;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use lattice_harness_api::computer::{
     CaptureRequest, CaptureResult, InspectRequest, LogicalRect, ScreenCapturer, UiInspector,
+    UiSnapshot,
 };
 use lattice_harness_api::ids::HandleId;
 use lattice_harness_api::tool::OutputHandle;
@@ -15,8 +15,9 @@ use crate::png;
 use lattice_control_core::coords;
 use lattice_control_core::frame::{self as roi_diff, DiffConfig, Frame};
 use lattice_control_core::grab::{
-    estimate_vision_tokens, plan_capture, sensitive_app, FrameSource, GrabPlan,
+    estimate_vision_tokens, plan_capture, sensitive_app, FrameSource, GrabPlan, TextReader,
 };
+use lattice_control_core::screen::{ScreenSlots, TextRegion, TextSource};
 
 const HISTORY: usize = 2;
 const LIMIT: usize = 64 * 1024 * 1024;
@@ -24,6 +25,43 @@ const GLIMPSE_EDGE_PX: u32 = 512;
 const REDACT_ELEMENTS: usize = 600;
 const REDACT_DEPTH: u32 = 24;
 const BLACK: [u8; 4] = [0, 0, 0, 255];
+
+/// The texts of the accessibility tree that lie inside `region`.
+fn texts_of(snapshot: &UiSnapshot, region: LogicalRect, window: u64) -> Vec<TextRegion> {
+    let meets = |frame: LogicalRect| {
+        frame.x < region.x + region.width
+            && region.x < frame.x + frame.width
+            && frame.y < region.y + region.height
+            && region.y < frame.y + frame.height
+    };
+    snapshot
+        .elements
+        .iter()
+        .filter_map(|element| {
+            let secure = element.secure || element.role == "AXSecureTextField";
+            let value = element.value.as_deref().unwrap_or_default().trim();
+            let text = match (element.label.trim(), value) {
+                ("", value) => value.to_string(),
+                (label, "") => label.to_string(),
+                (label, value) => format!("{label}: {value}"),
+            };
+            (secure || (!text.is_empty() && meets(element.frame))).then_some(TextRegion {
+                text,
+                frame: element.frame,
+                window,
+                source: TextSource::Accessibility,
+                secure,
+            })
+        })
+        .collect()
+}
+
+/// One look at the screen: the picture without its secrets, and its text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub result: CaptureResult,
+    pub slots: ScreenSlots,
+}
 
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
@@ -57,6 +95,7 @@ struct Stored {
 pub struct RegionCapturer {
     source: Arc<dyn FrameSource>,
     inspector: Option<Arc<dyn UiInspector>>,
+    reader: Option<Arc<dyn TextReader>>,
     diff: DiffConfig,
     history: Arc<Mutex<VecDeque<Stored>>>,
     pending: Arc<tokio::sync::Semaphore>,
@@ -73,6 +112,7 @@ impl RegionCapturer {
         Self {
             source,
             inspector: None,
+            reader: None,
             diff: DiffConfig::default(),
             pending: Arc::new(tokio::sync::Semaphore::new(1)),
             history: Arc::new(Mutex::new(VecDeque::new())),
@@ -82,6 +122,29 @@ impl RegionCapturer {
     pub fn with_inspector(mut self, inspector: Arc<dyn UiInspector>) -> Self {
         self.inspector = Some(inspector);
         self
+    }
+
+    /// Also hides and reports text that is only visible as pixels.
+    pub fn with_reader(mut self, reader: Arc<dyn TextReader>) -> Self {
+        self.reader = Some(reader);
+        self
+    }
+
+    async fn read(
+        &self,
+        frame: Frame,
+        region: LogicalRect,
+        window: u64,
+    ) -> HarnessResult<(Frame, Vec<TextRegion>)> {
+        let Some(reader) = self.reader.clone() else {
+            return Ok((frame, Vec::new()));
+        };
+        tokio::task::spawn_blocking(move || {
+            let found = reader.read(&frame, region, window)?;
+            Ok((frame, found))
+        })
+        .await
+        .map_err(|error| HarnessError::internal(format!("text recognition failed: {error}")))?
     }
 
     async fn bracket(&self, request: &CaptureRequest) -> HarnessResult<UiSnapshot> {
@@ -212,7 +275,8 @@ impl RegionCapturer {
         history.truncate(HISTORY);
     }
 
-    async fn run(&self, request: CaptureRequest) -> HarnessResult<CaptureResult> {
+    /// Captures what `request` names. `window` is the window it belongs to.
+    pub async fn look(&self, request: CaptureRequest, window: u64) -> HarnessResult<Look> {
         let permit = Arc::new(
             self.pending
                 .clone()
@@ -250,20 +314,28 @@ impl RegionCapturer {
                 frame.fill(pixels, BLACK);
             }
         }
+        let mut texts = texts_of(&before, plan.region, window);
+        let (seen, recognized) = self.read(frame, plan.region, window).await?;
+        texts.extend(recognized);
+        let slots = ScreenSlots::scan(&texts);
+        let frame = slots.mask(seen, plan.region).into_frame();
         let mut changed_regions = vec![plan.region];
         if let Some(previous) = &request.previous {
             let (region, baseline) = self.baseline(previous)?;
             if region == plan.region {
                 let report = roi_diff::diff(&baseline, &frame, self.diff);
                 if report.unchanged {
-                    return Ok(CaptureResult {
-                        handle: None,
-                        region: plan.region,
-                        changed_regions: Vec::new(),
-                        unchanged: true,
-                        pixel_width: frame.width,
-                        pixel_height: frame.height,
-                        estimated_vision_tokens: 0,
+                    return Ok(Look {
+                        result: CaptureResult {
+                            handle: None,
+                            region: plan.region,
+                            changed_regions: Vec::new(),
+                            unchanged: true,
+                            pixel_width: frame.width,
+                            pixel_height: frame.height,
+                            estimated_vision_tokens: 0,
+                        },
+                        slots,
                     });
                 }
                 changed_regions = report
@@ -281,14 +353,17 @@ impl RegionCapturer {
         .map_err(|error| HarnessError::internal(format!("capture store task failed: {error}")))??;
         let (width, height) = (frame.width, frame.height);
         self.remember(handle.id.clone(), plan.region, frame);
-        Ok(CaptureResult {
-            handle: Some(handle),
-            region: plan.region,
-            changed_regions,
-            unchanged: false,
-            pixel_width: width,
-            pixel_height: height,
-            estimated_vision_tokens: estimate_vision_tokens(width, height),
+        Ok(Look {
+            result: CaptureResult {
+                handle: Some(handle),
+                region: plan.region,
+                changed_regions,
+                unchanged: false,
+                pixel_width: width,
+                pixel_height: height,
+                estimated_vision_tokens: estimate_vision_tokens(width, height),
+            },
+            slots,
         })
     }
 }
@@ -298,6 +373,6 @@ impl ScreenCapturer for RegionCapturer {
         &'a self,
         request: CaptureRequest,
     ) -> BoxFuture<'a, HarnessResult<CaptureResult>> {
-        Box::pin(async move { self.run(request).await })
+        Box::pin(async move { self.look(request, 0).await.map(|look| look.result) })
     }
 }

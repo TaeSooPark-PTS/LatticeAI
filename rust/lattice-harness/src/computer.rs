@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lattice_control_core::action::DataSource;
+use lattice_control_core::layout::{self, LayoutEpoch};
 use lattice_control_core::protocol::{ControlPort, ControlStep, ObserveQuery};
 use lattice_harness_api::computer::{ComputerStep, ComputerStepReport, KillSwitch};
 use lattice_harness_api::eval::TrajectoryEvent;
@@ -23,6 +24,9 @@ pub struct ActingFor {
     pub session: String,
     pub policy_epoch: u64,
     pub source: DataSource,
+    /// The arrangement of the displays in the picture that coordinates were
+    /// read from. Without a picture it is the present one.
+    pub picture: Option<LayoutEpoch>,
 }
 
 /// Judges desktop steps with the application's policy.
@@ -121,11 +125,15 @@ impl ComputerUseDriver {
             session,
             policy_epoch,
             source,
+            picture,
         } = self.acting_for.clone();
         let judged = ControlStep {
             step: step.clone(),
             expected_app: app.clone(),
             surface_generation: seen.surface_generation,
+            layout: picture
+                .filter(|_| !layout::points(&step.event).is_empty())
+                .unwrap_or(seen.layout),
             source,
             principal,
             workspace,
@@ -186,6 +194,7 @@ mod tests {
                     host: HostClass::Ordinary,
                     surface_generation: 4,
                     focus: None,
+                    layout: LayoutEpoch::default(),
                 })
             })
         }
@@ -249,6 +258,7 @@ mod tests {
                 session: "run".into(),
                 policy_epoch: 9,
                 source: DataSource::UserDirect,
+                picture: None,
             },
         )
         .execute_step(ComputerStep {

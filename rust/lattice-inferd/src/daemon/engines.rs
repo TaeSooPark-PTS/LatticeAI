@@ -3,17 +3,25 @@ use std::path::PathBuf;
 use lattice_harness_api::{HarnessError, HarnessResult};
 
 use super::wire::HeardModel;
-use crate::asr::{Moonshine, Recognizer};
+use crate::asr::{Moonshine, Recognizer, Whisper, WEIGHTS_FILE};
 use crate::models::{plain_name, InstalledModel, SpeechModelKind, KNOWN, VAD_FILE};
 use crate::tts::{Supertonic, Synthesizer};
-use crate::vad::{SileroDetector, SpeechDetector};
+use crate::vad::{LevelDetector, SileroDetector, SpeechDetector};
+
+/// Names the detector that only measures loudness. It needs no model, and is meant for people who
+/// hold a key while they talk.
+pub const LEVEL_DETECTOR: &str = "level";
+const LEVEL_WINDOW: usize = 512;
+const LEVEL_DECIBELS: f32 = 40.0;
 
 /// Opens models by their names.
 pub trait SpeechEngines: Send + Sync {
     fn models(&self) -> Vec<HeardModel>;
     /// One detector for each lane, from one reading of the model.
     fn detectors(&self, model: &str, count: usize) -> HarnessResult<Vec<Box<dyn SpeechDetector>>>;
-    fn recognizer(&self, model: &str) -> HarnessResult<Box<dyn Recognizer>>;
+    /// `language` names the spoken language when it is known.
+    fn recognizer(&self, model: &str, language: Option<&str>)
+        -> HarnessResult<Box<dyn Recognizer>>;
     fn synthesizer(&self, model: &str, voice: usize) -> HarnessResult<Box<dyn Synthesizer>>;
 }
 
@@ -60,6 +68,12 @@ impl SpeechEngines for InstalledEngines {
     }
 
     fn detectors(&self, model: &str, count: usize) -> HarnessResult<Vec<Box<dyn SpeechDetector>>> {
+        if model == LEVEL_DETECTOR {
+            let level = LevelDetector::new(LEVEL_WINDOW, LEVEL_DECIBELS);
+            return Ok((0..count)
+                .map(|_| Box::new(level.clone()) as Box<dyn SpeechDetector>)
+                .collect());
+        }
         let bytes = self
             .open(model, SpeechModelKind::VoiceActivity)?
             .read(VAD_FILE)?;
@@ -68,8 +82,15 @@ impl SpeechEngines for InstalledEngines {
             .collect()
     }
 
-    fn recognizer(&self, model: &str) -> HarnessResult<Box<dyn Recognizer>> {
+    fn recognizer(
+        &self,
+        model: &str,
+        language: Option<&str>,
+    ) -> HarnessResult<Box<dyn Recognizer>> {
         let model = self.open(model, SpeechModelKind::Recognition)?;
+        if model.has(WEIGHTS_FILE) {
+            return Ok(Box::new(Whisper::open(&model, language)?));
+        }
         Ok(Box::new(Moonshine::open(&model)?))
     }
 
@@ -88,10 +109,19 @@ mod tests {
         let root = tempfile::tempdir().expect("folder");
         let engines = InstalledEngines::new(root.path().to_path_buf());
         for name in ["../secret", "", "/etc", "a/b"] {
-            let error = engines.recognizer(name).err().expect("refused").to_string();
+            let error = engines
+                .recognizer(name, None)
+                .err()
+                .expect("refused")
+                .to_string();
             assert!(error.contains("not the name"), "{error}");
         }
-        assert!(engines.recognizer("moonshine-tiny-en").is_err());
+        assert!(engines.recognizer("moonshine-tiny-en", None).is_err());
+        assert_eq!(
+            engines.detectors(LEVEL_DETECTOR, 2).expect("level").len(),
+            2
+        );
+        assert!(engines.detectors("silero-vad-6.3-16k", 1).is_err());
         let models = engines.models();
         assert_eq!(models.len(), KNOWN.len());
         assert!(models.iter().all(|model| !model.installed));

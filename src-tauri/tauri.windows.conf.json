@@ -1,5 +1,10 @@
 {
   "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/control-network.nsh"
+      }
+    },
     "targets": [
       "nsis",
       "msi"

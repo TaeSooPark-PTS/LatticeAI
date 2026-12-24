@@ -12,7 +12,8 @@ use lattice_platform::workspaceos::permissions::{
     LocalTokenPending, LocalTokenSnapshot, LocalTokenStatus, LocalTokenTable,
 };
 use lattice_platform::workspaceos::{
-    features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
+    appearance, features, invitations, permission_mode, permissions, project_sessions, realtime,
+    workspace,
 };
 use lattice_platform::{network, network_boundary, portability, voice};
 use lattice_platform_agent::governance::{
@@ -86,6 +87,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("host::metrics", super::metrics::MOUNTED),
         ("host::packs", super::packs::MOUNTED),
         ("host::devices", super::devices::MOUNTED),
+        ("host::speech", super::speech::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
         ("platform::admin", admin::MOUNTED),
@@ -105,6 +107,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("platform::network", network::MOUNTED),
         ("platform::network_boundary", network_boundary::MOUNTED),
         ("platform::permission_mode", permission_mode::MOUNTED),
+        ("platform::appearance", appearance::MOUNTED),
         ("platform::permissions", permissions::MOUNTED),
         ("platform::plugins", plugins::MOUNTED),
         ("platform::portability", portability::MOUNTED),
@@ -129,6 +132,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
             "retrieval::document_parts",
             lattice_retrieval::document_parts_api::MOUNTED,
         ),
+        ("retrieval::canvas", lattice_retrieval::canvas_api::MOUNTED),
         (
             "retrieval::collections",
             lattice_retrieval::collections_api::MOUNTED,
@@ -391,6 +395,10 @@ fn platform_router_with_files(
         .merge(models_catalog::router(
             models_catalog::ModelsCatalogState::new(auth(), &data_dir),
         ))
+        .merge(appearance::router(appearance::AppearanceState::new(
+            auth(),
+            &data_dir,
+        )))
         .merge(permission_mode::router(
             permission_mode::PermissionModeState::new(auth(), &data_dir),
         ))
@@ -431,6 +439,7 @@ fn knowledge_router_with_files(
     );
 
     let packs = packs_state(state, &retrieval);
+    let spoken_retrieval = Arc::clone(&retrieval);
 
     let index = Arc::new(
         lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
@@ -504,7 +513,21 @@ fn knowledge_router_with_files(
         None => chat,
     };
 
+    let speech = super::speech::SpeechState::new(
+        super::speech::SpeechServices {
+            auth: auth(),
+            retrieval: spoken_retrieval,
+            resolver: Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>,
+            graph: state.graph.clone(),
+            publication: Arc::clone(&chat.publication),
+            interruptions: state.loop_config.interruptions.clone(),
+            switch: state.pointer.kill_switch().clone(),
+        },
+        &state.data_dir,
+    );
+
     Router::new()
+        .merge(super::speech::router(speech))
         .merge(lattice_retrieval::memory_api::router(brain.clone()))
         .merge(lattice_retrieval::brain_api::router(brain.clone()))
         .merge(lattice_retrieval::garden_api::router(brain.clone()))
@@ -522,6 +545,9 @@ fn knowledge_router_with_files(
             &retrieval,
         )))
         .merge(lattice_retrieval::document_parts_api::router(Arc::clone(
+            &retrieval,
+        )))
+        .merge(lattice_retrieval::canvas_api::router(Arc::clone(
             &retrieval,
         )))
         .merge(lattice_retrieval::collections_api::router(Arc::clone(

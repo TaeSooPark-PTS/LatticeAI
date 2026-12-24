@@ -218,7 +218,7 @@ Before releasing, configure the repository variable `HOST_PUBLIC_KEY` with a PEM
 
 ### Packs in a build
 
-macOS and Linux targets also ship `lattice-pluginhostd` and one file with every signed pack, `lattice-packs-<target>.shelf`. `scripts/build_native.mjs` builds the packs of `plugins/`, signs them and compiles the public key into the host, so it needs the `wasm32-unknown-unknown` target. Set `LATTICE_PACKS_SIGNING_KEY` to a base64 Ed25519 seed of 32 bytes to use one key for all builds. Without it every build makes its own key and trusts only its own packs. `LATTICE_PACKS` limits the build to a comma-separated list of pack ids. The installer unpacks the file into `packs/` beside the host, and the desktop app keeps the packs in `Resources/packs`.
+macOS and Linux targets also ship `lattice-inferd` for speech, `lattice-pluginhostd` and one file with every signed pack, `lattice-packs-<target>.shelf`. `scripts/build_native.mjs` builds the packs of `plugins/`, signs them and compiles the public key into the host, so it needs the `wasm32-unknown-unknown` target. Set `LATTICE_PACKS_SIGNING_KEY` to a base64 Ed25519 seed of 32 bytes to use one key for all builds. Without it every build makes its own key and trusts only its own packs. `LATTICE_PACKS` limits the build to a comma-separated list of pack ids. The installer unpacks the file into `packs/` beside the host, and the desktop app keeps the packs in `Resources/packs`.
 
 After a build run `node scripts/smoke_packs.mjs` to start that host in an empty home and run the recorded cases of every pack through `/api/packs`. Name packs as arguments to run only those.
 

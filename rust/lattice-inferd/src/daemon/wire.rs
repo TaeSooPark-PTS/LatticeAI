@@ -41,6 +41,9 @@ pub struct Listen {
     /// Without one, only speech itself is noticed, and no text is made.
     #[serde(default)]
     pub recognizer: Option<String>,
+    /// The language that is spoken, for a recogniser of many languages.
+    #[serde(default)]
+    pub language: Option<String>,
     pub echo: EchoControl,
 }
 
@@ -70,6 +73,9 @@ pub struct Attend {
     pub domain: String,
     pub activity: String,
     pub recognizer: String,
+    /// The language that is spoken, for a recogniser of many languages.
+    #[serde(default)]
+    pub language: Option<String>,
     pub meeting: Meeting,
     /// Segments of an earlier hearing. What is in them is not recognized again.
     #[serde(default)]

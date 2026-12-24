@@ -1,5 +1,7 @@
 use serde_json::{json, Value};
 
+use super::interruptions::Ticket;
+
 pub const SEAM_ENV: &str = "LATTICEAI_AGENT_TOOL_SEAM";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,6 +306,7 @@ pub struct WorkerClient {
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
     exec: Option<lattice_harness_api::exec::ExecContext>,
+    ticket: Option<Ticket>,
 }
 
 impl WorkerClient {
@@ -314,6 +317,7 @@ impl WorkerClient {
             stream: None,
             direct: None,
             exec: None,
+            ticket: None,
         }
     }
 
@@ -323,6 +327,7 @@ impl WorkerClient {
             stream: None,
             direct: None,
             exec: None,
+            ticket: None,
         }
     }
 
@@ -352,6 +357,16 @@ impl WorkerClient {
         self
     }
 
+    /// Ends the run as soon as its owner interrupts it.
+    pub fn interruptible(mut self, ticket: Ticket) -> Self {
+        self.ticket = Some(ticket);
+        self
+    }
+
+    fn is_interrupted(&self) -> bool {
+        self.ticket.as_ref().is_some_and(Ticket::is_over)
+    }
+
     pub fn exec(&self) -> Option<&lattice_harness_api::exec::ExecContext> {
         self.exec.as_ref()
     }
@@ -379,13 +394,14 @@ impl WorkerClient {
         self.stream
             .as_ref()
             .is_some_and(tokio::sync::mpsc::Sender::is_closed)
+            || self.is_interrupted()
     }
 
     pub(crate) async fn until_disconnect<T>(
         &self,
         wait: impl std::future::Future<Output = T>,
     ) -> Option<T> {
-        let cancelled = async {
+        let ended = async {
             match &self.exec {
                 Some(exec) => match exec.deadline() {
                     Some(deadline) => tokio::select! {
@@ -395,6 +411,18 @@ impl WorkerClient {
                     None => exec.cancelled().await,
                 },
                 None => std::future::pending::<()>().await,
+            }
+        };
+        let interrupted = async {
+            match &self.ticket {
+                Some(ticket) => ticket.over().await,
+                None => std::future::pending().await,
+            }
+        };
+        let cancelled = async {
+            tokio::select! {
+                () = ended => (),
+                () = interrupted => (),
             }
         };
         if let Some(stream) = &self.stream {
@@ -414,6 +442,9 @@ impl WorkerClient {
     }
 
     pub(crate) fn check_run(&self) -> Result<(), WorkerError> {
+        if self.is_interrupted() {
+            return Err(WorkerError(super::interruptions::INTERRUPTED.into()));
+        }
         if let Some(exec) = &self.exec {
             if exec.is_cancelled() {
                 return Err(WorkerError("Agent run was cancelled.".into()));

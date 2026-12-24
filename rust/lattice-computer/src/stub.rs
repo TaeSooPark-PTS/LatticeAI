@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -17,10 +17,12 @@ use lattice_control_core::chord as input;
 use lattice_control_core::coords::{self, PixelRect};
 use lattice_control_core::frame::Frame;
 use lattice_control_core::grab::{FrameSource, GrabPlan};
+use lattice_control_core::guardrail::GuardrailPacks;
 use lattice_control_core::held::{Gesture, HeldInputLedger};
+use lattice_control_core::layout::{DisplaySnapshot, LayoutSignal};
 use lattice_control_core::physical::InputOrigin;
 use lattice_control_core::port::{
-    FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question, TextSinkFacts,
+    ControlName, FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question, TextSinkFacts,
 };
 use lattice_control_core::protocol::{Greeting, NetworkIsolation, CONTROL_PROTOCOL};
 use lattice_control_core::target::WindowAtPoint;
@@ -36,13 +38,17 @@ fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Marker of the events a [`ScriptedDesktop`] posts.
 pub const SCRIPTED_MARKER: i64 = 41;
+/// Version of every application on a [`ScriptedDesktop`].
+pub const SCRIPTED_VERSION: &str = "2.1";
 
 type Reaction = Box<dyn Fn(&ScriptedDesktop, &InputEvent) + Send + Sync>;
 
 /// A desktop that follows a script and records what was done to it.
 pub struct ScriptedDesktop {
     snapshot: Mutex<UiSnapshot>,
-    displays: Vec<DisplayInfo>,
+    displays: Mutex<Vec<DisplayInfo>>,
+    layout: Arc<Mutex<Option<LayoutSignal>>>,
+    names: Mutex<HashMap<String, String>>,
     secure_input: AtomicBool,
     injected: Mutex<Vec<InputEvent>>,
     questions: Mutex<Vec<Question>>,
@@ -66,7 +72,9 @@ impl ScriptedDesktop {
         let displays = vec![snapshot.display];
         Self {
             snapshot: Mutex::new(snapshot),
-            displays,
+            displays: Mutex::new(displays),
+            layout: Arc::default(),
+            names: Mutex::default(),
             secure_input: AtomicBool::new(false),
             injected: Mutex::default(),
             questions: Mutex::default(),
@@ -80,6 +88,19 @@ impl ScriptedDesktop {
 
     pub fn set_secure_input(&self, enabled: bool) {
         self.secure_input.store(enabled, Ordering::SeqCst);
+    }
+
+    /// Arranges the displays anew. `announced` tells whether the system says so.
+    pub fn plug(&self, displays: Vec<DisplayInfo>, announced: bool) {
+        *guard(&self.displays) = displays;
+        if let Some(signal) = guard(&self.layout).as_ref().filter(|_| announced) {
+            signal.invalidate();
+        }
+    }
+
+    /// Gives an element the identifier its application chose.
+    pub fn name(&self, element_id: &str, identifier: &str) {
+        guard(&self.names).insert(element_id.into(), identifier.into());
     }
 
     pub fn set_snapshot(&self, snapshot: UiSnapshot) {
@@ -171,7 +192,7 @@ impl ScriptedDesktop {
             }
         };
         for point in points {
-            let owner = coords::resolve_display(&self.displays, Some(display), point)?;
+            let owner = coords::resolve_display(&guard(&self.displays), Some(display), point)?;
             coords::event_point(&owner, point)?;
         }
         Ok(())
@@ -236,13 +257,36 @@ impl DesktopPort for ScriptedDesktop {
         })
     }
 
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>> {
+        Ok(guard(&self.displays)
+            .iter()
+            .map(|display| DisplaySnapshot::from_info(display, 1))
+            .collect())
+    }
+
+    fn watch_layout(&self, signal: LayoutSignal) -> HarnessResult<Box<dyn Any + Send + Sync>> {
+        guard(&self.layout).replace(signal);
+        Ok(Box::new(()))
+    }
+
+    fn control_name(
+        &self,
+        _process: &ProcessIdentity,
+        element_id: &str,
+    ) -> HarnessResult<ControlName> {
+        Ok(ControlName {
+            version: SCRIPTED_VERSION.into(),
+            id: guard(&self.names).get(element_id).cloned(),
+        })
+    }
+
     fn windows_at(&self, points: &[LogicalPoint]) -> HarnessResult<Vec<WindowAtPoint>> {
         let top = match guard(&self.cover).clone() {
             Some(cover) => cover,
             None => self.front()?.process,
         };
         for at in points {
-            coords::resolve_display(&self.displays, None, *at)?;
+            coords::resolve_display(&guard(&self.displays), None, *at)?;
         }
         Ok(points
             .iter()
@@ -453,6 +497,10 @@ impl DesktopPort for UnsupportedDesktop {
         unsupported("window identity")
     }
 
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>> {
+        unsupported("display arrangement")
+    }
+
     fn windows_at(&self, _points: &[LogicalPoint]) -> HarnessResult<Vec<WindowAtPoint>> {
         unsupported("window identity")
     }
@@ -517,6 +565,15 @@ pub struct ScriptedControl {
 impl ScriptedControl {
     /// A desktop whose application in front fills `screen`.
     pub fn new(snapshot: UiSnapshot, screen: SyntheticScreen) -> HarnessResult<Self> {
+        Self::reviewed(snapshot, screen, GuardrailPacks::default())
+    }
+
+    /// Like [`Self::new`], with reviewed tables installed.
+    pub fn reviewed(
+        snapshot: UiSnapshot,
+        screen: SyntheticScreen,
+        guardrails: GuardrailPacks,
+    ) -> HarnessResult<Self> {
         let desktop = Arc::new(ScriptedDesktop::new(snapshot));
         let screen = Arc::new(screen);
         let guard = Arc::new(NearbyGuard::default());
@@ -527,7 +584,8 @@ impl ScriptedControl {
                 capturer: Arc::new(capturer),
                 port: desktop.clone(),
                 guard: guard.clone(),
-                tcc: crate::tcc_report,
+                guardrails,
+                tcc: Arc::new(crate::tcc_report),
             },
             AtomicKillSwitch::new(),
             boot_clock()?,
@@ -537,7 +595,7 @@ impl ScriptedControl {
             screen,
             guard,
             session,
-            isolation: Some(NetworkIsolation::EmptyNetworkNamespace),
+            isolation: Some(NetworkIsolation::SystemCallFilter),
             serving: Serving::default(),
         })
     }

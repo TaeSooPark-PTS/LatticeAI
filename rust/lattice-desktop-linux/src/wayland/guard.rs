@@ -20,8 +20,13 @@ pub struct Hands {
 
 impl Hands {
     pub fn new(caps: &WaylandCaps) -> Self {
+        Self::with(caps.holding)
+    }
+
+    /// `lets_go` tells whether the compositor is known to release what an ended program held.
+    pub fn with(lets_go: bool) -> Self {
         Self {
-            lets_go: caps.holding,
+            lets_go,
             ended: false,
         }
     }

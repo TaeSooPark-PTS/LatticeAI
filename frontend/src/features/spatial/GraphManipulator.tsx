@@ -29,12 +29,13 @@ function clusterName(node: Brain3DNodeInput, key: ClusterKey): string {
     : node.type;
 }
 
-export default function GraphManipulator({ nodes, edges, spatialData, showSuperseded, onSelect, language }: {
+export default function GraphManipulator({ nodes, edges, spatialData, showSuperseded, onSelect, onBudget, language }: {
   nodes: Brain3DNodeInput[];
   edges: Brain3DEdgeInput[];
   spatialData: unknown;
   showSuperseded: boolean;
   onSelect: (id: string | null) => void;
+  onBudget?: (nodes: number) => void;
   language: Language;
 }) {
   const theme = useAppStore((state) => state.theme);
@@ -117,6 +118,7 @@ export default function GraphManipulator({ nodes, edges, spatialData, showSupers
   const spend = (part: Partial<SceneBudget>) => {
     const next = { ...budget, ...part };
     setBudget(next);
+    if (part.nodes) onBudget?.(part.nodes);
     scene.current!.setBudget(next);
   };
   const [first = 0, last = 0] = model.timeBounds ?? [];

@@ -63,19 +63,19 @@ Blast radius counts all workspace crates that directly or transitively depend on
 | L2 | `lattice-ipc` | Unix peer-cred role sockets, Windows framed channels, OS keychain secrets | 4 | 3 | **5 crates** | `rust-runtime`, `rust-macos`, `rust-windows` |
 | L2 | `lattice-agent` | Single-agent loop, `LoopTrace`, durable DAG store, handoff checksums, native tools | 6 | 4 | **4 crates** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-desktop-macos` | The macOS desktop behind the control process: capture, accessibility, input, HUD; empty elsewhere | 3 | 1 | **3 crates** | `rust-runtime`, `rust-macos`, `rust-windows` |
-| L2 | `lattice-desktop-windows` | The Windows desktop behind the control process: accessibility, capture and input; only shared decisions elsewhere | 2 | 0 | **0 crates** | `rust-runtime`, `rust-windows` |
-| L2 | `lattice-desktop-linux` | The Linux desktop behind the control process: accessibility, capture and input; only shared decisions elsewhere | 3 | 0 | **0 crates** | `rust-runtime`, `rust-windows` |
+| L2 | `lattice-desktop-windows` | The Windows desktop behind the control process: accessibility, capture and input; only shared decisions elsewhere | 2 | 1 | **3 crates** | `rust-runtime`, `rust-windows` |
+| L2 | `lattice-desktop-linux` | The Linux desktop behind the control process: accessibility, capture and input; only shared decisions elsewhere | 3 | 1 | **3 crates** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-ingest-pipeline` | Native document parsers (4M chars, HWPX/HWP 5.0/PDF), chunking, folder watcher | 5 | 2 | **3 crates** | `rust-core`, `rust-windows` |
 | L2 | `lattice-backends` | Model catalog, `llama-server` lifecycle, `fit_planner`, DFlash-2, `mmproj` cache, `/models/fit` | 8 | 2 | **2 crates** | `rust-core`, `rust-windows` |
 | L2 | `lattice-harness` | `InferenceGateway`, `GovernedSandbox`, memory review staging, compaction, eval | 4 | 2 | **2 crates** | `rust-core`, `rust-windows` |
 | L2 | `lattice-sandbox` | OS isolation executors (macOS Seatbelt, Linux bwrap+seccomp-bpf, Windows AppContainer) | 6 | 1 | **2 crates** | `rust-core`, `rust-macos`, `rust-windows` |
 | L2 | `lattice-engine` | Standalone native inference sidecar binary, sequences, sampler, expert cache | 3 | 0 | **0 crates** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-plugin-host` | Separate `lattice-pluginhostd` process that runs WASM packs and holds no authority of its own | 1 | 0 | **0 crates** | `rust-core`, `rust-windows` |
-| L2 | `lattice-inferd` | Local speech: voice activity, interruption, recognition and synthesis, with no network connection | 4 | 0 | **0 crates** | `rust-core`, `rust-windows` |
 | L2 | `lattice-sync` | Direct device-to-device sync: pairing, encrypted envelopes, edit replicas, offline packages, a relay client, delegated jobs over QUIC | 2 | 1 | **2 crates** | `rust-core`, `rust-windows` |
+| L2 | `lattice-inferd` | Local speech: voice activity, interruption, recognition and synthesis, with no network connection | 4 | 1 | **2 crates** | `rust-core`, `rust-windows` |
 | L3 | `lattice-platform` | Agent-free workspace/admin/sharing routes, static UI MIME (`.glb`), `.latticebrain` portability | 10 | 2 | **3 crates** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-chat` | Conversation store, grounded chat pipeline, SSE streaming (`event: retrieval_edges`) | 12 | 2 | **2 crates** | `rust-runtime`, `rust-windows` |
-| L3 | `lattice-computer` | Native desktop screen capture, accessibility tree, input control & kill switch | 5 | 1 | **2 crates** | `rust-runtime`, `rust-macos`, `rust-windows` |
+| L3 | `lattice-computer` | Native desktop screen capture, accessibility tree, input control & kill switch | 7 | 1 | **2 crates** | `rust-runtime`, `rust-macos`, `rust-windows` |
 | L3 | `lattice-ingest` | Authenticated file/folder/browser ingest HTTP routes and embedding job queue | 7 | 1 | **2 crates** | `rust-core`, `rust-windows` |
 | L3 | `lattice-rag` | ONNX Runtime text/image embeddings, cross-encoder reranking, code graph index | 6 | 1 | **2 crates** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-retrieval` | Brain, Memory, Chronicle, Garden, Search & 3D Knowledge Graph HTTP routes | 9 | 1 | **2 crates** | `rust-core`, `rust-windows` |
@@ -106,8 +106,8 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-harness-api`
 - **Role**: Zero-dependency contract crate defining `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `ComputerPort`, memory review contracts, and `API_VERSION`.
 - **Direct deps**: None.
-- **Direct dependents (23)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
-- **Transitive blast radius (31 crates)**: the direct dependents plus `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
+- **Direct dependents (24)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
+- **Transitive blast radius (31 crates)**: the direct dependents plus `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
 - **Impacted surfaces**: All Rust APIs, HTTP error JSON payloads (`ActionableError`), sandbox isolation contracts, OpenAPI error schemas, and frontend error handlers.
 - **Verify with**: `cargo test --workspace` and `cargo xtask layers`.
 
@@ -178,8 +178,8 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-plugin-api`
 - **Role**: What the application needs to work with packs, without the engine that runs them: the pack manifest and wire types, bundle signatures and transparency checks, the pack store and registry, and the client that starts `lattice-pluginhostd`. Its contract files are copies of `plugins/protocol`; change them there first.
 - **Direct deps**: None.
-- **Direct dependents (3)**: `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
-- **Transitive blast radius (4 crates)**: the direct dependents plus `lattice-bench`.
+- **Direct dependents (4)**: `lattice-computer`, `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
+- **Transitive blast radius (5 crates)**: the direct dependents plus `lattice-bench`.
 - **Impacted surfaces**: Pack installation, the `/api/packs` routes and the calls to the plugin host.
 - **Verify with**: `cargo test -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs`.
 
@@ -266,17 +266,17 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-desktop-windows`
 - **Role**: Windows bindings for the control process: accessibility, screen capture and input. Geometry, keys, roles, routing and trust decisions build and are tested on every system.
 - **Direct deps**: `lattice-control-core`, `lattice-harness-api`.
-- **Direct dependents (0)**: None.
-- **Transitive blast radius (0 crates)**: None.
-- **Impacted surfaces**: Computer use on Windows, once the control process selects it. Its device behavior needs a real Windows computer to verify.
+- **Direct dependents (1)**: `lattice-computer`.
+- **Transitive blast radius (3 crates)**: the direct dependents plus `lattice-bench`, `lattice-host`.
+- **Impacted surfaces**: Computer use on Windows. Its device behavior needs a real Windows computer to verify.
 - **Verify with**: `cargo test -p lattice-desktop-windows -p lattice-control-core`.
 
 #### `lattice-desktop-linux`
 - **Role**: Linux bindings for the control process: accessibility, screen capture and input. Capability checks, geometry, keys, layout and pixel handling build and are tested on every system.
 - **Direct deps**: `lattice-control-core`, `lattice-harness-api`, `lattice-sys`.
-- **Direct dependents (0)**: None.
-- **Transitive blast radius (0 crates)**: None.
-- **Impacted surfaces**: Computer use on Linux, once the control process selects it. Its device behavior needs a real Linux desktop to verify.
+- **Direct dependents (1)**: `lattice-computer`.
+- **Transitive blast radius (3 crates)**: the direct dependents plus `lattice-bench`, `lattice-host`.
+- **Impacted surfaces**: Computer use on Linux. Its device behavior needs a real Linux desktop to verify.
 - **Verify with**: `cargo test -p lattice-desktop-linux -p lattice-control-core`.
 
 #### `lattice-ingest-pipeline`
@@ -330,9 +330,9 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-inferd`
 - **Role**: Speech on this computer: voice activity detection, stopping playback when somebody talks, recognition, synthesis, meeting capture and the models behind them. Nothing in it opens a network connection.
 - **Direct deps**: `lattice-harness-api`, `lattice-ipc-proto`, `lattice-store-api`, `lattice-sys` (dev-dep: `lattice-control-core`).
-- **Direct dependents (0)**: None.
-- **Transitive blast radius (0 crates)**: None.
-- **Impacted surfaces**: Local voice input and output. The application does not call it yet.
+- **Direct dependents (1)**: `lattice-host`.
+- **Transitive blast radius (2 crates)**: `lattice-host`, `lattice-bench`.
+- **Impacted surfaces**: `/api/speech/*`, voice conversations and meeting notes. The application runs it as the separate `lattice-inferd` program in a sandbox.
 - **Verify with**: `cargo test -p lattice-inferd`.
 
 #### `lattice-sync`
@@ -364,8 +364,8 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Verify with**: `cargo test -p lattice-chat -p lattice-host` and `npm run frontend:openapi:check`.
 
 #### `lattice-computer`
-- **Role**: Desktop observation and input through a separate control process: capture and PNG output, typed control requests, permission probing, and an explicit unsupported backend on other systems. Decision logic lives in `lattice-control-core` and the macOS bindings in `lattice-desktop-macos`.
-- **Direct deps**: `lattice-control-core`, `lattice-desktop-macos`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-sys` (dev-dep: `lattice-auth`, `lattice-harness`).
+- **Role**: Desktop observation and input through a separate control process: capture and PNG output, typed control requests, permission probing, and an explicit unsupported backend on other systems. Decision logic lives in `lattice-control-core` and the platform bindings in the `lattice-desktop-*` crates.
+- **Direct deps**: `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-plugin-api`, `lattice-sys` (dev-dep: `lattice-auth`, `lattice-harness`).
 - **Direct dependents (1)**: `lattice-host`.
 - **Transitive blast radius (2 crates)**: the direct dependents plus `lattice-bench`.
 - **Impacted surfaces**: Desktop computer-use tools, macOS Screen Recording & Accessibility permission flows, kill-switch safety guarantees.

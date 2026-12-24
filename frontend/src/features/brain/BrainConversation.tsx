@@ -91,6 +91,7 @@ export function BrainConversation({
   onProactiveAction,
   onApprovalResolved,
   onStop,
+  voice,
   onRegenerate,
   onNewConversation,
   onResumeConversation,
@@ -143,6 +144,7 @@ export function BrainConversation({
   onProactiveAction: (action: BrainProactiveAction) => void;
   onApprovalResolved: (messageIndex: number, resolution: ApprovalResolution) => void;
   onStop: () => void;
+  voice?: React.ReactNode;
   onRegenerate: () => void;
   onNewConversation: () => void;
   onResumeConversation: (id: string) => void;
@@ -342,6 +344,7 @@ export function BrainConversation({
                 onSend={onSend}
                 onStop={onStop}
                 attachments={ingestionDock}
+                voice={voice}
               />
             </>
           ) : (
@@ -374,6 +377,7 @@ export function BrainConversation({
                       onSend={onSend}
                       onStop={onStop}
                       attachments={ingestionDock}
+                      voice={voice}
                     />
                   </div>
 

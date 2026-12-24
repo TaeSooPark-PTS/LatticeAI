@@ -9,12 +9,13 @@ use core_foundation_sys::string::CFStringRef;
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::runtime::AnyObject;
 
+pub type CgReconfigurationCallback = extern "C" fn(u32, u32, *mut c_void);
 pub type AxElementRef = *const c_void;
 pub type AxError = i32;
 pub type CgEventRef = *mut c_void;
 pub type CgEventSourceRef = *mut c_void;
-pub type CgImageRef = *mut c_void;
-pub type CgContextRef = *mut c_void;
+pub type CgImageRef = *mut CgImage;
+pub type CgContextRef = *mut CgContext;
 pub type CgColorSpaceRef = *mut c_void;
 pub type CgDisplayModeRef = *mut c_void;
 pub type CgEventTapProxy = *mut c_void;
@@ -95,12 +96,32 @@ pub struct CgColor {
     _opaque: [u8; 0],
 }
 
+#[repr(C)]
+pub struct CgImage {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct CgContext {
+    _opaque: [u8; 0],
+}
+
 // SAFETY: `CmTime` is `#[repr(C)]` with the four fields of CMTime in order, whose struct has no tag name.
 unsafe impl Encode for CmTime {
     const ENCODING: Encoding = Encoding::Struct(
         "?",
         &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING],
     );
+}
+
+// SAFETY: `CgImage` is only used behind a pointer, and CGImageRef is a pointer to `struct CGImage`.
+unsafe impl RefEncode for CgImage {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGImage", &[]));
+}
+
+// SAFETY: `CgContext` is only used behind a pointer, and CGContextRef is a pointer to `struct CGContext`.
+unsafe impl RefEncode for CgContext {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGContext", &[]));
 }
 
 // SAFETY: `CgColor` is only used behind a pointer, and CGColorRef is a pointer to `struct CGColor`.
@@ -165,6 +186,14 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn CGPreflightScreenCaptureAccess() -> bool;
     pub fn CGMainDisplayID() -> u32;
+    pub fn CGDisplayRegisterReconfigurationCallback(
+        callback: CgReconfigurationCallback,
+        info: *mut c_void,
+    ) -> i32;
+    pub fn CGDisplayRemoveReconfigurationCallback(
+        callback: CgReconfigurationCallback,
+        info: *mut c_void,
+    ) -> i32;
     pub fn CGGetActiveDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
     pub fn CGDisplayBounds(display: u32) -> CgRect;
     pub fn CGDisplayCopyDisplayMode(display: u32) -> CgDisplayModeRef;
@@ -221,6 +250,7 @@ unsafe extern "C" {
         space: CgColorSpaceRef,
         info: u32,
     ) -> CgContextRef;
+    pub fn CGBitmapContextCreateImage(context: CgContextRef) -> CgImageRef;
     pub fn CGContextDrawImage(context: CgContextRef, rect: CgRect, image: CgImageRef);
     pub fn CGContextRelease(context: CgContextRef);
     pub fn CGImageRetain(image: CgImageRef) -> CgImageRef;
@@ -236,6 +266,9 @@ unsafe extern "C" {
 unsafe extern "C" {}
 
 #[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {}
+
+#[link(name = "Vision", kind = "framework")]
 unsafe extern "C" {}
 
 #[link(name = "CoreMedia", kind = "framework")]

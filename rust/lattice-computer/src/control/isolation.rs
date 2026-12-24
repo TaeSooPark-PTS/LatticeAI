@@ -48,25 +48,19 @@ pub fn isolate() -> HarnessResult<NetworkIsolation> {
 mod platform {
     use super::*;
 
-    fn write(path: &str, text: &str) -> HarnessResult<()> {
-        std::fs::write(path, text)
-            .map_err(|error| HarnessError::unsupported(format!("network isolation: {error}")))
+    pub fn isolate() -> HarnessResult<NetworkIsolation> {
+        lattice_desktop_linux::confine::deny_network()?;
+        Ok(NetworkIsolation::SystemCallFilter)
     }
+}
+
+#[cfg(windows)]
+mod platform {
+    use super::*;
 
     pub fn isolate() -> HarnessResult<NetworkIsolation> {
-        // SAFETY: getuid and getgid take no arguments and cannot fail.
-        let (user, group) = unsafe { (libc::getuid(), libc::getgid()) };
-        // SAFETY: unshare takes only flags and reports failure through its result.
-        if unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) } != 0 {
-            let error = std::io::Error::last_os_error();
-            return Err(HarnessError::unsupported(format!(
-                "network isolation: {error}"
-            )));
-        }
-        write("/proc/self/setgroups", "deny")?;
-        write("/proc/self/uid_map", &format!("{user} {user} 1"))?;
-        write("/proc/self/gid_map", &format!("{group} {group} 1"))?;
-        Ok(NetworkIsolation::EmptyNetworkNamespace)
+        lattice_desktop_windows::confine::deny_network()?;
+        Ok(NetworkIsolation::WindowsFilteringPlatform)
     }
 }
 
@@ -80,7 +74,7 @@ mod platform {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod platform {
     use super::*;
 

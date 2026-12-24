@@ -23,8 +23,21 @@ const ROUNDING_PX: f64 = 1.5;
 /// Overlap in points that is taken for a shared edge.
 const SHARED_EDGE: f64 = 0.5;
 
+/// The places an event touches, in order.
+pub fn points(event: &InputEvent) -> Vec<LogicalPoint> {
+    match event {
+        InputEvent::Click { at, .. }
+        | InputEvent::Scroll { at, .. }
+        | InputEvent::Move { to: at } => vec![*at],
+        InputEvent::Drag { from, to } => vec![*from, *to],
+        InputEvent::Type { .. } | InputEvent::Key { .. } | InputEvent::AxAction { .. } => {
+            Vec::new()
+        }
+    }
+}
+
 /// Counts arrangements. Two equal epochs mean the same arrangement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct LayoutEpoch(u64);
 
@@ -247,14 +260,20 @@ pub struct LayoutTracker {
 
 impl Default for LayoutTracker {
     fn default() -> Self {
-        Self {
-            signal: LayoutSignal(Arc::new(AtomicU64::new(0))),
-            known: None,
-        }
+        Self::starting_at(0)
     }
 }
 
 impl LayoutTracker {
+    /// Counts from `first`, so that a process that starts again can make sure
+    /// it never repeats an epoch of the one before.
+    pub fn starting_at(first: u64) -> Self {
+        Self {
+            signal: LayoutSignal(Arc::new(AtomicU64::new(first))),
+            known: None,
+        }
+    }
+
     pub fn signal(&self) -> LayoutSignal {
         self.signal.clone()
     }
@@ -307,16 +326,7 @@ impl LayoutTracker {
         if epoch != seen {
             return Err(LayoutRefusal::Stale);
         }
-        let points = match event {
-            InputEvent::Click { at, .. }
-            | InputEvent::Scroll { at, .. }
-            | InputEvent::Move { to: at } => vec![*at],
-            InputEvent::Drag { from, to } => vec![*from, *to],
-            InputEvent::Type { .. } | InputEvent::Key { .. } | InputEvent::AxAction { .. } => {
-                Vec::new()
-            }
-        };
-        let places = points
+        let places = points(event)
             .into_iter()
             .map(|point| layout.pixel_of(point).ok_or(LayoutRefusal::OffScreen))
             .collect::<Result<_, _>>()?;

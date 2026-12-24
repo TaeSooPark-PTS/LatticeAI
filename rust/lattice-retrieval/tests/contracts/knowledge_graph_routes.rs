@@ -1,6 +1,6 @@
 #[test]
 fn the_kg_routes_include_native_ingest() {
-    assert_eq!(lattice_retrieval::knowledge_graph_api::MOUNTED.len(), 15);
+    assert_eq!(lattice_retrieval::knowledge_graph_api::MOUNTED.len(), 16);
     assert!(lattice_retrieval::knowledge_graph_api::MOUNTED
         .contains(&("POST", "/knowledge-graph/ingest")));
     assert!(lattice_retrieval::knowledge_graph_api::MOUNTED

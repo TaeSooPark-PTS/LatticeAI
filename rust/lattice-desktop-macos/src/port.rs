@@ -4,8 +4,10 @@ use std::any::Any;
 use std::io::Read;
 use std::sync::Arc;
 
+use lattice_control_core::layout::{DisplaySnapshot, LayoutSignal};
 use lattice_control_core::port::{
-    DesktopPort, FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question, TextSinkFacts,
+    ControlName, DesktopPort, FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question,
+    TextSinkFacts,
 };
 use lattice_control_core::sink::HostClass;
 use lattice_control_core::target::{ProcessIdentity, WindowAtPoint};
@@ -15,7 +17,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use crate::ax::ElementCache;
 use crate::process::{self, Processes};
 use crate::tap::{self, LastInput};
-use crate::{cg_input, desktop, hud, panel};
+use crate::{arrangement, cg_input, desktop, hud, panel};
 
 /// A random number that marks the events of one process.
 pub(crate) fn new_marker() -> HarnessResult<i64> {
@@ -54,6 +56,31 @@ impl DesktopPort for MacDesktop {
             app: desktop::app_identity(window.pid).bundle_id,
             process: self.processes.identity(window.pid)?,
             window: window.id,
+        })
+    }
+
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>> {
+        Ok(desktop::displays()?
+            .iter()
+            .map(|display| DisplaySnapshot::from_info(display, 0))
+            .collect())
+    }
+
+    fn watch_layout(&self, signal: LayoutSignal) -> HarnessResult<Box<dyn Any + Send + Sync>> {
+        Ok(Box::new(arrangement::watch(signal)?))
+    }
+
+    fn control_name(
+        &self,
+        process: &ProcessIdentity,
+        element_id: &str,
+    ) -> HarnessResult<ControlName> {
+        Ok(ControlName {
+            version: i32::try_from(process.pid)
+                .ok()
+                .and_then(desktop::app_version)
+                .unwrap_or_default(),
+            id: self.cache.identifier(element_id)?,
         })
     }
 

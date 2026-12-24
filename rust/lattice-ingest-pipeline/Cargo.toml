@@ -10,6 +10,7 @@ publish.workspace = true
 lattice-graph-store = { workspace = true }
 lattice-store-api = { workspace = true }
 lattice-base = { workspace = true }
+lattice-harness-api = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-knowledge = { workspace = true }
 flate2 = { workspace = true }

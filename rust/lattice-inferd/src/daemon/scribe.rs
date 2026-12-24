@@ -27,7 +27,9 @@ impl Borrowed {
         recognizers: Recognizers,
     ) -> HarnessResult<Self> {
         let longest = recognizers
-            .take(slot.clone(), || engines.recognizer(&slot.model))?
+            .take(slot.clone(), || {
+                engines.recognizer(&slot.model, slot.language.as_deref())
+            })?
             .longest();
         Ok(Self {
             slot,
@@ -46,7 +48,8 @@ impl Recognizer for Borrowed {
     fn transcribe(&mut self, speech: &[f32]) -> HarnessResult<String> {
         self.recognizers
             .take(self.slot.clone(), || {
-                self.engines.recognizer(&self.slot.model)
+                self.engines
+                    .recognizer(&self.slot.model, self.slot.language.as_deref())
             })?
             .transcribe(speech)
     }
@@ -82,6 +85,7 @@ impl Scribe {
             domain: attend.domain,
             model: attend.recognizer.clone(),
             voice: 0,
+            language: attend.language.clone(),
         };
         let recognizer = Borrowed::new(slot, engines.clone(), recognizers.clone())?;
         let known = attend

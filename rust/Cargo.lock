@@ -2494,10 +2494,13 @@ dependencies = [
  "flate2",
  "lattice-auth",
  "lattice-control-core",
+ "lattice-desktop-linux",
  "lattice-desktop-macos",
+ "lattice-desktop-windows",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ipc-proto",
+ "lattice-plugin-api",
  "lattice-sys",
  "libc",
  "serde",
@@ -2505,6 +2508,7 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2667,6 +2671,7 @@ dependencies = [
  "lattice-graph-store",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-inferd",
  "lattice-ingest",
  "lattice-ingest-pipeline",
  "lattice-ipc",
@@ -2694,10 +2699,12 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tower",
  "tracing",
  "tracing-subscriber",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -2716,6 +2723,7 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "unicode-normalization",
+ "whisper-rs",
 ]
 
 [[package]]
@@ -2753,6 +2761,7 @@ dependencies = [
  "lattice-base",
  "lattice-code-grammar",
  "lattice-graph-store",
+ "lattice-harness-api",
  "lattice-knowledge",
  "lattice-store-api",
  "lattice-text",

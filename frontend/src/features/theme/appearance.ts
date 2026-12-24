@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { readAppearance, saveAppearance } from "@/api/appearance";
 import { useAppStore } from "@/store/appStore";
 import {
   applyTokens,
@@ -43,13 +44,22 @@ function paint(bundle: ThemeBundle | null) {
   root.dataset.layout = bundle?.layout ?? "standard";
 }
 
+let changes = 0;
+
+function show(bundle: ThemeBundle | null) {
+  paint(bundle);
+  useAppearance.setState({ bundle });
+  useAppStore.setState((state) => ({ paletteRevision: state.paletteRevision + 1 }));
+}
+
 export const useAppearance = create<AppearanceState>((set, get) => ({
   bundle: null,
   saved: true,
   apply: (bundle) => {
-    paint(bundle);
-    set({ bundle, saved: store(bundle) });
-    useAppStore.setState((state) => ({ paletteRevision: state.paletteRevision + 1 }));
+    changes += 1;
+    show(bundle);
+    set({ saved: store(bundle) });
+    void saveAppearance(bundle);
   },
   setLayout: (layout) => {
     const current = get().bundle;
@@ -68,4 +78,21 @@ export function startAppearance(): () => void {
   return useAppStore.subscribe((state, previous) => {
     if (state.theme !== previous.theme) paint(useAppearance.getState().bundle);
   });
+}
+
+export async function adoptAppearance(person: "same" | "other"): Promise<void> {
+  const before = changes;
+  const answer = await readAppearance();
+  if (!answer.ok || changes !== before) return;
+  const own = useAppearance.getState().bundle;
+  if (!answer.data.chosen && person === "same") {
+    if (own) await saveAppearance(own);
+    return;
+  }
+  const kept = answer.data.bundle ? parseThemeBundle(JSON.stringify(answer.data.bundle)) : null;
+  if (kept && !kept.ok) return;
+  const bundle = kept?.bundle ?? null;
+  if (JSON.stringify(bundle) === JSON.stringify(own)) return;
+  show(bundle);
+  store(bundle);
 }

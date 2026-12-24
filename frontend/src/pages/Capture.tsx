@@ -19,6 +19,7 @@ import {
 
 export { browserFolderNameFromFiles, hasDesktopFolderPicker, readJourney, uploadResultDetail };
 
+const MeetingsPanel = React.lazy(() => import("@/features/voice/MeetingsPanel"));
 const ImportPanel = React.lazy(() => import("@/features/capture/ImportPanel"));
 
 export function CapturePage({ initialTab }: { initialTab?: string }) {
@@ -67,6 +68,7 @@ export function CapturePage({ initialTab }: { initialTab?: string }) {
           {method === "files" ? <FileIntake /> : null}
           {method === "local" ? <FolderIntake /> : null}
           {method === "browser" ? <WebIntake /> : null}
+          {method === "meetings" ? <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}><MeetingsPanel /></React.Suspense> : null}
         </div>
       </section>
 

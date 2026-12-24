@@ -25,7 +25,7 @@ fn recorder(engines: &InstalledEngines, known: HashMap<String, String>) -> Recor
         detectors.pop().expect("detector"),
         detectors.pop().expect("detector"),
     ];
-    let recognizer = engines.recognizer(RECOGNIZER).expect("recognizer");
+    let recognizer = engines.recognizer(RECOGNIZER, None).expect("recognizer");
     Recorder::new(RECOGNIZER, recognizer, detectors, known)
 }
 

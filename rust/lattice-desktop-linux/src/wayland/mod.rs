@@ -7,6 +7,7 @@ pub mod guard;
 pub(crate) mod hud;
 pub(crate) mod input;
 pub(crate) mod moves;
+pub mod on_demand;
 pub(crate) mod outputs;
 pub(crate) mod pipewire;
 pub mod port;

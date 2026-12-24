@@ -53,6 +53,7 @@ pub struct RetrievalApiState {
     scopes: Option<Arc<dyn AllowedScopes>>,
     pub(crate) collection_runs: Arc<crate::collections_api::CompletedRuns>,
     pub(crate) graph_layout: Arc<lattice_search::graph_layout::LayoutCache>,
+    pub(crate) spatial_graphs: Arc<crate::knowledge_graph_api::SpatialCache>,
 }
 
 impl std::fmt::Debug for RetrievalApiState {
@@ -77,6 +78,7 @@ impl RetrievalApiState {
             text_models: TextModels::none(),
             scopes: None,
             graph_layout: Arc::default(),
+            spatial_graphs: Arc::default(),
             collection_runs: Arc::default(),
         }
     }

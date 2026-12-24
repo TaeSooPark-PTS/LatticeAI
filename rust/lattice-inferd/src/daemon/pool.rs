@@ -10,6 +10,8 @@ pub struct Slot {
     pub domain: String,
     pub model: String,
     pub voice: usize,
+    /// The language that a recogniser was opened for.
+    pub language: Option<String>,
 }
 
 struct Idle<T> {
@@ -120,6 +122,7 @@ mod tests {
             domain: domain.into(),
             model: "m".into(),
             voice: 0,
+            language: None,
         }
     }
 

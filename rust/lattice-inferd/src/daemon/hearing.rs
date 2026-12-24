@@ -73,6 +73,7 @@ impl Hearing {
                     domain: listen.domain,
                     model,
                     voice: 0,
+                    language: listen.language,
                 };
                 let (sender, sounds) = mpsc::channel();
                 let writer = Writer {
@@ -160,7 +161,8 @@ impl Writer {
     /// Writes down one stretch of speech, and lets the model go afterwards.
     fn write_down(&self, start_ms: u64, sounds: &mpsc::Receiver<Sound>) -> HarnessResult<()> {
         let lease = self.recognizers.take(self.slot.clone(), || {
-            self.engines.recognizer(&self.slot.model)
+            self.engines
+                .recognizer(&self.slot.model, self.slot.language.as_deref())
         })?;
         let mut stream = StreamingRecognizer::new(Box::new(lease), StreamConfig::default());
         stream.begin(start_ms);

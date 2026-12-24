@@ -18,7 +18,8 @@ pub fn engine_error(detail: impl std::fmt::Display) -> HarnessError {
     }
 }
 
-fn shared_threads() -> usize {
+/// Threads for one recognition or synthesis.
+pub fn shared_threads() -> usize {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     (cores / 2).clamp(1, MAX_SHARED_THREADS)
 }

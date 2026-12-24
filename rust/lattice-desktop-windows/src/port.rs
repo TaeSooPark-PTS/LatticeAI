@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
+use lattice_control_core::layout::DisplaySnapshot;
 use lattice_control_core::port::{
     DesktopPort, FrontWindow, Holds, InputWatch, PanelAnswer, PointerCue, Question, TextSinkFacts,
 };
@@ -44,6 +45,13 @@ impl DesktopPort for WindowsDesktop {
             process: self.processes.identity(front.pid)?,
             window: front.window,
         })
+    }
+
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>> {
+        Ok(display::displays()?
+            .iter()
+            .map(|display| DisplaySnapshot::from_info(display, 0))
+            .collect())
     }
 
     fn windows_at(&self, points: &[LogicalPoint]) -> HarnessResult<Vec<WindowAtPoint>> {

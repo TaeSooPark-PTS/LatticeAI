@@ -16,6 +16,7 @@ export function BrainComposer({
   onSend,
   onStop,
   attachments,
+  voice,
 }: {
   language: Language;
   draft: string;
@@ -28,6 +29,7 @@ export function BrainComposer({
   onSend: () => void;
   onStop?: () => void;
   attachments?: React.ReactNode;
+  voice?: React.ReactNode;
 }) {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const attachRef = React.useRef<HTMLDivElement>(null);
@@ -115,6 +117,7 @@ export function BrainComposer({
           </button>
         ))}
       </nav>
+      {voice}
       <div className="brain-composer-actions">
         <div
           ref={attachRef}

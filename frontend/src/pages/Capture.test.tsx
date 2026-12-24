@@ -2,6 +2,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { t } from "@/i18n";
+import "@/i18n/voice";
 import { useAppStore } from "@/store/appStore";
 import { latticeApi } from "@/api/client";
 import { type ApiResult, fail, ok, renderPage } from "@/test/renderPage";
@@ -161,6 +163,9 @@ describe("CapturePage", () => {
     expect(window.location.hash).toBe("#/capture-browser");
     await userEvent.click(screen.getByTestId("capture-method-files"));
     expect(window.location.hash).toBe("#/capture");
+    await userEvent.click(screen.getByTestId("capture-method-meetings"));
+    expect(window.location.hash).toBe("#/meetings");
+    expect(await screen.findByRole("region", { name: t("ko", "voice.meetings") })).toBeTruthy();
   });
 });
 

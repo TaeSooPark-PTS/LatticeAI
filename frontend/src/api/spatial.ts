@@ -2,6 +2,28 @@ import { apiBase, apiJson, del, get, patch, post, workspaceHeaders } from "./bas
 import { readEventStream } from "./eventStream";
 import type { CameraPreset } from "@/features/brain3d/SpatialCamera";
 
+export type SpatialGraph = {
+  snapshot_id: string;
+  truncated: boolean;
+  ids: string[];
+  labels: string[];
+  types: string[];
+  node_types: number[];
+  updated_at: string[];
+  communities: number[];
+  importance: number[];
+  superseded: number[];
+  positions: number[];
+  links: number[];
+  community_hulls: unknown[];
+};
+const EMPTY_SPATIAL_GRAPH: SpatialGraph = {
+  snapshot_id: "", truncated: false, ids: [], labels: [], types: [], node_types: [], updated_at: [],
+  communities: [], importance: [], superseded: [], positions: [], links: [], community_hulls: [],
+};
+export const getSpatialGraph = (limit: number, signal?: AbortSignal) =>
+  get("/knowledge-graph/spatial", EMPTY_SPATIAL_GRAPH, { limit }, signal);
+
 const root = "/api/spatial";
 const bookmarks = root + "/bookmarks";
 const jobs = root + "/exports";

@@ -10,7 +10,7 @@ use lattice_sys::clock;
 
 use super::guard::GuardProcess;
 use super::session::{BootClock, ControlSession, Desktop};
-use super::{isolation, platform, serve};
+use super::{guardrails, isolation, platform, serve};
 
 /// The file name of the input guard, installed beside this program.
 pub const GUARD_PROGRAM: &str = if cfg!(windows) {
@@ -29,10 +29,10 @@ pub fn boot_clock() -> HarnessResult<BootClock> {
     }))
 }
 
-fn guard_program() -> HarnessResult<PathBuf> {
+fn beside(name: &str) -> HarnessResult<PathBuf> {
     std::env::current_exe()
         .ok()
-        .and_then(|own| own.parent().map(|dir| dir.join(GUARD_PROGRAM)))
+        .and_then(|own| own.parent().map(|dir| dir.join(name)))
         .ok_or_else(|| HarnessError::unsupported("a control helper without a location"))
 }
 
@@ -42,14 +42,23 @@ async fn control(isolation: NetworkIsolation) -> HarnessResult<()> {
         inspector,
         capturer,
         port,
+        permissions,
+        guard_arguments,
     } = platform::parts()?;
+    let tcc = permissions();
     let session = ControlSession::new(
         Desktop {
             inspector,
             capturer,
             port,
-            guard: Arc::new(GuardProcess::new(guard_program()?)?),
-            tcc: crate::tcc_report,
+            guard: Arc::new(
+                GuardProcess::new(beside(GUARD_PROGRAM)?)?.with_arguments(guard_arguments),
+            ),
+            guardrails: guardrails::installed(
+                &beside(guardrails::FOLDER)?,
+                guardrails::Publisher::of_this_release(),
+            ),
+            tcc: permissions,
         },
         switch.clone(),
         boot_clock()?,
@@ -62,16 +71,36 @@ async fn control(isolation: NetworkIsolation) -> HarnessResult<()> {
         protocol: CONTROL_PROTOCOL,
         pid: std::process::id(),
         isolation: Some(isolation),
-        tcc: crate::tcc_report(),
+        tcc,
     };
     let served = serve::serve(session, greeting, tokio::io::stdin(), tokio::io::stdout()).await;
     drop(hotkey);
     served
 }
 
+/// What the installer asks for. Only the check needs no administrator.
+#[cfg(windows)]
+fn install(task: &str) -> Option<HarnessResult<()>> {
+    use lattice_desktop_windows::confine;
+    match task {
+        "--block-network" => Some(
+            std::env::current_exe()
+                .map_err(|error| HarnessError::internal(format!("find this program: {error}")))
+                .and_then(|own| confine::install_block(&own)),
+        ),
+        "--allow-network" => Some(confine::remove_block()),
+        "--check-network" => Some(confine::deny_network()),
+        _ => None,
+    }
+}
+
 /// Cuts the process off from the network and serves its parent until that
 /// closes the pipe. Nothing is served when the cut cannot be proven.
 pub fn run() -> HarnessResult<()> {
+    #[cfg(windows)]
+    if let Some(done) = std::env::args().nth(1).as_deref().and_then(install) {
+        return done;
+    }
     let isolation = isolation::isolate()?;
     let serving = move || {
         tokio::runtime::Builder::new_multi_thread()

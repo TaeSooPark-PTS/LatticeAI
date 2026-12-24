@@ -14,8 +14,6 @@ use super::ledger::SharedLedger;
 use super::session::InputGuard;
 
 const START_LIMIT: Duration = Duration::from_secs(2);
-#[cfg(all(unix, not(target_os = "macos")))]
-const END_LIMIT: Duration = Duration::from_millis(500);
 
 /// Reports the end of one process.
 pub trait ExitWatch {
@@ -44,15 +42,29 @@ pub fn stand_guard(
     }
 }
 
+/// Tells the guard that the desktop lets go of what an ended program held.
+pub const LETS_GO: &str = "--lets-go";
+
+/// The ledger behind standard input.
+fn handed_over() -> HarnessResult<std::fs::File> {
+    #[cfg(unix)]
+    let input = {
+        use std::os::fd::AsFd;
+        std::io::stdin().as_fd().try_clone_to_owned()
+    };
+    #[cfg(windows)]
+    let input = {
+        use std::os::windows::io::AsHandle;
+        std::io::stdin().as_handle().try_clone_to_owned()
+    };
+    input
+        .map(std::fs::File::from)
+        .map_err(|error| HarnessError::internal(format!("open the input ledger: {error}")))
+}
+
 /// Runs the guard on the ledger behind standard input.
-#[cfg(unix)]
 pub fn run() -> HarnessResult<()> {
-    use std::os::fd::AsFd;
-    let input = std::io::stdin()
-        .as_fd()
-        .try_clone_to_owned()
-        .map_err(|error| HarnessError::internal(format!("open the input ledger: {error}")))?;
-    let ledger = SharedLedger::map(&std::fs::File::from(input))?;
+    let ledger = SharedLedger::map(&handed_over()?)?;
     let boot = clock::boot_id().ok_or_else(|| HarnessError::unsupported("the boot identity"))?;
     if !ledger.belongs_to(boot) {
         return Err(HarnessError::invalid(
@@ -61,61 +73,80 @@ pub fn run() -> HarnessResult<()> {
     }
     let (pid, started) = ledger.worker();
     let mut worker = exit::ProcessExit::open(pid, started)?;
-    let mut platform = hands::Hands::new()?;
-    stand_guard(&ledger, &mut platform, &mut worker, &|| {
+    let mut platform = hands()?;
+    stand_guard(&ledger, platform.as_mut(), &mut worker, &|| {
         clock::boot_ms().unwrap_or_default()
     });
     Ok(())
 }
 
-#[cfg(not(unix))]
-pub fn run() -> HarnessResult<()> {
+#[cfg(target_os = "macos")]
+fn hands() -> HarnessResult<Box<dyn GuardPlatform>> {
+    Ok(Box::new(lattice_desktop_macos::guard::Hands::new()?))
+}
+
+#[cfg(windows)]
+fn hands() -> HarnessResult<Box<dyn GuardPlatform>> {
+    Ok(Box::new(lattice_desktop_windows::guard::Hands::new()?))
+}
+
+/// Without a desktop to press anything on, the worker is ended and what it
+/// held is reported as stuck.
+#[cfg(target_os = "linux")]
+fn hands() -> HarnessResult<Box<dyn GuardPlatform>> {
+    use lattice_desktop_linux::{wayland, x11};
+    if std::env::args().any(|argument| argument == LETS_GO) {
+        return Ok(Box::new(wayland::guard::Hands::with(true)));
+    }
+    Ok(match x11::guard::Hands::new() {
+        Ok(hands) => Box::new(hands),
+        Err(_) => Box::new(wayland::guard::Hands::with(false)),
+    })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+fn hands() -> HarnessResult<Box<dyn GuardPlatform>> {
     Err(HarnessError::unsupported(
         "the input guard on this platform",
     ))
 }
 
-#[cfg(target_os = "macos")]
-use lattice_desktop_macos::guard as hands;
+#[cfg(windows)]
+pub(crate) mod exit {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
-#[cfg(all(unix, not(target_os = "macos")))]
-mod hands {
+    use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+
     use super::*;
-    use lattice_control_core::held::HeldInput;
 
-    /// Ends the worker. Nothing can be pressed on this platform, so a held
-    /// input is reported as stuck instead of being called released.
-    pub struct Hands;
+    /// Learns of the end of a process from the kernel.
+    pub struct ProcessExit {
+        handle: OwnedHandle,
+    }
 
-    impl Hands {
-        pub fn new() -> HarnessResult<Self> {
-            Ok(Self)
+    impl ProcessExit {
+        pub fn open(pid: u32, started: u64) -> HarnessResult<Self> {
+            // SAFETY: the call takes plain values and returns a handle or null.
+            let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+            if raw.is_null() {
+                return Err(HarnessError::not_found("the process to guard"));
+            }
+            // SAFETY: the system just returned this handle and nothing else owns it.
+            let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+            (clock::process_started(pid) == Some(started))
+                .then_some(Self { handle })
+                .ok_or_else(|| HarnessError::not_found("the process to guard"))
         }
     }
 
-    impl GuardPlatform for Hands {
-        fn end_worker(&mut self, pid: u32, start: u64) -> bool {
-            clock::end_process(pid, start, END_LIMIT)
-        }
-
-        fn is_down(&mut self, _input: &HeldInput) -> bool {
-            true
-        }
-
-        fn is_physically_down(&mut self, _input: &HeldInput) -> bool {
-            false
-        }
-
-        fn press_escape(&mut self) -> bool {
-            false
-        }
-
-        fn drag_cancelled(&mut self, _input: &HeldInput) -> bool {
-            false
-        }
-
-        fn release(&mut self, _input: &HeldInput) -> bool {
-            false
+    impl ExitWatch for ProcessExit {
+        fn ended_within(&mut self, limit: Duration) -> bool {
+            let limit = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX - 1);
+            // SAFETY: the handle is open with the right to wait for it.
+            (unsafe { WaitForSingleObject(self.handle.as_raw_handle(), limit) }) != WAIT_TIMEOUT
         }
     }
 }
@@ -240,6 +271,7 @@ pub(crate) mod exit {
 /// Starts the guard program while a lease is active.
 pub struct GuardProcess {
     program: PathBuf,
+    arguments: &'static [&'static str],
     ledger: SharedLedger,
     file: std::fs::File,
     child: Mutex<Option<Child>>,
@@ -256,10 +288,17 @@ impl GuardProcess {
         ledger.open_session(boot, own, started);
         Ok(Self {
             program,
+            arguments: &[],
             ledger,
             file,
             child: Mutex::new(None),
         })
+    }
+
+    /// Tells the guard what it needs to know about the desktop.
+    pub fn with_arguments(mut self, arguments: &'static [&'static str]) -> Self {
+        self.arguments = arguments;
+        self
     }
 
     fn end(child: &mut Option<Child>) {
@@ -295,7 +334,9 @@ impl InputGuard for GuardProcess {
         let started = Command::new(&self.program)
             .stdin(Stdio::from(file))
             .stdout(Stdio::null())
+            .args(self.arguments)
             .env_clear()
+            .envs(super::told(super::SESSION_VARIABLES.iter().copied()))
             .spawn()
             .map_err(|error| match error.kind() {
                 ErrorKind::NotFound => HarnessError::unsupported("input without its guard program"),

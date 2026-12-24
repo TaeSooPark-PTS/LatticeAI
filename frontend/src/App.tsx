@@ -7,6 +7,7 @@ import { CommandPaletteHost } from "@/features/command/CommandPaletteHost";
 import { LazyRoute } from "@/components/ErrorBoundary";
 import { AdminRouteView, PageLoader, resolveAppRoute } from "@/AppRouteView";
 import { useAppBootstrap } from "@/hooks/useAppBootstrap";
+import { adoptAppearance } from "@/features/theme/appearance";
 import { SpatialShell } from "@/features/shell/SpatialShell";
 
 const ProductFlow = React.lazy(() =>
@@ -17,6 +18,10 @@ export default function App() {
   const { language, rawRoute, parsed, brainState, intensity, setBrain } = useAppBootstrap();
   const workspaceId = useAppStore((state) => state.workspaceId);
   const [flowComplete, setFlowComplete] = React.useState(readProductFlowComplete);
+
+  React.useEffect(() => {
+    if (flowComplete) void adoptAppearance("same");
+  }, [flowComplete]);
 
   if (!flowComplete) {
     return (

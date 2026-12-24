@@ -3,6 +3,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 
 use crate::coords::{self, PixelRect};
 use crate::frame::Frame;
+use crate::screen::TextRegion;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrabPlan {
@@ -22,6 +23,17 @@ pub trait FrameSource: Send + Sync + 'static {
     fn glimpse(&self, plan: &GrabPlan) -> HarnessResult<Frame> {
         self.grab(plan)
     }
+}
+
+/// Recognizes the text in a frame, on this machine.
+pub trait TextReader: Send + Sync + 'static {
+    /// Reads `frame`, which shows `region` of window `window`.
+    fn read(
+        &self,
+        frame: &Frame,
+        region: LogicalRect,
+        window: u64,
+    ) -> HarnessResult<Vec<TextRegion>>;
 }
 
 pub fn sensitive_app(name: &str) -> bool {

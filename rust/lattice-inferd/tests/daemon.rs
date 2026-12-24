@@ -59,7 +59,7 @@ impl SpeechEngines for Stubs {
             .collect())
     }
 
-    fn recognizer(&self, model: &str) -> HarnessResult<Box<dyn Recognizer>> {
+    fn recognizer(&self, model: &str, _: Option<&str>) -> HarnessResult<Box<dyn Recognizer>> {
         match model {
             "asr" => Ok(Box::new(Words("멈춰!"))),
             "minutes" => Ok(Box::new(Words("제가 내일까지 초안을 보내겠습니다."))),

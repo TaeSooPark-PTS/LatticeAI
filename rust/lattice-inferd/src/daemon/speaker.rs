@@ -229,6 +229,7 @@ fn slot_of(speak: &Speak) -> Slot {
         domain: speak.domain.clone(),
         model: speak.synthesizer.clone(),
         voice: speak.voice,
+        language: None,
     }
 }
 

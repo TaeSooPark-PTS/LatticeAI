@@ -23,7 +23,10 @@ async fn answer(session: &ControlSession, call: ControlCall) -> HarnessResult<Co
     match call {
         ControlCall::Status => Ok(ControlReply::Status(session.status().await)),
         ControlCall::Observe(query) => session.observe(query).await.map(ControlReply::Observed),
-        ControlCall::Capture(query) => session.capture(query).await.map(ControlReply::Captured),
+        ControlCall::Capture(query) => session
+            .capture(query)
+            .await
+            .map(|picture| ControlReply::Captured(Box::new(picture))),
         ControlCall::Step(step) => Ok(ControlReply::Stepped(session.step(*step).await)),
         ControlCall::Hello { .. } | ControlCall::Stop { .. } | ControlCall::Reset => {
             Err(HarnessError::invalid("this call is answered in order"))

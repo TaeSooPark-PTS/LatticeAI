@@ -10,4 +10,4 @@ pub mod stub;
 pub use capture::RegionCapturer;
 pub use control::ControlClient;
 pub use hotkey::{register_kill_hotkey, HotkeyGuard};
-pub use permissions::tcc_report;
+pub use permissions::{desktop_advice, tcc_report};

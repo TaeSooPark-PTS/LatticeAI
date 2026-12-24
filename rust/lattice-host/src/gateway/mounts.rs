@@ -93,6 +93,7 @@ pub fn agent_loop_config(
         formats: None,
         code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
     }
     .with_proposals(proposals)
 }

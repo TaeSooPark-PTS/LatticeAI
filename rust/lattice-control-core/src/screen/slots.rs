@@ -169,6 +169,29 @@ impl ScreenSlots {
             .join("\n")
     }
 
+    /// The slots in at most `most_chars` characters, each text only once.
+    pub fn told(&self, most_chars: usize) -> String {
+        let mut said = String::new();
+        let mut lines = String::new();
+        let mut left = most_chars;
+        for slot in &self.slots {
+            let text = fold(&slot.text);
+            if text.is_empty() || said.contains(&text) {
+                continue;
+            }
+            let line = slot.quoted();
+            let Some(rest) = left.checked_sub(line.chars().count() + 1) else {
+                break;
+            };
+            left = rest;
+            said.push_str(&text);
+            said.push('\n');
+            lines.push_str(&line);
+            lines.push('\n');
+        }
+        lines
+    }
+
     /// Compares the strings of a tool call with the screen.
     ///
     /// `user_words` is what the person typed. Text that the person wrote too is

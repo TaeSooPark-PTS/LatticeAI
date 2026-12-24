@@ -6,44 +6,51 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use lattice_control_core::action::{ActionGrade, ActionSet, EffectSet, FlowEdgeV2, PreparedAction};
+use lattice_control_core::action::{
+    ActionGrade, ActionSet, DataSource, EffectEvidence, EffectSet, FlowEdgeV2, PreparedAction,
+};
 use lattice_control_core::actor::{LeaseActor, PermitRefusal, StopHandle};
 use lattice_control_core::consent::{self, ConsentAnswer, ConsentRequest, FieldValue};
 use lattice_control_core::digest::framed_sha256;
 use lattice_control_core::grab::sensitive_app;
+use lattice_control_core::guardrail::{ActionEffect, ElementKey, GuardrailPacks};
 use lattice_control_core::held::HeldInputLedger;
+use lattice_control_core::layout::{self, LayoutBound, LayoutError};
 use lattice_control_core::lease::{ActionLease, LeaseBudget, MAX_TARGETS};
 use lattice_control_core::permit::{
     dispatch, ActuationPermit, Actuator, DispatchRefusal, LiveState,
 };
 use lattice_control_core::physical::{InputOrigin, PhysicalYield};
 use lattice_control_core::port::{
-    DesktopPort, FrontWindow, Holds, PanelAnswer, PointerCue, Question,
+    ControlName, DesktopPort, FrontWindow, Holds, PanelAnswer, PointerCue, Question,
 };
 use lattice_control_core::predicates::{Grounding, Predicate, StabilityEvidence};
 use lattice_control_core::protocol::{
     CaptureQuery, CapturedPicture, ControlObservation, ControlStatus, ControlStep, LeaseView,
     ObserveQuery, StepOutcome,
 };
+use lattice_control_core::screen::{DataSlot, ScreenSlots};
 use lattice_control_core::sink::TextSinkProof;
 use lattice_control_core::target::TargetPin;
 use lattice_control_core::{AtomicKillSwitch, BootMs};
 use lattice_harness_api::computer::{
     ComputerStepReport, DisplayInfo, InputEvent, InspectRequest, KillSwitch, LogicalRect,
-    PostCondition, ScreenCapturer, UiElement, UiInspector, UiSnapshot,
+    PostCondition, UiElement, UiInspector, UiSnapshot,
 };
 use lattice_harness_api::security::SensitiveSurface;
 use lattice_harness_api::{HarnessError, HarnessResult};
 
+use super::arrangement::{self, Arrangement};
 use super::classify;
 use super::watch::{region_of, watch, Burst};
-use crate::capture::RegionCapturer;
+use crate::capture::{Look, RegionCapturer};
 
 pub(crate) const INSPECT_ELEMENTS: usize = 600;
 pub(crate) const INSPECT_DEPTH: u32 = 24;
 const QUIET_AFTER_PERSON_MS: u64 = 500;
 const MAX_QUESTIONS: usize = 2;
 const MAX_WAITS: usize = 5;
+const SCREEN_TEXT_CHARS: usize = 12_000;
 const RATE_WAIT: Duration = Duration::from_millis(250);
 
 /// Tells the time since boot and names the boot.
@@ -58,13 +65,18 @@ pub trait InputGuard: Send + Sync + 'static {
     fn rest(&self);
 }
 
+/// Reads what the person granted, without asking for anything.
+pub type Permissions = Arc<dyn Fn() -> lattice_control_core::TccReport + Send + Sync>;
+
 /// The parts of one desktop.
 pub struct Desktop {
     pub inspector: Arc<dyn UiInspector>,
     pub capturer: Arc<RegionCapturer>,
     pub port: Arc<dyn DesktopPort>,
     pub guard: Arc<dyn InputGuard>,
-    pub tcc: fn() -> lattice_control_core::TccReport,
+    /// Reviewed tables of what the controls of applications do.
+    pub guardrails: GuardrailPacks,
+    pub tcc: Permissions,
 }
 
 struct Running {
@@ -95,13 +107,16 @@ pub struct ControlSession {
     state: tokio::sync::Mutex<State>,
     stop: Mutex<Option<StopHandle>>,
     dismissed: AtomicBool,
+    arrangement: Arrangement,
+    /// The text of the last picture that left this process.
+    screen: Mutex<ScreenSlots>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
     tokio::task::spawn_blocking(work)
@@ -133,7 +148,7 @@ impl Actuator for PortActuator<'_> {
 
 /// Everything seen just before an action is judged.
 #[derive(Clone)]
-struct Look {
+struct Target {
     front: FrontWindow,
     display: DisplayInfo,
     title: String,
@@ -145,13 +160,13 @@ struct Look {
 enum Refused {
     Blocked(String),
     NeedsLease,
-    NeedsYes(Box<Look>),
+    NeedsYes(Box<Target>),
     TooFast,
 }
 
 struct Ready<'a> {
     permit: ActuationPermit,
-    look: Look,
+    look: Target,
     burst: Option<Burst<'a>>,
 }
 
@@ -199,6 +214,7 @@ fn refusal_text(refusal: PermitRefusal) -> String {
 
 impl ControlSession {
     pub fn new(desktop: Desktop, switch: AtomicKillSwitch, clock: BootClock) -> Arc<Self> {
+        let arrangement = Arrangement::new(desktop.port.clone(), clock().ms);
         let session = Arc::new(Self {
             desktop,
             switch,
@@ -206,6 +222,8 @@ impl ControlSession {
             state: tokio::sync::Mutex::default(),
             stop: Mutex::new(None),
             dismissed: AtomicBool::new(false),
+            arrangement,
+            screen: Mutex::default(),
         });
         let weak = Arc::downgrade(&session);
         session.switch.on_engage(move |_| {
@@ -296,6 +314,7 @@ impl ControlSession {
 
     pub async fn observe(&self, query: ObserveQuery) -> HarnessResult<ControlObservation> {
         let mut state = self.state.lock().await;
+        let layout = self.arrangement.settle().await?;
         let (snapshot, focused) = self.inspect().await?;
         let front = self.front().await?;
         let port = self.desktop.port.clone();
@@ -319,11 +338,14 @@ impl ControlSession {
             focus: focused
                 .filter(|element| !element.secure)
                 .map(|element| element.frame.center()),
+            layout,
         })
     }
 
     pub async fn capture(&self, query: CaptureQuery) -> HarnessResult<CapturedPicture> {
-        let result = self.desktop.capturer.capture(query.request).await?;
+        let layout = self.arrangement.settle().await?;
+        let window = self.front().await?.window;
+        let Look { result, slots } = self.desktop.capturer.look(query.request, window).await?;
         let png_base64 = match (&result.handle, query.picture) {
             (Some(handle), true) => {
                 let capturer = self.desktop.capturer.clone();
@@ -333,7 +355,27 @@ impl ControlSession {
             }
             _ => None,
         };
-        Ok(CapturedPicture { result, png_base64 })
+        if self.arrangement.settle().await? != layout {
+            return Err(HarnessError::denied(
+                "capture",
+                "the displays changed during the capture",
+            ));
+        }
+        let picture = CapturedPicture {
+            result,
+            png_base64,
+            text: slots.told(SCREEN_TEXT_CHARS),
+            instruction_like: slots
+                .slots()
+                .iter()
+                .filter(|slot| slot.is_instruction_like())
+                .map(DataSlot::id)
+                .collect(),
+            masked: slots.masks().len(),
+            layout,
+        };
+        *lock(&self.screen) = slots;
+        Ok(picture)
     }
 
     async fn look(
@@ -341,7 +383,11 @@ impl ControlSession {
         state: &mut State,
         step: &ControlStep,
         confirmed: Option<[u8; 32]>,
-    ) -> Result<Look, Refused> {
+    ) -> Result<Target, Refused> {
+        self.arrangement.settle().await?;
+        self.arrangement
+            .bind(&step.step.event, step.layout)
+            .map_err(Refused::Blocked)?;
         let (snapshot, focused) = self.inspect().await?;
         let front = self.front().await?;
         if snapshot.truncated || snapshot.app_bundle_id != front.app {
@@ -381,19 +427,32 @@ impl ControlSession {
             hit_target_stable: element.as_ref().is_none_or(|now| now.enabled),
             occlusion_clear: true,
         };
-        let points = classify::points(event);
+        let points = layout::points(event);
         let typed = matches!(event, InputEvent::Type { .. });
         let port = self.desktop.port.clone();
         let guard = self.desktop.guard.clone();
         let process = front.process.clone();
         let element_id = element.as_ref().map(|e| e.id.clone());
-        let (host, topmost, sink) = blocking(move || {
+        let press = matches!(
+            event,
+            InputEvent::Click { .. } | InputEvent::AxAction { .. }
+        );
+        let (host, topmost, sink, name) = blocking(move || {
             guard.ensure()?;
             let sink = match (typed, &element_id) {
                 (true, Some(id)) => Some(port.text_sink(id)?),
                 _ => None,
             };
-            Ok((port.host_class(&process), port.windows_at(&points)?, sink))
+            let name = match (press, &element_id) {
+                (true, Some(id)) => port.control_name(&process, id)?,
+                _ => ControlName::default(),
+            };
+            Ok((
+                port.host_class(&process),
+                port.windows_at(&points)?,
+                sink,
+                name,
+            ))
         })
         .await?;
         let action = classify::prepare(
@@ -404,6 +463,12 @@ impl ControlSession {
             &step.source,
             element.as_ref().is_some_and(|e| e.secure),
         );
+        let role = element.as_ref().map_or("", |e| e.role.as_str());
+        let action = self.review(action, &front.app, role, &name);
+        let action = match step.source {
+            DataSource::UserDirect => action,
+            _ => lock(&self.screen).trace(action, ""),
+        };
         let now = (self.clock)();
         let grounding = Grounding {
             candidates,
@@ -428,7 +493,7 @@ impl ControlSession {
                 && !self.desktop.guard.ledger().needs_review(),
             a4_confirmed: confirmed,
         };
-        Ok(Look {
+        Ok(Target {
             front,
             display: snapshot.display,
             title: snapshot.window_title,
@@ -438,9 +503,32 @@ impl ControlSession {
         })
     }
 
+    /// Replaces the effect of a press by what the reviewed tables say. Only a
+    /// control whose role proves that it changes nothing else may be missing
+    /// there without needing a person.
+    fn review(
+        &self,
+        action: PreparedAction,
+        app: &str,
+        role: &str,
+        name: &ControlName,
+    ) -> PreparedAction {
+        let key = ElementKey {
+            bundle_id: app,
+            version: &name.version,
+            role,
+            id: name.id.as_deref(),
+        };
+        let listed = self.desktop.guardrails.effect_of(&key) != ActionEffect::UnknownEffect;
+        if !listed && matches!(action.evidence, EffectEvidence::AccessibilityRole { .. }) {
+            return action;
+        }
+        self.desktop.guardrails.judge(action, &key)
+    }
+
     /// The smallest envelope that covers this action and everything the
     /// running lease already allowed.
-    fn proposal(state: &State, step: &ControlStep, look: &Look, now: BootMs) -> ActionLease {
+    fn proposal(state: &State, step: &ControlStep, look: &Target, now: BootMs) -> ActionLease {
         let old = state
             .running
             .as_ref()
@@ -505,7 +593,7 @@ impl ControlSession {
         &self,
         state: &mut State,
         step: &ControlStep,
-        look: &Look,
+        look: &Target,
     ) -> Result<(), Refused> {
         let epoch = self.switch.engagements();
         let mut lease = Self::proposal(state, step, look, (self.clock)());
@@ -566,7 +654,7 @@ impl ControlSession {
         &self,
         state: &State,
         step: &ControlStep,
-        look: &Look,
+        look: &Target,
     ) -> Result<[u8; 32], Refused> {
         let action_digest = look
             .action
@@ -603,11 +691,15 @@ impl ControlSession {
 
     /// The frame a change is measured against. Only a step that is judged by
     /// the screen alone cannot do without it.
-    async fn before(&self, step: &ControlStep, look: &Look) -> Result<Option<Burst<'_>>, Refused> {
+    async fn before(
+        &self,
+        step: &ControlStep,
+        look: &Target,
+    ) -> Result<Option<Burst<'_>>, Refused> {
         let region = region_of(
             &step.step.post,
             look.element_frame,
-            &classify::points(&step.step.event),
+            &layout::points(&step.step.event),
             look.display.logical,
         );
         let burst = match region {
@@ -623,7 +715,11 @@ impl ControlSession {
         Ok(burst)
     }
 
-    fn permit(&self, state: &mut State, look: Look) -> Result<(ActuationPermit, Look), Refused> {
+    fn permit(
+        &self,
+        state: &mut State,
+        look: Target,
+    ) -> Result<(ActuationPermit, Target), Refused> {
         let now = (self.clock)();
         if look.action.grade() == ActionGrade::A5 {
             return Err(Refused::Blocked(
@@ -721,10 +817,14 @@ impl ControlSession {
         &self,
         state: &mut State,
         permit: ActuationPermit,
-        look: &Look,
-        policy_epoch: u64,
+        look: &Target,
+        step: &ControlStep,
         epoch: u64,
     ) -> Result<(), Refused> {
+        let (signal, bound) = self
+            .arrangement
+            .bind(&step.step.event, step.layout)
+            .map_err(Refused::Blocked)?;
         let port = self.desktop.port.clone();
         let front = blocking(move || port.front()).await?;
         let title = look.title.clone();
@@ -732,7 +832,7 @@ impl ControlSession {
         let live = LiveState {
             now: (self.clock)(),
             surface_generation,
-            policy_epoch,
+            policy_epoch: step.policy_epoch,
         };
         let port = self.desktop.port.clone();
         let guard = self.desktop.guard.clone();
@@ -746,7 +846,7 @@ impl ControlSession {
                 .action()
                 .event
                 .as_ref()
-                .and_then(|event| classify::points(event).first().copied())
+                .and_then(|event| layout::points(event).first().copied())
             {
                 port.cue(PointerCue::Show(at));
             }
@@ -757,13 +857,19 @@ impl ControlSession {
                 switch: &switch,
                 epoch,
             };
+            let mut actuator = LayoutBound::new(&mut actuator, signal, bound);
             dispatch(permit, &live, &mut actuator)
         })
         .await
         .map_err(|error| HarnessError::internal(format!("input task failed: {error}")))?;
         done.map(|_| ()).map_err(|refusal| {
             Refused::Blocked(match refusal {
-                DispatchRefusal::Actuator(error) => format!("injection failed: {error}"),
+                DispatchRefusal::Actuator(LayoutError::Actuator(error)) => {
+                    format!("injection failed: {error}")
+                }
+                DispatchRefusal::Actuator(LayoutError::Refused(refusal)) => {
+                    arrangement::text(refusal)
+                }
                 DispatchRefusal::Expired => "denied: the permit expired".into(),
                 DispatchRefusal::SurfaceChanged => "denied: the window changed".into(),
                 DispatchRefusal::PolicyChanged => "denied: the policy changed".into(),
@@ -836,7 +942,7 @@ impl ControlSession {
             burst,
         } = self.authorize(state, step).await.map_err(text)?;
         app.clone_from(&look.front.app);
-        self.act(state, permit, &look, step.policy_epoch, epoch)
+        self.act(state, permit, &look, step, epoch)
             .await
             .map_err(text)?;
         let clock = self.clock.clone();

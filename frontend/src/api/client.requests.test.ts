@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { canvasBoards } from "./canvas";
 import { latticeApi } from "./client";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -36,6 +37,14 @@ describe("what the client sends", () => {
     const calls = recordFetch(() => jsonResponse({ nodes: [], edges: [] }));
     await latticeApi.graph();
     expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ layout: "precomputed", dim: "3d", limit: "500" });
+  });
+
+  it("saves a canvas with PUT", async () => {
+    const calls = recordFetch(() => jsonResponse({ version: 2 }));
+    const write = { name: "Canvas", base_version: 1, content: "{}" };
+    expect(await canvasBoards.save(write)).toEqual({ version: 2 });
+    expect(calls[0]).toMatchObject({ method: "PUT", body: write });
+    expect(calls[0]!.url.pathname).toBe("/canvas/boards/main");
   });
 
   it("percent-encodes an id that would otherwise change the path", async () => {

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::consent::ConsentRequest;
 use crate::held::{Gesture, HeldInputLedger, HoldError};
+use crate::layout::{DisplaySnapshot, LayoutSignal};
 use crate::lease::ActionLease;
 use crate::physical::InputOrigin;
 use crate::sink::HostClass;
@@ -28,6 +29,14 @@ pub struct TextSinkFacts {
     pub value_settable: bool,
     pub readback_matches: bool,
     pub submits_while_typing: bool,
+}
+
+/// What a program and one of its controls are called by their makers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ControlName {
+    pub version: String,
+    /// The identifier the program gave the control. Its label is not one.
+    pub id: Option<String>,
 }
 
 /// One question for the person at the machine.
@@ -61,6 +70,23 @@ pub trait DesktopPort: Send + Sync + 'static {
     /// Marker carried by every event this process posts.
     fn marker(&self) -> i64;
     fn front(&self) -> HarnessResult<FrontWindow>;
+    /// Every display as it is now.
+    fn displays(&self) -> HarnessResult<Vec<DisplaySnapshot>>;
+    /// Ends the arrangement with `signal` at every change of the displays, until
+    /// the returned value is dropped. The displays are also read again before
+    /// every event, which is all that a platform without announcements has.
+    fn watch_layout(&self, _signal: LayoutSignal) -> HarnessResult<Box<dyn Any + Send + Sync>> {
+        Ok(Box::new(()))
+    }
+    /// Names a control for the reviewed tables. A control without a name is in
+    /// none of them.
+    fn control_name(
+        &self,
+        _process: &ProcessIdentity,
+        _element_id: &str,
+    ) -> HarnessResult<ControlName> {
+        Ok(ControlName::default())
+    }
     fn windows_at(&self, points: &[LogicalPoint]) -> HarnessResult<Vec<WindowAtPoint>>;
     fn host_class(&self, process: &ProcessIdentity) -> HostClass;
     fn text_sink(&self, element_id: &str) -> HarnessResult<TextSinkFacts>;
