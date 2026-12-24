@@ -115,7 +115,7 @@ bit_set! {
     }
 }
 
-const COMMIT_EFFECTS: EffectSet = EffectSet::EMPTY
+pub(crate) const COMMIT_EFFECTS: EffectSet = EffectSet::EMPTY
     .with(Effect::Send)
     .with(Effect::Pay)
     .with(Effect::Delete)
