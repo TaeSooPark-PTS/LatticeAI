@@ -756,6 +756,17 @@ async fn a_faster_device_embeds_shared_knowledge_and_never_what_stays() {
     two.gateway.stop().await;
 }
 
+/// An address of this machine that counts as another one. No packet is sent to find it.
+fn far_address() -> std::net::IpAddr {
+    if cfg!(windows) {
+        // WHY: only Unix takes the unspecified address for this machine.
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("socket");
+        socket.connect("192.0.2.1:9").expect("a network");
+        return socket.local_addr().expect("address").ip();
+    }
+    std::net::Ipv4Addr::UNSPECIFIED.into()
+}
+
 /// A relay for one pair of devices that keeps a copy of all it carries.
 async fn relay() -> (u16, Arc<Mutex<Vec<u8>>>) {
     let listener = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
@@ -810,7 +821,7 @@ async fn devices_that_cannot_reach_each_other_meet_at_a_relay_that_learns_nothin
         let id = seen["device"]["id"].as_str().unwrap();
         id.to_owned()
     });
-    let url = json!({"url": format!("https://0.0.0.0:{port}")});
+    let url = json!({"url": format!("https://{}:{port}", far_address())});
     let path = format!("/peers/{}/relay", ids[1]);
     let made = one.ok("PUT", &path, url).await;
     assert_eq!(made["config"]["peers"].as_array().unwrap().len(), 2);

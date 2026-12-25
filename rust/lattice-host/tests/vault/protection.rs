@@ -85,7 +85,7 @@ async fn a_data_folder_is_encrypted_locked_opened_and_made_plain_again() {
     assert_eq!(home.files_with(SECRET), Vec::<String>::new());
 
     home.forget_this_device();
-    let locked = home.launch();
+    let mut locked = home.launch();
     let door = locked.door("locked").await;
     assert_eq!(door["recovery"], true);
     let page = locked

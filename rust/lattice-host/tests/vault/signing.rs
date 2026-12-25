@@ -195,7 +195,7 @@ async fn risky_requests_wait_for_the_security_key() {
 
     running.stop().await;
     home.forget_this_device();
-    let locked = home.launch();
+    let mut locked = home.launch();
     let door = locked.door("locked").await;
     assert_eq!(door["passkeys"][0]["id"], json!(key.name()));
     let open = |secret: [u8; 32]| {

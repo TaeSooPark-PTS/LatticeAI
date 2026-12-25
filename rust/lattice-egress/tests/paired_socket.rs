@@ -10,9 +10,11 @@ use std::time::Duration;
 use lattice_egress::credentials::Vault;
 use lattice_egress::permit::{PermitDesk, PolicyChange};
 use lattice_egress::proxy::{
-    ChainJournal, EgressAction, EgressEvent, EgressJournal, JournalError, OutboundProxy,
-    PairedSocket,
+    open_relay, ChainJournal, EgressAction, EgressEvent, EgressJournal, JournalError,
+    OutboundProxy, PairedSocket,
 };
+use lattice_egress::Url;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[derive(Debug, Default)]
 struct Journal {
@@ -153,13 +155,19 @@ async fn a_change_of_policy_closes_the_socket_at_once_and_local_only_opens_none(
     assert!(PairedSocket::open_on(here(), proxy).is_err());
 }
 
-/// The unspecified address counts as another machine and still ends here, but not on Windows.
-#[cfg(unix)]
+/// An address of this machine that counts as another one. No packet is sent to find it.
+fn far_address() -> std::net::IpAddr {
+    if cfg!(windows) {
+        // WHY: only Unix takes the unspecified address for this machine.
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("socket");
+        socket.connect("192.0.2.1:9").expect("a network");
+        return socket.local_addr().expect("address").ip();
+    }
+    std::net::Ipv4Addr::UNSPECIFIED.into()
+}
+
 #[tokio::test]
 async fn a_relay_stream_is_recorded_and_ends_when_permits_are_withdrawn() {
-    use lattice_egress::proxy::open_relay;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
     let (proxy, journal) = rig();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -172,7 +180,7 @@ async fn a_relay_stream_is_recorded_and_ends_when_permits_are_withdrawn() {
         stream.write_all(&got).await.expect("write");
         stream.read(&mut got).await
     });
-    let relay = lattice_egress::Url::parse(&format!("https://0.0.0.0:{port}")).expect("url");
+    let relay = Url::parse(&format!("https://{}:{port}", far_address())).expect("url");
     let mut near = open_relay(&relay, Some(Arc::clone(&proxy)))
         .await
         .expect("stream");

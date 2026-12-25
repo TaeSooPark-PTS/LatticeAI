@@ -28,6 +28,7 @@ pub struct Running {
     pub base: String,
     pub http: lattice_egress::Client,
     discovery: PathBuf,
+    log: PathBuf,
 }
 
 impl Home {
@@ -63,6 +64,8 @@ impl Home {
             // WHY: DPAPI belongs to the signed-in user, so no test could make it forget the key.
             command.env("LATTICEAI_VAULT_KEYSTORE", "software");
         }
+        let log = self.folder.path().join("host.log");
+        let output = std::fs::File::create(&log).unwrap();
         let child = command
             .args(["--no-spawn", "--port", &port.to_string()])
             .args(["--worker-port", &self.worker.port().to_string()])
@@ -72,8 +75,8 @@ impl Home {
             .env("HOME", self.folder.path())
             .env("PATH", path)
             .env_remove("LATTICEAI_LOCAL_TOKEN")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(Stdio::from(output.try_clone().unwrap()))
+            .stderr(Stdio::from(output))
             .kill_on_drop(true)
             .spawn()
             .expect("spawn lattice-host");
@@ -82,12 +85,13 @@ impl Home {
             base: format!("http://127.0.0.1:{port}"),
             http: common::client(),
             discovery,
+            log,
         }
     }
 
     /// Starts the program and waits for the product.
     pub async fn start(&self) -> Running {
-        let running = self.launch();
+        let mut running = self.launch();
         running.product().await;
         running
     }
@@ -123,7 +127,7 @@ impl Home {
 }
 
 impl Running {
-    pub async fn product(&self) {
+    pub async fn product(&mut self) {
         for _ in 0..400 {
             let health = self.http.get(format!("{}/host/health", self.base));
             if health
@@ -135,7 +139,13 @@ impl Running {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("the product never answered on {}", self.base);
+        let said = std::fs::read(&self.log).unwrap_or_default();
+        panic!(
+            "the product never answered on {}, its state is {:?}, and it said:\n{}",
+            self.base,
+            self.child.try_wait(),
+            String::from_utf8_lossy(&said)
+        );
     }
 
     /// Waits until the door says `state`.

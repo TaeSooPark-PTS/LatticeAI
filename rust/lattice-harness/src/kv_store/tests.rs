@@ -49,6 +49,12 @@ impl Place {
     }
 }
 
+/// Windows lets only a program that may write a file change its times.
+fn used_at(path: &Path, time: SystemTime) {
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
 #[test]
 fn a_slot_is_unreadable_on_disk_and_only_opens_under_its_own_key() {
     let place = place(1 << 20);
@@ -93,7 +99,7 @@ fn a_slot_goes_when_it_may_not_be_used_or_is_damaged() {
 
     place.put(&ann, SECRET);
     let old = SystemTime::now() - LIFETIME * 2;
-    fs::File::open(&path).unwrap().set_modified(old).unwrap();
+    used_at(&path, old);
     assert_eq!(place.get(&ann), None);
     assert!(!path.exists());
 }
@@ -140,7 +146,7 @@ fn the_least_recently_used_slots_make_room() {
         place.put(slot, &[7; 1_000]);
         if at < 2 {
             let used = SystemTime::now() - hour * (4 - u32::try_from(at).unwrap());
-            fs::File::open(path).unwrap().set_modified(used).unwrap();
+            used_at(&path, used);
         }
     }
     let left: Vec<_> = all.iter().map(|slot| place.get(slot).is_some()).collect();
