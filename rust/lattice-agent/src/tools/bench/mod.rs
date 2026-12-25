@@ -118,6 +118,9 @@ impl CodeBench {
                 "NODE_OPTIONS".into(),
                 "--preserve-symlinks --preserve-symlinks-main".into(),
             );
+            // WHY: npm hands every script to this program, which no search path leads to here.
+            let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+            env.insert("ComSpec".into(), format!("{system}\\System32\\cmd.exe"));
         }
         for name in ["HOME", "TMPDIR", "TEMP", "TMP", "npm_config_cache"] {
             env.insert(name.into(), home.clone());
