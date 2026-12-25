@@ -17,6 +17,7 @@ use lattice_control_core::guardrail::{ActionEffect, ElementKey, GuardrailPacks};
 use lattice_control_core::held::HeldInputLedger;
 use lattice_control_core::layout::{self, LayoutBound, LayoutError};
 use lattice_control_core::lease::{ActionLease, LeaseBudget, MAX_TARGETS};
+use lattice_control_core::outline::element_digest;
 use lattice_control_core::permit::{
     dispatch, ActuationPermit, Actuator, DispatchRefusal, LiveState,
 };
@@ -27,7 +28,7 @@ use lattice_control_core::port::{
 use lattice_control_core::predicates::{Grounding, Predicate, StabilityEvidence};
 use lattice_control_core::protocol::{
     CaptureQuery, CapturedPicture, ControlObservation, ControlStatus, ControlStep, LeaseView,
-    ObserveQuery, StepOutcome,
+    ObserveQuery, StepOutcome, TextPlace,
 };
 use lattice_control_core::screen::{DataSlot, ScreenSlots};
 use lattice_control_core::sink::TextSinkProof;
@@ -86,28 +87,28 @@ struct Running {
 }
 
 #[derive(Default)]
-struct Surface {
+pub(super) struct Surface {
     generation: u64,
     front: Option<(FrontWindow, String)>,
-    elements: Vec<UiElement>,
+    pub(super) elements: Vec<UiElement>,
 }
 
 #[derive(Default)]
-struct State {
+pub(super) struct State {
     running: Option<Running>,
-    surface: Surface,
+    pub(super) surface: Surface,
     leases: u64,
 }
 
 /// Judges and performs every desktop action of the application.
 pub struct ControlSession {
-    desktop: Desktop,
+    pub(super) desktop: Desktop,
     switch: AtomicKillSwitch,
     clock: BootClock,
-    state: tokio::sync::Mutex<State>,
+    pub(super) state: tokio::sync::Mutex<State>,
     stop: Mutex<Option<StopHandle>>,
     dismissed: AtomicBool,
-    arrangement: Arrangement,
+    pub(super) arrangement: Arrangement,
     /// The text of the last picture that left this process.
     screen: Mutex<ScreenSlots>,
 }
@@ -272,12 +273,12 @@ impl ControlSession {
         }
     }
 
-    async fn front(&self) -> HarnessResult<FrontWindow> {
+    pub(super) async fn front(&self) -> HarnessResult<FrontWindow> {
         let port = self.desktop.port.clone();
         blocking(move || port.front()).await
     }
 
-    async fn inspect(&self) -> HarnessResult<(UiSnapshot, Option<UiElement>)> {
+    pub(super) async fn inspect(&self) -> HarnessResult<(UiSnapshot, Option<UiElement>)> {
         let snapshot = self
             .desktop
             .inspector
@@ -299,7 +300,7 @@ impl ControlSession {
     }
 
     /// Notes what is in front and returns the generation of that surface.
-    fn track(surface: &mut Surface, front: &FrontWindow, title: &str) -> u64 {
+    pub(super) fn track(surface: &mut Surface, front: &FrontWindow, title: &str) -> u64 {
         let same = surface
             .front
             .as_ref()
@@ -372,6 +373,14 @@ impl ControlSession {
                 .map(DataSlot::id)
                 .collect(),
             masked: slots.masks().len(),
+            places: slots
+                .slots()
+                .iter()
+                .map(|slot| TextPlace {
+                    slot: slot.id(),
+                    frame: slot.frame(),
+                })
+                .collect(),
             layout,
         };
         *lock(&self.screen) = slots;
@@ -414,6 +423,7 @@ impl ControlSession {
         let surface_generation = Self::track(&mut state.surface, &front, &snapshot.window_title);
         let (element, candidates) = classify::grounded(event, &snapshot, focused.as_ref());
         let element = element.cloned();
+        super::outline::is_the_chosen_one(step, element.as_ref()).map_err(Refused::Blocked)?;
         let seen_before = element
             .as_ref()
             .and_then(|now| before.iter().find(|old| old.id == now.id));
@@ -476,7 +486,7 @@ impl ControlSession {
             topmost,
             stability,
             text_proof: sink.map(|facts| TextSinkProof {
-                element: classify::element_digest(element.as_ref()),
+                element: element_digest(element.as_ref()),
                 value_settable: facts.value_settable,
                 readback_matches: facts.readback_matches,
                 secure: element.as_ref().is_none_or(|e| e.secure),

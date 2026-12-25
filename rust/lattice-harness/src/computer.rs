@@ -72,7 +72,12 @@ impl ComputerUseDriver {
         }
     }
 
-    async fn run_step(&self, step: &ComputerStep, started: Instant) -> ComputerStepReport {
+    async fn run_step(
+        &self,
+        step: &ComputerStep,
+        element: Option<String>,
+        started: Instant,
+    ) -> ComputerStepReport {
         let stopped = |app: &str| blocked(step, started, app, "kill switch engaged".into());
         if self.kill_switch.engaged() {
             return stopped("");
@@ -130,6 +135,7 @@ impl ComputerUseDriver {
         let judged = ControlStep {
             step: step.clone(),
             expected_app: app.clone(),
+            expected_element: element,
             surface_generation: seen.surface_generation,
             layout: picture
                 .filter(|_| !layout::points(&step.event).is_empty())
@@ -148,8 +154,17 @@ impl ComputerUseDriver {
     }
 
     pub async fn execute_step(&self, step: ComputerStep) -> ComputerStepReport {
+        self.execute_on(step, None).await
+    }
+
+    /// Runs a step that was meant for one element, given by its digest.
+    pub async fn execute_on(
+        &self,
+        step: ComputerStep,
+        element: Option<String>,
+    ) -> ComputerStepReport {
         let started = Instant::now();
-        let report = self.run_step(&step, started).await;
+        let report = self.run_step(&step, element, started).await;
         self.recorder.emit(TrajectoryEvent::ComputerStep {
             report: report.clone(),
         });

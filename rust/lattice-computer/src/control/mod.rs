@@ -11,6 +11,7 @@ pub mod guard;
 pub mod guardrails;
 pub mod isolation;
 pub mod ledger;
+mod outline;
 pub(crate) mod platform;
 pub mod program;
 pub mod serve;

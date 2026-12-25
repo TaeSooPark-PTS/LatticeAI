@@ -11,8 +11,8 @@ use lattice_control_core::protocol::{
     CaptureQuery, CapturedPicture, ControlCall, ControlMessage, ControlObservation, ControlReply,
     ControlStatus, ControlStep, Greeting, Numbered, ObserveQuery, StepOutcome, CONTROL_PROTOCOL,
 };
-use lattice_control_core::{AtomicKillSwitch, ControlPort};
-use lattice_harness_api::computer::KillSwitch;
+use lattice_control_core::{AtomicKillSwitch, ControlPort, ScreenOutline};
+use lattice_harness_api::computer::{KillSwitch, LogicalPoint};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use lattice_ipc_proto::{read_frame, write_frame};
 use lattice_sys::backoff::Restarts;
@@ -325,6 +325,27 @@ impl ControlPort for ControlClient {
         Box::pin(async move {
             match self.call(ControlCall::Capture(query), LOOK_LIMIT).await? {
                 ControlReply::Captured(picture) => Ok(*picture),
+                _ => Err(unexpected()),
+            }
+        })
+    }
+
+    fn outline<'a>(&'a self) -> BoxFuture<'a, HarnessResult<ScreenOutline>> {
+        Box::pin(async move {
+            match self.call(ControlCall::Outline, LOOK_LIMIT).await? {
+                ControlReply::Outlined(outline) => Ok(*outline),
+                _ => Err(unexpected()),
+            }
+        })
+    }
+
+    fn point_out<'a>(&'a self, places: Vec<LogicalPoint>) -> BoxFuture<'a, HarnessResult<()>> {
+        Box::pin(async move {
+            match self
+                .call(ControlCall::PointOut { places }, LOOK_LIMIT)
+                .await?
+            {
+                ControlReply::Done => Ok(()),
                 _ => Err(unexpected()),
             }
         })
