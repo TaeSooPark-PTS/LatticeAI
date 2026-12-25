@@ -381,7 +381,11 @@ impl DesktopBackend {
         &self,
         listener: tokio::net::TcpListener,
     ) -> Result<Option<tokio::net::TcpListener>, String> {
-        let hook = self.on_wait.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let hook = self
+            .on_wait
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         let mut leaving = self.leaving.subscribe();
         let (listener, passed) = gate::pass_from_env(
             listener,

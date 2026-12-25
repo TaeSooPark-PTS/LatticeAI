@@ -1,6 +1,7 @@
 mod cli;
 
 fn main() -> std::process::ExitCode {
+    let _ = lattice_sys::return_large_allocations();
     let plan = lattice_base::resource::CpuGovernor::process().plan();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(plan.interactive_workers.max(1))

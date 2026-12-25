@@ -37,6 +37,28 @@ pub fn trim_allocator_memory() -> bool {
     false
 }
 
+/// Keeps glibc from holding on to the memory of work that has ended. Call it before any thread starts.
+///
+/// Left alone, glibc raises its limit for handing a block straight back each time a large block is
+/// freed, up to 32 MiB, and gives eight pools to every core. Each pool then keeps the large buffers
+/// of the last backup that ran on it, and `malloc_trim` cannot reach the end of a pool. Other
+/// platforms return large blocks by themselves, so there this does nothing and answers `false`.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn return_large_allocations() -> bool {
+    const LARGEST_POOLED_BYTES: libc::c_int = 1024 * 1024;
+    const MOST_POOLS: libc::c_int = 4;
+    // SAFETY: `mallopt` takes two plain values and only changes settings of the allocator.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, LARGEST_POOLED_BYTES) == 1
+            && libc::mallopt(libc::M_ARENA_MAX, MOST_POOLS) == 1
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn return_large_allocations() -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

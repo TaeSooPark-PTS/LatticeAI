@@ -57,6 +57,8 @@ pub struct CheckpointReport {
     pub kind: Checkpoint,
     /// False when a reader or writer kept part of the log in use.
     pub complete: bool,
+    /// Pages that were left to copy while writers had to wait.
+    pub pages_behind_writers: u64,
     pub log_bytes_before: u64,
     pub log_bytes_after: u64,
 }
@@ -65,6 +67,13 @@ fn log_path(database: &Path) -> PathBuf {
     let mut name = database.as_os_str().to_owned();
     name.push("-wal");
     PathBuf::from(name)
+}
+
+fn run_checkpoint(conn: &rusqlite::Connection, mode: &str) -> Result<(i64, i64, i64), CoreError> {
+    let row = conn.query_row(&format!("PRAGMA wal_checkpoint({mode})"), [], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?;
+    Ok(row)
 }
 
 impl Store {
@@ -134,22 +143,25 @@ impl Store {
     }
 
     /// Checkpoints on a connection of its own, so no pool slot is held.
+    ///
+    /// A truncating checkpoint holds the write lock for as long as it copies. On a busy disk that
+    /// can outlast the time a writer waits, so the log is copied without the lock first and only
+    /// what arrived meanwhile is copied with it.
     pub fn checkpoint(&self, kind: Checkpoint) -> Result<CheckpointReport, CoreError> {
         let _guard = self.maintenance.read().map_err(|_| super::poisoned())?;
         let log_bytes_before = self.log_bytes();
         let conn = open_read_write(self.path())?;
         conn.busy_timeout(CHECKPOINT_WAIT)?;
-        let mode = match kind {
-            Checkpoint::Passive => "PASSIVE",
-            Checkpoint::Truncate => "TRUNCATE",
-        };
-        let (busy, frames, copied): (i64, i64, i64) =
-            conn.query_row(&format!("PRAGMA wal_checkpoint({mode})"), [], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })?;
+        let (mut busy, mut frames, mut copied) = run_checkpoint(&conn, "PASSIVE")?;
+        let mut pages_behind_writers = 0;
+        if kind == Checkpoint::Truncate {
+            pages_behind_writers = u64::try_from(frames.saturating_sub(copied)).unwrap_or(0);
+            (busy, frames, copied) = run_checkpoint(&conn, "TRUNCATE")?;
+        }
         Ok(CheckpointReport {
             kind,
             complete: busy == 0 && frames == copied,
+            pages_behind_writers,
             log_bytes_before,
             log_bytes_after: self.log_bytes(),
         })
@@ -246,6 +258,7 @@ mod tests {
         let started = std::time::Instant::now();
         let report = store.checkpoint(Checkpoint::Truncate).unwrap();
         assert!(!report.complete);
+        assert!(report.pages_behind_writers > 0);
         assert!(started.elapsed() < Duration::from_secs(2));
         reader.execute_batch("COMMIT").unwrap();
         assert!(store.checkpoint(Checkpoint::Truncate).unwrap().complete);
@@ -267,6 +280,10 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(report.log_bytes_after, 0);
+        assert_eq!(
+            report.pages_behind_writers, 0,
+            "a full log must be copied before writers have to wait"
+        );
     }
 
     #[test]

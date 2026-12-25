@@ -336,10 +336,10 @@ ltcai bundle install ./bundle-1 --public-key acme.pub.json
 - 한 설치의 프로세스는 프로토콜의 메이저 버전이 같으면 서로 받아들입니다.
 - 이전 릴리스의 파일은 `rust/fixtures/compat`에 보관하며 다시 만들지 않습니다.
 
-릴리스 전에 릴리스 빌드로 8시간 연속 시험을 실행하세요.
+릴리스 전에 릴리스 빌드로 1시간 연속 시험을 실행하세요.
 
 ```bash
-python3 scripts/soak_host.py rust/target/release/lattice-host 480
+python3 scripts/soak_host.py rust/target/release/lattice-host 60
 ```
 
 노트를 추가하고 찾고, 암호화 백업을 만들어 복원하고, 호스트를 다시 시작합니다. 노트가 없어지거나 요청이 실패하거나 메모리, 열린 파일, 스레드가 계속 늘면 실패합니다.

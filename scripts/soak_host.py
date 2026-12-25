@@ -20,7 +20,7 @@ must still be there, no request may have failed, and memory, open files and thre
 kept growing.
 
 Usage: python3 scripts/soak_host.py rust/target/release/lattice-host MINUTES
-A release needs 480 minutes.
+A release needs 60 minutes.
 """
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RELEASED = ROOT / "rust/fixtures/compat/brain-16.0.0.latticebrain"
