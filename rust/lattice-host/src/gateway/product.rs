@@ -87,6 +87,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("host::metrics", super::metrics::MOUNTED),
         ("host::packs", super::packs::MOUNTED),
         ("host::devices", super::devices::MOUNTED),
+        ("host::observation", super::observation::MOUNTED),
         ("host::speech", super::speech::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
@@ -540,6 +541,12 @@ fn knowledge_router_with_files(
             Arc::clone(&retrieval),
             Arc::clone(&state.devices),
         )))
+        .merge(super::observation::router(
+            super::observation::ObservationState {
+                auth: auth(),
+                observation: Arc::clone(&state.observation),
+            },
+        ))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,

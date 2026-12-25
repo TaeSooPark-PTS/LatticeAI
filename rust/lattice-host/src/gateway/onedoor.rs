@@ -45,6 +45,7 @@ pub struct OneDoorState {
     pub governance: GovernanceState,
     pub workflow_designer: WorkflowDesignerState,
     pub devices: Arc<super::devices::Devices>,
+    pub observation: Arc<super::observation::Observation>,
     pub hooks: HooksStore,
     pub loop_config: LoopConfig,
     pub pointer: Arc<NativePointer>,
@@ -225,6 +226,27 @@ impl OneDoorState {
             models: text_models.clone(),
             designer: workflow_designer.clone(),
         }));
+        let observation = {
+            let switch = pointer.kill_switch().clone();
+            let eyes = switch.clone();
+            Arc::new(super::observation::Observation::new(
+                super::observation::Parts {
+                    data_dir: data_dir.clone(),
+                    policy: lattice_auth::governance::policy::DefaultPolicyEngine::new(
+                        crate::worker_gateway::settings::HarnessSettings::new(
+                            &data_dir, agent_root,
+                        )
+                        .policy_config(),
+                    ),
+                    switch,
+                    // WHY: the pointer traces copied text to its own last look, which this must not replace.
+                    eyes: Box::new(move || {
+                        crate::worker_gateway::pointer::control_client(eyes.clone())
+                    }),
+                    clipboard: lattice_computer::clipboard::system(),
+                },
+            ))
+        };
         let native_runtime = Arc::new(super::runtime_api::NativeRuntime::new(
             Arc::clone(&auth),
             data_dir.clone(),
@@ -254,6 +276,7 @@ impl OneDoorState {
             governance,
             workflow_designer,
             devices,
+            observation,
             hooks,
             loop_config,
             pointer,

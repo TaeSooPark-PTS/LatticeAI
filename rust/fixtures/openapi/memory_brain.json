@@ -1269,6 +1269,310 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MemoryReviewItem": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "staged_ms": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tier",
+          "text",
+          "replaces",
+          "reason",
+          "staged_ms"
+        ],
+        "title": "MemoryReviewItem",
+        "type": "object"
+      },
+      "MemoryReviewList": {
+        "properties": {
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryReviewItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reviews"
+        ],
+        "title": "MemoryReviewList",
+        "type": "object"
+      },
+      "ObservationChange": {
+        "additionalProperties": false,
+        "properties": {
+          "browser": {
+            "type": "boolean"
+          },
+          "clipboard": {
+            "type": "boolean"
+          },
+          "consolidate": {
+            "type": "boolean"
+          },
+          "excluded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hours": {
+            "type": "integer"
+          },
+          "screen": {
+            "type": "boolean"
+          },
+          "terminal": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "title": "ObservationChange",
+        "type": "object"
+      },
+      "ObservationCommand": {
+        "properties": {
+          "command": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "title": "ObservationCommand",
+        "type": "object"
+      },
+      "ObservationDeleted": {
+        "properties": {
+          "deleted": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "ObservationDeleted",
+        "type": "object"
+      },
+      "ObservationItem": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "expires_ms": {
+            "type": "integer"
+          },
+          "first_ms": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "fact",
+              "preference",
+              "text"
+            ],
+            "type": "string"
+          },
+          "last_ms": {
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "screen",
+              "clipboard",
+              "terminal",
+              "browser"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "app",
+          "text",
+          "times",
+          "first_ms",
+          "last_ms",
+          "expires_ms"
+        ],
+        "title": "ObservationItem",
+        "type": "object"
+      },
+      "ObservationItems": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ObservationItems",
+        "type": "object"
+      },
+      "ObservationOutcome": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "kept",
+              "dropped",
+              "off",
+              "excluded",
+              "nothing",
+              "moved",
+              "stopped",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "ObservationOutcome",
+        "type": "object"
+      },
+      "ObservationOverview": {
+        "properties": {
+          "accessibility": {
+            "enum": [
+              "granted",
+              "not_granted",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "clipboard": {
+            "enum": [
+              "ready",
+              "blocked",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "last": {
+            "additionalProperties": {
+              "enum": [
+                "kept",
+                "dropped",
+                "off",
+                "excluded",
+                "nothing",
+                "moved",
+                "stopped",
+                "unavailable"
+              ],
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "screen_recording": {
+            "enum": [
+              "granted",
+              "not_granted",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ObservationSettings"
+          }
+        },
+        "required": [
+          "settings",
+          "counts",
+          "last",
+          "clipboard",
+          "accessibility",
+          "screen_recording"
+        ],
+        "title": "ObservationOverview",
+        "type": "object"
+      },
+      "ObservationSettings": {
+        "properties": {
+          "browser": {
+            "type": "boolean"
+          },
+          "clipboard": {
+            "type": "boolean"
+          },
+          "consolidate": {
+            "type": "boolean"
+          },
+          "excluded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hours": {
+            "type": "integer"
+          },
+          "screen": {
+            "type": "boolean"
+          },
+          "terminal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "screen",
+          "clipboard",
+          "terminal",
+          "browser",
+          "hours",
+          "excluded",
+          "consolidate"
+        ],
+        "title": "ObservationSettings",
+        "type": "object"
+      },
       "PruneRequest": {
         "properties": {
           "ids": {
@@ -2022,7 +2326,7 @@
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 79,
+  "operation_count": 89,
   "operation_order": [
     "GET /api/brain/clusters",
     "GET /api/brain/communities",
@@ -2102,9 +2406,19 @@
     "GET /api/brain/whatif/branches/{scenario_id}",
     "POST /api/brain/entities/reject",
     "POST /api/brain/entities/reject/withdraw",
-    "POST /api/brain/as-of/ask"
+    "POST /api/brain/as-of/ask",
+    "GET /api/observation",
+    "PUT /api/observation/settings",
+    "GET /api/observation/items",
+    "DELETE /api/observation/items",
+    "DELETE /api/observation/items/{item_id}",
+    "POST /api/observation/terminal",
+    "GET /api/memory-reviews",
+    "POST /api/memory-reviews/consolidate",
+    "POST /api/memory-reviews/{memory_id}/approve",
+    "POST /api/memory-reviews/{memory_id}/reject"
   ],
-  "path_count": 73,
+  "path_count": 82,
   "path_order": [
     "/api/brain/clusters",
     "/api/brain/communities",
@@ -2178,7 +2492,16 @@
     "/api/brain/whatif/branches/{scenario_id}",
     "/api/brain/entities/reject",
     "/api/brain/entities/reject/withdraw",
-    "/api/brain/as-of/ask"
+    "/api/brain/as-of/ask",
+    "/api/observation",
+    "/api/observation/settings",
+    "/api/observation/items",
+    "/api/observation/items/{item_id}",
+    "/api/observation/terminal",
+    "/api/memory-reviews",
+    "/api/memory-reviews/consolidate",
+    "/api/memory-reviews/{memory_id}/approve",
+    "/api/memory-reviews/{memory_id}/reject"
   ],
   "paths": {
     "/api/brain/as-of/ask": {
@@ -4135,6 +4458,124 @@
         "summary": "Evidence Actions"
       }
     },
+    "/api/memory-reviews": {
+      "get": {
+        "description": "List the memories that wait for a decision.",
+        "operationId": "api_memory_reviews_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryReviewList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the memories that wait for a decision"
+      }
+    },
+    "/api/memory-reviews/consolidate": {
+      "post": {
+        "description": "Go over the memory now and propose what repeated itself.",
+        "operationId": "api_memory_reviews_consolidate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryReviewList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Go over the memory now and propose what repeated itself"
+      }
+    },
+    "/api/memory-reviews/{memory_id}/approve": {
+      "post": {
+        "description": "Approve a waiting memory.",
+        "operationId": "api_memory_reviews_memory_id_approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "title": "memory_id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryReviewList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve a waiting memory"
+      }
+    },
+    "/api/memory-reviews/{memory_id}/reject": {
+      "post": {
+        "description": "Reject a waiting memory for good.",
+        "operationId": "api_memory_reviews_memory_id_reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "memory_id",
+            "required": true,
+            "schema": {
+              "title": "memory_id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryReviewList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject a waiting memory for good"
+      }
+    },
     "/api/memory/brain-brief": {
       "get": {
         "operationId": "brain_brief_api_memory_brain_brief_get",
@@ -4650,6 +5091,239 @@
         "summary": "Memory Tiers"
       }
     },
+    "/api/observation": {
+      "get": {
+        "description": "Tell what this device may notice and how much it keeps.",
+        "operationId": "api_observation_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Tell what this device may notice and how much it keeps"
+      }
+    },
+    "/api/observation/items": {
+      "delete": {
+        "description": "Delete the noticed texts of one source or of all.",
+        "operationId": "api_observation_items_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "enum": [
+                "screen",
+                "clipboard",
+                "terminal",
+                "browser"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete the noticed texts of one source or of all"
+      },
+      "get": {
+        "description": "Find texts that were noticed within a day.",
+        "operationId": "api_observation_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "enum": [
+                "screen",
+                "clipboard",
+                "terminal",
+                "browser"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationItems"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find texts that were noticed within a day"
+      }
+    },
+    "/api/observation/items/{item_id}": {
+      "delete": {
+        "description": "Delete one noticed text.",
+        "operationId": "api_observation_items_item_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "item_id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete one noticed text"
+      }
+    },
+    "/api/observation/settings": {
+      "put": {
+        "description": "Turn sources on or off and choose how long texts stay.",
+        "operationId": "api_observation_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn sources on or off and choose how long texts stay"
+      }
+    },
+    "/api/observation/terminal": {
+      "post": {
+        "description": "Take a command that the shell of the person reported.",
+        "operationId": "api_observation_terminal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take a command that the shell of the person reported"
+      }
+    },
     "/garden": {
       "post": {
         "description": "Raw \ub370\uc774\ud130\ub97c P-Reinforce \uad6c\uc870\ub85c \uc790\ub3d9 \ubd84\ub958\u00b7\uc800\uc7a5",
@@ -4705,7 +5379,7 @@
       }
     }
   },
-  "schema_count": 67,
+  "schema_count": 77,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",

@@ -15,7 +15,7 @@ lattice-host — Lattice AI supervisor + loopback gateway
 
 USAGE:
     lattice-host [serve] [OPTIONS]
-    lattice-host <doctor|search|chat|ingest|models|index|backup|mcp-stdio> --help
+    lattice-host <doctor|search|chat|ingest|models|index|backup|mcp-stdio|stream> --help
 
 OPTIONS:
     --bind <ADDR>          Bind IP address (default: LATTICEAI_BIND, then 127.0.0.1;

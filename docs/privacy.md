@@ -25,7 +25,24 @@ All data is stored exclusively on the user's local machine.
 | Ingestion provenance | `~/.ltcai/knowledge_graph.sqlite` (`ingestion_provenance`) | Source, timestamp, and processing metadata per node — never sent externally |
 | Graph exports / backups | `~/.ltcai/workspace_exports/` | Local export/backup files created by the user (no cloud dependency) |
 | Knowledge Garden | `~/.ltcai-brain/` | P-Reinforce classification store |
+| Texts noticed within a day (off by default) | `~/.ltcai/perception.sqlite` | Lines of the front window, copied text, terminal commands and browser titles, each only after an administrator turned it on. Deleted after 24 hours at most, never backed up, never part of the graph |
 | Configuration | `~/.ltcai/config.json` | Model settings; API keys stored via OS keyring |
+
+### Texts noticed within a day
+
+The source is chosen in **Settings → Remember for a day**. Before anything is
+stored, a text is dropped as a whole when it contains a password, key, token,
+card or resident number, or a word such as "password". Copies that a password
+manager marks as private are not read, and neither is a copy made while a
+password manager, a bank or an excluded app was in front. Addresses lose
+everything after `?` or `#`. A password made only of lowercase letters cannot be
+told from a word: exclude the app it comes from.
+
+Expired texts are deleted every 30 seconds while the app runs, and at the next
+start otherwise. The file keeps no deleted text. A line that comes back on the
+screen three separate times within the day is copied to the memory reviews in
+`harness_memory.sqlite`, where it stays until a person decides, and which is
+part of backups.
 
 ## Data Not Collected
 

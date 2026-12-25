@@ -8,6 +8,7 @@ pub mod host_guard;
 pub mod isolation;
 pub mod metrics;
 pub mod mounts;
+pub mod observation;
 pub mod onedoor;
 pub mod packs;
 pub mod posture;
@@ -589,6 +590,20 @@ where
             Arc::clone(&product.devices).run(),
         )
     });
+    let noticing = state.product.as_ref().map(|product| {
+        [
+            lattice_base::resource::tasks::spawn_service(
+                "host.observation",
+                lattice_base::resource::WorkClass::Background,
+                Arc::clone(&product.observation).run(),
+            ),
+            lattice_base::resource::tasks::spawn_service(
+                "host.memory_consolidation",
+                lattice_base::resource::WorkClass::Maintenance,
+                Arc::clone(&product.observation).consolidate_when_idle(),
+            ),
+        ]
+    });
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
@@ -603,6 +618,11 @@ where
         devices.abort();
         // WHY: an aborted task ends with an error by design, and the ports are free after it.
         let _ = devices.await;
+    }
+    for task in noticing.into_iter().flatten() {
+        task.abort();
+        // WHY: an aborted task ends with an error by design.
+        let _ = task.await;
     }
     upkeep.stop().await;
     if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {

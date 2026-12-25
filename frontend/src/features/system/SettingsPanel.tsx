@@ -3,6 +3,7 @@ import { CheckCircle2, Sparkles } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { NetworkBoundaryPanel } from "@/components/NetworkBoundaryPanel";
 import { DevicesCard } from "@/features/devices/DevicesCard";
+import { ObservationCard } from "@/features/observation/ObservationCard";
 import { PermissionModePanel } from "@/components/PermissionModePanel";
 import { ActionButton, DataPanel, OperationResult, StructuredView } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -82,6 +83,7 @@ export function SettingsPanel() {
       <PermissionModePanel />
       <NetworkBoundaryPanel />
       <DevicesCard />
+      <ObservationCard />
       <DataPanel title={mode === "basic" ? t(language, "system.panel.brainStatus") : t(language, "system.panel.serverHealth")} result={health.data}>
         {(data) => <HealthView data={data as Record<string, unknown>} />}
       </DataPanel>

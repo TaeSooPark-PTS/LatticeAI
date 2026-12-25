@@ -8,6 +8,7 @@ mod models;
 mod open;
 mod search;
 mod serve;
+mod stream;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -309,6 +310,7 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
             &["--restore-upgrade"],
         ),
         "mcp-stdio" => ("mcp-stdio", &[], &[]),
+        "stream" => (stream::USAGE, &[], &[]),
         _ => {
             eprintln!("lattice-host: unknown subcommand '{command}'");
             return ExitCode::from(2);
@@ -347,6 +349,7 @@ async fn dispatch(command: &str, args: Result<Args>) -> Result {
         "backup" => backup::run(&gateway, &args).await,
         "doctor" => doctor::run(&gateway, &args).await,
         "mcp-stdio" => mcp_stdio::run(&gateway, &args).await,
+        "stream" => stream::run(&gateway, &args).await,
         _ => unreachable!(),
     }
 }
