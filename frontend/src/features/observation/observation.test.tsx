@@ -10,7 +10,7 @@ import ObservationPanel from "./ObservationPanel";
 const { renderPage } = page;
 const ok = (data: unknown) => page.ok(data) as never;
 const fail = (text: string, data: unknown, status?: number) => page.fail(text, data, status) as never;
-const off = { screen: false, clipboard: false, terminal: false, browser: false, hours: 24, excluded: ["Bank"], consolidate: true };
+const off = { screen: false, clipboard: false, terminal: false, browser: false, chat: false, hours: 24, excluded: ["Bank"], consolidate: true };
 const overview = (change: Partial<ObservationOverview> = {}): ObservationOverview => ({
   settings: off, counts: {}, last: {}, clipboard: "ready", accessibility: "granted", screen_recording: "granted", ...change,
 });
@@ -47,12 +47,19 @@ describe("what this device notices", () => {
 
   it("starts with every source off and turns on only the one that is chosen", async () => {
     await show(overview());
-    for (const name of ["Screen", "Copied text", "Terminal commands", "Browser titles"]) {
+    for (const name of ["Screen", "Copied text", "Terminal commands", "Browser", "Use in chat"]) {
       expect((screen.getByRole("checkbox", { name }) as HTMLInputElement).checked).toBe(false);
     }
     expect(screen.queryByText(/ltcai stream hook/)).toBeNull();
     await tick("Copied text");
     expect(change).toHaveBeenCalledWith({ clipboard: true });
+  });
+
+  it("lets the chat use what was kept only after that is chosen, and tells what stays", async () => {
+    await show(overview());
+    expect(screen.getByText(/Answers stay in the conversation/)).toBeTruthy();
+    await tick("Use in chat");
+    expect(change).toHaveBeenCalledWith({ chat: true });
   });
 
   it("tells what is missing and what happened last", async () => {
@@ -91,7 +98,7 @@ describe("what this device notices", () => {
     const forget = vi.spyOn(observationApi, "forget").mockResolvedValue(ok({ deleted: 1 }));
     const clear = vi.spyOn(observationApi, "clear").mockResolvedValue(ok({ deleted: 2 }));
     await show(overview());
-    expect(await screen.findByText(/Browser titles · Safari · Deleted at/)).toBeTruthy();
+    expect(await screen.findByText(/Browser · Safari · Deleted at/)).toBeTruthy();
     await settle(async () => { fireEvent.change(screen.getByRole("searchbox"), { target: { value: " 보고서 " } }); });
     expect(items).toHaveBeenLastCalledWith("보고서");
     await press("Delete “ls 보고서”");

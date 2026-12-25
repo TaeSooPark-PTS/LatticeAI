@@ -483,6 +483,11 @@ impl ModelRuntime {
         model.answers_here().then_some(key)
     }
 
+    /// Whether `model_id` is loaded and answers without leaving this device.
+    pub fn is_on_this_device(&self, model_id: &str) -> bool {
+        matches!(self.registry.resolve(Some(model_id)), Ok(Some((_, model))) if model.answers_here())
+    }
+
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
         let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));

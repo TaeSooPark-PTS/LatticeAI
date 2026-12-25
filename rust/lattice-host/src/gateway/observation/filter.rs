@@ -253,6 +253,13 @@ pub fn described_lines(said: &str) -> (Vec<String>, usize) {
     (shown, commands)
 }
 
+/// Whether a text seems to give orders to an assistant.
+pub fn addresses_an_assistant(text: &str) -> bool {
+    let slots = ScreenSlots::scan(&regions(text));
+    let found = slots.slots().iter().any(|slot| slot.is_instruction_like());
+    found
+}
+
 /// What a line seems to say, when it may be worth remembering.
 pub fn candidate(line: &str) -> Option<Kind> {
     let line = line.trim();

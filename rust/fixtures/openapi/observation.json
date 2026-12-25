@@ -74,6 +74,9 @@
           "browser": {
             "type": "boolean"
           },
+          "chat": {
+            "type": "boolean"
+          },
           "clipboard": {
             "type": "boolean"
           },
@@ -279,9 +282,66 @@
         "title": "ObservationOverview",
         "type": "object"
       },
+      "ObservationPage": {
+        "additionalProperties": false,
+        "properties": {
+          "browser": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "browser",
+          "url",
+          "title",
+          "text"
+        ],
+        "title": "ObservationPage",
+        "type": "object"
+      },
+      "ObservationPageKept": {
+        "properties": {
+          "kept": {
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "kept",
+              "dropped",
+              "off",
+              "excluded",
+              "nothing",
+              "moved",
+              "stopped",
+              "unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "kept"
+        ],
+        "title": "ObservationPageKept",
+        "type": "object"
+      },
       "ObservationSettings": {
         "properties": {
           "browser": {
+            "type": "boolean"
+          },
+          "chat": {
             "type": "boolean"
           },
           "clipboard": {
@@ -311,6 +371,7 @@
           "clipboard",
           "terminal",
           "browser",
+          "chat",
           "hours",
           "excluded",
           "consolidate"
@@ -363,7 +424,7 @@
   "family": "observation",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 10,
+  "operation_count": 11,
   "operation_order": [
     "GET /api/observation",
     "PUT /api/observation/settings",
@@ -371,18 +432,20 @@
     "DELETE /api/observation/items",
     "DELETE /api/observation/items/{item_id}",
     "POST /api/observation/terminal",
+    "POST /api/observation/browser",
     "GET /api/memory-reviews",
     "POST /api/memory-reviews/consolidate",
     "POST /api/memory-reviews/{memory_id}/approve",
     "POST /api/memory-reviews/{memory_id}/reject"
   ],
-  "path_count": 9,
+  "path_count": 10,
   "path_order": [
     "/api/observation",
     "/api/observation/settings",
     "/api/observation/items",
     "/api/observation/items/{item_id}",
     "/api/observation/terminal",
+    "/api/observation/browser",
     "/api/memory-reviews",
     "/api/memory-reviews/consolidate",
     "/api/memory-reviews/{memory_id}/approve",
@@ -524,6 +587,45 @@
           }
         },
         "summary": "Tell what this device may notice and how much it keeps"
+      }
+    },
+    "/api/observation/browser": {
+      "post": {
+        "description": "Take the text of an open page from the extension of a browser.",
+        "operationId": "api_observation_browser_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationPageKept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take the text of an open page from the extension of a browser"
       }
     },
     "/api/observation/items": {
@@ -741,7 +843,7 @@
       }
     }
   },
-  "schema_count": 12,
+  "schema_count": 14,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "What this device noticed within a day, and memories that wait for a decision.",

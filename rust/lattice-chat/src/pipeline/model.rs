@@ -18,6 +18,7 @@ use crate::graph::{
 use crate::helpers::{assess_answer_grounding, detect_language, language_hint};
 use crate::history::json_body;
 use crate::intents::{persist_entry, HistoryMeta};
+use crate::noticed;
 use crate::publication::ContextDeps;
 use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
@@ -46,7 +47,14 @@ pub(crate) async fn run_model_turn(
     hist_email: Option<String>,
     hist_nick: Option<String>,
 ) -> Response {
-    let fence = reuse::begin(&state);
+    let mode = request_network_mode(
+        req.network_mode.as_deref(),
+        &state.config.data_dir,
+        effective_email.as_deref(),
+        workspace_id.as_deref(),
+    );
+    let noticed = noticed::find(&state, &req.message, &model_id, effective_email.as_deref()).await;
+    let fence = reuse::begin(&state).filter(|_| noticed.is_empty());
     let language = detect_language(&req.message);
     let mut prompt_context = format!(
         "[LANGUAGE: {}]\n{}",
@@ -67,6 +75,8 @@ pub(crate) async fn run_model_turn(
         && req.image_data.is_none()
         && !documents::detect_document_intent(&req.message)
         && lattice_search::self_rag::requires_grounding(&query_plan.original);
+    // WHY: a noticed text is evidence, too, so an empty graph is no reason to give no answer.
+    let graph_has_to_know = grounding_required && noticed.is_empty();
     let turn_now = now_secs();
     let temporal_ranking = lattice_search::temporal::TemporalRanking::from_env();
     let search_text = lattice_search::temporal::search_text_for(
@@ -111,7 +121,7 @@ pub(crate) async fn run_model_turn(
         temporal: Some(temporal_ranking),
         ..Default::default()
     };
-    let gated = retrieve_gated(&state, &query_plan, &context_request, grounding_required).await;
+    let gated = retrieve_gated(&state, &query_plan, &context_request, graph_has_to_know).await;
     let cloud_plan = gated.plan_for(&query_plan);
     let historical = gated.found.as_ref().is_some_and(|found| found.historical);
     let mut diversity = Value::Null;
@@ -193,6 +203,12 @@ pub(crate) async fn run_model_turn(
         }
     }
 
+    let told = noticed::part(&noticed);
+    if let Some((part, _)) = told.as_ref() {
+        prompt_context.push_str("\n\n");
+        prompt_context.push_str(part);
+    }
+
     if state.config.auto_read_chat_paths {
         let count = file_path_count(&req.message);
         if count > 0 {
@@ -233,6 +249,9 @@ pub(crate) async fn run_model_turn(
         if let Some(object) = trace_seed.as_object_mut() {
             object.insert("context_assembly".into(), trace);
         }
+    }
+    if let (Some(object), Some((_, used))) = (trace_seed.as_object_mut(), told) {
+        object.insert("noticed".into(), noticed::notice(&noticed, used));
     }
     let context_quality = build_context_quality_with_query(
         conn.as_ref(),
@@ -321,12 +340,6 @@ pub(crate) async fn run_model_turn(
         .await;
     }
 
-    let mode = request_network_mode(
-        req.network_mode.as_deref(),
-        &state.config.data_dir,
-        effective_email.as_deref(),
-        workspace_id.as_deref(),
-    );
     if mode == NetworkMode::CloudAllowed {
         let policy = crate::boundary::resolve_hybrid_policy(
             &state.config.data_dir,

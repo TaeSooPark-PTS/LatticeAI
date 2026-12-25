@@ -26,7 +26,7 @@
 | 수집 출처 기록(프로비넌스) | `~/.ltcai/knowledge_graph.sqlite` (`ingestion_provenance`) | 각 노드의 출처/시각/처리 방식 — 외부 전송 없음 |
 | 그래프 내보내기/백업 | `~/.ltcai/workspace_exports/` | 사용자가 직접 만든 로컬 export/backup 파일 (클라우드 미사용) |
 | 지식 정원 | `~/.ltcai-brain/` | P-Reinforce 분류 저장 |
-| 하루 동안 모은 글 (기본으로 꺼짐) | `~/.ltcai/perception.sqlite` | 맨 앞 창의 줄, 복사한 글, 터미널 명령, 브라우저 제목. 관리자가 켠 것만 모으고 길어야 24시간 뒤 삭제하며 백업과 그래프에 넣지 않음 — 자세한 내용은 [프라이버시](./PRIVACY.md) |
+| 하루 동안 모은 글 (기본으로 꺼짐) | `~/.ltcai/perception.sqlite` | 맨 앞 창의 줄, 복사한 글, 터미널 명령, 브라우저 제목과 열린 페이지의 글. 관리자가 켠 것만 모으고 길어야 24시간 뒤 삭제하며 백업과 그래프에 넣지 않음 — 자세한 내용은 [프라이버시](./PRIVACY.md) |
 | 설정 | `~/.ltcai/config.json` | 모델 설정, API 키 (keyring) |
 
 ## 수집하지 않는 데이터

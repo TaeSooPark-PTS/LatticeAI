@@ -21,6 +21,8 @@ pub mod atspi;
 #[cfg(target_os = "linux")]
 mod bus;
 #[cfg(target_os = "linux")]
+pub mod clipboard;
+#[cfg(target_os = "linux")]
 pub mod confine;
 #[cfg(target_os = "linux")]
 mod panel;

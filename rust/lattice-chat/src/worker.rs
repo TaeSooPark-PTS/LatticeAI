@@ -243,6 +243,11 @@ impl ChatWorker {
         local_transport(self.client.timeout())
     }
 
+    /// Whether answers come from a server of this device that the chat calls itself.
+    pub fn has_local_endpoint(&self) -> bool {
+        self.resolve_local().is_ok_and(|local| local.is_some())
+    }
+
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
         self.inference = Some(inference);
         self

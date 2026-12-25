@@ -17,6 +17,8 @@ pub struct Settings {
     pub clipboard: bool,
     pub terminal: bool,
     pub browser: bool,
+    /// Whether the chat of an administrator may use noticed texts on this device.
+    pub chat: bool,
     /// How long a noticed text stays.
     pub hours: u8,
     /// Applications and window titles that are never looked at, by a part of their name.
@@ -33,6 +35,7 @@ impl Default for Settings {
             clipboard: false,
             terminal: false,
             browser: false,
+            chat: false,
             hours: LONGEST_HOURS,
             excluded: Vec::new(),
             consolidate: true,
@@ -100,7 +103,7 @@ mod tests {
     fn nothing_is_noticed_by_default_or_with_a_broken_file() {
         let folder = tempfile::tempdir().unwrap();
         let off = |settings: &Settings| Source::ALL.iter().all(|s| !settings.notices(*s));
-        assert!(off(&Settings::load(folder.path())));
+        assert!(off(&Settings::load(folder.path())) && !Settings::default().chat);
         let on = Settings {
             screen: true,
             hours: 90,

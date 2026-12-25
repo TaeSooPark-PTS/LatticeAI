@@ -115,7 +115,7 @@ impl Observation {
         lock(&self.last).clone()
     }
 
-    fn mark(&self, source: Source, outcome: Outcome) {
+    pub(super) fn mark(&self, source: Source, outcome: Outcome) {
         lock(&self.last).insert(source, outcome);
     }
 
@@ -190,7 +190,13 @@ impl Observation {
     }
 
     /// Keeps a text of a source that is on, when the filter lets it pass.
-    fn keep(&self, source: Source, kind: Kind, app: &str, text: &str) -> Result<Outcome, String> {
+    pub(super) fn keep(
+        &self,
+        source: Source,
+        kind: Kind,
+        app: &str,
+        text: &str,
+    ) -> Result<Outcome, String> {
         let Some(text) = filter::clean(source, text) else {
             return Ok("dropped");
         };
@@ -215,6 +221,11 @@ impl Observation {
         Ok(if kept.is_some() { "kept" } else { "dropped" })
     }
 
+    /// Whether a person stopped everything that touches or reads the desktop.
+    pub(super) fn is_stopped(&self) -> bool {
+        self.parts.switch.engaged()
+    }
+
     /// Takes a command that the shell of the person reported.
     pub fn typed(&self, command: &str) -> Result<Outcome, String> {
         let outcome = self.keep(Source::Terminal, Kind::Text, "", command)?;
@@ -224,7 +235,7 @@ impl Observation {
         Ok(outcome)
     }
 
-    fn is_off_limits(&self, app: &str, title: &str) -> bool {
+    pub(super) fn is_off_limits(&self, app: &str, title: &str) -> bool {
         let settings = self.settings();
         sensitive_app(app)
             || (!title.is_empty() && sensitive_app(title))

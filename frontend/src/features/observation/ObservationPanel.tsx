@@ -43,6 +43,20 @@ function Source({ source, seen, change }: { source: ObservationSource; seen: Obs
   );
 }
 
+function InChat({ on, change }: { on: boolean; change: Change }) {
+  const language = useAppStore((state) => state.language);
+  const id = React.useId();
+  return (
+    <div className="flex items-start gap-3 border-t border-border pt-4">
+      <input id={id} type="checkbox" className="mt-1" checked={on} aria-describedby={`${id}-about`} onChange={() => void change({ chat: !on })} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={id} className="font-medium">{t(language, "observation.chat")}</label>
+        <p id={`${id}-about`} className="text-sm text-muted-foreground">{t(language, "observation.about.chat")}</p>
+      </div>
+    </div>
+  );
+}
+
 function Details({ seen, change }: { seen: ObservationOverview; change: Change }) {
   const language = useAppStore((state) => state.language);
   const id = React.useId();
@@ -120,6 +134,7 @@ export default function ObservationPanel() {
       <ul className="flex flex-col gap-4">
         {SOURCES.map((source) => <Source key={source} source={source} seen={seen} change={change} />)}
       </ul>
+      <InChat on={seen.settings.chat} change={change} />
       <Details seen={seen} change={change} />
       <Items act={act} />
     </div>

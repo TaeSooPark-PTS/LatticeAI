@@ -28,7 +28,7 @@ models and the folders that agents and packs work in stay plain; see the
 | Ingestion provenance | `~/.ltcai/knowledge_graph.sqlite` (`ingestion_provenance`) | Source, timestamp, and processing metadata per node — never sent externally |
 | Graph exports / backups | `~/.ltcai/workspace_exports/` | Local export/backup files created by the user (no cloud dependency) |
 | Knowledge Garden | `~/.ltcai-brain/` | P-Reinforce classification store |
-| Texts noticed within a day (off by default) | `~/.ltcai/perception.sqlite` | Lines of the front window, copied text, terminal commands and browser titles, each only after an administrator turned it on. Deleted after 24 hours at most, never backed up, never part of the graph |
+| Texts noticed within a day (off by default) | `~/.ltcai/perception.sqlite` | Lines of the front window, copied text, terminal commands, browser titles and the text of open pages, each only after an administrator turned it on. Deleted after 24 hours at most, never backed up, never part of the graph |
 | Configuration | `~/.ltcai/config.json` | Model settings; API keys stored via OS keyring |
 
 ### Texts noticed within a day
@@ -46,6 +46,15 @@ start otherwise. The file keeps no deleted text. A line that comes back on the
 screen three separate times within the day is copied to the memory reviews in
 `harness_memory.sqlite`, where it stays until a person decides, and which is
 part of backups.
+
+The text of an open page arrives only when the browser extension was also
+allowed to send it. It is stored line by line without the lines that look
+secret, and pages of a private window are never sent. **Use in chat** is a
+switch of its own and off by default. When an administrator turns it on, their
+own questions to a model on this device may use kept texts that fit. The texts
+are quoted as data, lines that address an assistant are left out, and they are
+never sent to a cloud model. An answer stays in the conversation, also after the
+text it used was deleted.
 
 ## Data Not Collected
 
