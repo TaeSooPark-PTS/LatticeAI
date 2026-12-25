@@ -94,6 +94,9 @@ Lattice AI는 로컬 및 클라우드 모델을 모두 지원합니다.
 | `ltcai.authToken` | 비어 있음 | 선택적 Bearer 인증 토큰(`LATTICEAI_API_TOKEN` 환경 변수도 지원) |
 | `ltcai.autoLoadModel` | `false` | 확장 활성화 시 기본 모델 자동 로드 |
 | `ltcai.defaultModel` | 비어 있음 | 선택적 기본 모델 ID |
+| `ltcai.checkDocuments` | `false` | 열린 파일을 Lattice에 알려, 글이 명령으로 실행될 수 있는 곳에는 입력하지 못하게 함 |
+
+`ltcai.checkDocuments`를 켜면 앞에 있는 창이 열린 파일의 주소, 버전, SHA-256, 폴더 신뢰 여부, 터미널·노트북·디버거가 열려 있는지를 알려 줍니다. 파일 내용은 보내지 않습니다. 편집기·브라우저 연결 팩을 켜 두면 Lattice는 그런 곳이 열려 있는 동안, `tasks.json`처럼 저장하면 실행되는 파일, 밝힌 주소와 다른 곳에 있는 파일에 입력하지 않습니다. 사용자 설정에서만 켤 수 있어 프로젝트가 대신 켤 수 없습니다.
 
 원격 또는 터널 서버 연결 예시:
 

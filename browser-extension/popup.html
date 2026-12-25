@@ -15,6 +15,8 @@
     button { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid transparent; border-radius: 7px; background: #4f46e5; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     button.secondary { background: transparent; border-color: #5557; color: inherit; }
     button:disabled { opacity: .6; cursor: default; }
+    .choice { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+    .choice input { width: auto; margin: 2px 0 0; }
     #connection { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 8px; }
     #save { grid-column: 1 / -1; }
     .status, .approvals { margin-top: 8px; overflow-wrap: anywhere; }
@@ -67,11 +69,18 @@
     <div id="sources" data-i18n="ui.sourceDetails" data-i18n-attribute="aria-label" role="group"></div>
   </section>
 
+  <section id="pages">
+    <div class="choice"><input id="checkPages" type="checkbox" disabled><label for="checkPages" data-i18n="pages.check"></label></div>
+    <div class="choice"><input id="collectPages" type="checkbox" disabled><label for="collectPages" data-i18n="pages.collect"></label></div>
+    <p class="local" data-i18n="pages.about"></p>
+  </section>
+
   <div id="status" class="status" role="status"></div>
   <a id="approvals" class="approvals" data-testid="approvals" target="_blank" rel="noopener noreferrer" hidden></a>
   <div class="local" data-i18n="ui.local"></div>
   <script src="i18n.js"></script>
   <script src="runtime.js"></script>
+  <script src="pages.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

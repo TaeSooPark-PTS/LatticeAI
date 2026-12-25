@@ -157,6 +157,42 @@ async function initializePopup() {
     }
   });
 
+  const pageChoices = { latticeCheckPages: byId("checkPages"), latticeCollectPages: byId("collectPages") };
+
+  function tellPages(answer) {
+    const { language } = settings;
+    if (answer?.failed) return setStatus(t(language, "pages.failed", { message: answer.failed }), "err");
+    if (answer?.checked?.reason === "pack_is_off") return setStatus(t(language, "pages.packOff"), "err");
+    if (["off", "excluded", "stopped", "unavailable"].includes(answer?.collected?.outcome)) return setStatus(t(language, "pages.collectOff"), "err");
+    setStatus(t(language, "pages.on"), "ok");
+  }
+
+  async function choosePages(name, choice) {
+    const wanted = choice.checked;
+    choice.disabled = true;
+    try {
+      if (wanted && !await chrome.permissions.request(ALL_PAGES)) {
+        choice.checked = false;
+        return setStatus(t(settings.language, "pages.permission"), "err");
+      }
+      await chrome.storage.local.set({ [name]: wanted });
+      if (wanted) return tellPages(await chrome.runtime.sendMessage({ lattice: "report-page" }));
+      if (name === "latticeCheckPages") await chrome.runtime.sendMessage({ lattice: "stop-checking" });
+      if (!Object.values(pageChoices).some((other) => other.checked)) await chrome.permissions.remove(ALL_PAGES).catch(() => {});
+      setStatus(t(settings.language, "pages.off"));
+    } catch (error) {
+      choice.checked = false;
+      await chrome.storage.local.set({ [name]: false }).catch(() => {});
+      setStatus(t(settings.language, "pages.failed", { message: error.message }), "err");
+    } finally {
+      choice.disabled = false;
+    }
+  }
+
+  for (const [name, choice] of Object.entries(pageChoices)) {
+    choice.addEventListener("change", () => void choosePages(name, choice));
+  }
+
   question.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -187,8 +223,12 @@ async function initializePopup() {
     setStatus(t(settings.language, "connection.failure", { message: error.message }), "err");
   }
   save.disabled = send.disabled = ask.disabled = false;
+  const switches = await pageSwitches().catch(() => ({ check: false, collect: false }));
+  byId("checkPages").checked = switches.check;
+  byId("collectPages").checked = switches.collect;
+  byId("checkPages").disabled = byId("collectPages").disabled = false;
   if (location.search === "?ask=1") {
-    byId("capture").hidden = true;
+    byId("capture").hidden = byId("pages").hidden = true;
     question.focus();
   }
   if (loaded) await refreshStatus();

@@ -170,6 +170,11 @@ impl PacksState {
         self.open()?.packs.install(bundle, false)
     }
 
+    /// Runs an order of the application itself to its end. It blocks.
+    pub(super) fn ask(&self, order: &Order) -> PackResult<Value> {
+        self.open()?.packs.ask(order)
+    }
+
     /// The same packs on a computer that is somewhere else on the network.
     pub fn with_own(mut self, own: fn() -> PackResult<nearby::Own>) -> Self {
         if let Some(open) = self.open.as_mut().ok().and_then(Arc::get_mut) {
