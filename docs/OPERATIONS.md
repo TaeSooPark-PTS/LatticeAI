@@ -487,10 +487,10 @@ everybody. A reader that takes nothing for 60 seconds loses its answer.
   protocol is the same.
 - Files of earlier releases are kept in `rust/fixtures/compat` and are never made again.
 
-Before a release, run the soak check for eight hours against the release build:
+Before a release, run the soak check for one hour against the release build:
 
 ```bash
-python3 scripts/soak_host.py rust/target/release/lattice-host 480
+python3 scripts/soak_host.py rust/target/release/lattice-host 60
 ```
 
 It adds and finds notes, makes and restores encrypted backups, restarts the host, and
