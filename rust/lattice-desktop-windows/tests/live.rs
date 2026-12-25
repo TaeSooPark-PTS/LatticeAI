@@ -462,6 +462,8 @@ fn front_window() -> HWND {
 #[ignore = "drives the live desktop"]
 fn a_program_that_presses_the_panel_is_not_taken_for_a_person() {
     let _alone = alone();
+    // WHY: Windows lets no program press anything while a window of an administrator is in front.
+    let _ordinary = Target::open();
     let asked = thread::spawn(|| desktop().ask(&question()));
     wait_for_panel();
     press_button(100);
@@ -478,6 +480,8 @@ fn a_program_that_presses_the_panel_is_not_taken_for_a_person() {
 #[ignore = "drives the live desktop"]
 fn return_refuses() {
     let _alone = alone();
+    // WHY: Windows lets no program press anything while a window of an administrator is in front.
+    let _ordinary = Target::open();
     let asked = thread::spawn(|| desktop().ask(&question()));
     wait_for_panel();
     thread::sleep(Duration::from_millis(700));
