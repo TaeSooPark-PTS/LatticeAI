@@ -732,6 +732,7 @@ impl Default for RuntimeConfig {
     }
 }
 
+pub mod erase;
 pub mod local_state;
 pub mod maintenance;
 pub mod pages;

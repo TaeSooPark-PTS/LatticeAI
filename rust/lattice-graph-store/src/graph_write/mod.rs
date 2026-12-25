@@ -4,6 +4,7 @@ pub mod clock;
 pub mod curator;
 pub mod device_sync;
 pub mod dump;
+pub mod erase;
 pub mod frontmatter;
 pub mod identity;
 pub mod lifecycle;
@@ -36,7 +37,7 @@ use std::sync::Arc;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{CoreError, Store};
-use rusqlite::{Transaction, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::node_terms;
 
@@ -194,29 +195,34 @@ impl GraphWriter {
     where
         F: FnOnce(&Transaction<'_>) -> Result<T, CoreError>,
     {
-        self.store.with_write_conn(|conn| {
-            let fresh = register_graph_writer_functions(conn)?;
-            let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let mut backup = None;
-            if fresh && !inspect_seal(&txn)?.is_sealed() {
-                backup = upgrade::set_aside(&txn)?;
-                schema::bootstrap(&txn, &self.clock.now_iso())?;
-            }
-            let lineage = match &backup {
-                Some(_) => read_lineage(&txn)?,
-                None => None,
-            };
-            let value = work(&txn)?;
-            node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
-            txn.commit()?;
-            if crate::withdrawals::retire_withdrawn(conn).is_err() {
-                lattice_base::runtime::epoch::retire_every_workspace();
-            }
-            if let Some(backup) = backup {
-                backup.keep(lineage);
-            }
-            Ok(value)
-        })
+        self.store.with_write_conn(|conn| self.commit(conn, work))
+    }
+
+    fn commit<T, F>(&self, conn: &mut Connection, work: F) -> Result<T, CoreError>
+    where
+        F: FnOnce(&Transaction<'_>) -> Result<T, CoreError>,
+    {
+        let fresh = register_graph_writer_functions(conn)?;
+        let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut backup = None;
+        if fresh && !inspect_seal(&txn)?.is_sealed() {
+            backup = upgrade::set_aside(&txn)?;
+            schema::bootstrap(&txn, &self.clock.now_iso())?;
+        }
+        let lineage = match &backup {
+            Some(_) => read_lineage(&txn)?,
+            None => None,
+        };
+        let value = work(&txn)?;
+        node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
+        txn.commit()?;
+        if crate::withdrawals::retire_withdrawn(conn).is_err() {
+            lattice_base::runtime::epoch::retire_every_workspace();
+        }
+        if let Some(backup) = backup {
+            backup.keep(lineage);
+        }
+        Ok(value)
     }
 
     pub fn ensure_bm25_sidecar_schema(&self) -> Result<(), CoreError> {
