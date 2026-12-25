@@ -673,6 +673,9 @@ impl ModelRuntime {
                         format!("Unsupported cloud provider: {}", parsed.provider),
                     )
                 })?;
+            if !target.is_on_this_machine() {
+                super::cloud_allowed_by_organization(&parsed.model)?;
+            }
             if target.api_key.is_none() {
                 let env_key = catalog::providers()
                     .get(&parsed.provider)

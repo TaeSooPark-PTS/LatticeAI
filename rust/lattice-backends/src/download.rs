@@ -64,7 +64,7 @@ pub fn safe_file_name(name: &str) -> HarnessResult<&str> {
     }
 }
 
-fn is_loopback(host: &str) -> bool {
+pub(crate) fn is_loopback(host: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
 }
 

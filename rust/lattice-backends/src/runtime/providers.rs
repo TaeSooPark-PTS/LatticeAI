@@ -64,6 +64,17 @@ pub struct Endpoint {
     pub local_server: bool,
 }
 
+impl Endpoint {
+    /// Whether the model answers on this machine.
+    pub fn is_on_this_machine(&self) -> bool {
+        self.local_server
+            || lattice_egress::Url::parse(&self.base_url)
+                .ok()
+                .and_then(|url| url.host_str().map(crate::download::is_loopback))
+                .unwrap_or(false)
+    }
+}
+
 fn config_str<'a>(config: &'a Value, key: &str) -> Option<&'a str> {
     config
         .get(key)

@@ -53,8 +53,21 @@ fn allowed_by_organization(model: &str) -> Result<(), RuntimeError> {
     if lattice_base::runtime::org_limits::current().allows_model(model) {
         return Ok(());
     }
+    Err(refused_by_organization(model))
+}
+
+/// Refuses a model of another machine when the organization or the profile wants none.
+fn cloud_allowed_by_organization(model: &str) -> Result<(), RuntimeError> {
+    let limits = lattice_base::runtime::org_limits::current();
+    if limits.cloud_models && limits.outside_network {
+        return Ok(());
+    }
+    Err(refused_by_organization(model))
+}
+
+fn refused_by_organization(model: &str) -> RuntimeError {
     let model = model.split("::").next().unwrap_or(model);
-    Err(RuntimeError::structured(
+    RuntimeError::structured(
         403,
         json!({
             "status": "refused",
@@ -62,7 +75,7 @@ fn allowed_by_organization(model: &str) -> Result<(), RuntimeError> {
             "model": model,
             "reason": "Your organization's policy does not allow this model.",
         }),
-    ))
+    )
 }
 
 impl RuntimeError {
