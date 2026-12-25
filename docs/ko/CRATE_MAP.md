@@ -12,7 +12,7 @@ Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아�
 
 ```mermaid
 flowchart TB
-    L0["L0 기반 및 공용 계약 (10개 크레이트)<br/>harness-api · sys · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
+    L0["L0 기반 및 공용 계약 (11개 크레이트)<br/>harness-api · sys · vault · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
     L1["L1 저장소 및 보안 정책 (5개 크레이트)<br/>auth · egress · knowledge · graph-store · control-core"]
     L2["L2 핵심 엔진 및 기능 구현 (14개 크레이트)<br/>search · ipc · agent · desktop-macos · ingest-pipeline<br/>backends · harness · sandbox · engine · sync · inferd<br/>desktop-windows · desktop-linux"]
     L3["L3 도메인 서비스 및 HTTP 표면 (7개 크레이트)<br/>platform · chat · computer<br/>ingest · rag · retrieval · packs"]
@@ -47,6 +47,7 @@ flowchart TB
 | L0 | `lattice-harness-api` | 공용 계약, `ExecContext`, `ActionableError`, 샌드박스·모델 트레이트 | 0 | 23 | **31개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-sys` | OS 하드웨어 프로브, 통합/GPU 메모리 압력, CPU·디스크·프로세스 텔레메트리 | 0 | 10 | **27개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L0 | `lattice-base` | SQLite 저장소 런타임과 테이블 소유권, 메모리 원장, 압력 단계, 전력 스케줄러, 태스크 등록부 | 2 | 23 | **23개 크레이트** | `rust-core`, `rust-windows` |
+| L0 | `lattice-vault` | 암호화한 데이터 폴더의 키: 키 파일, 기기 키 보관함, 복구 코드, 봉인 파일 | 1 | 12 | **25개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L0 | `lattice-text` | 결정적 LLM 액션 파서, 쓰기 정화, 비신뢰 문서 격리 처리 | 1 | 10 | **15개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-store-api` | 그래프 저장소의 약속: 레코드, 타입이 있는 변경, 에폭, 답변 재사용 규칙(저장 엔진 없음) | 0 | 11 | **14개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-ipc-proto` | 로컬 역할 IPC 및 네이티브 엔진 사이드카 와이어 프로토콜 | 1 | 8 | **17개 크레이트** | `rust-runtime`, `rust-windows` |
@@ -126,6 +127,14 @@ flowchart TB
 - **전이 파급 반경 (23개 크레이트)**: 직접 참조자와 같습니다.
 - **영향 표면**: 모든 SQLite DB 핸들, 메모리 승인, 백그라운드 작업 시점, `/host/metrics` 태스크 지표.
 - **수정 시 검증**: `cargo test -p lattice-base`, `cargo test --workspace`, `cargo xtask harness-boundary`.
+
+#### `lattice-vault`
+- **역할**: 암호화한 데이터 폴더의 키(`vault`, `keyring`, `keyfile`), 기기 키를 두는 보관함(`device`), 복구 코드(`recovery`), 데이터베이스가 아닌 파일의 봉인 형식(`sealed`, `files`)을 맡습니다. `files::holds_content`가 가리키는 경로는 모두 `std::fs` 대신 `files::read`와 `files::write`를 씁니다.
+- **직접 의존**: `lattice-sys`.
+- **직접 참조자 (12개)**: `lattice-agent`, `lattice-auth`, `lattice-base`, `lattice-chat`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-platform`, `lattice-sandbox`, `lattice-search`, `lattice-sync`.
+- **전이 파급 반경 (25개 크레이트)**: `lattice-base`와, 여기에 의존하는 모든 크레이트.
+- **영향 표면**: 데이터 폴더에서 내용이 든 모든 파일, `/api/vault/*`, 백업, 작업 공간 완전 삭제. 형식을 바꿔도 전에 만든 폴더와 백업을 읽을 수 있어야 합니다.
+- **수정 시 검증**: `cargo test -p lattice-vault -p lattice-base`, `cargo test -p lattice-host --test vault`. 키 보관함은 실제 macOS, Windows, Linux 세션에서 확인해야 합니다.
 
 #### `lattice-text`
 - **역할**: 결정적 LLM 출력 파싱(`parse::action::extract_action_details`: think 블록 제거, 코드 펜스 추출, 객체 슬라이싱, 후행 쉼표·Python 리터럴 복구), 프로파일 프로브(`profile`, `probe`), 쓰기 정화(`sanitize`), 비신뢰 문서 경계(`untrusted`), diff 유틸리티(`pydiff`).

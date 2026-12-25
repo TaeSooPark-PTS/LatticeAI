@@ -62,6 +62,7 @@ Rust 워크스페이스는 6개 강제 계층의 39개 크레이트로 책임을
 | 모델 로드/추천 | ✅ | ✅ | ✅ `loadModel` + 하드웨어 기반 추천·근거 (v10.4.0) | — (의도) | ✅ `ltcai models list/load/unload` (llama.cpp·vLLM의 마지막 모델을 내리면 서버 프로세스도 종료, v15.4.0) | — (의도) |
 | 백업과 검증 | ✅ 설정 | ✅ | — (의도) | — (의도) | ✅ `ltcai backup create` / `verify` (아카이브에 내구 워크플로·하네스 기억 DB 포함, v15.4.0) | — (의도) |
 | 코드 편집 보조 (edit/explain/refactor/tests) | — (의도) | — (의도) | ✅ | — (의도) | — (의도) | — (의도: MCP는 읽기 전용 `list_dir`, `read_file`, `workspace_tree`, `grep`, `git_status`만 제공하며 수정은 검토된 제안으로) |
+| 데이터 잠금, 보안 키, 암호화 백업, 작업 공간 완전 삭제, 가린 문서 공유 (미배포) | ✅ 설정 (`/api/vault/*`, `/api/knowledge-graph/redacted/*`) | ✅ 보안 키만 제외. 키는 `localhost` 주소로 연 브라우저에서 사용 | — (의도적: 키와 삭제는 웹에서 결정) | — (의도적) | — (의도적: `ltcai doctor`와 `ltcai backup`은 기기 키로 암호화한 폴더를 열며, 복구 코드는 터미널에 입력하지 않음) | — (의도적: 외부 에이전트는 키를 갖거나 데이터를 지울 수 없음) |
 
 ## 규칙
 
