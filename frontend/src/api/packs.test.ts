@@ -13,6 +13,7 @@ describe("packs over HTTP", () => {
   it("sends each request to its route", async () => {
     const order = { action: "a", input: {}, files: [], locale: "ko", utc_offset_minutes: 540 };
     const key = { public_key: "ab", publisher: "Friend" };
+    const link = { box: "b", fragment: "f", label: "Phone" };
     const calls: Array<[Promise<unknown>, string, string, unknown]> = [
       [packs.listPacks(), "GET", "/api/packs", undefined],
       [packs.installPack({ pack: "p" }), "POST", "/api/packs/install", { pack: "p" }],
@@ -32,6 +33,14 @@ describe("packs over HTTP", () => {
       [packs.listPackKeys(), "GET", "/api/packs/keys", undefined],
       [packs.trustPackKey(key), "POST", "/api/packs/keys", key],
       [packs.revokePackKey("ab"), "DELETE", "/api/packs/keys/ab", undefined],
+      [packs.seeNearby(), "GET", "/api/packs/nearby", undefined],
+      [packs.seeNearbyAuthority(), "GET", "/api/packs/nearby/authority", undefined],
+      [packs.openNearby("p", 30), "POST", "/api/packs/nearby/on", { pack: "p", minutes: 30 }],
+      [packs.closeNearby(), "POST", "/api/packs/nearby/off", {}],
+      [packs.linkNearby(link), "POST", "/api/packs/nearby/links", link],
+      [packs.removeNearbyBox("b/1"), "DELETE", "/api/packs/nearby/boxes/b%2F1", undefined],
+      [packs.takeNearbyItem("b", "i/2"), "POST", "/api/packs/nearby/boxes/b/items/i%2F2", {}],
+      [packs.removeNearbyItem("b", "i/2"), "DELETE", "/api/packs/nearby/boxes/b/items/i%2F2", undefined],
     ];
     await Promise.all(calls.map(([call]) => call));
     const sent = dispatcherCalls.map((call) => [call.method, `${call.url.pathname}${call.url.search}`, call.body]);

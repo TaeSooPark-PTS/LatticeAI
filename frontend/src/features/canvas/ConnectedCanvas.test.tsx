@@ -5,6 +5,7 @@ import * as base from "@/api/base";
 import { referencesApi, type StaleCopy } from "@/api/references";
 import { useAppStore } from "@/store/appStore";
 import { ok } from "@/test/renderPage";
+import { Board, makeCard } from "./board";
 import ConnectedCanvas from "./ConnectedCanvas";
 import KnowledgeCanvas, { storageKey } from "./KnowledgeCanvas";
 import { asideKey, markKey, PUSH_DELAY_MS } from "./useBoardSync";
@@ -326,4 +327,58 @@ it("points out cards whose sources changed, and takes over the new text only whe
   click("Undo");
   await wait();
   expect(localStorage.getItem(key)).not.toContain("new");
+});
+
+it("goes to a card of this workspace, keeps its text, and says when that failed", async () => {
+  useAppStore.setState({ workspaceId: "team" });
+  localStorage.setItem(storageKey("team"), boardOf("a", "gone"));
+  const copyOf = (extra: Partial<StaleCopy>): StaleCopy => ({
+    workspace: "team", derived_kind: "canvas", derived_id: "main", derived_title: "", place: "node:a",
+    source_id: "a", source_title: "Alpha", state: "changed", ...extra,
+  });
+  const references = [copyOf({}), copyOf({ place: "node:gone", source_id: "gone" }), copyOf({ workspace: "all:1" })];
+  vi.spyOn(referencesApi, "stale").mockResolvedValueOnce(ok({ references, total: 3, version: 7 }) as never)
+    .mockImplementationOnce(() => new Promise(() => undefined))
+    .mockResolvedValueOnce(ok({ references, total: 3, version: 7 }) as never)
+    .mockImplementation(() => new Promise(() => undefined));
+  const keep = vi.spyOn(referencesApi, "keep").mockResolvedValue({ ok: false, status: 409, data: { kept: 0 }, source: "unavailable" });
+  render(<KnowledgeCanvas graph={graph} language="en" refresh={vi.fn()} />);
+  await settle();
+  const stale = screen.getByTestId("canvas-stale");
+  expect(stale.textContent).toContain("The sources of 2 cards changed.");
+  expect(screen.queryByRole("button", { name: "Use the new text on the card “gone”" })).toBeNull();
+  const remove = () => screen.getByRole("button", { name: /^Take off / }) as HTMLButtonElement;
+  expect(remove().disabled).toBe(true);
+  click("Show the card “a”");
+  expect(remove().disabled).toBe(false);
+  click("Keep the card “a” as it is");
+  await settle();
+  expect(keep).toHaveBeenCalledWith(references[0], 7);
+  expect(screen.getByRole("alert").textContent).toBeTruthy();
+});
+
+it("takes over a new text once when the button is pressed twice", async () => {
+  localStorage.setItem(key, boardOf("a"));
+  const copy: StaleCopy = { workspace: "all:1", derived_kind: "canvas", derived_id: "main", derived_title: "", place: "node:a", source_id: "a", source_title: "Alpha", state: "changed" };
+  vi.spyOn(referencesApi, "stale").mockResolvedValueOnce(ok({ references: [copy], total: 1, version: 7 }) as never).mockImplementation(() => new Promise(() => undefined));
+  vi.spyOn(referencesApi, "keep").mockResolvedValue(ok({ kept: 1 }) as never);
+  render(<KnowledgeCanvas graph={graph} language="en" refresh={vi.fn()} />);
+  await settle();
+  const button = screen.getByRole("button", { name: "Use the new text on the card “a”" });
+  await act(async () => { button.click(); button.click(); });
+  click("Undo");
+  expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("has no new text ready for a card with a passage", async () => {
+  const ref = { document_id: "d", revision: "r", segment_id: "s" };
+  const card = makeCard({ kind: "segment", ref }, 0, 0);
+  localStorage.setItem(key, new Board([card]).serialize());
+  const copy: StaleCopy = { workspace: "all:1", derived_kind: "canvas", derived_id: "main", derived_title: "", place: card.id, source_id: "d", source_title: null, state: "missing" };
+  vi.spyOn(referencesApi, "stale").mockResolvedValueOnce(ok({ references: [copy], total: 1, version: 7 }) as never).mockImplementation(() => new Promise(() => undefined));
+  render(<KnowledgeCanvas graph={graph} language="en" refresh={vi.fn()} />);
+  await settle();
+  expect(screen.getByTestId("canvas-stale").textContent).toContain("The sources of 1 cards changed.");
+  expect(screen.getByRole("button", { name: /^Keep the card/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Use the new text/ })).toBeNull();
 });

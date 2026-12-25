@@ -1,5 +1,6 @@
 import { act as settle, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as base from "@/api/base";
 import * as redacted from "@/api/redacted";
 import * as vault from "@/api/vault";
 import * as page from "@/test/renderPage";
@@ -48,6 +49,31 @@ describe("the cards", () => {
     expect(await screen.findByText("암호화되어 있지 않습니다.")).toBeTruthy();
     await press("데이터 잠금과 보안 키: 닫기");
     expect(screen.queryByText("암호화되어 있지 않습니다.")).toBeNull();
+  });
+
+  it("open each their own panel", async () => {
+    vi.spyOn(vaultApi, "backups").mockResolvedValue(ok(backups()));
+    vi.spyOn(vaultApi, "erasures").mockResolvedValue(ok({ available: true, workspaces: [], erasures: [] }));
+    vi.spyOn(redactedApi, "documents").mockResolvedValue(ok({ documents: [] }));
+    renderPage(<SafetyCards />, { language: "en" });
+    for (const [card, shown] of [["backups", /already stored is not stored again/], ["erase", /There is no workspace to erase/], ["redacted", "Document to share"]] as const) {
+      const inside = within(screen.getByTestId(`safety-${card}`));
+      fireEvent.click(inside.getByRole("button", { expanded: false }));
+      expect(await inside.findByText(shown)).toBeTruthy();
+    }
+  });
+});
+
+describe("a panel that cannot read its state", () => {
+  it.each([
+    ["overview", <LockPanel key="lock" />], ["backups", <BackupsPanel key="backups" />], ["erasures", <ErasePanel key="erase" />],
+  ] as const)("says why for %s, also when no reason came", async (name, panel) => {
+    const asked = vi.spyOn(vaultApi, name).mockResolvedValue(fail("locked away"));
+    const { client } = renderPage(panel, { language: "en" });
+    expect((await screen.findByRole("alert")).textContent).toBe("This was not finished. locked away");
+    asked.mockResolvedValue({ ...page.fail("", {}), error: undefined } as never);
+    await settle(async () => { await client.invalidateQueries(); });
+    await waitFor(() => expect(screen.getByRole("alert").textContent?.trim()).toBe("This was not finished."));
   });
 });
 
@@ -138,6 +164,48 @@ describe("the data lock", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("renews the recovery code, and shows none when that failed", async () => {
+    await show(locked);
+    const renew = vi.spyOn(vaultApi, "newCode").mockResolvedValue({ ...page.fail("", {}), error: undefined } as never);
+    const again = async () => { await press("Make a new recovery code"); await press("Make a new recovery code"); };
+    await again();
+    expect(screen.getByRole("alert").textContent).toContain("This was not finished.");
+    expect(screen.queryByText(CODE)).toBeNull();
+    renew.mockResolvedValue(ok({ ...locked, recovery_code: CODE }));
+    await again();
+    expect(screen.getByText(CODE)).toBeTruthy();
+  });
+
+  it("offers no second change while a new key waits", async () => {
+    await show({ ...locked, pending: "change_key", not_covered: ["logs"] });
+    expect(screen.getByRole("button", { name: "Make a new recovery code" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change the data key" })).toBeNull();
+  });
+
+  it("lists nothing uncovered when all is covered", async () => {
+    vi.spyOn(vaultApi, "overview").mockResolvedValue(ok({ ...plain, not_covered: [] }));
+    renderPage(<LockPanel />, { language: "en" });
+    expect(await screen.findByRole("button", { name: "Turn encryption on" })).toBeTruthy();
+    expect(screen.queryByText("What is not encrypted")).toBeNull();
+  });
+
+  it("marks a key that only signs, and starts to ask for signatures", async () => {
+    vi.mocked(vaultApi.keys).mockResolvedValue(ok({ passkeys: [{ ...key, added_at: "some day", opens_folder: false }], signs_risky: false }));
+    await show(locked);
+    expect((await screen.findByText(/signs only/)).textContent).toBe("some day · localhost · signs only");
+    const signing = vi.spyOn(vaultApi, "signing").mockResolvedValue(ok({ passkeys: [], signs_risky: true }));
+    await tick(/every risky action/);
+    expect(signing).toHaveBeenCalledWith(true);
+  });
+
+  it("says when the keys cannot be read or used here", async () => {
+    vi.mocked(vaultApi.keys).mockResolvedValue(page.fail("keys away", { passkeys: [], signs_risky: false }) as never);
+    vi.mocked(vault.keyPlace).mockResolvedValue("unsupported");
+    await show(locked);
+    expect((await screen.findByRole("alert")).textContent).toBe("keys away");
+    expect(await screen.findByText("This window cannot use security keys.")).toBeTruthy();
+  });
+
   it("points to an address where keys work", async () => {
     vi.mocked(vault.keyPlace).mockResolvedValue({ link: "http://localhost:4000/app" });
     await show(locked);
@@ -209,6 +277,48 @@ describe("backups", () => {
     expect([bar.value, bar.max]).toEqual([3, 10]);
   });
 
+  it("tells an unknown amount of work, a failure and a restore without a copy", async () => {
+    const seen = backups({ running: { work: "check", done: 0, total: 0 }, restored: { snapshot: "b0", taken_at: backup.taken_at, at: backup.taken_at, safety: null } });
+    const listed = vi.spyOn(vaultApi, "backups").mockResolvedValue(ok(seen));
+    const { client } = renderPage(<BackupsPanel />, { language: "en" });
+    expect(((await screen.findByRole("progressbar")) as HTMLProgressElement).max).toBe(1);
+    expect(screen.getByText(/your data went back to/)).toBeTruthy();
+    expect(screen.queryByText(/is in the list as a backup/)).toBeNull();
+    listed.mockResolvedValue(ok(backups({ last: { work: "backup", at: backup.taken_at, problem: "disk full", new_bytes: null, checked: null } })));
+    await settle(async () => { await client.invalidateQueries(); });
+    expect((await screen.findByRole("alert")).textContent).toBe("This was not finished. disk full");
+    const check = vi.spyOn(vaultApi, "checkBackups").mockResolvedValue(ok(backups()));
+    await press("Check the backups");
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts from the folder in use and takes the one that was chosen", async () => {
+    const listed = vi.spyOn(vaultApi, "backups").mockResolvedValue(ok(backups({ own_folder: false, folder: "/disk" })));
+    const { client } = renderPage(<BackupsPanel />, { language: "en" });
+    expect(await screen.findByText("Backups are in /disk.")).toBeTruthy();
+    const field = () => screen.getByLabelText(/Whole path of the folder \(/) as HTMLInputElement;
+    expect(field().value).toBe("/disk");
+    const choose = vi.spyOn(base, "selectFolder").mockResolvedValue(null as never);
+    await press("Choose a folder");
+    expect(field().value).toBe("/disk");
+    choose.mockResolvedValue("/other" as never);
+    await press("Choose a folder");
+    expect(field().value).toBe("/other");
+    listed.mockResolvedValue(ok(backups({ own_folder: false, folder: null })));
+    await settle(async () => { await client.invalidateQueries(); });
+    await waitFor(() => expect(field().value).toBe(""));
+  });
+
+  it("says when another folder holds no backups", async () => {
+    await show(backups());
+    await screen.findByText(/before the move/);
+    vi.spyOn(vaultApi, "lookInto").mockResolvedValue(ok({ snapshots: [] }));
+    type("Whole path of the folder with the backups", "/old");
+    type("Recovery code of those backups", CODE);
+    await press("Find backups");
+    expect(await screen.findByText("There are no backups yet.")).toBeTruthy();
+  });
+
   it("goes back to a backup from another folder with its code", async () => {
     await show(backups({ snapshots: [] }));
     await screen.findByText("There are no backups yet.");
@@ -240,6 +350,24 @@ describe("erasing a workspace", () => {
     expect(await screen.findByText(CODE)).toBeTruthy();
     expect(await screen.findByText(/still hold this workspace: 2/)).toBeTruthy();
     expect(screen.getByText(/could not be reached: \/disk/)).toBeTruthy();
+  });
+
+  it("keeps the choice when it failed, and hides the code once it is written down", async () => {
+    const seen = { available: true, workspaces: [{ id: "w9", name: "" }], erasures: [{ workspace_id: "w0", asked_at: backup.taken_at, finished_at: null, state: "problem", copies: 0, problem: "file in use", out_of_reach: [] }] };
+    vi.spyOn(vaultApi, "erasures").mockResolvedValue(ok(seen));
+    renderPage(<ErasePanel />, { language: "en" });
+    expect(await screen.findByText(/file in use/)).toBeTruthy();
+    expect(screen.queryByText(/could not be reached/)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "w9" } });
+    type(/Type "w9"/, "w9");
+    const erase = vi.spyOn(vaultApi, "erase").mockResolvedValue(fail("busy"));
+    await press("Erase for good");
+    expect((screen.getByLabelText(/Type "w9"/) as HTMLInputElement).value).toBe("w9");
+    erase.mockResolvedValue(ok({ ...locked, recovery_code: CODE, erase: seen }));
+    await press("Erase for good");
+    await tick(/written it down/);
+    await press("Close the code");
+    expect(screen.queryByText(CODE)).toBeNull();
   });
 
   it("says when it cannot be used", async () => {
@@ -284,6 +412,59 @@ describe("sharing with parts hidden", () => {
     expect(make).toHaveBeenCalledWith({ document_id: "d1", workspace_id: "personal", root: "r1", hide: [[4, 7]], hide_title: true, show_source: false });
     expect(save).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/aa:bb/)).toBeTruthy();
+  });
+
+  it("turns the pages of a long text and names documents by what they have", async () => {
+    const pieces = Array.from({ length: 601 }, (_, at) => (at === 1 ? " " : `w${at}`));
+    vi.spyOn(redactedApi, "documents").mockResolvedValue(ok({ documents: [{ id: "d1", title: "Titled" }, { id: "d2" }] }));
+    vi.spyOn(redactedApi, "read").mockResolvedValue(ok({ ...found, pieces, suggested: [{ from: 0, to: 2, kind: "new_kind" }] }));
+    const make = vi.spyOn(redactedApi, "make").mockResolvedValue(fail("changed"));
+    const save = vi.spyOn(redacted, "saveAsFile").mockReturnValue();
+    renderPage(<RedactedPanel />, { language: "en" });
+    await screen.findByRole("option", { name: "Titled" });
+    expect(screen.getByRole("option", { name: "d2" })).toBeTruthy();
+    const open = (value: string) => settle(async () => { fireEvent.change(screen.getByLabelText("Document to share"), { target: { value } }); });
+    await open("d2");
+    await press(/^Secret: w0/);
+    expect(screen.getByRole("group", { name: "Text of the document" }).querySelector("span")?.className).toBe("bg-foreground");
+    await tick(/Include the fingerprint/);
+    await press("Make the file");
+    expect(make).toHaveBeenCalledWith(expect.objectContaining({ show_source: true, hide: [[0, 2]] }));
+    expect(save).not.toHaveBeenCalled();
+    await press("Next");
+    expect(screen.getByRole("button", { name: "w600" })).toBeTruthy();
+    await press("Previous");
+    expect(screen.queryByRole("button", { name: "w600" })).toBeNull();
+    await open("");
+    expect(screen.queryByRole("button", { name: "Make the file" })).toBeNull();
+  });
+
+  it("offers neither suggestions nor the original where there are none", async () => {
+    vi.spyOn(redactedApi, "documents").mockResolvedValue(ok({ documents: [{ id: "d1", title: "Titled" }] }));
+    vi.spyOn(redactedApi, "read").mockResolvedValue(ok({ ...found, source_sha256: null, suggested: [] }));
+    renderPage(<RedactedPanel />, { language: "en" });
+    await screen.findByRole("option", { name: "Titled" });
+    await settle(async () => { fireEvent.change(screen.getByLabelText("Document to share"), { target: { value: "d1" } }); });
+    expect(screen.queryByText(/look like personal data/)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Include the fingerprint/ })).toBeNull();
+  });
+
+  it("refuses what is no shared document before it is sent", async () => {
+    vi.spyOn(redactedApi, "documents").mockResolvedValue(ok({ documents: [] }));
+    const check = vi.spyOn(redactedApi, "check").mockResolvedValue(ok({ problem: null, checked: null }));
+    renderPage(<RedactedPanel />, { language: "en" });
+    const give = async (...files: File[]) => settle(async () => { fireEvent.change(await screen.findByLabelText(/Choose a file with parts hidden/), { target: { files } }); });
+    await give();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await give(new File(["[]"], "a.json"));
+    expect((await screen.findByRole("alert")).textContent).toContain("not a document");
+    const large = new File(["{}"], "a.json");
+    Object.defineProperty(large, "size", { value: 65 * 1024 * 1024 });
+    await give(large);
+    expect(check).not.toHaveBeenCalled();
+    await give(new File(["{}"], "a.json"));
+    expect(check).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole("alert")).textContent).toContain("not a document");
   });
 
   it("checks a file that came from somebody", async () => {

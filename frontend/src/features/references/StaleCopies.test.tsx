@@ -1,11 +1,11 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/api/base";
 import { referencesApi, type StaleCopies as Found, type StaleCopy } from "@/api/references";
 import { useAppStore } from "@/store/appStore";
 import { fail, ok as answered, renderPage } from "@/test/renderPage";
 import { StaleCopies } from "./StaleCopies";
-import { RETRY_MS } from "./useStaleCopies";
+import { RETRY_MS, useStaleCopies } from "./useStaleCopies";
 
 const copy = (extra: Partial<StaleCopy> = {}): StaleCopy => ({
   workspace: "personal", derived_kind: "file", derived_id: "decks/sales.pptx", derived_title: "Sales", place: "slide 2: 1",
@@ -72,4 +72,34 @@ it("tries again later when the app does not answer, and stops listening when it 
   expect(signal.aborted).toBe(true);
   await settle(RETRY_MS);
   expect(stale).toHaveBeenCalledTimes(2);
+});
+
+it("names a canvas and an untitled file, an unknown change and how many more there are", async () => {
+  vi.spyOn(referencesApi, "stale").mockResolvedValueOnce(ok({
+    ...found(4, copy({ derived_title: "", state: "renamed" }), copy({ derived_kind: "canvas", derived_id: "main", derived_title: "Board" })), total: 5,
+  })).mockImplementation(never);
+  renderPage(<StaleCopies />, { language: "en" });
+  await settle();
+  const card = screen.getByTestId("stale-copies");
+  expect(card.textContent).toContain("“Sales log” now says something else (1 places).");
+  expect(card.textContent).toContain("Knowledge canvas");
+  expect(card.textContent).toContain("And 3 more places.");
+  expect(screen.getAllByRole("button", { name: /^Stop checking/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["Stop checking the sources of decks/sales.pptx"]);
+});
+
+it("keeps what it shows when nothing is new, and settles without a list", async () => {
+  let answer: (value: unknown) => void = () => undefined;
+  const same = found(4, copy());
+  vi.spyOn(referencesApi, "stale").mockResolvedValueOnce(ok(same)).mockResolvedValueOnce(ok(found(4, copy())))
+    .mockImplementation(() => new Promise((resolve) => { answer = resolve as never; }));
+  const keep = vi.spyOn(referencesApi, "keep").mockResolvedValue(ok({ kept: 1 }));
+  const { result, unmount } = renderHook(() => useStaleCopies());
+  const early = result.current.keep;
+  await settle();
+  expect(result.current.found).toBe(same);
+  await act(async () => { await early(copy()); });
+  expect(keep).toHaveBeenCalledWith(copy(), 0);
+  unmount();
+  await act(async () => answer(ok(found(9))));
+  expect(result.current.found).toBe(same);
 });

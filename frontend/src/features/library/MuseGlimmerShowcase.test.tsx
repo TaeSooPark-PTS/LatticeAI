@@ -44,6 +44,19 @@ it("keeps fit, drafter and projector independent while rechecking", async () => 
   expect(screen.getByText("Active")).toBeDisabled();
 });
 
+it("ignores a check that ends after it closed", async () => {
+  let answer: (response: Response) => void = () => undefined;
+  recordFetch(() => jsonResponse(fit));
+  setResponder(() => new Promise((resolve) => { answer = resolve; }));
+  const errors = vi.spyOn(console, "error");
+  const { unmount } = render(<MuseGlimmerShowcase language="en" />);
+  await waitFor(() => expect(answer).toHaveLength(1));
+  unmount();
+  answer(jsonResponse(fit));
+  await new Promise((done) => setTimeout(done, 5));
+  expect(errors).not.toHaveBeenCalled();
+});
+
 it("uses the library consent and streaming preparation path", async () => {
   recordFetch(() => jsonResponse({}, 404));
   renderPage(<ModelsPanel />, { language: "en", api: { streamModelPrepare: ok({}) } });
