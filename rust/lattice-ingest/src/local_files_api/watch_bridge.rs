@@ -119,12 +119,7 @@ pub(super) fn set_desired(
             entry["enabled"] = json!(enabled);
             entry["paused"] = json!(false);
             let source = entry.clone();
-            let destination = watch_path(data);
-            let temporary = destination.with_extension("tmp");
-            let bytes = serde_json::to_vec_pretty(&json!({"watches": watches}))
-                .map_err(|_| IndexingError::Unavailable)?;
-            std::fs::write(&temporary, bytes)
-                .and_then(|()| std::fs::rename(&temporary, destination))
+            save_watch_catalog(data, &json!({"watches": watches}))
                 .map_err(|_| IndexingError::Unavailable)?;
             (source, true)
         } else {

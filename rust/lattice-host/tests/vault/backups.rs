@@ -28,7 +28,7 @@ async fn write(running: &Running, word: &str) {
         .await;
 }
 
-async fn finds(running: &Running, word: &str) -> bool {
+pub async fn finds(running: &Running, word: &str) -> bool {
     let search = format!("/knowledge-graph/search?q={word}");
     let found = running.ok(Method::GET, &search, Value::Null).await;
     found.to_string().contains(&format!("{word} 이사"))

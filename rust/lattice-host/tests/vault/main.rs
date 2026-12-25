@@ -3,8 +3,10 @@ mod backups;
 mod common;
 mod erase;
 mod home;
+mod interrupted;
 #[cfg(target_os = "linux")]
 mod kept_prompts;
+mod older_backups;
 #[path = "../common/product_controls.rs"]
 mod product_controls;
 mod protection;

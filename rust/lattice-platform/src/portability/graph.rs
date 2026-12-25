@@ -390,13 +390,16 @@ pub(super) fn snapshot_live_db(db: &Path, dest: &Path) -> Result<bool, String> {
         return Ok(false);
     }
     let conn = lattice_base::store::open_read_write(db).map_err(|err| err.to_string())?;
-    let page_count: u64 = conn
-        .pragma_query_value(None, "page_count", |row| row.get::<_, i64>(0))
-        .map_err(|err| err.to_string())? as u64;
-    let page_size: u64 = conn
-        .pragma_query_value(None, "page_size", |row| row.get::<_, i64>(0))
-        .map_err(|err| err.to_string())? as u64;
-    check_size(page_count.saturating_mul(page_size), MAX_ENTRY_BYTES)
+    // WHY: an encrypted database gives its page size as text.
+    let size: i64 = conn
+        .query_row(
+            "SELECT page_count * CAST(page_size AS INTEGER)
+             FROM pragma_page_count, pragma_page_size",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|err| err.to_string())?;
+    check_size(u64::try_from(size).unwrap_or(u64::MAX), MAX_ENTRY_BYTES)
         .map_err(|err| err.to_string())?;
     lattice_base::store::backup_database(&conn, dest).map_err(|err| err.to_string())?;
     Ok(true)

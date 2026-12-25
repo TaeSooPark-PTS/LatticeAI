@@ -9,7 +9,7 @@ const MAKE: &str = "/api/knowledge-graph/redacted/make";
 const CHECK: &str = "/api/knowledge-graph/redacted/check";
 const TEXT: &str = "계약자 홍길동, 연락처 010-1234-5678 금액: 1,200만원 끝";
 
-async fn upload(running: &Running, name: &str, text: &str) -> String {
+pub async fn upload(running: &Running, name: &str, text: &str) -> String {
     let file = [("x-filename", name)];
     let answer = running
         .ask_with(Method::POST, "/upload/document", json!(text), &file)

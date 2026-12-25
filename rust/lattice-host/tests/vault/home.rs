@@ -194,6 +194,11 @@ impl Running {
         self.ok(Method::GET, "/api/vault", Value::Null).await
     }
 
+    /// Ends the program at once, as a power cut does.
+    pub async fn cut(mut self) {
+        self.child.kill().await.unwrap();
+    }
+
     /// Asks the program to end, and waits until it is gone.
     pub async fn stop(mut self) {
         let pid = i32::try_from(self.child.id().unwrap()).unwrap();

@@ -554,6 +554,30 @@ fn wipe(mut file: std::fs::File) -> std::io::Result<()> {
     file.sync_all()
 }
 
+/// Whether a log beside a database still holds something that the database lacks.
+///
+/// A program that is cut off can leave a finished rollback journal, whose start SQLite has
+/// overwritten with zeros. Everything in it is in the database already.
+fn is_needed(log: &Path) -> Result<bool, CoreError> {
+    match header_of_file(log) {
+        Ok(Header::Empty) => Ok(false),
+        Ok(Header::Other(start)) => Ok(start[..8] != [0; 8]),
+        Ok(Header::Plain) => Ok(true),
+        Err(_) if !log.exists() => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Wipes and removes a log that is no longer needed, because it holds pages of the database.
+fn clear(log: &Path) -> Result<(), CoreError> {
+    match std::fs::OpenOptions::new().read(true).write(true).open(log) {
+        Ok(file) => wipe(file).map_err(|error| io_error("clear", log, &error))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io_error("open", log, &error)),
+    }
+    remove_if_there(log)
+}
+
 /// Whether the file already has the form that the data folder asks for.
 fn has_form(header: Header, vault: &Vault) -> bool {
     match (header, vault.intent()) {
@@ -606,14 +630,14 @@ fn convert(path: &Path, vault: &Vault) -> Result<bool, CoreError> {
     };
     for suffix in ["-journal", "-wal"] {
         let log = beside(path, suffix);
-        if log.metadata().is_ok_and(|found| found.len() > 0) {
+        if is_needed(&log)? {
             remove_database(&staged)?;
             return Err(CoreError::Runtime(format!(
                 "{} was not closed",
                 log.display()
             )));
         }
-        remove_if_there(&log)?;
+        clear(&log)?;
     }
     remove_if_there(&beside(path, "-shm"))?;
     let old = std::fs::OpenOptions::new()

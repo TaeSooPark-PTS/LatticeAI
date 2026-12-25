@@ -377,6 +377,31 @@ fn lines_are_current(key: &Key, stored: &[u8]) -> bool {
         })
 }
 
+/// Whether `name` is that of a file or folder which has yet to be finished.
+fn is_leftover(name: &str) -> bool {
+    name.strip_prefix(".tmp").is_some_and(|rest| {
+        rest.len() == 6 && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
+
+/// Removes what a crash left at the top of the data folder. Folders with content need no such
+/// care, because every file in them is converted.
+fn remove_leftovers(root: &Path) -> io::Result<()> {
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        if !entry.file_name().to_str().is_some_and(is_leftover) {
+            continue;
+        }
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else if kind.is_file() {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 /// Brings every file with personal content into the form the vault asks for: sealed, or readable
 /// again when protection is being removed. Each file is replaced in one step, so an interrupted
 /// run is finished by the next one. Returns how many files changed.
@@ -384,6 +409,7 @@ pub fn convert_all(vault: &Vault) -> io::Result<usize> {
     let remove = vault.intent() == keyfile::Intent::Remove;
     let key = vault.file_key();
     let mut changed = 0;
+    remove_leftovers(vault.root())?;
     for path in content_files(vault.root())? {
         let start = first_bytes(&path)?;
         if start.is_empty() || (!remove && is_current(&key, &start)?) {
@@ -463,8 +489,17 @@ mod tests {
             "nothing goes in while locked"
         );
         registry::publish(&vault);
+        let unfinished = [".tmpAb12Cd", ".tmpfolder/snapshot.sqlite", ".tmp-mine"];
+        std::fs::create_dir(dir.path().join(".tmpfolder")).unwrap();
+        for name in unfinished {
+            std::fs::write(dir.path().join(name), SECRET).unwrap();
+        }
 
         assert_eq!(convert_all(&vault).unwrap(), files.len());
+        assert_eq!(
+            unfinished.map(|name| dir.path().join(name).exists()),
+            [false, false, true]
+        );
         assert_eq!(
             convert_all(&vault).unwrap(),
             0,

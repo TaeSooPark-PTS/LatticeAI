@@ -172,6 +172,9 @@ fn a_move_that_stopped_anywhere_goes_on_at_the_next_start() {
         &std::fs::read(&first).unwrap()[..9000],
     )
     .unwrap();
+    let mut finished = vec![0; 512];
+    finished.extend_from_slice(SECRET.as_bytes());
+    std::fs::write(beside(&second, "-journal"), finished).unwrap();
     check(&first);
     check(&second);
     let moved = convert_all(&folder.vault).unwrap();
@@ -179,6 +182,7 @@ fn a_move_that_stopped_anywhere_goes_on_at_the_next_start() {
     check(&first);
     check(&second);
     assert!(!beside(&second, UNFINISHED).exists());
+    assert!(!beside(&second, "-journal").exists());
 }
 
 #[test]
