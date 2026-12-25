@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use lattice_agent::seam::interruptions::Interruptions;
+use lattice_control_core::activity::Activity;
 use lattice_control_core::AtomicKillSwitch;
 
 /// How long the words are waited for before a sound counts as no command.
@@ -32,6 +33,11 @@ impl Brake {
             epoch: None,
             until: None,
         }
+    }
+
+    /// Shows what the switch of this brake stops.
+    pub fn activity(&self) -> &Activity {
+        self.switch.activity()
     }
 
     fn pull(&mut self) {

@@ -9,9 +9,10 @@ use lattice_harness_api::exec::{
 };
 use lattice_harness_api::ids::{ModelId, RunId};
 use lattice_harness_api::model::{
-    BackendHealth, BackendKind, ChatMessage, GenerationRequest, GenerationResponse, ModelBackend,
-    ModelCapabilityProfile, ModelLocality, ModelRouter, ModelTier, PrewarmReport, PromptCaching,
-    Role, RoutingDecision, RoutingRequest, StopReason, TokenSink, TokenUsage, ToolCallingMode,
+    BackendHealth, BackendKind, ChatMessage, Constraint, GenerationRequest, GenerationResponse,
+    ModelBackend, ModelCapabilityProfile, ModelLocality, ModelRouter, ModelTier, PrewarmReport,
+    PromptCaching, Role, RoutingDecision, RoutingRequest, StopReason, TokenSink, TokenUsage,
+    ToolCallingMode,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
@@ -169,7 +170,29 @@ impl CompletionTransport for GatewayCompletionTransport {
         scope: Option<&'a ExecContext>,
         request: Completion<'a>,
     ) -> CompletionFuture<'a> {
-        let inference = InferenceRequest::from(&request);
+        self.infer(scope, InferenceRequest::from(&request))
+    }
+
+    fn constrained<'a>(
+        &'a self,
+        scope: Option<&'a ExecContext>,
+        request: Completion<'a>,
+        grammar: &'a str,
+    ) -> CompletionFuture<'a> {
+        let mut inference = InferenceRequest::from(&request);
+        inference.constraint = Constraint::Gbnf {
+            grammar: grammar.to_string(),
+        };
+        self.infer(scope, inference)
+    }
+}
+
+impl GatewayCompletionTransport {
+    fn infer<'a>(
+        &'a self,
+        scope: Option<&'a ExecContext>,
+        inference: InferenceRequest,
+    ) -> CompletionFuture<'a> {
         if let Some(parent) = scope {
             let port = Arc::clone(&self.port);
             return Box::pin(async move {

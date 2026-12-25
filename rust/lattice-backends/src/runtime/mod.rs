@@ -107,6 +107,9 @@ pub struct Generation {
     pub sampling: Option<SamplingParams>,
     pub context_in_turn: bool,
     pub asker: Option<Asker>,
+    /// A GBNF grammar the answer has to follow, for engines that can hold a model to one.
+    /// The others answer freely, so whoever asks still has to read the answer strictly.
+    pub grammar: Option<String>,
 }
 
 impl Generation {
@@ -126,6 +129,7 @@ impl Generation {
             sampling: None,
             context_in_turn: false,
             asker: None,
+            grammar: None,
         }
     }
 
@@ -281,6 +285,11 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
         req.stop = stops;
         req.prefill = value.prefix.clone().unwrap_or_default();
         req.sampling = SamplingIntent::Override(sampling);
+        if let Some(grammar) = &value.grammar {
+            req.constraint = lattice_harness_api::model::Constraint::Gbnf {
+                grammar: grammar.clone(),
+            };
+        }
         req
     }
 }
@@ -560,6 +569,7 @@ impl ModelRuntime {
             temperature: request.temperature,
             stop: request.stops(),
             sampling: request.sampling.clone(),
+            grammar: request.grammar.clone(),
         }
     }
 
@@ -624,10 +634,12 @@ impl ModelRuntime {
                 #[cfg(unix)]
                 LoadedModel::Native(engine) => engine.complete(Self::turn(request)).await?,
                 LoadedModel::Remote {
-                    model, endpoint, ..
+                    provider,
+                    model,
+                    endpoint,
                 } => {
                     let lease = self.slot(&endpoint, "").await;
-                    let turn = Self::turn(request);
+                    let turn = Self::turn(request).for_provider(&provider);
                     let text = remote::complete(&self.client, &endpoint, &model, &turn, lease)
                         .await
                         .map_err(|detail| RuntimeError::new(500, detail))?;
@@ -707,13 +719,16 @@ impl ModelRuntime {
                     Ok(())
                 }
                 LoadedModel::Remote {
-                    model, endpoint, ..
+                    provider,
+                    model,
+                    endpoint,
                 } => {
                     let turn = ChatTurn {
                         prefix: None,
                         stop: Vec::new(),
                         ..Self::turn(request)
-                    };
+                    }
+                    .for_provider(&provider);
                     let lease = self.slot(&endpoint, "").await;
                     remote::stream(&self.client, &endpoint, &model, &turn, lease, &mut forward)
                         .await

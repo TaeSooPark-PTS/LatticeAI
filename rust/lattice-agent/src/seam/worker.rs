@@ -155,6 +155,19 @@ pub trait CompletionTransport: std::fmt::Debug + Send + Sync {
         self.complete(request)
     }
 
+    /// Like [`Self::complete_within`], with a GBNF grammar the answer should follow. A transport
+    /// that can't hold its model to one answers freely, so the caller has to read the answer
+    /// strictly either way.
+    fn constrained<'a>(
+        &'a self,
+        scope: Option<&'a lattice_harness_api::exec::ExecContext>,
+        request: Completion<'a>,
+        grammar: &'a str,
+    ) -> CompletionFuture<'a> {
+        let _ = grammar;
+        self.complete_within(scope, request)
+    }
+
     fn available(&self, model_id: Option<&str>) -> bool {
         let _ = model_id;
         true

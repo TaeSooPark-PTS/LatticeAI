@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::HarnessResult;
 
+use crate::activity::Activity;
 use crate::chord::KeyChord;
 
 pub const DEFAULT_KILL_CHORD: &str = "control+option+command+escape";
@@ -16,6 +17,7 @@ struct State {
     abort_epoch: AtomicU64,
     reason: Mutex<Option<String>>,
     hooks: Mutex<Vec<Hook>>,
+    activity: Activity,
 }
 
 impl std::fmt::Debug for State {
@@ -36,6 +38,11 @@ pub struct AtomicKillSwitch {
 impl AtomicKillSwitch {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Shows the work that this switch stops.
+    pub fn activity(&self) -> &Activity {
+        &self.state.activity
     }
 
     pub fn reason(&self) -> Option<String> {

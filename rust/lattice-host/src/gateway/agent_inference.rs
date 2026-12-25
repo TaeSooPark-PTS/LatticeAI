@@ -28,6 +28,25 @@ impl RuntimeCompletion {
     pub fn shared(models: &Arc<ModelRuntime>) -> Arc<dyn CompletionTransport> {
         Arc::new(Self::new(Arc::clone(models)))
     }
+
+    fn answer<'a>(
+        &'a self,
+        scope: Option<&'a ExecContext>,
+        generation: Generation,
+    ) -> CompletionFuture<'a> {
+        Box::pin(async move {
+            self.models
+                .generate_within(&generation, scope)
+                .await
+                .map_err(|error| {
+                    WorkerError(format!(
+                        "{RUNTIME_COMPLETION_LABEL} answered {}: {}",
+                        error.status,
+                        error.message()
+                    ))
+                })
+        })
+    }
 }
 
 pub fn generation_for(request: &Completion<'_>) -> Generation {
@@ -64,19 +83,18 @@ impl CompletionTransport for RuntimeCompletion {
         scope: Option<&'a ExecContext>,
         request: Completion<'a>,
     ) -> CompletionFuture<'a> {
-        let generation = generation_for(&request);
-        Box::pin(async move {
-            self.models
-                .generate_within(&generation, scope)
-                .await
-                .map_err(|error| {
-                    WorkerError(format!(
-                        "{RUNTIME_COMPLETION_LABEL} answered {}: {}",
-                        error.status,
-                        error.message()
-                    ))
-                })
-        })
+        self.answer(scope, generation_for(&request))
+    }
+
+    fn constrained<'a>(
+        &'a self,
+        scope: Option<&'a ExecContext>,
+        request: Completion<'a>,
+        grammar: &'a str,
+    ) -> CompletionFuture<'a> {
+        let mut generation = generation_for(&request);
+        generation.grammar = Some(grammar.to_string());
+        self.answer(scope, generation)
     }
 
     fn available(&self, _model_id: Option<&str>) -> bool {

@@ -422,8 +422,11 @@ impl ModelRuntime {
             #[cfg(unix)]
             LoadedModel::Native(_) => Err(RuntimeError::new(409, "model changed during dispatch")),
             LoadedModel::Remote {
-                model, endpoint, ..
+                provider,
+                model,
+                endpoint,
             } => {
+                let turn = turn.for_provider(&provider);
                 let lease = self.slot(&endpoint, &request.cache_key).await;
                 let text = remote::complete(&self.client, &endpoint, &model, &turn, lease)
                     .await
@@ -478,8 +481,11 @@ impl ModelRuntime {
             #[cfg(unix)]
             LoadedModel::Native(_) => Err(RuntimeError::new(409, "model changed during dispatch")),
             LoadedModel::Remote {
-                model, endpoint, ..
+                provider,
+                model,
+                endpoint,
             } => {
+                let turn = turn.for_provider(&provider);
                 let lease = self.slot(&endpoint, &request.cache_key).await;
                 remote::stream(&self.client, &endpoint, &model, &turn, lease, &mut forward)
                     .await

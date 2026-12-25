@@ -11,6 +11,7 @@ use lattice_control_core::held::Gesture;
 use lattice_control_core::protocol::NetworkIsolation;
 use lattice_control_core::protocol::ObserveQuery;
 use lattice_control_core::{AtomicKillSwitch, ControlPort};
+use lattice_harness_api::computer::KillSwitch;
 use lattice_sys::clock;
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -146,4 +147,30 @@ async fn a_helper_that_was_killed_starts_again_only_after_a_pause() {
     tokio::time::sleep(Duration::from_millis(600)).await;
     let second = client.greeting().await.expect("greeting again").pid;
     assert_ne!(first, second);
+}
+
+#[tokio::test]
+async fn a_stop_ends_a_helper_that_no_longer_answers_and_leaves_a_well_one() {
+    let client = helper();
+    let pid = client.greeting().await.expect("greeting").pid;
+    client.switch().engage("the light was pressed");
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert!(client.is_running().await, "it said that it stopped");
+    client.switch().reset();
+    assert!(client.status().await.is_ok());
+
+    let frozen = Command::new("kill")
+        .args(["-STOP", &pid.to_string()])
+        .status()
+        .expect("kill");
+    assert!(frozen.success());
+    let switch = client.switch().clone();
+    let pressed = Instant::now();
+    // WHY: the thread of this test plays a host whose tasks no longer run.
+    switch.engage("the light was pressed");
+    let process = format!("/proc/{pid}/stat");
+    let ended = within(PATIENCE, || {
+        std::fs::read_to_string(&process).map_or(true, |stat| stat.contains(") Z "))
+    });
+    assert!(ended && pressed.elapsed() < Duration::from_secs(3));
 }
