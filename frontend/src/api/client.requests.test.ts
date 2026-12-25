@@ -614,6 +614,13 @@ describe("review queue wrappers (spec-generated client)", () => {
     expect(res.error).toBe("boom");
   });
 
+  it("says when an approval was spoken", async () => {
+    const calls = recordFetch(() => jsonResponse({}));
+    await latticeApi.approveReviewItem("i1", true);
+    await latticeApi.approveReviewItem("i1");
+    expect(calls.map((call) => call.url.search)).toEqual(["?by_voice=true", ""]);
+  });
+
   it("returns the declared item shape, emptied, when the network drops", async () => {
     failFetchWith(new TypeError("Failed to fetch"));
 

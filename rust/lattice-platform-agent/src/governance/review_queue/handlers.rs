@@ -178,7 +178,7 @@ pub(crate) async fn approve_item(
         let item = load_review_item(&state, &item_id, scope.as_deref())
             .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
         if !voice_may_approve(&item) {
-            let detail = json!({"detail": {"error": "needs_press"}});
+            let detail = json!({"detail": {"error": "needs_press", "reason": "needs_press"}});
             return Err(json_status(StatusCode::CONFLICT, &detail));
         }
     }

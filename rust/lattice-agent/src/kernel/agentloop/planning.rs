@@ -127,8 +127,8 @@ impl Runtime {
             Vec::new()
         };
         let non_auto = non_auto_plan_steps(mode, &plan_steps, &self.deps.policies, &governed);
-        let spoken_reach =
-            req.source.as_deref() == Some(SPOKEN) && !steps_that_need_a_press(&self.deps.policies, ctx).is_empty();
+        let spoken_reach = req.source.as_deref() == Some(SPOKEN)
+            && !steps_that_need_a_press(&self.deps.policies, ctx).is_empty();
         let requires = spoken_reach
             || plan_requires_approval(
                 mode,

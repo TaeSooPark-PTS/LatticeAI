@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "@/store/appStore";
+import { resetVoiceSession, useVoiceSession } from "@/features/voice/session";
 
 vi.mock("@/components/ProductFlow", () => ({
   ProductFlow: ({ onComplete }: { onComplete: () => void }) => (
@@ -57,6 +58,7 @@ vi.mock("@/features/admin/AdminConsole", () => ({
     </div>
   ),
 }));
+vi.mock("@/features/voice/VoiceHost", () => ({ default: () => <div data-testid="voice-host" /> }));
 vi.mock("@/features/command/CommandPaletteHost", () => ({
   CommandPaletteHost: () => null,
 }));
@@ -502,5 +504,20 @@ describe("the VS Code link indicator", () => {
     await openMenuIn("advanced", { workspaceVscodeStatus: ok({ connected: true }) });
     fireEvent.click(await screen.findByLabelText("VS Code: Synced"));
     expect(window.location.hash).toBe("#/settings");
+  });
+});
+
+describe("voice across pages", () => {
+  it("stays while the person moves and is not there before", async () => {
+    resetVoiceSession();
+    renderApp("#/brain");
+    await screen.findByTestId("page-brain-home");
+    expect(screen.queryByTestId("voice-host")).toBeNull();
+    act(() => useVoiceSession.setState({ wanted: true }));
+    const host = await screen.findByTestId("voice-host");
+    act(() => { window.location.hash = "/models"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
+    expect(await screen.findByTestId("page-library")).toBeTruthy();
+    expect(screen.getByTestId("voice-host")).toBe(host);
+    resetVoiceSession();
   });
 });

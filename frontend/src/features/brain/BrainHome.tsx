@@ -21,7 +21,7 @@ import { useBrainHistory } from "./hooks/useBrainHistory";
 import { useBrainIngestion } from "./hooks/useBrainIngestion";
 import { useBrainProof } from "./hooks/useBrainProof";
 import { useGlobalFileDrop } from "./hooks/useGlobalFileDrop";
-import { useVoice } from "@/features/voice/useVoice";
+import { useSharedVoice, useSpokenChat } from "@/features/voice/session";
 import { VoiceControl } from "@/features/voice/VoiceControl";
 
 const SavedCollections = React.lazy(() => import("@/features/search/SavedCollections").then((module) => ({ default: module.SavedCollections })));
@@ -161,13 +161,14 @@ export function BrainHome({
       : Math.max(0.92, intensity);
 
   const lastMessage = chat.messages[chat.messages.length - 1];
-  const voice = useVoice({
-    language,
+  const voice = useSharedVoice();
+  useSpokenChat({
+    ready: modelsQ.isFetched,
     conversationId: chat.conversationId,
     streaming: chat.streaming,
     answer: lastMessage?.role === "assistant" ? lastMessage.content : null,
-    onSay: (text) => void chat.sendText(text),
-    onInterrupt: chat.stopStreaming,
+    send: (text) => void chat.sendText(text, true),
+    interrupt: chat.stopStreaming,
   });
 
   return (

@@ -11,6 +11,8 @@ import { useBrainChat } from "./hooks/useBrainChat";
 import { useBrainHistory } from "./hooks/useBrainHistory";
 import { useBrainIngestion } from "./hooks/useBrainIngestion";
 import { useBrainProof } from "./hooks/useBrainProof";
+import VoiceHost from "@/features/voice/VoiceHost";
+import { resetVoiceSession, useVoiceSession } from "@/features/voice/session";
 import { BrainHome } from "./BrainHome";
 
 vi.mock("@/features/voice/sound.worklet.ts?worker&url", () => ({ default: "/worklet.js" }));
@@ -423,12 +425,18 @@ describe("BrainHome wiring", () => {
   });
 });
 
+function Together() {
+  const wanted = useVoiceSession((state) => state.wanted);
+  return <><BrainHome brainState="idle" intensity={0.6} onBrainChange={vi.fn()} />{wanted ? <VoiceHost language="ko" /> : null}</>;
+}
+
 describe("BrainHome by voice", () => {
   it("stops the running answer when the person speaks and sends what was said", async () => {
     installFakeSound();
     vi.spyOn(speech, "listSpeechModels").mockResolvedValue(ok({ available: true, reason: null, models: allModels }) as never);
     const { chat } = arm({ chat: { messages: [userMessage("a"), { role: "assistant", content: "b" }] } });
-    renderHome();
+    resetVoiceSession();
+    renderPage(<Together />);
     fireEvent.click(screen.getByRole("button", { name: t("ko", "voice.start") }));
     await screen.findByText(t("ko", "voice.state.listening"));
     act(() => {
@@ -436,7 +444,7 @@ describe("BrainHome by voice", () => {
       FakeSocket.last().tell({ event: "segment", text: "내일 일정", command: { command: "say" } });
     });
     expect(chat.stopStreaming).toHaveBeenCalled();
-    expect(chat.sendText).toHaveBeenCalledWith("내일 일정");
+    expect(chat.sendText).toHaveBeenCalledWith("내일 일정", true);
     vi.unstubAllGlobals();
   });
 });
