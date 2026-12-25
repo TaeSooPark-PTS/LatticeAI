@@ -163,6 +163,7 @@ fn chunk(id: &str, text: &str) -> RetrievedChunk {
 fn config(timeout_ms: u64) -> RerankConfig {
     RerankConfig {
         enabled: true,
+        always: false,
         timeout: Duration::from_millis(timeout_ms),
         candidates: 8,
         promote: 3,

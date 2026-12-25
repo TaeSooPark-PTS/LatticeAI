@@ -52,6 +52,22 @@ pub fn discard_snapshots(conn: &Connection, damaged: &DamagedSnapshots) -> rusql
     Ok(dropped)
 }
 
+/// Whether the store still holds indexes that earlier versions kept in it.
+pub fn holds_stored_snapshots(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(snapshot::snapshot_table_exists(conn)?
+        && conn.query_row("SELECT EXISTS(SELECT 1 FROM hnsw_snapshots)", [], |row| {
+            row.get(0)
+        })?)
+}
+
+/// Drops the indexes that earlier versions kept in the store. Nothing reads them any more.
+pub fn discard_stored_snapshots(conn: &Connection) -> rusqlite::Result<usize> {
+    if !snapshot::snapshot_table_exists(conn)? {
+        return Ok(0);
+    }
+    conn.execute("DELETE FROM hnsw_snapshots", [])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

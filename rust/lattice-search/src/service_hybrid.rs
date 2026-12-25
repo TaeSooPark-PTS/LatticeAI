@@ -174,20 +174,16 @@ pub fn service_hybrid_search(
     let mut search_query = query.to_string();
     let mut rewrite_rules: Vec<String> = Vec::new();
     let mut recency_half_life: Option<f64> = None;
-    let weights = match options.weights.as_ref() {
+    let pinned = match options.weights.as_ref() {
         None => {
             let policy = resolve_policy(query);
-            let mut resolved = Map::new();
-            for (channel, weight) in class_weights(&policy.query_class) {
-                resolved.insert(channel.to_string(), Value::from(weight));
-            }
             if !policy.search_query.is_empty() && policy.search_query != policy.original_query {
                 search_query = policy.search_query.clone();
             }
             rewrite_rules = policy.rewrite_rules.clone();
             recency_half_life = policy.recency_half_life_days;
             query_class = Some(policy.query_class);
-            resolved
+            None
         }
         Some(pinned) => {
             let mut merged = Map::new();
@@ -197,7 +193,7 @@ pub fn service_hybrid_search(
             for (key, value) in pinned {
                 merged.insert(key.clone(), value.clone());
             }
-            merged
+            Some(merged)
         }
     };
 
@@ -255,6 +251,17 @@ pub fn service_hybrid_search(
         )
     };
     let found = channels::run(conn, &keyword_channel, &vector_channel, &graph_channel)?;
+    let class = query_class.as_deref().unwrap_or("fact");
+    let routed =
+        pinned.is_none() && options.keyword_ranking == crate::keyword::KeywordRanking::Relevance;
+    let choice = routed.then(|| crate::route::choose(query, class, &found.graph));
+    let weights = pinned.unwrap_or_else(|| {
+        crate::route::weights_map(
+            choice
+                .as_ref()
+                .map_or_else(|| class_weights(class), |choice| choice.weights(class)),
+        )
+    });
 
     let mut order: Vec<Fused> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
@@ -499,6 +506,9 @@ pub fn service_hybrid_search(
         query_class.map(Value::String).unwrap_or(Value::Null),
     );
     report.insert("weights".into(), Value::Object(weights));
+    if let Some(choice) = choice {
+        report.insert("route".into(), choice.as_json());
+    }
     report.insert("policy".into(), Value::Object(policy));
     report.insert("channels".into(), Value::Object(channel_report));
     report.insert("matches".into(), Value::Array(matches));

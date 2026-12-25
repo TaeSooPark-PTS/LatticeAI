@@ -31,6 +31,7 @@ pub mod policy;
 pub mod query_embed;
 pub mod query_plan;
 pub mod rerank;
+pub mod route;
 pub mod self_model;
 pub mod self_rag;
 pub mod service;

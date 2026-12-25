@@ -71,6 +71,7 @@ fn the_chat_retriever_is_measured_with_real_model_vectors() {
         let (neural, records) = run(ChatEvalOptions {
             embeddings: Some(&embeddings),
             rerank_scores: None,
+            rerank_always: false,
         });
         let reranked = scores.as_ref().map(|all| {
             let for_mode = all
@@ -79,6 +80,7 @@ fn the_chat_retriever_is_measured_with_real_model_vectors() {
             run(ChatEvalOptions {
                 embeddings: Some(&embeddings),
                 rerank_scores: Some(for_mode),
+                rerank_always: false,
             })
             .0
         });

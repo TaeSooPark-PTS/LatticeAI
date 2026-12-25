@@ -10,6 +10,9 @@ use lattice_base::store::{CoreError, Store};
 use lattice_graph_store::graph_write::GraphWriter;
 use lattice_graph_store::node_terms;
 use lattice_retrieval::answer_cache::AnswerCache;
+use lattice_search::communities::{persist_communities, recompute_drifted};
+use lattice_search::hnsw::upkeep::{discard_stored_snapshots, holds_stored_snapshots};
+use lattice_search::state::shared::now_iso;
 use tokio::task::JoinHandle;
 
 const CHECK: Duration = Duration::from_secs(30);
@@ -141,15 +144,16 @@ async fn indexes(
         let pass_graph = graph.clone();
         let pass = tokio::task::spawn_blocking(move || {
             lattice_search::hnsw::compact_idle();
-            pass_graph.as_ref().map(prune).transpose()
+            pass_graph.as_ref().map(tidy).transpose()
         });
         match pass.await {
             Err(error) => tracing::warn!("index maintenance failed: {error}"),
-            Ok(Err(error)) => tracing::warn!("the graph outbox could not be pruned: {error}"),
+            Ok(Err(error)) => tracing::warn!("the graph store could not be tidied: {error}"),
             Ok(Ok(_)) => {}
         }
         if let Some(graph) = &graph {
             index_words(graph).await;
+            communities(graph).await;
             vacuum(graph.store()).await;
         }
         if let Some(answers) = answers.clone() {
@@ -209,12 +213,49 @@ async fn index_words(graph: &GraphWriter) {
     }
 }
 
-/// Deletes the commits that no index needs to follow any more.
-fn prune(graph: &GraphWriter) -> Result<usize, CoreError> {
+/// Partitions communities as a whole again where small updates have added up, while nobody needs
+/// the machine.
+async fn communities(graph: &GraphWriter) {
+    while maintenance_window() {
+        let graph = graph.clone();
+        match tokio::task::spawn_blocking(move || refresh_communities(&graph)).await {
+            Ok(Ok(true)) => tokio::time::sleep(SLICE_REST).await,
+            Ok(Ok(false)) => return,
+            Ok(Err(error)) => {
+                tracing::warn!("communities could not be refreshed: {error}");
+                return;
+            }
+            Err(error) => {
+                tracing::warn!("refreshing communities stopped: {error}");
+                return;
+            }
+        }
+    }
+}
+
+/// Refreshes one result that has drifted. False once there is none.
+fn refresh_communities(graph: &GraphWriter) -> Result<bool, CoreError> {
+    let store = graph.store();
+    let Some(result) = store.with_read_conn(|conn| recompute_drifted(conn, now_iso))? else {
+        return Ok(false);
+    };
+    graph.write_txn(|txn| persist_communities(txn, &result))?;
+    Ok(true)
+}
+
+/// Deletes the commits that no index needs to follow any more, and indexes nobody reads.
+fn tidy(graph: &GraphWriter) -> Result<usize, CoreError> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+    if graph
+        .store()
+        .with_read_conn(|conn| Ok(holds_stored_snapshots(conn)?))?
+    {
+        let dropped = graph.write_txn(|conn| Ok(discard_stored_snapshots(conn)?))?;
+        tracing::info!("dropped {dropped} vector indexes of an earlier version");
+    }
     graph.write_txn(|conn| lattice_graph_store::prune_expired_outbox(conn, now_ms))
 }
 
@@ -307,6 +348,60 @@ mod tests {
         }
         upkeep.abort();
         assert_eq!(rows(&graph), 1);
+    }
+
+    #[test]
+    fn indexes_an_earlier_version_kept_in_the_store_are_dropped() {
+        let (_dir, graph) = graph();
+        graph
+            .write_txn(|conn| {
+                conn.execute(
+                    "INSERT INTO hnsw_snapshots VALUES('k', 'personal', 'm', 2, 'w', 0, x'00', 't')",
+                    [],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let held = || {
+            graph
+                .store()
+                .with_read_conn(|conn| Ok(holds_stored_snapshots(conn)?))
+                .unwrap()
+        };
+        assert!(held());
+        tidy(&graph).unwrap();
+        assert!(!held());
+        tidy(&graph).unwrap();
+    }
+
+    #[test]
+    fn communities_that_drifted_are_partitioned_and_stored_again() {
+        use lattice_search::communities::{communities_for, load_persisted};
+        let (_dir, graph) = graph();
+        let look = || {
+            graph
+                .store()
+                .with_read_conn(|conn| communities_for(conn, "personal", None, false, now_iso))
+                .unwrap()
+                .0
+        };
+        for id in 0..10 {
+            add(&graph, &format!("a{id}"));
+        }
+        assert_eq!(look().drift.updates, 0);
+        assert!(!refresh_communities(&graph).unwrap());
+        for id in 0..10 {
+            add(&graph, &format!("b{id}"));
+        }
+        assert!(look().has_drifted());
+        assert!(refresh_communities(&graph).unwrap());
+        assert!(!refresh_communities(&graph).unwrap());
+        assert_eq!(look().drift.updates, 0);
+        let stored = graph
+            .store()
+            .with_read_conn(|conn| load_persisted(conn, "personal"))
+            .unwrap();
+        assert_eq!(stored.len(), look().summaries.len());
     }
 
     #[tokio::test]
