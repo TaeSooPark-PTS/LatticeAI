@@ -545,10 +545,16 @@ async fn the_daemon_ends_with_its_host_and_starts_again_after_a_crash() {
         .await
         .expect("response");
     let pid = host.daemon.pid().await.expect("pid");
-    let killed = std::process::Command::new("kill")
-        .args(["-KILL", &pid.to_string()])
-        .status()
-        .expect("kill");
+    let mut kill = if cfg!(windows) {
+        let mut kill = std::process::Command::new("taskkill");
+        kill.args(["/F", "/PID"]);
+        kill
+    } else {
+        let mut kill = std::process::Command::new("kill");
+        kill.arg("-KILL");
+        kill
+    };
+    let killed = kill.arg(pid.to_string()).status().expect("kill");
     assert!(killed.success());
     until("the daemon is gone", || !runs(pid)).await;
     let deadline = Instant::now() + PATIENCE;

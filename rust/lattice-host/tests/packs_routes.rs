@@ -71,7 +71,8 @@ fn bundle(folder: &Path, signer: &Ed25519Signer) -> Vec<u8> {
     let target = lattice_packs::packs::own_target();
     let programs = folder.join("bin").join(&target);
     std::fs::create_dir_all(&programs).unwrap();
-    std::fs::write(programs.join("quiet"), b"#!/bin/sh\n").unwrap();
+    let program = format!("quiet{}", std::env::consts::EXE_SUFFIX);
+    std::fs::write(programs.join(program), b"#!/bin/sh\n").unwrap();
     let text = |en: &str| json!({"en": en, "ko": en});
     let manifest = json!({
         "schema": "lattice.pack.v1", "id": "quiet", "version": "1.0.0", "kind": "native",

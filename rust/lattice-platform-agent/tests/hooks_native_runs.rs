@@ -207,7 +207,9 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
     assert_eq!(status, 200, "{body}");
     let (status, ran) = post("/api/hooks/run", json!({"hook_id": "user:manual-check"})).await;
     assert_eq!(status, 200, "{ran}");
-    assert_eq!(ran["status"], json!("ok"), "{ran}");
+    // WHY: hook commands need a sandbox that this version has only on macOS and Linux.
+    let outcome = if cfg!(windows) { "error" } else { "ok" };
+    assert_eq!(ran["status"], json!(outcome), "{ran}");
     assert_eq!(ran["hook_id"], json!("user:manual-check"));
     assert_eq!(ran["target_kind"], json!("post_run"));
     let (status, fired) = post("/api/hooks/fire", json!({"kind": "post_run"})).await;
@@ -217,7 +219,7 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
         .iter()
         .find(|run| run["hook_id"] == json!("user:manual-check"))
         .expect("the command hook ran");
-    assert_eq!(manual["status"], json!("ok"), "{fired}");
+    assert_eq!(manual["status"], json!(outcome), "{fired}");
     #[cfg(unix)]
     {
         let script = format!(

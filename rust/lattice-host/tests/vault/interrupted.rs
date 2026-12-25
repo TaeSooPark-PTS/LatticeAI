@@ -50,10 +50,13 @@ async fn has_everything(running: &Running) {
 /// Cuts the program off at later and later moments of its start until it gets through once.
 async fn cut_until_done(home: &Home, done: impl Fn(&Home) -> bool) -> Vec<(usize, usize)> {
     let mut seen = Vec::new();
-    for step in 1..60_u64 {
+    let mut wait = 4_u64;
+    for _ in 1..60 {
         let running = home.launch();
-        tokio::time::sleep(Duration::from_millis(step * 4)).await;
+        tokio::time::sleep(Duration::from_millis(wait)).await;
         running.cut().await;
+        // WHY: a busy or slow computer needs seconds to start a program, a fast one much less.
+        wait += (wait / 12).max(4);
         seen.push(forms(&home.data()));
         if done(home) {
             return seen;

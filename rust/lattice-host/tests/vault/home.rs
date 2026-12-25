@@ -55,10 +55,15 @@ impl Home {
         let port = free_port();
         let discovery = self.folder.path().join("home").join("host.json");
         let _ = std::fs::remove_file(&discovery);
-        let mut path = self.programs().into_os_string();
-        path.push(":");
-        path.push(std::env::var_os("PATH").unwrap_or_default());
-        let child = Command::new(env!("CARGO_BIN_EXE_lattice-host"))
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let folders = std::iter::once(self.programs()).chain(std::env::split_paths(&inherited));
+        let path = std::env::join_paths(folders).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_lattice-host"));
+        if cfg!(windows) {
+            // WHY: DPAPI belongs to the signed-in user, so no test could make it forget the key.
+            command.env("LATTICEAI_VAULT_KEYSTORE", "software");
+        }
+        let child = command
             .args(["--no-spawn", "--port", &port.to_string()])
             .args(["--worker-port", &self.worker.port().to_string()])
             .env("LATTICEAI_DATA_DIR", self.data())

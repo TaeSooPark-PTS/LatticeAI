@@ -151,6 +151,9 @@ fn compose_prompt_joins_system_context_and_question() {
     assert_eq!(bare, "sys\n\nq");
 }
 
+/// PowerShell can need many seconds for its first start on a busy Windows computer.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 #[cfg(unix)]
 fn fixture_cli(
     dir: &std::path::Path,
@@ -198,13 +201,7 @@ async fn a_fake_cli_yields_its_stdout() {
         "echo canned-from-cli",
         "[Console]::Out.WriteLine('canned-from-cli')",
     );
-    let provider = CloudProvider::cli_oauth(
-        &program,
-        args,
-        "gemini",
-        AGY_DEFAULT_MODEL,
-        Duration::from_secs(5),
-    );
+    let provider = CloudProvider::cli_oauth(&program, args, "gemini", AGY_DEFAULT_MODEL, PATIENCE);
     let mut pieces = Vec::new();
     provider
         .stream("sys", "q", "", &mut |piece| {
@@ -242,13 +239,7 @@ async fn a_nonzero_cli_exit_is_an_honest_error() {
         "echo boom >&2; exit 3",
         "[Console]::Error.WriteLine('boom'); exit 3",
     );
-    let provider = CloudProvider::cli_oauth(
-        &program,
-        args,
-        "xai",
-        GROK_DEFAULT_MODEL,
-        Duration::from_secs(5),
-    );
+    let provider = CloudProvider::cli_oauth(&program, args, "xai", GROK_DEFAULT_MODEL, PATIENCE);
     let error = provider
         .stream("s", "u", "", &mut |_| true)
         .await
@@ -271,13 +262,7 @@ async fn a_gated_cli_answers_through_the_gateway_with_the_same_pieces() {
         "echo canned-from-cli",
         "[Console]::Out.WriteLine('canned-from-cli')",
     );
-    let provider = CloudProvider::cli_oauth(
-        &program,
-        args,
-        "gemini",
-        AGY_DEFAULT_MODEL,
-        Duration::from_secs(5),
-    );
+    let provider = CloudProvider::cli_oauth(&program, args, "gemini", AGY_DEFAULT_MODEL, PATIENCE);
     let inference = gateway();
     let caller = crate::inference::ChatCaller::new(Some("a@example.com"), Some("ws"));
     let mut direct = Vec::new();
@@ -323,13 +308,7 @@ async fn a_gated_cli_failure_keeps_the_honest_error() {
         "echo boom >&2; exit 3",
         "[Console]::Error.WriteLine('boom'); exit 3",
     );
-    let provider = CloudProvider::cli_oauth(
-        &program,
-        args,
-        "xai",
-        GROK_DEFAULT_MODEL,
-        Duration::from_secs(5),
-    );
+    let provider = CloudProvider::cli_oauth(&program, args, "xai", GROK_DEFAULT_MODEL, PATIENCE);
     let inference = gateway();
     let caller = crate::inference::ChatCaller::local();
     let direct = provider

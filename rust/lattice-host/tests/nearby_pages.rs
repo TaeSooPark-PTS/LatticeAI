@@ -51,7 +51,8 @@ struct Desk {
 fn bundle(folder: &Path, signer: &Ed25519Signer) -> std::path::PathBuf {
     let programs = folder.join("bin").join(own_target());
     std::fs::create_dir_all(&programs).unwrap();
-    std::fs::write(programs.join("memo"), b"#!/bin/sh\n").unwrap();
+    let program = format!("memo{}", std::env::consts::EXE_SUFFIX);
+    std::fs::write(programs.join(program), b"#!/bin/sh\n").unwrap();
     std::fs::create_dir_all(folder.join("ui/phone")).unwrap();
     std::fs::write(folder.join("ui/phone/index.html"), "<p>phone</p>").unwrap();
     std::fs::write(folder.join("ui/secret.html"), "for the computer").unwrap();

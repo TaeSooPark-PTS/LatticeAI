@@ -287,7 +287,18 @@ async fn a_build_asked_for_in_a_run_stays_in_the_sandbox() {
     }
     let app = App::open("admin").await;
     let secret = app.dir.path().join("users.json");
-    let script = format!("cat {}; echo 빌드 > dist.txt", secret.display());
+    // WHY: `echo` writes in the old code page of a Windows computer, which may know no Korean.
+    let (word, script) = if cfg!(windows) {
+        (
+            "built",
+            format!("type {} & echo built> dist.txt", secret.display()),
+        )
+    } else {
+        (
+            "빌드",
+            format!("cat {}; echo 빌드 > dist.txt", secret.display()),
+        )
+    };
     app.put(
         "package.json",
         &json!({"scripts": {"build": script}}).to_string(),
@@ -303,7 +314,7 @@ async fn a_build_asked_for_in_a_run_stays_in_the_sandbox() {
         .unwrap_or_else(|| panic!("{done}"));
     assert!(built["result"]["sandbox"].is_string(), "{built}");
     assert!(!built.to_string().contains("owner@lattice.test"), "{built}");
-    assert_eq!(app.read("dist.txt").unwrap(), "빌드\n");
+    assert_eq!(app.read("dist.txt").unwrap().trim_end(), word);
 }
 
 #[test]

@@ -235,10 +235,17 @@ async fn a_build_runs_but_reaches_no_other_machine_and_no_other_folder() {
     }
     let outside = place.dir.path().join("outside.txt");
     std::fs::write(&outside, "비밀").unwrap();
-    let script = format!(
-        "curl -sS -m 3 https://example.com; echo code=$?; cat {0}; echo x > {0}; echo built > out.txt",
-        outside.display()
-    );
+    let script = if cfg!(windows) {
+        format!(
+            "(curl -sS -m 3 https://example.com && echo code=0) & type {0} & (echo x> {0}) & echo built> out.txt",
+            outside.display()
+        )
+    } else {
+        format!(
+            "curl -sS -m 3 https://example.com; echo code=$?; cat {0}; echo x > {0}; echo built > out.txt",
+            outside.display()
+        )
+    };
     place.put(
         "package.json",
         &json!({"scripts": {"build": script}}).to_string(),
@@ -259,5 +266,5 @@ async fn a_build_runs_but_reaches_no_other_machine_and_no_other_folder() {
     );
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "비밀");
     let made = place.workspace.root().join("out.txt");
-    assert_eq!(std::fs::read_to_string(made).unwrap(), "built\n");
+    assert_eq!(std::fs::read_to_string(made).unwrap().trim_end(), "built");
 }

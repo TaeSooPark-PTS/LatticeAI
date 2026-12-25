@@ -205,7 +205,8 @@ mod tests {
 
     #[test]
     fn a_file_of_another_size_is_refused() {
-        let (_worker, file) = SharedLedger::create().expect("create");
+        let (worker, file) = SharedLedger::create().expect("create");
+        drop(worker);
         file.set_len(8).expect("shrink");
         assert!(SharedLedger::map(&file).is_err());
     }

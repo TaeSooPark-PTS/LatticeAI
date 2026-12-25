@@ -192,6 +192,10 @@ fn a_second_backup_stores_only_what_changed_and_nothing_readable() {
                 waiting.push(path);
                 continue;
             }
+            if path.file_name().is_some_and(|name| name == LOCK) {
+                assert_eq!(path.metadata().unwrap().len(), 0);
+                continue;
+            }
             let bytes = std::fs::read(&path).unwrap();
             for word in [
                 TEXT.as_bytes(),
