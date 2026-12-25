@@ -122,7 +122,13 @@ pub fn open(path: &Path) -> HarnessResult<Connection> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(io_error)?;
     }
-    let conn = Connection::open(path).map_err(storage_error)?;
+    let conn =
+        lattice_base::store::sealed::connect_to_write(path).map_err(|error| match error {
+            lattice_base::store::CoreError::Sqlite(error) => storage_error(error),
+            other => HarnessError::Storage {
+                detail: other.to_string(),
+            },
+        })?;
     conn.busy_timeout(Duration::from_secs(5))
         .map_err(storage_error)?;
     conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0))

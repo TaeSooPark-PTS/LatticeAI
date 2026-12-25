@@ -5,7 +5,7 @@
 [workspace]
 resolver = "2"
 exclude = ["fuzz"]
-members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-text", "lattice-engine", "lattice-store-api", "lattice-graph-store", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-pipeline", "lattice-agent", "lattice-auth", "lattice-platform-agent", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask", "lattice-control-core", "lattice-desktop-macos", "lattice-desktop-windows", "lattice-desktop-linux", "lattice-egress", "lattice-inferd", "lattice-plugin-api", "lattice-plugin-host", "lattice-packs", "lattice-sync"]
+members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-text", "lattice-engine", "lattice-store-api", "lattice-graph-store", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-pipeline", "lattice-agent", "lattice-auth", "lattice-platform-agent", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask", "lattice-control-core", "lattice-desktop-macos", "lattice-desktop-windows", "lattice-desktop-linux", "lattice-egress", "lattice-inferd", "lattice-plugin-api", "lattice-plugin-host", "lattice-packs", "lattice-sync", "lattice-vault"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -57,6 +57,7 @@ lattice-inferd = { path = "lattice-inferd" }
 lattice-plugin-api = { path = "lattice-plugin-api" }
 lattice-packs = { path = "lattice-packs" }
 lattice-sync = { path = "lattice-sync" }
+lattice-vault = { path = "lattice-vault" }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }

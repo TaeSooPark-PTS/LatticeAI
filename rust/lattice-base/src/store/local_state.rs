@@ -36,8 +36,8 @@ fn open(path: &Path) -> io::Result<(Connection, &str)> {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error),
     }
-    let conn = Connection::open_with_flags(
-        database,
+    let conn = super::sealed::connect(
+        &database,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )
     .map_err(io::Error::other)?;

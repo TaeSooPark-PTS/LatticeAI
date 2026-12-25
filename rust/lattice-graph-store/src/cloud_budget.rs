@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use lattice_base::store::sealed::connect;
+use lattice_base::store::CoreError;
+use rusqlite::{params, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 
 fn env_int(name: &str, default: i64) -> i64 {
@@ -192,8 +194,8 @@ impl BudgetLedger {
         &self,
         key: &str,
         change: Change,
-    ) -> rusqlite::Result<Result<(TokenBudget, i64), String>> {
-        let mut conn = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    ) -> Result<Result<(TokenBudget, i64), String>, CoreError> {
+        let mut conn = connect(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         conn.busy_timeout(std::time::Duration::from_millis(500))?;
         let is_read = matches!(change, Change::Read);
         let tx = conn.transaction_with_behavior(if is_read {
@@ -294,13 +296,13 @@ fn change_budget(key: &str, change: Change) -> Result<(TokenBudget, i64), String
         path: lattice_base::paths::graph_db_path(),
     };
     let use_ledger = if ledger.path.is_file() {
-        let check = || -> rusqlite::Result<bool> {
-            let conn = Connection::open_with_flags(&ledger.path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let check = || -> Result<bool, CoreError> {
+            let conn = connect(&ledger.path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
             conn.busy_timeout(std::time::Duration::from_millis(500))?;
-            conn.query_row(
+            Ok(conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='cloud_budget_ledger')",
                 [], |row| row.get(0),
-            )
+            )?)
         };
         check().map_err(|_| "cloud budget ledger unavailable".to_owned())?
     } else {

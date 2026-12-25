@@ -22,7 +22,7 @@ use cache::{GraphCache, GraphKey};
 
 use lattice_graph_store::read_epoch;
 use lattice_store_api::epoch::GraphEpoch;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 
 pub use fence::{query_fenced, FenceState, FencedCandidates};
 pub use graph::{
@@ -163,8 +163,7 @@ fn native_disabled() -> bool {
 }
 
 fn open_cached(path: &Path, model_id: &str, dim: usize) -> Result<CachedGraph, String> {
-    let monitor = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|e| e.to_string())?;
+    let monitor = lattice_base::store::open_read_only(path).map_err(|e| e.to_string())?;
     let mut graph = NativeHnswGraph::new(dim);
     let mut restored_watermark = None;
     if snapshots_enabled() {

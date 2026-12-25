@@ -53,7 +53,8 @@ impl AuditStore {
         std::fs::create_dir_all(data_dir)
             .map_err(|e| format!("create audit directory {}: {e}", data_dir.display()))?;
         let path = sqlite_path(data_dir);
-        let mut conn = Connection::open(&path).map_err(|e| format!("open audit store: {e}"))?;
+        let mut conn = lattice_base::store::sealed::connect_to_write(&path)
+            .map_err(|e| format!("open audit store: {e}"))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
