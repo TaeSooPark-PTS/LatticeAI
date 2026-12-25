@@ -192,7 +192,10 @@ fn only_the_same_secret_meets_and_old_frames_say_nothing() -> PackResult<()> {
         let lead = Line::meet(&near, SECRET, Side::Lead, SHORT, SHORT).map(|_| ());
         (lead, helper.join())
     });
-    assert_eq!(lead.map_err(|error| error.code), Err(ErrorCode::TimedOut));
+    // WHY: whichever side gives up first closes the room for the other.
+    assert!(
+        lead.is_err_and(|error| matches!(error.code, ErrorCode::TimedOut | ErrorCode::Unavailable))
+    );
     assert!(matches!(helper, Ok(Err(_))));
 
     let (tap, seen) = channel();

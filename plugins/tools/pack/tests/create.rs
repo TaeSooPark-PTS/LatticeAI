@@ -32,7 +32,7 @@ fn workspace(name: &str) -> Checked<PathBuf> {
     }
     let manifest = std::fs::read_to_string(source.join("Cargo.toml"))?
         .replace("\"tools/pack\", \"tools/rogue/pack\", ", "")
-        .replace(", \"labs/*/pack\"", "")
+        .replace(", \"labs/*/pack\", \"labs/small-model\"", "")
         .replace("lattice-pack-tool = { path = \"tools/pack\" }\n", "");
     std::fs::write(root.join("Cargo.toml"), manifest)?;
     std::fs::copy(source.join("Cargo.lock"), root.join("Cargo.lock"))?;
