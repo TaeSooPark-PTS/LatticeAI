@@ -448,6 +448,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio-stem-pack"
+version = "1.0.0"
+dependencies = [
+ "audio-text-edit",
+ "lattice-pack-sdk",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "small-model",
+]
+
+[[package]]
 name = "audio-text-edit"
 version = "1.0.0"
 dependencies = [

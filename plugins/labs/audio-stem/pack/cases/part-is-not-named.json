@@ -1,0 +1,19 @@
+{
+  "action": "separate",
+  "input": {},
+  "files": [
+    {
+      "slot": "song",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "model",
+      "path": "silence.wav",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}
