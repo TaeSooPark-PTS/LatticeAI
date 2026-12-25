@@ -19,6 +19,8 @@ import { PackRunner } from "./PackRunner";
 import { PackScreen } from "./PackScreen";
 import { SignIns } from "./SignIns";
 
+const SpeechModels = React.lazy(() => import("@/features/voice/SpeechModels"));
+
 type Act = (work: Promise<ApiResult<unknown>>) => Promise<boolean>;
 
 export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[] {
@@ -133,6 +135,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
       {shown === "run" && ready ? (
         <>
           {named ? <><Hosts pack={pack} act={act} /><SignIns pack={pack} /></> : null}
+          {manifest.capabilities.native?.inference?.length ? <React.Suspense fallback={null}><SpeechModels tasks={manifest.capabilities.native.inference} /></React.Suspense> : null}
           {manifest.capabilities.nearby ? <Nearby pack={pack} /> : null}
           {pack.ui ? <PackScreen pack={pack} /> : null}
           <PackRunner pack={pack} />

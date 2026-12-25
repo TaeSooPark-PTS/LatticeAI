@@ -355,6 +355,23 @@ describe("the voice button", () => {
 });
 
 describe("speech models", () => {
+  it("keeps models for packs apart and shows a pack only its own", async () => {
+    const cleaner = speechModel({ name: "cleaner", title: "Cleaner", kind: "pack", tasks: ["speech-enhancement"], installed: false });
+    models([...allModels, cleaner]);
+    const voice = renderPage(<SpeechModels />);
+    await screen.findByRole("region", { name: "음성 모델" });
+    expect(screen.queryByText("Cleaner")).toBeNull();
+    voice.unmount();
+    const own = renderPage(<SpeechModels tasks={["speech-enhancement"]} />);
+    const region = await screen.findByRole("region", { name: "이 팩에 필요한 모델" });
+    expect(region.querySelectorAll("li")).toHaveLength(1);
+    expect(screen.getByText("Cleaner")).toBeTruthy();
+    own.unmount();
+    renderPage(<SpeechModels tasks={["other"]} />);
+    await waitFor(() => expect(api.listSpeechModels).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
   it("asks before a download and shows the terms", async () => {
     models([speechModel({ installed: false }), speechModel({ name: "tone", title: "Tone", kind: "synthesis", installed: false, notice: "Synthetic voice terms.", error: "broken file" })]);
     const install = vi.spyOn(api, "installSpeechModel").mockResolvedValueOnce(fail("no space", {}) as never).mockResolvedValue(ok({}) as never);

@@ -28,6 +28,7 @@ use serde_json::{json, Map, Value};
 use tokio::runtime::Handle;
 
 use super::effects;
+use super::models::PackModels;
 use super::sign_ins::{Entry, SignIns};
 use super::streams::Streams;
 
@@ -59,6 +60,7 @@ pub struct AppServices {
     pub blobs: PathBuf,
     pub sign_ins: Arc<SignIns>,
     pub streams: Streams,
+    pub inference: PackModels,
 }
 
 fn internal(error: impl std::fmt::Display) -> PackError {
@@ -410,12 +412,9 @@ impl Services for AppServices {
         })
     }
 
-    /// Models of packs are not offered for download yet, so none is ever installed.
-    fn infer(&self, _caller: &Caller, request: &InferenceRequest) -> PackResult<Vec<Tensor>> {
-        Err(unavailable(format!(
-            "the model `{}` is not installed",
-            request.model
-        )))
+    fn infer(&self, caller: &Caller, request: &InferenceRequest) -> PackResult<Vec<Tensor>> {
+        self.runtime()?
+            .block_on(self.inference.run(&caller.user, request))
     }
 
     fn stream_open(

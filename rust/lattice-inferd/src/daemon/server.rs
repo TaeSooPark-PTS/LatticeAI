@@ -11,12 +11,14 @@ use serde_json::{json, Value};
 use super::engines::SpeechEngines;
 use super::hearing::{Hearing, Recognizers};
 use super::outbox::Outbox;
+use super::pool::{Pool, Slot};
 use super::scribe::Scribe;
 use super::speaker::{Grants, Speaker, Synthesizers};
 use super::wire::{unpack, Attend, Frame, Listen, MeetingSound, Minute, Minutes, Speak, PROTOCOL};
 use crate::barge::Interrupter;
 use crate::meeting::notes;
 use crate::runtime::spawn_worker;
+use crate::tasks::{task, Loaded, Run};
 
 /// How often running speech is looked at.
 const TICK: Duration = Duration::from_millis(20);
@@ -103,6 +105,7 @@ const METHODS: &[&str] = &[
     "meeting_sound",
     "meeting_end",
     "meeting_notes",
+    "run",
 ];
 
 /// Reads frames until the pipe closes. A revocation takes effect right here, before anything
@@ -143,6 +146,7 @@ struct Server {
     engines: Arc<dyn SpeechEngines>,
     recognizers: Recognizers,
     synthesizers: Synthesizers,
+    tasks: Pool<Loaded>,
     interrupter: Interrupter,
     grants: Grants,
     hearing: Option<Hearing>,
@@ -228,11 +232,30 @@ impl Server {
                 serde_json::to_value(minutes)
                     .map_err(|error| HarnessError::internal(error.to_string()))
             }
+            "run" => self.run(&params(value)?),
             _ => Err(HarnessError::unsupported(format!(
                 "there is no method {method}, only {}",
                 METHODS.join(", ")
             ))),
         }
+    }
+
+    /// Does one task for a pack.
+    fn run(&self, run: &Run) -> HarnessResult<Value> {
+        let task = task(&run.task)
+            .ok_or_else(|| HarnessError::unsupported(format!("the task {}", run.task)))?;
+        let slot = Slot {
+            domain: run.domain.clone(),
+            model: task.name.into(),
+            voice: 0,
+            language: None,
+        };
+        let mut loaded = self.tasks.take(slot, || self.engines.task(task))?;
+        let outputs = loaded
+            .as_mut()
+            .ok_or_else(|| HarnessError::internal("the model is gone"))?
+            .run(&run.inputs)?;
+        serde_json::to_value(outputs).map_err(|error| HarnessError::internal(error.to_string()))
     }
 
     fn ear(&mut self) -> HarnessResult<&mut Hearing> {
@@ -319,6 +342,7 @@ impl Server {
         }
         self.recognizers.sweep(limits.model);
         self.synthesizers.sweep(limits.model);
+        self.tasks.sweep(limits.model);
         self.closing.retain(Scribe::writes);
         speaking || self.scribe.is_some() || !self.closing.is_empty()
     }
@@ -337,6 +361,7 @@ pub fn serve(
         engines,
         recognizers: Recognizers::default(),
         synthesizers: Synthesizers::default(),
+        tasks: Pool::default(),
         interrupter: Interrupter::default(),
         grants: Grants::default(),
         hearing: None,

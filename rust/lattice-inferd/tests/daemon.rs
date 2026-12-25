@@ -365,3 +365,19 @@ fn the_process_ends_after_a_time_without_work() {
     assert!(lived >= Duration::from_millis(1_300), "{lived:?}");
     assert!(lived < Duration::from_secs(6), "{lived:?}");
 }
+
+#[test]
+fn a_task_for_a_pack_needs_a_known_name_and_its_model() {
+    let mut host = Host::start(Limits::default());
+    let run = |task: &str| json!({"domain": "home", "task": task, "inputs": []});
+    host.call(1, "run", &run("mind-reading"));
+    let error = host.answer(1)["error"].to_string();
+    assert!(error.contains("mind-reading"), "{error}");
+    host.call(2, "run", &run("speech-enhancement"));
+    let error = host.answer(2)["error"].to_string();
+    assert!(
+        error.contains("the model for speech-enhancement"),
+        "{error}"
+    );
+    host.close().expect("clean end");
+}

@@ -1,6 +1,7 @@
 //! Signed packs over HTTP: what is installed, what the owner agreed to, runs and their results.
 
 mod effects;
+pub mod models;
 pub mod nearby;
 pub mod screens;
 mod services;

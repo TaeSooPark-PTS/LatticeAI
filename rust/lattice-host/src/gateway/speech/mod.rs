@@ -34,6 +34,7 @@ use tokio::sync::Semaphore;
 use self::brake::Brake;
 use self::engine::{Connector, Engine, SpeechProgram};
 use self::meetings::Notebook;
+pub use self::models::folder;
 use self::models::Models;
 use super::harness::model_setup::HttpModelFetcher;
 

@@ -642,6 +642,7 @@ fn packs_state(
         blobs: state.data_dir.join(super::onedoor::BLOB_DIR),
         sign_ins: Arc::clone(&sign_ins),
         streams: super::packs::streams::Streams::default(),
+        inference: super::packs::models::PackModels::installed(&state.data_dir),
     };
     services
         .governance

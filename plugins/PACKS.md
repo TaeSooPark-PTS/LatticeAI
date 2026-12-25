@@ -158,6 +158,19 @@ that nothing came in time.
 is already open through the socket of its add-on. `blender` is the only one now. All other paths
 stay closed.
 
+**Shared inference.** `inference` names the tasks that a native pack may ask for with `host.infer`.
+The application runs them in its own process without a network. An admin installs the model of a
+task from the card of the pack, and until then the call ends with `unavailable`.
+
+| Task | Input | Answer | Model |
+| --- | --- | --- | --- |
+| `speaker-embedding` | `feats` `[1, frames, 80]` | One vector | WeSpeaker ResNet34, CC BY 4.0 |
+| `speech-enhancement` | Spectrum of 16 kHz speech | The cleaned spectrum | GTCRN, MIT |
+| `handwriting-recognition` | One line as a picture | `[1, steps, 2]`: symbol and chance | PP-OCRv5 Korean, Apache 2.0 |
+| `handwriting-vocabulary` | Nothing | Its symbols, one to a line | The same |
+| `formula-encoder`, `formula-decoder` | One formula as a picture | States, then `[1, steps, 2]` | Pix2Text MFR, MIT |
+| `formula-vocabulary` | Nothing | Its tokens, one to a line | The same |
+
 **Nearby.** `nearby.page` names a folder in `ui` whose page the owner's other devices may open. An
 admin switches one page on for at most two hours, and only then does the application listen. An
 action asks for an address by answering `nearby` with a `box`, a `label` and a `fragment`. The
