@@ -75,7 +75,7 @@ pub(crate) fn dotted(rgba: &[u8], width: u32, height: u32, mark: Mark) -> Vec<u8
     let mut picture = rgba.to_vec();
     let radius = (width.min(height) / 4) as i64;
     let (middle_x, middle_y) = (i64::from(width) - radius, i64::from(height) - radius);
-    let cells = picture.chunks_exact_mut(4).zip(0_i64..);
+    let cells = picture.as_chunks_mut::<4>().0.iter_mut().zip(0_i64..);
     for (pixel, at) in cells {
         let (x, y) = (at % i64::from(width), at / i64::from(width));
         let (dx, dy) = (x - middle_x, y - middle_y);
