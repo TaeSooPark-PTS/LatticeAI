@@ -169,7 +169,7 @@ describe("the ledger", () => {
     await userEvent.click(await screen.findByRole("button", { name: "자세히" }));
     expect(screen.getByText("이유: 납기를 지켰다")).toBeTruthy();
     expect(screen.getByText("기준: 1,250만 원 이하 (늦어도)")).toBeTruthy();
-    expect(screen.getByText(/2026-12-01 09:30 당시의 내용/)).toBeTruthy();
+    expect(screen.getByText(/2026-12-01 18:30 당시의 내용/)).toBeTruthy();
     expect(await screen.findByText("그 뒤에 바뀜")).toBeTruthy();
     await userEvent.click(button("접기"));
     expect(screen.queryByText("이유: 납기를 지켰다")).toBeNull();

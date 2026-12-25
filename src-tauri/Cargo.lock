@@ -3118,6 +3118,7 @@ name = "lattice-base"
 version = "16.0.0"
 dependencies = [
  "blake2",
+ "chrono",
  "fancy-regex 0.20.2",
  "lattice-harness-api",
  "lattice-sys",

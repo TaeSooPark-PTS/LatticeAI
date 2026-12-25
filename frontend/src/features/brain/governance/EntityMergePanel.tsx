@@ -1,3 +1,4 @@
+import { localDay } from "@/lib/storedTime";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitMerge, RotateCcw, RefreshCw } from "lucide-react";
 import type { ApiResult } from "@/api/base";
@@ -147,7 +148,7 @@ export function EntityMergePanel({ language }: { language: Language }) {
                     <div className="font-medium">
                       {rec.canonical_title ?? rec.canonical_id} ← {rec.duplicate_title ?? rec.duplicate_id}
                     </div>
-                    <div className="text-xs text-muted-foreground">{rec.actor} · {rec.created_at.slice(0, 10)}</div>
+                    <div className="text-xs text-muted-foreground">{rec.actor} · {localDay(rec.created_at)}</div>
                   </div>
                   {rec.rolled_back_at ? (
                     <Badge variant="muted">

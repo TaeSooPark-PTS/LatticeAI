@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import * as React from "react";
 import { PencilLine, ShieldAlert } from "lucide-react";
 
@@ -7,7 +8,7 @@ import type { MessageApproval } from "./types";
 
 function expiryTime(language: Language, expiresAt: string): string {
   if (!expiresAt) return "";
-  const date = new Date(expiresAt);
+  const date = new Date(storedMs(expiresAt));
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString(language === "ko" ? "ko-KR" : "en-US", {
     hour: "2-digit",
@@ -63,7 +64,7 @@ export function AgentApprovalCard({
   const pending = approval.status === "pending";
   const expiryMs = React.useMemo(() => {
     if (!approval.expiresAt) return null;
-    const parsed = Date.parse(approval.expiresAt);
+    const parsed = storedMs(approval.expiresAt);
     return Number.isFinite(parsed) ? parsed : null;
   }, [approval.expiresAt]);
   const [now, setNow] = React.useState(() => Date.now());

@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/storedTime";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -55,7 +56,7 @@ function Evidence({ decision }: { decision: Decision }) {
               ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
-              {t(language, "decisions.evidence.at", { when: pin.pinned_at.slice(0, 16).replace("T", " ") })}
+              {t(language, "decisions.evidence.at", { when: localMinute(pin.pinned_at) })}
               {pin.outdated ? ` ${t(language, "decisions.evidence.outdated")}` : ""}
             </p>
             {pin.excerpt ? <p className="max-h-32 overflow-auto whitespace-pre-wrap">{pin.excerpt}</p> : null}

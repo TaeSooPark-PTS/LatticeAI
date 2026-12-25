@@ -7,6 +7,8 @@ import "@/i18n/onboarding";
 import "@/i18n/shell";
 import "@/i18n/workspace";
 
+process.env.TZ = "Asia/Seoul";
+
 if (!("ResizeObserver" in globalThis)) {
   globalThis.ResizeObserver = class {
     observe() {}

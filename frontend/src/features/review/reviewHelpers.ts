@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import type * as React from "react";
 import type { ReviewItem, ReviewSourceFilter, ReviewStatusFilter } from "@/api/client";
 import type { Badge } from "@/components/ui/badge";
@@ -112,7 +113,7 @@ export function defaultSnoozeUntil() {
 
 export function formatSnoozedUntil(language: Language, value?: string | null) {
   if (!value) return t(language, "review.snoozed.badge");
-  const date = new Date(value);
+  const date = new Date(storedMs(value));
   if (Number.isNaN(date.getTime())) return t(language, "review.snoozed.until", { value });
   const formatted = new Intl.DateTimeFormat(language === "ko" ? "ko-KR" : "en-US", {
     dateStyle: "medium",

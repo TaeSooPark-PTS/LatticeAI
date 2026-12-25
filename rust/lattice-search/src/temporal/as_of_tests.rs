@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use lattice_base::pytext::parse_iso;
+use lattice_base::zone::Zone;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -12,7 +13,7 @@ fn now() -> f64 {
 }
 
 fn as_of_of(query: &str) -> Option<(String, Option<String>, Option<String>)> {
-    parse_time_intent(query, now())
+    parse_time_intent(query, now(), Zone::UTC)
         .as_of
         .map(|w| (w.label.clone(), w.since_iso(), w.until_iso()))
 }
@@ -27,7 +28,7 @@ fn as_of_and_year_phrases_become_point_in_time_spans_not_updated_at_windows() {
         as_of_of("Who owned Atlas as of 2024-06-01?"),
         span("as_of", "2024-06-01T00:00:00", "2024-06-02T00:00:00")
     );
-    let parsed = parse_time_intent("Who owned Atlas as of 2024-06-01?", now());
+    let parsed = parse_time_intent("Who owned Atlas as of 2024-06-01?", now(), Zone::UTC);
     assert!(parsed.window.is_none());
     assert!(!parsed.has_time_signal());
     assert_eq!(parsed.search_query, "Who owned Atlas ?");
@@ -60,7 +61,7 @@ fn as_of_and_year_phrases_become_point_in_time_spans_not_updated_at_windows() {
     ] {
         assert_eq!(as_of_of(plain), None, "{plain}");
     }
-    assert!(parse_time_intent("in 2024-06 meeting", now())
+    assert!(parse_time_intent("in 2024-06 meeting", now(), Zone::UTC)
         .window
         .is_some());
 }

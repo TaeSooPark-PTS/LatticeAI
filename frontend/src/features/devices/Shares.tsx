@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/storedTime";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { collectionsApi } from "@/api/collections";
@@ -47,7 +48,7 @@ function Versions({ share, act }: { share: DeviceShare; act: Act }) {
           <div className="grid gap-2 md:grid-cols-2">
             {conflict.branches.map((branch) => (
               <div key={branch.branch} className="flex flex-col items-start gap-2 rounded border border-border p-2">
-                <p className="text-xs text-muted-foreground">{branch.changed_at.replace("T", " ").slice(0, 19)} {branch.shown ? t(language, "devices.version.shown") : null}</p>
+                <p className="text-xs text-muted-foreground">{localMinute(branch.changed_at)} {branch.shown ? t(language, "devices.version.shown") : null}</p>
                 <p className="whitespace-pre-wrap break-words">{branch.deleted ? t(language, "devices.version.deleted") : <><strong>{branch.title}</strong> {branch.text}</>}</p>
                 <Button size="sm" variant="outline" onClick={() => void act(devicesApi.keep(share.id, conflict.document, branch.branch))}>{t(language, "devices.version.keep")}</Button>
               </div>

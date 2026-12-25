@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_base::redact::redact_secret_text;
+use lattice_base::zone::Zone;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
@@ -425,7 +426,7 @@ fn build_vault(db: &Path, scope: &Scope) -> Result<(Vec<u8>, VaultCounts), Strin
 }
 
 fn zip_response(bytes: Vec<u8>, counts: VaultCounts) -> Response {
-    let day: String = http_reply::now_iso_utc().chars().take(10).collect();
+    let day = Zone::System.day_of(lattice_base::pytime::unix_secs_now());
     let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/zip")

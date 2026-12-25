@@ -4,6 +4,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_base::pytext::parse_iso;
 use lattice_base::store::CoreError;
+use lattice_base::zone::Zone;
 use lattice_graph_store::decision_store::{
     evidence_states, list_decisions, load_decision, Asker, DecisionRecord, EvidenceAsk, NewDecision,
 };
@@ -109,8 +110,14 @@ pub(super) fn refused(error: CoreError, lang: &str) -> Response {
     }
 }
 
+fn day_on(zone: Zone, now: &str) -> String {
+    zone.day_of_stamp(now)
+        .unwrap_or_else(|| now.chars().take(10).collect())
+}
+
+/// The day it is where the person is.
 pub(super) fn today(state: &BrainState) -> String {
-    state.now().chars().take(10).collect()
+    day_on(state.zone(), &state.now())
 }
 
 fn writer(state: &BrainState, lang: &str) -> Result<GraphWriter, Response> {
@@ -310,7 +317,7 @@ async fn load(
         Ok(caller) => caller,
         Err(refusal) => return refusal,
     };
-    let (lang, now) = (caller.lang, state.now());
+    let (lang, now, day) = (caller.lang, state.now(), today(&state));
     let found = state
         .read(move |conn| {
             let Some(record) = load_decision(conn, caller.asker(), &decision_id)? else {
@@ -318,7 +325,6 @@ async fn load(
             };
             let epoch = parse_iso(Some(&now)).unwrap_or(f64::MAX);
             let states = evidence_states(conn, &record.evidence, epoch)?;
-            let day: String = now.chars().take(10).collect();
             let mut value = view(&record, &caller.email, &day);
             value["evidence_now"] = json!(states);
             Ok(Some(value))

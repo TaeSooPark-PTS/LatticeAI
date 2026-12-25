@@ -30,8 +30,7 @@ struct AskInput {
     known_at: String,
 }
 
-/// The last second of a day a person wrote. A day without a year is the latest one up to today.
-/// Tomorrow still counts, since the clock of the app keeps UTC and may be a day behind the reader.
+/// The last second of a day a person wrote. A day without a year is the latest one up to tomorrow.
 fn end_of_day(text: &str, today: &str) -> Option<f64> {
     let text = text.trim();
     let mut day = parse_day(text, today)?;
@@ -53,7 +52,7 @@ async fn ask(State(state): State<BrainState>, req: Request) -> Response {
         Ok(Err(error)) => return detail_response(422, &error.to_string()),
         Err(refusal) => return refusal,
     };
-    let today = today(&state);
+    let (today, zone) = (today(&state), state.zone());
     let mut days = [None, None];
     for (day, text) in days.iter_mut().zip([&input.valid_at, &input.known_at]) {
         if text.trim().is_empty() {
@@ -67,7 +66,7 @@ async fn ask(State(state): State<BrainState>, req: Request) -> Response {
     }
     let [given, known] = days;
     let now = parse_iso(Some(&state.now())).unwrap_or(0.0);
-    let question = read_question(&input.question, now);
+    let question = read_question(&input.question, now, zone);
     if question.terms.is_empty() {
         return message_response(422, "as_of.empty_question", caller.lang, &[]);
     }
@@ -75,7 +74,7 @@ async fn ask(State(state): State<BrainState>, req: Request) -> Response {
     let at = AsOf {
         valid: asked.or(known).unwrap_or(now),
         asked: asked.or(known).is_some(),
-        known,
+        known: known.map(|end| zone.utc_of(end)),
     };
     let (email, workspace) = (caller.email.clone(), caller.workspace.clone());
     let terms = question.terms.clone();
@@ -93,7 +92,7 @@ async fn ask(State(state): State<BrainState>, req: Request) -> Response {
     match found {
         Ok(found) => ok_json(&json!({
             "terms": question.terms,
-            "valid_at": iso(at.valid),
+            "valid_at": iso(if at.asked { at.valid } else { zone.wall_of(now) }),
             "known_at": known.map(iso),
             "answer": found,
         })),

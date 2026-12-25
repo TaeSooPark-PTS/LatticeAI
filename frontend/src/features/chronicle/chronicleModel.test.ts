@@ -161,8 +161,8 @@ describe("growthPaths", () => {
 });
 
 describe("endOfDay", () => {
-  it("asks about the day's last second, with no offset the store never wrote", () => {
-    expect(endOfDay("2026-06-06")).toBe("2026-06-06T23:59:59");
+  it("asks about the last second of the day where the person is", () => {
+    expect(endOfDay("2026-06-06")).toBe("2026-06-06T14:59:59Z");
   });
 
   it("clamps multi-year gaps to MAX_TIMELINE_DAYS", () => {

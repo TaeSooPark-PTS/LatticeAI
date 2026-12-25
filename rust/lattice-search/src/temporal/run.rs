@@ -16,7 +16,7 @@ pub struct EngineCall {
 
 pub fn search_text_for(query: &str, now_secs: f64, ranking: &TemporalRanking) -> String {
     if ranking.parse_intent {
-        parse_time_intent(query, now_secs).search_query
+        parse_time_intent(query, now_secs, ranking.zone).search_query
     } else {
         query.trim().to_string()
     }

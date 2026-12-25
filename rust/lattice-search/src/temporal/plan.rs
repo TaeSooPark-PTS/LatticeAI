@@ -34,8 +34,13 @@ pub struct TemporalPlan {
 }
 
 fn explicit_window(ranking: &TemporalRanking) -> Option<TimeWindow> {
-    let since = parse_iso(ranking.since.as_deref());
-    let until = parse_iso(ranking.until.as_deref());
+    let bound = |text: Option<&str>| {
+        let at = parse_iso(text)?;
+        let is_day = text.is_some_and(|text| text.trim().len() == 10);
+        Some(if is_day { ranking.zone.utc_of(at) } else { at })
+    };
+    let since = bound(ranking.since.as_deref());
+    let until = bound(ranking.until.as_deref());
     (since.is_some() || until.is_some()).then(|| TimeWindow {
         since,
         until,
@@ -60,7 +65,7 @@ impl TemporalPlan {
         ranking: &TemporalRanking,
     ) -> Result<Self, CoreError> {
         let intent = if ranking.parse_intent {
-            parse_time_intent(query, now_secs)
+            parse_time_intent(query, now_secs, ranking.zone)
         } else {
             TimeIntent {
                 search_query: query.trim().to_string(),

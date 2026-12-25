@@ -447,6 +447,7 @@ async fn replay_security_case(case: &serde_json::Value, worker: WorkerSeamClient
     let mut state = SecurityState::new(auth, dir.path());
     state.worker = Some(worker);
     state.today = Some("2026-08-01".into());
+    state.zone = lattice_base::zone::Zone::UTC;
     let app: Router = security_router(state);
     let (origin, handle) = serve(app).await;
     let answer = issue(
@@ -490,6 +491,7 @@ async fn the_xlsx_export_renders_natively_without_worker() {
     let mut state = SecurityState::new(auth, dir.path());
     state.worker = None;
     state.today = Some("2026-08-01".into());
+    state.zone = lattice_base::zone::Zone::UTC;
     let (origin, handle) = serve(security_router(state)).await;
 
     let answer = issue(

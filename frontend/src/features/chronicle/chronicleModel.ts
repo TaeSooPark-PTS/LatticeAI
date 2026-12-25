@@ -147,5 +147,5 @@ function round(value: number): number {
 }
 
 export function endOfDay(date: string): string {
-  return `${date}T23:59:59`;
+  return new Date(`${date}T23:59:59`).toISOString().replace(".000Z", "Z");
 }

@@ -1,4 +1,5 @@
 use lattice_base::pytext::parse_iso;
+use lattice_base::zone::Zone;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -9,7 +10,7 @@ fn now() -> f64 {
 }
 
 fn window_of(query: &str) -> Option<(String, Option<String>, Option<String>)> {
-    parse_time_intent(query, now())
+    parse_time_intent(query, now(), Zone::UTC)
         .window
         .map(|w| (w.label.clone(), w.since_iso(), w.until_iso()))
 }
@@ -147,81 +148,81 @@ fn korean_and_english_relative_phrases_become_calendar_windows() {
 
 #[test]
 fn absolute_dates_and_versions_are_stripped_from_the_search_text() {
-    let since = parse_time_intent("refund policy since 2026-03-05", now());
+    let since = parse_time_intent("refund policy since 2026-03-05", now(), Zone::UTC);
     assert_eq!(since.search_query, "refund policy");
     assert_eq!(
         since.window.unwrap().since_iso().as_deref(),
         Some("2026-03-05T00:00:00")
     );
-    let before = parse_time_intent("before 2026-02 budget", now());
+    let before = parse_time_intent("before 2026-02 budget", now(), Zone::UTC);
     assert_eq!(
         before.window.unwrap().until_iso().as_deref(),
         Some("2026-02-01T00:00:00")
     );
-    let ko = parse_time_intent("2026년 3월 이후 환불 정책", now());
+    let ko = parse_time_intent("2026년 3월 이후 환불 정책", now(), Zone::UTC);
     assert_eq!(ko.window.as_ref().unwrap().label, "since_date");
     assert_eq!(ko.search_query, "환불 정책");
-    let until = parse_time_intent("2026-03-05까지 일정", now())
+    let until = parse_time_intent("2026-03-05까지 일정", now(), Zone::UTC)
         .window
         .unwrap();
     assert_eq!(until.until_iso().as_deref(), Some("2026-03-06T00:00:00"));
-    let earlier = parse_time_intent("2026.03 이전 기록", now())
+    let earlier = parse_time_intent("2026.03 이전 기록", now(), Zone::UTC)
         .window
         .unwrap();
     assert_eq!(
         (earlier.label.as_str(), earlier.until_iso().as_deref()),
         ("before_date", Some("2026-03-01T00:00:00"))
     );
-    let on = parse_time_intent("standup 2026-11-02", now())
+    let on = parse_time_intent("standup 2026-11-02", now(), Zone::UTC)
         .window
         .unwrap();
     assert_eq!(
         (on.since_iso().as_deref(), on.until_iso().as_deref()),
         (Some("2026-11-02T00:00:00"), Some("2026-11-03T00:00:00"))
     );
-    let month = parse_time_intent("in 2026-02 planning", now())
+    let month = parse_time_intent("in 2026-02 planning", now(), Zone::UTC)
         .window
         .unwrap();
     assert_eq!(month.until_iso().as_deref(), Some("2026-03-01T00:00:00"));
-    let ko_day = parse_time_intent("2026년 2월 3일 회의", now())
+    let ko_day = parse_time_intent("2026년 2월 3일 회의", now(), Zone::UTC)
         .window
         .unwrap();
     assert_eq!(ko_day.since_iso().as_deref(), Some("2026-02-03T00:00:00"));
-    assert!(parse_time_intent("since 2026-02-30", now())
+    assert!(parse_time_intent("since 2026-02-30", now(), Zone::UTC)
         .window
         .is_none());
-    let version = parse_time_intent("v14 이후 변경점", now());
+    let version = parse_time_intent("v14 이후 변경점", now(), Zone::UTC);
     assert_eq!(version.version.as_deref(), Some("14"));
     assert_eq!(version.search_query, "변경점");
     assert_eq!(
-        parse_time_intent("changes since v14.1", now())
+        parse_time_intent("changes since v14.1", now(), Zone::UTC)
             .version
             .as_deref(),
         Some("14.1")
     );
     assert_eq!(
-        parse_time_intent("since version 9", now())
+        parse_time_intent("since version 9", now(), Zone::UTC)
             .version
             .as_deref(),
         Some("9")
     );
     assert_eq!(
-        parse_time_intent("since 2026-01-01", now()).search_query,
+        parse_time_intent("since 2026-01-01", now(), Zone::UTC).search_query,
         "since 2026-01-01"
     );
 }
 
 #[test]
 fn latest_and_historical_words_are_signals_not_windows() {
-    let latest = parse_time_intent("가장 최근 배포 방식", now());
+    let latest = parse_time_intent("가장 최근 배포 방식", now(), Zone::UTC);
     assert!(latest.latest && latest.window.is_none());
     assert!(latest.has_time_signal());
-    assert!(parse_time_intent("latest pricing", now()).latest);
-    let history = parse_time_intent("이전 버전 정책은 뭐였지", now());
+    assert!(parse_time_intent("latest pricing", now(), Zone::UTC).latest);
+    let history = parse_time_intent("이전 버전 정책은 뭐였지", now(), Zone::UTC);
     assert!(history.historical && !history.has_time_signal());
-    assert!(parse_time_intent("what did we previously use", now()).historical);
-    assert!(!parse_time_intent("refund policy", now()).historical);
-    assert!(!parse_time_intent("refund policy", now()).has_time_signal());
+    assert!(parse_time_intent("what did we previously use", now(), Zone::UTC).historical);
+    assert!(!parse_time_intent("refund policy", now(), Zone::UTC).historical);
+    assert!(!parse_time_intent("refund policy", now(), Zone::UTC).has_time_signal());
 }
 
 pub(crate) fn store() -> Connection {
@@ -498,4 +499,41 @@ fn engine_reports_carry_the_temporal_block_and_the_original_query() {
         search_text_for(" since 2026-11-01 notes ", now(), &off),
         "since 2026-11-01 notes"
     );
+}
+
+#[test]
+fn a_day_in_a_question_begins_at_midnight_where_the_person_is() {
+    let seoul = Zone::Fixed(9 * 3_600);
+    let morning = parse_iso(Some("2026-11-25T23:30:00")).unwrap();
+    let window = |query: &str| {
+        let found = parse_time_intent(query, morning, seoul).window.unwrap();
+        (found.since_iso(), found.until_iso())
+    };
+    let stamp = |text: &str| Some(text.to_string());
+    let today = stamp("2026-11-25T15:00:00");
+    assert_eq!(window("오늘 회의"), (today.clone(), None));
+    assert_eq!(
+        window("어제 회의"),
+        (stamp("2026-11-24T15:00:00"), today.clone())
+    );
+    let day = (today, stamp("2026-11-26T15:00:00"));
+    assert_eq!(window("2026년 11월 26일 회의"), day);
+    assert_eq!(window("최근 3일 회의").0, stamp("2026-11-22T23:30:00"));
+    let first = parse_iso(Some("2026-11-30T16:00:00")).unwrap();
+    let month = parse_time_intent("이번 달 회의", first, seoul)
+        .window
+        .unwrap();
+    assert_eq!(month.since_iso(), stamp("2026-11-30T15:00:00"));
+
+    let conn = Connection::open_in_memory().unwrap();
+    let ranking = TemporalRanking {
+        since: stamp("2026-11-26"),
+        until: stamp("2026-11-26T03:00:00"),
+        zone: seoul,
+        ..TemporalRanking::default()
+    };
+    let plan = TemporalPlan::resolve(&conn, "회의", morning, &ranking).unwrap();
+    let explicit = plan.window.unwrap();
+    assert_eq!(explicit.since_iso(), stamp("2026-11-25T15:00:00"));
+    assert_eq!(explicit.until_iso(), stamp("2026-11-26T03:00:00"));
 }

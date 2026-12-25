@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import * as React from "react";
 import "@/i18n/manipulate";
 import "./manipulate.css";
@@ -60,7 +61,7 @@ export default function GraphManipulator({ nodes, edges, spatialData, showSupers
       points.map((point, index) => ({
         point,
         cluster: clusterName(kept[index]!, clusterKey),
-        time: Date.parse(kept[index]!.updatedAt ?? ""),
+        time: storedMs(kept[index]!.updatedAt),
       })),
       edges,
       [active.r, active.g, active.b],

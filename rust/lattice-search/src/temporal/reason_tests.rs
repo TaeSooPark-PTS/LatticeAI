@@ -118,12 +118,12 @@ fn a_question_names_its_day_in_the_words_people_use() {
         ("2026년 기준 계약 금액은?", "2026-12-25T09:00:00"),
         ("2027년 3월 1일 기준 계약 금액은?", "2027-03-01T23:59:59"),
     ] {
-        let question = read_question(text, now);
+        let question = read_question(text, now, Zone::UTC);
         assert_eq!(question.valid, Some(at(day)), "{text}");
         assert!(question.terms.contains(&"계약".to_string()), "{text}");
         assert!(!question.terms.contains(&"기준".to_string()), "{text}");
     }
-    assert_eq!(read_question("계약 금액은?", now).valid, None);
+    assert_eq!(read_question("계약 금액은?", now, Zone::UTC).valid, None);
 }
 
 #[test]
@@ -377,5 +377,19 @@ fn a_past_answer_never_cites_what_had_ended_and_never_changes() {
             (now.direct, now.paths, now.conflicts),
             (before.direct, before.paths, before.conflicts)
         );
+    }
+}
+
+#[test]
+fn a_question_counts_its_days_where_the_person_is() {
+    let seoul = Zone::Fixed(9 * 3_600);
+    let morning = at("2026-12-24T23:30:00");
+    for (text, day) in [
+        ("어제 계약 금액은?", "2026-12-24T23:59:59"),
+        ("12월 26일 기준 계약 금액은?", "2026-12-26T23:59:59"),
+        ("2026년 기준 계약 금액은?", "2026-12-25T08:30:00"),
+    ] {
+        let question = read_question(text, morning, seoul);
+        assert_eq!(question.valid, Some(at(day)), "{text}");
     }
 }

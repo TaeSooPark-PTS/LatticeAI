@@ -236,7 +236,7 @@ impl BudgetLedger {
         }
         use crate::graph_write::{Clock, SystemClock};
         let now = SystemClock.now_iso();
-        let today = &now[..10];
+        let today = lattice_base::zone::Zone::System.day_of(lattice_base::pytime::unix_secs_now());
         if row.date != today {
             row.daily = 0;
         }

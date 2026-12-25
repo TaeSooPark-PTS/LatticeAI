@@ -34,6 +34,7 @@ pub struct SecurityState {
     pub data_dir: PathBuf,
     pub worker: Option<WorkerSeamClient>,
     pub today: Option<String>,
+    pub zone: lattice_base::zone::Zone,
 }
 
 impl SecurityState {
@@ -43,6 +44,7 @@ impl SecurityState {
             data_dir: data_dir.into(),
             worker: None,
             today: None,
+            zone: Default::default(),
         }
     }
 

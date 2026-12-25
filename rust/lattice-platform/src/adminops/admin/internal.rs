@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use lattice_auth::response::json_response;
 use lattice_base::pyjson::OrderedMap;
+use lattice_base::zone::Zone;
 use serde_json::{json, Map, Value};
 
 pub(crate) fn filter_audit_log(
@@ -146,8 +147,7 @@ pub fn now_iso() -> String {
 }
 
 pub fn today_str() -> String {
-    let (y, m, d, _, _, _) = civil_utc(unix_now());
-    format!("{y:04}-{m:02}-{d:02}")
+    Zone::System.day_of(lattice_base::pytime::unix_secs_now())
 }
 
 pub fn tz_name() -> String {

@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import { isRecord as isRecordValue } from "@/lib/utils";
 import type { ApiRecord } from "./types";
 
@@ -30,7 +31,7 @@ export function timestampValue(record: ApiRecord, keys: string[]): number | unde
       if (Number.isFinite(numeric) && /^\d+$/.test(value.trim())) {
         return numeric < 1e12 ? numeric * 1000 : numeric;
       }
-      const parsed = Date.parse(value);
+      const parsed = storedMs(value);
       if (Number.isFinite(parsed)) return parsed;
     }
   }

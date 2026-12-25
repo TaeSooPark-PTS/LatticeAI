@@ -69,6 +69,8 @@ pub struct AdminState {
     pub enable_graph: bool,
     pub graph_stats: Arc<dyn Fn() -> Result<Value, String> + Send + Sync>,
     pub hardening: Option<Arc<dyn Fn() -> OrderedMap + Send + Sync>>,
+    /// Where the days in the statistics begin.
+    pub zone: lattice_base::zone::Zone,
 }
 
 impl AdminState {
@@ -91,6 +93,7 @@ impl AdminState {
             hardening: Some(Arc::new(move || {
                 default_product_hardening(&hardening_dir, &host, default_port, require_auth)
             })),
+            zone: Default::default(),
         }
     }
 }

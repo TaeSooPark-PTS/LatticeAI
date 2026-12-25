@@ -1,3 +1,4 @@
+import { localDay } from "@/lib/storedTime";
 import * as React from "react";
 import "@/i18n/asOf";
 import { useMutation } from "@tanstack/react-query";
@@ -32,11 +33,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Answer({ found, language }: { found: AsOfAnswer; language: Language }) {
   const { direct, paths, conflicts, left_out, learned_later } = found.answer;
-  const recorded = (fact: AsOfFact) => t(language, "asOf.recorded", { day: day(fact.recorded_at) });
+  const recorded = (fact: AsOfFact) => t(language, "asOf.recorded", { day: localDay(fact.recorded_at) });
   const held = (fact: AsOfFact) =>
     [fact.valid_from ? t(language, "asOf.since", { day: day(fact.valid_from) }) : "", recorded(fact)].filter(Boolean).join(" · ");
   const why = ({ why, fact }: AsOfLeftOut) => {
-    if (why === "not_yet_valid" && !fact.valid_from) return t(language, "asOf.why.undated", { day: day(fact.recorded_at) });
+    if (why === "not_yet_valid" && !fact.valid_from) return t(language, "asOf.why.undated", { day: localDay(fact.recorded_at) });
     return t(language, `asOf.why.${why}`, { day: day(why === "ended" ? fact.valid_until : fact.valid_from) });
   };
   return (

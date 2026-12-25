@@ -190,7 +190,10 @@ pub(crate) async fn admin_stats(
         let day = if ts.is_empty() {
             "unknown".to_string()
         } else {
-            ts.chars().take(10).collect()
+            state
+                .zone
+                .day_of_stamp(ts)
+                .unwrap_or_else(|| ts.chars().take(10).collect())
         };
         match item.get("role").and_then(Value::as_str) {
             Some("user") => daily.entry(day).or_default().0 += 1,

@@ -9,6 +9,7 @@ use lattice_auth::{AuthState, Identity, ScopeMode};
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::CoreError;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_base::zone::Zone;
 use lattice_egress::text_models::TextModels;
 use lattice_egress::worker::WorkerSeamClient;
 use lattice_graph_store::graph_write::GraphWriter;
@@ -47,6 +48,7 @@ pub struct BrainState {
     text_models: TextModels,
     enable_graph: bool,
     now: NowFn,
+    zone: Zone,
     now_utc: UtcNowFn,
     active_model: Option<NowFn>,
     brain_dir: PathBuf,
@@ -75,6 +77,7 @@ impl BrainState {
             text_models: TextModels::none(),
             enable_graph: true,
             now: Arc::new(now_iso),
+            zone: Zone::System,
             now_utc: Arc::new(now_utc_secs),
             active_model: None,
             brain_dir: default_brain_dir(),
@@ -128,7 +131,18 @@ impl BrainState {
 
     pub fn with_clock(mut self, now: NowFn) -> Self {
         self.now = now;
+        self.zone = Zone::UTC;
         self
+    }
+
+    /// Sets where the person is, for "today" and the days they read.
+    pub fn with_zone(mut self, zone: Zone) -> Self {
+        self.zone = zone;
+        self
+    }
+
+    pub fn zone(&self) -> Zone {
+        self.zone
     }
 
     pub fn active_model(&self) -> String {

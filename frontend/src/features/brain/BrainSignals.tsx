@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock3, FolderSync, PauseCircle, RotateCcw, X } from "lucide-react";
@@ -328,7 +329,7 @@ function watchBaseName(path: string): string {
 
 function watchScanLabel(language: Language, lastScanAt: string): string {
   if (!lastScanAt) return t(language, "brain.watch.scan.never");
-  const scanned = Date.parse(lastScanAt);
+  const scanned = storedMs(lastScanAt);
   if (!Number.isFinite(scanned)) return t(language, "brain.watch.scan.never");
   const elapsedMs = Math.max(0, Date.now() - scanned);
   const minutes = Math.floor(elapsedMs / 60_000);
@@ -425,7 +426,7 @@ function WatchHealthRow({ language, watch }: { language: Language; watch: Ingest
 
 function approvalClockTime(language: Language, expiresAt: string): string {
   if (!expiresAt) return "";
-  const date = new Date(expiresAt);
+  const date = new Date(storedMs(expiresAt));
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString(language === "ko" ? "ko-KR" : "en-US", {
     hour: "2-digit",

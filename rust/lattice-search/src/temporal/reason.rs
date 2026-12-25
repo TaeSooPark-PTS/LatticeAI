@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
+use lattice_base::zone::Zone;
 use lattice_graph_store::as_of::{Fact, LeftOut, Link, Passage, Snapshot, Why};
 use lattice_graph_store::entity_resolution::canonical_entity_key;
 use lattice_text::numeric::parse_numbers;
 use serde::Serialize;
 
-use super::calendar::DAY_SECS;
+use super::calendar::{day_index, DAY_SECS};
 use super::parse_time_intent;
 use crate::build_pattern;
 use crate::query_plan::content_terms;
@@ -74,9 +75,11 @@ pub struct Question {
 }
 
 /// Reads the words and the day of a question. A day without a year is the latest one before
-/// `now`, because a question about a state looks back. One day ahead still counts, since the clock
-/// of the app keeps UTC and may be a day behind the reader.
-pub fn read_question(text: &str, now: f64) -> Question {
+/// `now`, because a question about a state looks back. Tomorrow still counts.
+/// `now` is in UTC. The time in the answer is one of the calendar, because a fact that begins on a
+/// day carries no zone.
+pub fn read_question(text: &str, now: f64, zone: Zone) -> Question {
+    let wall = zone.wall_of(now);
     static DAY: OnceLock<Regex> = OnceLock::new();
     let day = DAY.get_or_init(|| build_pattern(r"(?<![년\d])(?<!년 )(\d{1,2})월\s*(\d{1,2})일"));
     let mut text = text.trim().to_string();
@@ -86,24 +89,24 @@ pub fn read_question(text: &str, now: f64) -> Question {
                 .get(at)
                 .and_then(|part| part.as_str().parse::<u32>().ok())
         };
-        let (year, _, _) = lattice_base::pytime::civil_from_days((now / DAY_SECS).floor() as i64);
+        let (year, _, _) = lattice_base::pytime::civil_from_days(day_index(wall));
         let recent = [year, year - 1].into_iter().find(|year| {
             number(1)
                 .zip(number(2))
                 .and_then(|(month, day)| super::calendar::date_epoch(*year, month, day))
-                .is_some_and(|start| start <= now + DAY_SECS)
+                .is_some_and(|start| start <= wall + DAY_SECS)
         });
         if let (Some(whole), Some(year)) = (found.get(0), recent) {
             text.insert_str(whole.start(), &format!("{year}년 "));
         }
     }
-    let intent = parse_time_intent(&text, now);
+    let intent = parse_time_intent(&text, wall, Zone::UTC);
     let span = intent.as_of.or(intent.window);
     let valid = span.and_then(|span| {
         let until = span.until?;
-        let begun = span.since.is_none_or(|since| since <= now);
+        let begun = span.since.is_none_or(|since| since <= wall);
         Some(if begun {
-            (until - 1.0).min(now)
+            (until - 1.0).min(wall.max(now))
         } else {
             until - 1.0
         })

@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/storedTime";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -51,7 +52,7 @@ export function parseGarden(data: unknown): { available: boolean; beds: GardenBe
           detail:
             id === "frequent"
               ? text(item, ["degree"])
-              : text(item, ["updated_at", "detail"]),
+              : localMinute(text(item, ["updated_at", "detail"])),
         }];
       });
       return {

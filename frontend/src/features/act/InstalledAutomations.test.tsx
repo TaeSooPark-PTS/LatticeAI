@@ -189,7 +189,7 @@ describe("InstalledAutomations", () => {
 
 describe("shortWhen", () => {
   it("shortens an ISO timestamp to date and minute", () => {
-    expect(shortWhen("2026-07-21T10:00:00")).toBe("2026-07-21 10:00");
+    expect(shortWhen("2026-07-21T10:00:00")).toBe("2026-07-21 19:00");
   });
 
   it("returns an empty string for a missing value", () => {

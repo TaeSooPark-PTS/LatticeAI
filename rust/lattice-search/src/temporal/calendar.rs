@@ -11,6 +11,7 @@ pub fn day_start(days: i64) -> f64 {
     days as f64 * DAY_SECS
 }
 
+/// The days below are those on the wall of a person: `now` and the results are wall-clock seconds.
 pub fn today_start(now: f64) -> f64 {
     day_start(day_index(now))
 }

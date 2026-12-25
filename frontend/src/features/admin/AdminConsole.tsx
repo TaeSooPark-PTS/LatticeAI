@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/storedTime";
 import * as React from "react";
 import "@/i18n/workspace";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -303,7 +304,7 @@ function AdminList({ items, empty, render }: { items: unknown[]; empty: string; 
 function renderLogRow(event: ApiRecord, language: "ko" | "en") {
   const action = stringValue(event.action || event.event || event.type || event.name, t(language, "admin.log.event"));
   const actor = stringValue(event.actor || event.user || event.user_id || event.workspace_id, t(language, "admin.log.system"));
-  const when = stringValue(event.timestamp || event.time || event.created_at || event.ts, t(language, "admin.log.recently"));
+  const when = localMinute(stringValue(event.timestamp || event.time || event.created_at || event.ts, t(language, "admin.log.recently")));
   return (
     <>
       <strong>{action}</strong>

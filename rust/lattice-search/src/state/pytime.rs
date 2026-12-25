@@ -1,3 +1,5 @@
+use lattice_base::zone::Zone;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Naive {
     pub year: i32,
@@ -19,6 +21,11 @@ impl Naive {
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
             self.year, self.month, self.day, self.hour, self.minute, self.second
         )
+    }
+
+    /// The day on the wall of a person at this moment in UTC.
+    pub fn day_in(&self, zone: Zone) -> String {
+        zone.day_of(self.epoch_secs())
     }
 
     fn epoch_secs(&self) -> i64 {
@@ -73,18 +80,25 @@ pub fn moment(value: &str) -> Option<Naive> {
     parse_iso(strip(value).as_str()).map(local)
 }
 
-pub fn day_of(value: &str) -> Option<String> {
-    moment(value).map(|moment| moment.date_iso())
+/// The day on the wall of a person at a stored stamp. A stamp without a time is that day.
+pub fn day_of(value: &str, zone: Zone) -> Option<String> {
+    moment(value).map(|moment| {
+        if strip(value).len() == 10 {
+            moment.date_iso()
+        } else {
+            moment.day_in(zone)
+        }
+    })
 }
 
 pub fn strip(text: &str) -> String {
     lattice_base::pytext::strip(text)
 }
 
-pub fn parse_day(value: &str) -> Option<String> {
+pub fn parse_day(value: &str, zone: Zone) -> Option<String> {
     let text = strip(value);
     if text.eq_ignore_ascii_case("today") {
-        return Some(today_iso());
+        return Some(zone.day_of(lattice_base::pytime::unix_secs_now()));
     }
     let chars: Vec<char> = text.chars().collect();
     if chars.len() != 10 || chars[4] != '-' || chars[7] != '-' {
@@ -93,16 +107,6 @@ pub fn parse_day(value: &str) -> Option<String> {
     let (year, month, day) = date_fields(&chars, true)?;
     check_date(year, month, day)?;
     Some(format!("{year:04}-{month:02}-{day:02}"))
-}
-
-fn today_iso() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or(0);
-    system_local(now)
-        .unwrap_or_else(|| Naive::from_epoch_utc(now, 0))
-        .date_iso()
 }
 
 pub fn parse_timestamp(value: &str) -> Option<String> {
@@ -405,14 +409,26 @@ mod tests {
 
     #[test]
     fn the_router_gates_normalize_or_refuse() {
-        assert_eq!(parse_day("2026-08-11").expect("real date"), "2026-08-11");
-        assert_eq!(parse_day(" 2026-08-11 ").expect("stripped"), "2026-08-11");
-        let today = parse_day("today").expect("today token");
-        assert_eq!(today, today_iso());
-        assert_eq!(parse_day("TODAY").expect("case"), today);
-        assert_eq!(parse_day(" Today ").expect("padded"), today);
+        assert_eq!(
+            parse_day("2026-08-11", Zone::UTC).expect("real date"),
+            "2026-08-11"
+        );
+        assert_eq!(
+            parse_day(" 2026-08-11 ", Zone::UTC).expect("stripped"),
+            "2026-08-11"
+        );
+        let today = parse_day("today", Zone::UTC).expect("today token");
+        assert_eq!(
+            today,
+            Zone::UTC.day_of(lattice_base::pytime::unix_secs_now())
+        );
+        assert_eq!(parse_day("TODAY", Zone::UTC).expect("case"), today);
+        assert_eq!(parse_day(" Today ", Zone::UTC).expect("padded"), today);
         assert_eq!(today.len(), 10);
-        assert_eq!(parse_day(&today).as_deref(), Some(today.as_str()));
+        assert_eq!(
+            parse_day(&today, Zone::UTC).as_deref(),
+            Some(today.as_str())
+        );
         for bad in [
             "not-a-date",
             "2026-13-45",
@@ -421,7 +437,7 @@ mod tests {
             "",
             "٢٠٢٦-٠٨-١١",
         ] {
-            assert!(parse_day(bad).is_none(), "{bad} must be a 422");
+            assert!(parse_day(bad, Zone::UTC).is_none(), "{bad} must be a 422");
         }
         assert_eq!(
             parse_timestamp("2026-08-11T09:00:00.987654").expect("stamp"),
@@ -438,13 +454,16 @@ mod tests {
 
     #[test]
     fn the_day_bucket_is_the_local_calendar_day() {
-        assert_eq!(day_of("2026-08-11T23:59:59").as_deref(), Some("2026-08-11"));
         assert_eq!(
-            day_of("  2026-08-11T00:00:00  ").as_deref(),
+            day_of("2026-08-11T23:59:59", Zone::UTC).as_deref(),
             Some("2026-08-11")
         );
-        assert_eq!(day_of(""), None);
-        assert_eq!(day_of("garbage"), None);
+        assert_eq!(
+            day_of("  2026-08-11T00:00:00  ", Zone::UTC).as_deref(),
+            Some("2026-08-11")
+        );
+        assert_eq!(day_of("", Zone::UTC), None);
+        assert_eq!(day_of("garbage", Zone::UTC), None);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import { asArray, isRecord } from "@/lib/utils";
 import type { ConversationSummary } from "../types";
 
@@ -29,7 +30,7 @@ export function buildSearchMatches(data: unknown, query: string, known: Conversa
       const id = raw === "legacy" ? LEGACY_CONVERSATION_ID : raw;
       const messages = asArray<Record<string, unknown>>(group.messages);
       const summary = byId.get(id);
-      const latest = Math.max(0, ...messages.map((message) => Date.parse(String(message.timestamp)) || 0));
+      const latest = Math.max(0, ...messages.map((message) => storedMs(String(message.timestamp)) || 0));
       return {
         id,
         title: summary?.title ?? String(group.title ?? id),

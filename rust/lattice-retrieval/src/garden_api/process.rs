@@ -41,7 +41,7 @@ async fn garden_put(State(state): State<BrainState>, request: Request) -> Respon
         return refusal;
     }
     let dir = state.brain_dir().to_path_buf();
-    let now = state.now();
+    let now = on_the_wall(&state);
     let category = category.clone();
     let saved =
         match tokio::task::spawn_blocking(move || save_note(&dir, &raw, category.as_deref(), &now))
@@ -75,16 +75,19 @@ async fn garden_put(State(state): State<BrainState>, request: Request) -> Respon
     ok_json(&out)
 }
 
+/// The date and time that a note carries, where the person is.
+fn on_the_wall(state: &BrainState) -> String {
+    let now = state.now();
+    state.zone().wall_stamp(&now).unwrap_or(now)
+}
+
 async fn garden_tree(State(state): State<BrainState>, request: Request) -> Response {
     if let Err(refusal) = state.require_user(request.headers()) {
         return refusal;
     }
-    let dir = state.brain_dir().to_path_buf();
+    let (dir, now) = (state.brain_dir().to_path_buf(), on_the_wall(&state));
     match tokio::task::spawn_blocking(move || {
-        vault::ensure_structure(
-            &dir,
-            &vault::stamps(&lattice_search::state::shared::now_iso()).minute,
-        );
+        vault::ensure_structure(&dir, &vault::stamps(&now).minute);
         vault::get_tree(&dir)
     })
     .await

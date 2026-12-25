@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/storedTime";
 import { t, type Language } from "@/i18n";
 import { titleize } from "@/lib/utils";
 import { isRecord } from "./graphExplorer";
@@ -32,5 +33,5 @@ export function sourceType(item: Record<string, unknown>, language: Language) {
 export function sourceCreatedAt(item: Record<string, unknown>) {
   const metadata = isRecord(item.metadata) ? item.metadata : {};
   const value = item.created_at || item.timestamp || item.updated_at || metadata.created_at || metadata.timestamp;
-  return value ? String(value) : "";
+  return localMinute(value ? String(value) : "");
 }
