@@ -137,6 +137,38 @@ impl AuditStore {
         self.with_conn(verify_chain)
     }
 
+    /// The step records of one run in the order they were stored, with their place in the chain.
+    pub fn proofs_of(&self, run_id: &str) -> Result<Vec<Value>, String> {
+        use crate::step_proof::{ENDED, STARTED};
+        let rows = self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT event_id, created_at, prev_hash, event_hash, detail_json
+                 FROM audit_events WHERE action IN (?1, ?2)
+                 AND json_extract(detail_json, '$.proof.run_id') = ?3 ORDER BY rowid",
+            )?;
+            let mapped = stmt.query_map(params![STARTED, ENDED, run_id], |row| {
+                Ok((
+                    serde_json::json!({
+                        "event_id": row.get::<_, String>(0)?,
+                        "recorded_at": row.get::<_, String>(1)?,
+                        "prev_hash": row.get::<_, String>(2)?,
+                        "event_hash": row.get::<_, String>(3)?,
+                    }),
+                    row.get::<_, String>(4)?,
+                ))
+            })?;
+            mapped.collect::<rusqlite::Result<Vec<_>>>()
+        })?;
+        rows.into_iter()
+            .map(|(mut record, detail)| {
+                let mut detail: Value =
+                    serde_json::from_str(&detail).map_err(|error| error.to_string())?;
+                record["proof"] = detail["proof"].take();
+                Ok(record)
+            })
+            .collect()
+    }
+
     pub fn recent(&self, limit: usize, workspace: Option<&str>) -> Result<Vec<Value>, String> {
         let workspace = workspace.map(str::trim).filter(|scope| !scope.is_empty());
         let rows = self.with_conn(|conn| {
@@ -191,6 +223,15 @@ pub fn query_recent_events(
     }
     flush(data_dir)?;
     store_for(data_dir)?.recent(limit, workspace)
+}
+
+/// The step records of one run, see [`crate::step_proof`].
+pub fn proofs_of(data_dir: &Path, run_id: &str) -> Result<Vec<Value>, String> {
+    if !sqlite_path(data_dir).exists() {
+        return Ok(Vec::new());
+    }
+    flush(data_dir)?;
+    store_for(data_dir)?.proofs_of(run_id)
 }
 
 /// Recomputes the audit hash chain stored under `data_dir`.

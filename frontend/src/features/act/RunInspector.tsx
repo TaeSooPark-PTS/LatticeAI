@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { t, type Language } from "@/i18n";
 import { downloadJson, runStatusLabel } from "./actHelpers";
 import { HandOver } from "./HandOver";
+import { StepProof } from "./StepProof";
 import { TraceReplay } from "./TraceReplay";
 import type { StepAction } from "./StepTimeline";
 
@@ -83,6 +84,7 @@ export default function RunInspector({ runId, language }: { runId: string; langu
       </p>
       {run.holder ? <p className="text-sm text-muted-foreground">{t(language, "act.handoff.holder", { agent: run.holder })}</p> : null}
       {run.can_hand_over ? <HandOver runId={runId} holder={run.holder} language={language} onDone={refresh} /> : null}
+      <StepProof load={() => workflowRunsApi.proof(runId)} name={runId} language={language} />
       <TraceReplay key={runId} run={run} language={language} />
       <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
         <StepTimeline steps={run.steps} language={language} pending={action.isPending} onAction={action.mutate} />

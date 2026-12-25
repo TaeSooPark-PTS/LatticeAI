@@ -15,6 +15,7 @@ pub mod journal;
 pub mod local;
 pub mod native_readonly;
 pub mod pointer;
+pub mod proof;
 pub mod render;
 pub mod safe_io;
 pub mod sandbox;

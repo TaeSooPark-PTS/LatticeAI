@@ -30,6 +30,7 @@ pub mod scope;
 pub mod sessions;
 pub mod setcookie;
 pub mod state;
+pub mod step_proof;
 pub mod trust;
 pub mod users;
 

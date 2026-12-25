@@ -18,6 +18,7 @@ mod executor;
 mod handlers;
 mod handlers_runs;
 mod handoffs;
+mod proofs;
 mod recipes;
 mod store;
 mod stream;
@@ -53,6 +54,7 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/workflows/api/runs/:run_id/replay"),
     ("GET", "/workflows/api/runs/:run_id/inspect"),
     ("GET", "/workflows/api/runs/:run_id/trace"),
+    ("GET", "/workflows/api/runs/:run_id/proof"),
     ("POST", "/workflows/api/runs/:run_id/steps/:step_id/approve"),
     ("POST", "/workflows/api/runs/:run_id/steps/:step_id/retry"),
     ("POST", "/workflows/api/runs/:run_id/resume"),
@@ -221,6 +223,10 @@ pub fn router(state: WorkflowDesignerState) -> Router {
         .route(
             "/workflows/api/runs/{run_id}/handoff",
             post(handoffs::issue),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/proof",
+            get(handlers_runs::proof),
         )
         .route("/workflows/api/handoffs/accept", post(handoffs::accept))
         .route("/workflows/api/runs/{run_id}/replay", get(run_replay))

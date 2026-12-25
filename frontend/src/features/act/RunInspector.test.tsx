@@ -8,7 +8,7 @@ import RunInspector from "./RunInspector";
 
 vi.mock("@/api/workflowRuns", () => ({
   workflowRunsApi: {
-    inspect: vi.fn(), trace: vi.fn(), stop: vi.fn(), resume: vi.fn(), approve: vi.fn(), retry: vi.fn(),
+    inspect: vi.fn(), trace: vi.fn(), proof: vi.fn(), stop: vi.fn(), resume: vi.fn(), approve: vi.fn(), retry: vi.fn(),
     agents: vi.fn(), handOver: vi.fn(),
   },
 }));
@@ -65,6 +65,17 @@ it.each([
   await waitFor(() => expect(workflowRunsApi.inspect).toHaveBeenCalledTimes(2));
   expect(invalidations).toHaveBeenCalledWith({ queryKey: ["activityRuns"] });
   expect(screen.getByText("Saved checkpoint warning")).toBeTruthy();
+});
+
+it("checks the proof of this run", async () => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({ ...ok, data: run });
+  vi.mocked(workflowRunsApi.proof).mockResolvedValue({ ...ok, data: {
+    run_id: "run", intact: true, complete: true, steps: 1, unfinished: 0, unmet: 0, chain: { events: 2, head: "a" }, records: [],
+  } });
+  mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Check proof" }));
+  expect(await screen.findByText(/All 1 steps/)).toBeTruthy();
+  expect(workflowRunsApi.proof).toHaveBeenCalledWith("run");
 });
 
 it("downloads the trace and shows failures without changing controls", async () => {

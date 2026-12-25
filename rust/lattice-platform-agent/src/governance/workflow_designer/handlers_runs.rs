@@ -341,6 +341,22 @@ struct Trace {
     steps: Vec<StepView>,
 }
 
+pub(super) async fn proof(
+    State(state): State<WorkflowDesignerState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, Response> {
+    authorized_run(&state, &headers, &id, false)?;
+    let failed = || error(RunError::Persistence, &headers);
+    let view = tokio::task::spawn_blocking(move || {
+        lattice_auth::step_proof::view(&super::executor::store_data_dir(&state.store), &id)
+    })
+    .await
+    .map_err(|_| failed())?
+    .map_err(|_| failed())?;
+    Ok(no_cache(view))
+}
+
 pub(super) async fn trace(
     State(state): State<WorkflowDesignerState>,
     headers: HeaderMap,

@@ -13,6 +13,7 @@ use super::executor::{
     evaluate_condition, execute_step, remember_result, requires_approval, step_id, step_kind,
     store_data_dir, ToolContext, WorkflowPath,
 };
+use super::proofs;
 use super::store::WorkflowStore;
 use super::time::{now_epoch, now_iso};
 
@@ -26,7 +27,7 @@ pub(super) enum RunError {
 #[derive(Serialize, Deserialize)]
 pub(super) struct DesignerContext {
     definition: Value,
-    inputs: Value,
+    pub(super) inputs: Value,
     created_at: String,
     current: Option<usize>,
     pub(super) order: Vec<String>,
@@ -473,16 +474,18 @@ fn drive(
         let result = match spec.action.as_str() {
             "condition" => json!({"status": "ok", "result": branch}),
             "approval" => json!({"status": "ok"}),
-            _ => execute_step(
-                &step,
-                &spec.action,
-                &ctx.inputs,
-                tools,
-                data_dir,
-                record.spec.workspace_id.as_deref().unwrap_or("personal"),
-                record.spec.user_email.as_deref(),
-                store,
-            ),
+            _ => proofs::proven(store, &record, &spec, &step, &ctx, || {
+                execute_step(
+                    &step,
+                    &spec.action,
+                    &ctx.inputs,
+                    tools,
+                    data_dir,
+                    record.spec.workspace_id.as_deref().unwrap_or("personal"),
+                    record.spec.user_email.as_deref(),
+                    store,
+                )
+            }),
         };
 
         let _control = executing_guard.finish();

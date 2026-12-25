@@ -187,6 +187,7 @@ with its own path and its own content.";
             call.insert("keep_last".into(), keep_last);
             let origin =
                 crate::kernel::trust::context_label(req, &ctx.project_context, &ctx.transcript);
+            self.note_grounds(ctx, req);
             let outcome = self.run_tool("clear_history", &call, req, origin).await;
             let mut step = json!({
                 "state": AgentState::Executing.as_str(),

@@ -75,6 +75,11 @@ pub type Write<'a> = &'a mut dyn FnMut() -> Result<bool, ToolError>;
 
 /// The changes of one run. All methods may block.
 pub trait RunJournal: std::fmt::Debug + Send + Sync {
+    /// The name under which the run is kept.
+    fn run_id(&self) -> Option<String> {
+        None
+    }
+
     /// Notes an action before it runs. On an error the action must not run.
     fn begin(&self, action: &ActionNote) -> Result<(), ToolError>;
 

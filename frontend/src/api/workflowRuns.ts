@@ -7,6 +7,7 @@ export type WorkflowInspection = components["schemas"]["WorkflowRunInspection"];
 type Handoff = components["schemas"]["WorkflowHandoff"];
 export type HandoffAccepted = components["schemas"]["WorkflowHandoffAccepted"];
 export type HandoffAgent = { id: string; name: string; enabled: boolean };
+type StepProofs = components["schemas"]["StepProofs"];
 type WorkflowTrace = components["schemas"]["WorkflowRunTrace"];
 
 function runPath(id: string) {
@@ -20,6 +21,7 @@ function stepPath(id: string, step: string) {
 export const workflowRunsApi = {
   inspect: (id: string) => get<WorkflowInspection | null>(`${runPath(id)}/inspect`, null),
   trace: (id: string) => get<WorkflowTrace | null>(`${runPath(id)}/trace`, null),
+  proof: (id: string) => get<StepProofs | null>(`${runPath(id)}/proof`, null),
   stop: (id: string) => post(`${runPath(id)}/stop`, {}, {}),
   resume: (id: string) => post(`${runPath(id)}/resume`, {}, {}),
   retry: (id: string, step: string) => post(`${stepPath(id, step)}/retry`, {}, {}),

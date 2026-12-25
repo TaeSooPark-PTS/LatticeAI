@@ -239,3 +239,9 @@ The executor frames bounded read-only, web, knowledge, MCP and command results a
 ## Tests that notice a defect
 
 `tools/bench` runs project code through the `SandboxExecutor` the host supplies as `LoopConfig::bench`. `project.rs` collects what a test imports, `mutants.rs` makes the defects and `prove.rs` judges every case. `kernel/agentloop/test_gate.rs` asks it before a test is saved or proposed and again before the run ends. The response lists each test under `tests`. See the [sandbox rules](../../docs/SANDBOX.md).
+
+## Proof of every changing step
+
+`tools/proof.rs` leaves two records in the audit chain for each call of tier A3 or A4: one before it runs and one with how it ended. The first holds the policy, who allowed the call, hashes of its arguments and of the request and steps it rests on, and the state of its file. The second holds the state afterwards and whether what the call was for is really there. `lattice_auth::step_proof` links the records of a run and checks them. A call whose first record cannot be stored does not run. If the second cannot be stored, nothing more is changed and the run ends as `NEEDS_REVIEW`. Changing MCP calls and workflow steps leave the same records, but without the state of a file.
+
+`GET /api/agent/changes/{run_id}/proof` and `GET /workflows/api/runs/{run_id}/proof` return the records. To check them elsewhere, take each `proof` without `proof_hash`, write it as JSON with sorted keys and no spaces and compare its SHA-256 with `proof_hash`. `prev` must be the hash of the record before it. The records do not carry a signature, so whoever can rewrite the whole audit store can also make a new chain. Keep the `head` of the chain elsewhere to notice that.

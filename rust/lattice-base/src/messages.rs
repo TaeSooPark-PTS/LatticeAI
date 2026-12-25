@@ -17,6 +17,7 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("agent.completed_fallback", "작업을 완료했습니다.", "The task is complete."),
     ("agent.failed_fallback", "작업을 완료하지 못했습니다.", "The task could not be completed."),
     ("agent.run_not_finished", "실행이 실패해 멈췄습니다.", "The run failed and was stopped."),
+    ("agent.step_unproven", "마지막 변경 단계가 어떻게 끝났는지 감사 기록에 남기지 못해, 그 뒤의 변경은 실행하지 않았습니다. 바뀐 파일을 직접 확인해 주세요.", "How the last change ended could not be put on the audit record, so no later change was made. Please check the changed files yourself."),
     ("agent.tests_dropped", "코드를 일부러 망가뜨려도 통과하는 테스트라서 저장하지 않았습니다: {files}", "These tests were not kept, because they pass even when the code is broken: {files}"),
     ("agent.tests_unproven", "오류를 실제로 잡아내는지 확인하지 못한 테스트가 있습니다. 직접 확인해 주세요: {files}", "It could not be checked whether these tests catch a mistake. Please look at them: {files}"),
     ("agent_seam.disabled", "워커 시임이 꺼져 있습니다. 호스트가 직접 띄운 워커에서만 열립니다.", "The worker seam is off. It opens only in a worker the host started itself."),

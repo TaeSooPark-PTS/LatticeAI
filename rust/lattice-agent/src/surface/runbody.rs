@@ -421,6 +421,9 @@ pub fn finish_payload(
             }
         }
     }
+    if let Some(proof) = &ctx.proof {
+        payload["proof"] = proof.clone();
+    }
     if let Some(undone) = &ctx.undone {
         payload["undone"] = json!(undone);
         payload["created_files"] = json!([]);

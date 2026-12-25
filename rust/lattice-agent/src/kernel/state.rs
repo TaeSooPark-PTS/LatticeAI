@@ -78,6 +78,8 @@ pub struct AgentRunContext {
     pub tests: Vec<crate::kernel::agentloop::test_gate::CheckedTest>,
     /// What was taken back when the run did not finish.
     pub undone: Option<crate::tools::journal::UndoReport>,
+    /// The name of the run in the audit chain, and how many of its steps are proven there.
+    pub proof: Option<Value>,
     pub executing_model: Option<String>,
     pub reviewing_model: Option<String>,
     pub approved_by_human: bool,
@@ -101,6 +103,7 @@ impl Default for AgentRunContext {
             rollback_log: Vec::new(),
             tests: Vec::new(),
             undone: None,
+            proof: None,
             executing_model: None,
             reviewing_model: None,
             approved_by_human: false,
@@ -212,6 +215,7 @@ impl AgentRunContext {
                 .and_then(|tests| serde_json::from_value(tests.clone()).ok())
                 .unwrap_or_default(),
             undone: None,
+            proof: None,
             executing_model: text("executing_model").map(String::from),
             reviewing_model: text("reviewing_model").map(String::from),
             approved_by_human: payload

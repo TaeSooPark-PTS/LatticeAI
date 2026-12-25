@@ -57,6 +57,14 @@ it("takes a finished run back and brings it back again", async () => {
   expect(decide.mock.calls).toEqual([["change-1", "undo"], ["change-1", "redo"]]);
 });
 
+it("shows the proof of a run", async () => {
+  const agentChangeProof = vi.fn().mockResolvedValue(fail("gone", null, 404));
+  renderPage(<AgentChanges language="ko" />, { language: "ko", api: { agentChanges: list([RUN]), agentChangeProof } });
+  await userEvent.click(await screen.findByRole("button", { name: "실행 증명 확인" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("읽지 못했습니다");
+  expect(agentChangeProof).toHaveBeenCalledWith("change-1");
+});
+
 it("says what could not be taken back and lets the person settle it", async () => {
   const user = userEvent.setup();
   const restored: AgentChange = { ...ASKS, state: "restored", needs_review: false };
@@ -69,7 +77,7 @@ it("says what could not be taken back and lets the person settle it", async () =
   expect(text).toContain("clicked on the screen (com.apple.mail), deployed a project");
   await user.click(screen.getByRole("button", { name: "I checked it" }));
   expect(await screen.findByText("Put back")).toBeTruthy();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Check proof"]);
 });
 
 it("reports a refusal", async () => {

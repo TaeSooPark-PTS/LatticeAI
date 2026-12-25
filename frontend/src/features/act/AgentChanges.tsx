@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { t, type Language } from "@/i18n";
+import { StepProof } from "./StepProof";
 
 function Changed({ run, language }: { run: AgentChange; language: Language }) {
   const done = run.outside.map((step) => {
@@ -61,6 +62,7 @@ export function AgentChanges({ language }: { language: Language }) {
                 </div>
                 {run.reason ? <p className="text-xs">{t(language, `act.changes.reason.${run.reason}`)}</p> : null}
                 <Changed run={run} language={language} />
+                <StepProof load={() => latticeApi.agentChangeProof(run.run_id)} name={run.run_id} language={language} />
                 {decision ? (
                   <Button size="sm" variant="outline" type="button" disabled={decide.isPending} onClick={() => decide.mutate({ run, decision })}>
                     {t(language, `act.changes.${decision}`)}

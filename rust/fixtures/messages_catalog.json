@@ -24,6 +24,10 @@
       "en": "The run failed and was stopped.",
       "ko": "실행이 실패해 멈췄습니다."
     },
+    "agent.step_unproven": {
+      "en": "How the last change ended could not be put on the audit record, so no later change was made. Please check the changed files yourself.",
+      "ko": "마지막 변경 단계가 어떻게 끝났는지 감사 기록에 남기지 못해, 그 뒤의 변경은 실행하지 않았습니다. 바뀐 파일을 직접 확인해 주세요."
+    },
     "agent.tests_dropped": {
       "en": "These tests were not kept, because they pass even when the code is broken: {files}",
       "ko": "코드를 일부러 망가뜨려도 통과하는 테스트라서 저장하지 않았습니다: {files}"

@@ -9,11 +9,13 @@ beforeEach(() => vi.resetAllMocks());
 it("encodes run and step paths", () => {
   workflowRunsApi.inspect("run/a");
   workflowRunsApi.trace("run/a");
+  workflowRunsApi.proof("run/a");
   workflowRunsApi.stop("run/a");
   workflowRunsApi.resume("run/a");
   workflowRunsApi.retry("run/a", "step/b");
   expect(get).toHaveBeenNthCalledWith(1, "/workflows/api/runs/run%2Fa/inspect", null);
   expect(get).toHaveBeenNthCalledWith(2, "/workflows/api/runs/run%2Fa/trace", null);
+  expect(get).toHaveBeenNthCalledWith(3, "/workflows/api/runs/run%2Fa/proof", null);
   expect(post).toHaveBeenNthCalledWith(1, "/workflows/api/runs/run%2Fa/stop", {}, {});
   expect(post).toHaveBeenNthCalledWith(2, "/workflows/api/runs/run%2Fa/resume", {}, {});
   expect(post).toHaveBeenNthCalledWith(3, "/workflows/api/runs/run%2Fa/steps/step%2Fb/retry", {}, {});
