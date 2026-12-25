@@ -49,6 +49,8 @@ const RISKY: &[(Method, &str)] = &[
     (Method::POST, "/api/vault/remove"),
     (Method::POST, "/api/vault/passkeys"),
     (Method::DELETE, "/api/vault/passkeys/*"),
+    (Method::DELETE, "/api/vault/backups/*"),
+    (Method::POST, "/api/vault/restore"),
 ];
 
 fn is_risky(method: &Method, path: &str) -> bool {
@@ -388,6 +390,7 @@ pub(super) async fn add(
         note(root, &admin, "add a security key")?;
         let secret = secret.as_ref().map(|secret| (&salt[..], secret.as_slice()));
         vault.add_passkey(passkey, secret, &now_iso())?;
+        super::backups::keys_changed(root);
         Ok(Answer(shown(&vault)))
     })
     .await
@@ -407,6 +410,7 @@ pub(super) async fn forget(
                 "this security key is not registered".into(),
             ));
         }
+        super::backups::keys_changed(root);
         Ok(Answer(shown(&vault)))
     })
     .await

@@ -572,6 +572,7 @@ fn knowledge_router_with_files(
             auth: auth(),
             data_dir: state.data_dir.clone(),
             signing: Arc::clone(&state.signing),
+            backups: Arc::clone(&state.backups),
         }))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(

@@ -2,6 +2,7 @@
 //!
 //! Every route is for an administrator. A recovery code is in an answer once and is kept nowhere.
 
+pub mod backups;
 pub mod gate;
 pub mod signing;
 pub mod start;
@@ -35,6 +36,14 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("DELETE", "/api/vault/passkeys/:key_id"),
     ("PUT", "/api/vault/signing"),
     ("POST", "/api/vault/signing/options"),
+    ("GET", "/api/vault/backups"),
+    ("PUT", "/api/vault/backups"),
+    ("POST", "/api/vault/backups"),
+    ("POST", "/api/vault/backups/check"),
+    ("POST", "/api/vault/backups/open"),
+    ("DELETE", "/api/vault/backups/:backup_id"),
+    ("POST", "/api/vault/restore"),
+    ("DELETE", "/api/vault/restore"),
 ];
 
 /// What the encryption leaves as it is, for the page to say so.
@@ -52,6 +61,7 @@ pub struct VaultState {
     pub auth: Arc<AuthState>,
     pub data_dir: PathBuf,
     pub signing: Arc<signing::Signing>,
+    pub backups: Arc<backups::Backups>,
 }
 
 pub fn router(state: VaultState) -> Router {
@@ -66,6 +76,17 @@ pub fn router(state: VaultState) -> Router {
         .route("/api/vault/passkeys/{key_id}", delete(signing::forget))
         .route("/api/vault/signing", put(signing::rule))
         .route("/api/vault/signing/options", post(signing::question))
+        .route(
+            "/api/vault/backups",
+            get(backups::overview).put(backups::set).post(backups::take),
+        )
+        .route("/api/vault/backups/check", post(backups::check))
+        .route("/api/vault/backups/open", post(backups::look_into))
+        .route("/api/vault/backups/{backup_id}", delete(backups::forget))
+        .route(
+            "/api/vault/restore",
+            post(backups::restore).delete(backups::call_off),
+        )
         .with_state(state)
 }
 
@@ -242,9 +263,21 @@ async fn recovery_code(State(state): State<VaultState>, admin: Admin) -> Api {
         let vault = opened(root)?;
         note(root, &admin, "replace the recovery code")?;
         let code = vault.new_recovery_code(&now_iso())?;
+        backups::keys_changed(root);
         with_code(root, &code)
     })
     .await
+}
+
+/// A backup that waits is encrypted with the keys that are in use now.
+fn no_restore_waits(root: &Path) -> Result<(), Failure> {
+    if backups::restore_waits(root) {
+        return Err(Failure(
+            StatusCode::CONFLICT,
+            "a backup waits to be brought back at the next start".into(),
+        ));
+    }
+    Ok(())
 }
 
 async fn change_key(State(state): State<VaultState>, admin: Admin) -> Api {
@@ -256,6 +289,7 @@ async fn change_key(State(state): State<VaultState>, admin: Admin) -> Api {
                 "an earlier change waits for the next start".into(),
             ));
         }
+        no_restore_waits(root)?;
         note(root, &admin, "change the data key")?;
         vault.begin_key_change()?;
         describe(root).map(Answer)
@@ -273,6 +307,7 @@ async fn remove(State(state): State<VaultState>, admin: Admin) -> Api {
                 "an earlier change waits for the next start".into(),
             ));
         }
+        no_restore_waits(root)?;
         note(root, &admin, "stop encrypting the data folder")?;
         vault.set_intent(Intent::Remove)?;
         describe(root).map(Answer)

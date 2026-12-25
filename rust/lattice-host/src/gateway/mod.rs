@@ -593,6 +593,16 @@ where
         .and_then(|product| product.answers.clone());
     let prompts = state.product.as_ref().map(|it| it.kept_prompts.clone());
     let upkeep = upkeep::Upkeep::start(graph, answers, prompts);
+    let backups = state.product.as_ref().map(|product| {
+        let backups = Arc::clone(&product.backups);
+        let daily = Arc::clone(&backups).daily(product.data_dir.clone());
+        let service = lattice_base::resource::tasks::spawn_service(
+            "host.daily_backup",
+            lattice_base::resource::WorkClass::Maintenance,
+            daily,
+        );
+        (backups, service)
+    });
     let devices = state.product.as_ref().map(|product| {
         lattice_base::resource::tasks::spawn_service(
             "host.devices",
@@ -633,6 +643,12 @@ where
         task.abort();
         // WHY: an aborted task ends with an error by design.
         let _ = task.await;
+    }
+    if let Some((backups, daily)) = backups {
+        backups.halt();
+        daily.abort();
+        // WHY: an aborted task ends with an error by design.
+        let _ = daily.await;
     }
     upkeep.stop().await;
     if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {

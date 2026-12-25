@@ -54,6 +54,347 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VaultBackup": {
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "databases": {
+            "type": "integer"
+          },
+          "files": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "manual",
+              "daily",
+              "before_restore"
+            ],
+            "type": "string"
+          },
+          "new_bytes": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "taken_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "taken_at",
+          "note",
+          "databases",
+          "files",
+          "bytes",
+          "new_bytes"
+        ],
+        "title": "VaultBackup",
+        "type": "object"
+      },
+      "VaultBackupCheck": {
+        "properties": {
+          "damaged_pieces": {
+            "type": "integer"
+          },
+          "damaged_snapshots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pieces": {
+            "type": "integer"
+          },
+          "snapshots": {
+            "type": "integer"
+          },
+          "whole": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "whole",
+          "snapshots",
+          "pieces",
+          "damaged_pieces",
+          "damaged_snapshots"
+        ],
+        "title": "VaultBackupCheck",
+        "type": "object"
+      },
+      "VaultBackupList": {
+        "properties": {
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/VaultBackup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "snapshots"
+        ],
+        "title": "VaultBackupList",
+        "type": "object"
+      },
+      "VaultBackupNote": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "title": "VaultBackupNote",
+        "type": "object"
+      },
+      "VaultBackupOutcome": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultBackupCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "work": {
+            "anyOf": [
+              {
+                "enum": [
+                  "backup",
+                  "restore",
+                  "check"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "work",
+          "at",
+          "problem",
+          "new_bytes",
+          "checked"
+        ],
+        "title": "VaultBackupOutcome",
+        "type": "object"
+      },
+      "VaultBackupPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "code"
+        ],
+        "title": "VaultBackupPlace",
+        "type": "object"
+      },
+      "VaultBackupSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "daily": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "title": "VaultBackupSettings",
+        "type": "object"
+      },
+      "VaultBackupWork": {
+        "properties": {
+          "done": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "work": {
+            "anyOf": [
+              {
+                "enum": [
+                  "backup",
+                  "restore",
+                  "check"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "work",
+          "done",
+          "total"
+        ],
+        "title": "VaultBackupWork",
+        "type": "object"
+      },
+      "VaultBackups": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "daily": {
+            "type": "boolean"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultBackupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own_folder": {
+            "type": "boolean"
+          },
+          "pieces": {
+            "type": "integer"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restored": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultRestored"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultBackupWork"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/VaultBackup"
+            },
+            "type": "array"
+          },
+          "stored_bytes": {
+            "type": "integer"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultRestoreWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "folder",
+          "own_folder",
+          "daily",
+          "snapshots",
+          "stored_bytes",
+          "pieces",
+          "running",
+          "last",
+          "waiting",
+          "restored",
+          "problem"
+        ],
+        "title": "VaultBackups",
+        "type": "object"
+      },
       "VaultNewPasskey": {
         "additionalProperties": false,
         "properties": {
@@ -254,6 +595,90 @@
         "title": "VaultPasskeys",
         "type": "object"
       },
+      "VaultRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot"
+        ],
+        "title": "VaultRestore",
+        "type": "object"
+      },
+      "VaultRestoreWaiting": {
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "taken_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot",
+          "taken_at",
+          "bytes"
+        ],
+        "title": "VaultRestoreWaiting",
+        "type": "object"
+      },
+      "VaultRestored": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "safety": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "taken_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot",
+          "taken_at",
+          "at",
+          "safety"
+        ],
+        "title": "VaultRestored",
+        "type": "object"
+      },
       "VaultSigningOptions": {
         "properties": {
           "challenge": {
@@ -425,7 +850,7 @@
   "family": "vault",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 11,
+  "operation_count": 19,
   "operation_order": [
     "GET /api/vault",
     "POST /api/vault/protect",
@@ -437,9 +862,17 @@
     "POST /api/vault/passkeys",
     "DELETE /api/vault/passkeys/{key_id}",
     "PUT /api/vault/signing",
-    "POST /api/vault/signing/options"
+    "POST /api/vault/signing/options",
+    "GET /api/vault/backups",
+    "PUT /api/vault/backups",
+    "POST /api/vault/backups",
+    "POST /api/vault/backups/check",
+    "POST /api/vault/backups/open",
+    "DELETE /api/vault/backups/{backup_id}",
+    "POST /api/vault/restore",
+    "DELETE /api/vault/restore"
   ],
-  "path_count": 10,
+  "path_count": 15,
   "path_order": [
     "/api/vault",
     "/api/vault/protect",
@@ -450,7 +883,12 @@
     "/api/vault/passkeys/options",
     "/api/vault/passkeys/{key_id}",
     "/api/vault/signing",
-    "/api/vault/signing/options"
+    "/api/vault/signing/options",
+    "/api/vault/backups",
+    "/api/vault/backups/check",
+    "/api/vault/backups/open",
+    "/api/vault/backups/{backup_id}",
+    "/api/vault/restore"
   ],
   "paths": {
     "/api/vault": {
@@ -470,6 +908,197 @@
           }
         },
         "summary": "Read the state of the encryption"
+      }
+    },
+    "/api/vault/backups": {
+      "get": {
+        "description": "Where they are, what is running, and which backup the next start brings back.",
+        "operationId": "api_vault_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the backups"
+      },
+      "post": {
+        "description": "Only pieces that no earlier backup has are stored. The work goes on after this answer.",
+        "operationId": "api_vault_backups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultBackupNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take a backup"
+      },
+      "put": {
+        "description": "An empty folder means the one inside the data folder. Daily backups wait for a quiet computer.",
+        "operationId": "api_vault_backups_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultBackupSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose where and when backups are kept"
+      }
+    },
+    "/api/vault/backups/check": {
+      "post": {
+        "description": "Read every stored piece and name the backups that miss one.",
+        "operationId": "api_vault_backups_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Check the backups"
+      }
+    },
+    "/api/vault/backups/open": {
+      "post": {
+        "description": "List what a folder holds, with the recovery code that belongs to it.",
+        "operationId": "api_vault_backups_open_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultBackupPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackupList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look into another backup folder"
+      }
+    },
+    "/api/vault/backups/{backup_id}": {
+      "delete": {
+        "description": "Pieces that no other backup needs are removed too.",
+        "operationId": "api_vault_backups_backup_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "title": "Backup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete a backup"
       }
     },
     "/api/vault/change-key": {
@@ -663,6 +1292,62 @@
         "summary": "Stop encrypting the data folder"
       }
     },
+    "/api/vault/restore": {
+      "delete": {
+        "description": "Drop what waits for the next start.",
+        "operationId": "api_vault_restore_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Do not bring the backup back"
+      },
+      "post": {
+        "description": "Read it into the data folder. The next start puts it in place and keeps a backup of what was there.",
+        "operationId": "api_vault_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultBackups"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bring a backup back"
+      }
+    },
     "/api/vault/signing": {
       "put": {
         "description": "Turning this off takes a signature or the recovery code.",
@@ -742,7 +1427,7 @@
       }
     }
   },
-  "schema_count": 12,
+  "schema_count": 24,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "The encryption of the data folder and its keys.",

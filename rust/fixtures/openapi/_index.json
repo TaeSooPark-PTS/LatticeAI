@@ -152,10 +152,10 @@
     {
       "family": "vault",
       "file": "vault.json",
-      "operations": 11,
-      "paths": 10,
-      "schemas": 12,
-      "sha256": "45b4cca91e9d2a102a1c2eaf7cb7618991f3a9b0b64d5ce37cc8bd13b8f166f0"
+      "operations": 19,
+      "paths": 15,
+      "schemas": 24,
+      "sha256": "1648f700b3076bf22b3d6e891de9ea452bd2813c256805320b2ff096e4abcb97"
     },
     {
       "family": "worker_keep",
@@ -193,8 +193,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 21,
-    "operations": 658,
-    "paths": 591,
-    "schemas": 388
+    "operations": 666,
+    "paths": 596,
+    "schemas": 400
   }
 }

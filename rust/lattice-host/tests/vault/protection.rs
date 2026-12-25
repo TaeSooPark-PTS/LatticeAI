@@ -25,7 +25,10 @@ fn the_contract_lists_every_route() {
         serde_json::from_value(contract["operation_order"].clone()).unwrap();
     let mut mounted: Vec<String> = MOUNTED
         .iter()
-        .map(|(method, path)| format!("{method} {}", path.replace(":key_id", "{key_id}")))
+        .map(|(method, path)| {
+            let path = path.replace(":key_id", "{key_id}");
+            format!("{method} {}", path.replace(":backup_id", "{backup_id}"))
+        })
         .collect();
     listed.sort();
     mounted.sort();

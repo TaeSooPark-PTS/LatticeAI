@@ -156,6 +156,11 @@ fn read_mark(folder: &Path) -> Result<Option<Mark>> {
     Ok(Some(mark))
 }
 
+/// Whether `folder` has backups, whoever they belong to.
+pub fn exists(folder: &Path) -> Result<bool> {
+    read_mark(folder).map(|mark| mark.is_some())
+}
+
 fn is_empty(folder: &Path) -> Result<bool> {
     let mut entries = std::fs::read_dir(folder).map_err(failed("read", folder))?;
     // WHY: a file manager leaves its own notes in a folder that a person just made.
@@ -270,8 +275,12 @@ pub fn copy_keys(folder: &Path, vault: &Vault) -> Result<()> {
         .join(lattice_vault::KEY_FILE);
     let bytes = std::fs::read(&keys).map_err(failed("read", &keys))?;
     let kept = folder.join(lattice_vault::KEY_FOLDER);
+    let copy = kept.join(lattice_vault::KEY_FILE);
+    if std::fs::read(&copy).is_ok_and(|copy| copy == bytes) {
+        return Ok(());
+    }
     private_folder(&kept)?;
-    sealed::replace(&kept.join(lattice_vault::KEY_FILE), &bytes)?;
+    sealed::replace(&copy, &bytes)?;
     Ok(())
 }
 

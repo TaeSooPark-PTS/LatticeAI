@@ -319,6 +319,13 @@ pub mod state_files {
     /// backed up.
     pub const CODE_BENCH: &str = "code_bench";
 
+    /// The keys, encrypted. Backups keep a copy beside their pieces; no export takes it.
+    pub const VAULT: &str = "vault";
+    /// Encrypted backups of the other files here. A backup does not take the earlier ones.
+    pub const CAPSULES: &str = "capsules";
+    /// A backup that the next start puts in place.
+    pub const CAPSULE_RESTORE: &str = "capsule_restore";
+
     pub const STATE_FILES: &[StateStore] = &[
         StateStore {
             name: USERS,
@@ -464,6 +471,21 @@ pub mod state_files {
             name: CODE_BENCH,
             owner: Owner::RustPlatform,
             written_by: "lattice-agent/src/tools/bench/mod.rs",
+        },
+        StateStore {
+            name: VAULT,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-vault/src/vault.rs",
+        },
+        StateStore {
+            name: CAPSULES,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-sync/src/capsule/mod.rs",
+        },
+        StateStore {
+            name: CAPSULE_RESTORE,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-sync/src/capsule/restore.rs",
         },
     ];
 

@@ -64,6 +64,7 @@ pub fn keep_out_of_core_files() {
 pub fn prepare(root: &Path) -> Result<(), VaultError> {
     if let Some(vault) = unlock(root)? {
         settle(&vault);
+        super::backups::finish_restore(&vault);
     }
     Ok(())
 }
