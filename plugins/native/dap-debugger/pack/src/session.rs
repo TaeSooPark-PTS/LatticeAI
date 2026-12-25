@@ -780,13 +780,20 @@ fn not_held() -> PackError {
     )
 }
 
-/// The system's own words for "not allowed" say nothing about what to do.
+/// Whether Linux lets a debugger look only into programs that it started.
+fn only_own_programs() -> bool {
+    std::fs::read_to_string("/proc/sys/kernel/yama/ptrace_scope")
+        .is_ok_and(|scope| scope.trim() != "0")
+}
+
+/// The system's own words for "not allowed" say nothing about what to do, and lldb says only that
+/// the program ended.
 fn explain_attach(error: PackError) -> PackError {
     let text = error.message.to_lowercase();
-    if ["not permitted", "not allowed", "ptrace"]
+    let is_refused = ["not permitted", "not allowed", "ptrace"]
         .iter()
-        .any(|word| text.contains(word))
-    {
+        .any(|word| text.contains(word));
+    if is_refused || (text.contains("exited during launch or attach") && only_own_programs()) {
         not_held()
     } else {
         error
