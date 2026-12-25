@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use lattice_auth::org::{OrgError, OrgKey, OrgPolicy, SignedPolicy, Standing};
 use lattice_auth::AuthState;
+use lattice_base::resource::tenants;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -22,6 +23,15 @@ struct Offered {
     key: Option<OrgKey>,
 }
 
+/// What each tenant holds of the models right now, or `null` while nothing is shared out.
+fn tenants_now() -> Value {
+    if !tenants::is_enforced() {
+        return Value::Null;
+    }
+    let turns = tenants::generations();
+    json!({ "capacity": turns.capacity(), "in_use": turns.usage() })
+}
+
 fn describe(auth: &AuthState) -> Value {
     let org = auth.org();
     let holder = org.holder();
@@ -33,6 +43,7 @@ fn describe(auth: &AuthState) -> Value {
         "expired": false,
         "problem": null,
         "forwarding": null,
+        "tenants_now": tenants_now(),
     });
     match org.standing() {
         Standing::Free => {}

@@ -33,14 +33,20 @@ fn default_temperature() -> f64 {
     0.2
 }
 
+/// The person behind a session, or `None` for the owner of a machine without accounts.
+pub(super) fn person_of(identity: &Identity) -> Option<&str> {
+    (!identity.is_local_owner()).then_some(identity.email.as_str())
+}
+
 pub(super) async fn agent_llm(
     State(state): State<Arc<NativeRuntime>>,
     headers: HeaderMap,
     Json(body): Json<AgentLlmBody>,
 ) -> Response {
-    if let Err(refusal) = state.auth.require_user(&headers) {
-        return refusal;
-    }
+    let identity = match state.auth.require_user(&headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
     let request = Generation {
         model_id: body.model_id,
         message: body.message,
@@ -58,7 +64,8 @@ pub(super) async fn agent_llm(
         asker: None,
     }
     .with_turns(body.history);
-    match state.models.generate(&request).await {
+    let answer = state.models.generate(&request);
+    match tenants::on_behalf_of(person_of(&identity), answer).await {
         Ok(text) => Json(json!({
             "text": text,
             "model": state.models.current_model(),
@@ -117,6 +124,13 @@ fn stream_generation(body: StreamLlmBody) -> Generation {
     }
 }
 
+fn name_the_asker(request: &mut Generation, person: Option<&str>) {
+    // WHY: a cached prompt is continued for the person named here, so nobody may name another.
+    if let (Some(asker), Some(person)) = (&mut request.asker, person) {
+        asker.person = person.to_owned();
+    }
+}
+
 struct FrameQueue {
     tx: tokio::sync::mpsc::Sender<Result<String, Infallible>>,
     pending: std::collections::VecDeque<String>,
@@ -172,10 +186,12 @@ pub(super) async fn worker_llm_stream(
     headers: HeaderMap,
     Json(body): Json<StreamLlmBody>,
 ) -> Response {
-    if let Err(refusal) = state.auth.require_user(&headers) {
-        return refusal;
-    }
-    let request = stream_generation(body);
+    let identity = match state.auth.require_user(&headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
+    let mut request = stream_generation(body);
+    name_the_asker(&mut request, person_of(&identity));
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
     lattice_base::resource::tasks::spawn(
@@ -183,15 +199,13 @@ pub(super) async fn worker_llm_stream(
         lattice_base::resource::WorkClass::Interactive,
         async move {
             let mut queue = FrameQueue::new(tx);
-            let outcome = models
-                .stream(&request, |chunk| {
-                    queue.push(format!(
-                        "data: {}\n\n",
-                        serde_json::to_string(&json!({"text": chunk}))
-                            .unwrap_or_else(|_| "{}".into())
-                    ))
-                })
-                .await;
+            let answer = models.stream(&request, |chunk| {
+                queue.push(format!(
+                    "data: {}\n\n",
+                    serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())
+                ))
+            });
+            let outcome = tenants::on_behalf_of(person_of(&identity), answer).await;
             let mut tail = Vec::new();
             if let Err(error) = outcome {
                 tail.push(format!(
@@ -275,7 +289,14 @@ mod tests {
             "message": "q",
             "asker": {"workspace": "team", "person": "ann@example.com"},
         }));
-        assert_eq!(asked.asker.expect("asker").person, "ann@example.com");
+        let mut forged = asked;
+        name_the_asker(&mut forged, None);
+        assert_eq!(
+            forged.asker.as_ref().expect("asker").person,
+            "ann@example.com"
+        );
+        name_the_asker(&mut forged, Some("bob@example.com"));
+        assert_eq!(forged.asker.expect("asker").person, "bob@example.com");
         assert!(legacy.messages.is_empty());
     }
 }

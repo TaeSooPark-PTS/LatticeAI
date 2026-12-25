@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use lattice_base::resource::tenants;
 use lattice_base::runtime::org_limits::{self, OrgLimits};
 use lattice_base::runtime::sovereign::machine_folder;
 use lattice_base::runtime::{hex_lower, lock};
@@ -253,7 +254,7 @@ impl OrgDesk {
         let mut held = lock(&desk.held);
         *held = desk.read();
         if held.standing != Standing::Free {
-            org_limits::enforce(limits_of(&held.standing));
+            put_in_force(&held.standing);
         }
         drop(held);
         desk
@@ -325,7 +326,7 @@ impl OrgDesk {
             (Some(_), None) => false,
         };
         if kept {
-            org_limits::enforce(limits_of(&read.standing));
+            put_in_force(&read.standing);
             *held = read;
             return;
         }
@@ -413,7 +414,7 @@ impl OrgDesk {
         };
         held.last = Some((signer, sequence));
         held.file = Some(file.into_bytes());
-        org_limits::enforce(limits_of(&held.standing));
+        put_in_force(&held.standing);
         let standing = held.standing.clone();
         drop(held);
         self.audit("org_policy_accepted", actor, fields);
@@ -492,6 +493,15 @@ impl From<(&str, &dyn Signer)> for OrgKey {
             public_key: hex_lower(&signer.public_key()),
         }
     }
+}
+
+/// Makes the whole process follow the policy.
+fn put_in_force(standing: &Standing) {
+    org_limits::enforce(limits_of(standing));
+    tenants::enforce(match standing {
+        Standing::Managed(policy) => policy.quotas(),
+        Standing::Free | Standing::Broken(_) => Default::default(),
+    });
 }
 
 fn limits_of(standing: &Standing) -> OrgLimits {

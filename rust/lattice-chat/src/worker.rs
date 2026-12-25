@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use lattice_base::chat_layout::{compose_turn, turn_system, HistoryMessage, TURN_CONTEXT_LAYOUT};
 use lattice_base::resource::kv::{ServerSlots, SlotLease};
+use lattice_base::resource::tenants::{self, Grant};
 use lattice_egress::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
 use lattice_egress::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use lattice_harness_api::model::TaskClass;
@@ -98,8 +99,8 @@ fn history_json(history: &[HistoryMessage]) -> Value {
 }
 
 pub enum ChatUpstream {
-    Worker(SseUpstream),
-    Native(Box<LlmStream>, Option<SlotLease>),
+    Worker(SseUpstream, Option<Grant>),
+    Native(Box<LlmStream>, Option<SlotLease>, Option<Grant>),
     Gateway(Box<GatewayStream>),
 }
 
@@ -110,13 +111,13 @@ fn text_frame(piece: String) -> bytes::Bytes {
 impl ChatUpstream {
     /// Whether this source says when an answer is complete. The others report a cut as an error.
     pub fn marks_the_end(&self) -> bool {
-        matches!(self, Self::Worker(_))
+        matches!(self, Self::Worker(..))
     }
 
     pub async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, WorkerSeamError> {
         match self {
-            Self::Worker(worker) => worker.chunk().await,
-            Self::Native(native, _) => native
+            Self::Worker(worker, _) => worker.chunk().await,
+            Self::Native(native, ..) => native
                 .next_text()
                 .await
                 .map(|piece| piece.map(text_frame))
@@ -385,10 +386,11 @@ impl ChatWorker {
             body["layout"] = json!(TURN_CONTEXT_LAYOUT);
             body["messages"] = history_json(history);
         }
+        let turn = self.turn(&body, max_tokens).await?;
         self.client
             .stream_sse(LLM_STREAM_PATH, &body)
             .await
-            .map(ChatUpstream::Worker)
+            .map(|upstream| ChatUpstream::Worker(upstream, turn))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -428,10 +430,26 @@ impl ChatWorker {
             "mode": "document",
             "asker": self.caller.asker(),
         });
+        let turn = self.turn(&body, max_tokens).await?;
         self.client
             .stream_sse(LLM_STREAM_PATH, &body)
             .await
-            .map(ChatUpstream::Worker)
+            .map(|upstream| ChatUpstream::Worker(upstream, turn))
+    }
+
+    /// Waits until the caller's tenant may have an answer. The governor of the inference port
+    /// does this for the answers that go through it.
+    async fn turn(
+        &self,
+        prompt: &Value,
+        max_tokens: i64,
+    ) -> Result<Option<Grant>, WorkerSeamError> {
+        let caller = self.caller.principal();
+        let person = (!caller.local_user).then_some(caller.subject.as_str());
+        let tokens = prompt.to_string().len() as u64 / 3 + u64::try_from(max_tokens).unwrap_or(0);
+        tenants::turn_at_the_model(person, tokens.saturating_mul(tenants::BYTES_PER_TOKEN))
+            .await
+            .map_err(|refusal| WorkerSeamError::Client(refusal.to_string()))
     }
 
     async fn native_stream(
@@ -460,6 +478,8 @@ impl ChatWorker {
                 .map(|stream| ChatUpstream::Gateway(Box::new(stream)))
                 .map_err(WorkerSeamError::Client);
         }
+        let asked = json!([prompt.system, prompt.user, history_json(prompt.history)]);
+        let turn = self.turn(&asked, prompt.max_tokens).await?;
         let mut lease = match &local.slots {
             Some(slots) => Some(slots.lease("").await),
             None => None,
@@ -471,7 +491,7 @@ impl ChatWorker {
         if let Some(lease) = &mut lease {
             lease.accepted();
         }
-        Ok(ChatUpstream::Native(Box::new(stream), lease))
+        Ok(ChatUpstream::Native(Box::new(stream), lease, turn))
     }
 }
 

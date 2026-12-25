@@ -9,6 +9,7 @@ pub mod ledger;
 pub mod pressure;
 pub mod slots;
 pub mod tasks;
+pub mod tenants;
 pub mod timers;
 
 pub use budget::MemoryBudgetPlan;

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use lattice_base::resource::tenants::{Amount, Quota};
 use lattice_base::runtime::org_limits::OrgLimits;
 use serde::{Deserialize, Serialize};
 
@@ -58,16 +59,33 @@ impl AuditForward {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TenantShare {
-    /// Requests that run at once.
+    /// Answers of the models that are written at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requests: Option<u32>,
+    /// What these answers keep in memory for their context. Weights of a model serve everybody
+    /// and count for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_mb: Option<u64>,
+    /// The same on the graphics processor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_mb: Option<u64>,
     /// A tenant with weight 2 gets twice the share of one with weight 1 while both wait.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight: Option<u32>,
+}
+
+impl TenantShare {
+    fn quota(&self) -> Quota {
+        let bytes = |mb: Option<u64>| mb.map_or(u64::MAX, |mb| mb.saturating_mul(1024 * 1024));
+        Quota {
+            most: Amount {
+                requests: self.requests.map_or(u64::MAX, u64::from),
+                memory: bytes(self.memory_mb),
+                gpu: bytes(self.gpu_mb),
+            },
+            weight: self.weight.unwrap_or(1),
+        }
+    }
 }
 
 /// What an organization decided for the machines enrolled with its key.
@@ -161,6 +179,14 @@ impl OrgPolicy {
             hosts,
             models: self.models.clone(),
         }
+    }
+
+    /// What each tenant may hold of this machine at once.
+    pub fn quotas(&self) -> BTreeMap<String, Quota> {
+        let tenants = self.tenants.iter();
+        tenants
+            .map(|(tenant, share)| (tenant.clone(), share.quota()))
+            .collect()
     }
 
     /// The first rule that forbids this request.

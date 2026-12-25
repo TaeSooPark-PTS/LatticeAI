@@ -16,9 +16,10 @@ pub(super) async fn worker_asr(
     headers: HeaderMap,
     Json(body): Json<AsrBody>,
 ) -> Response {
-    if let Err(refusal) = state.auth.require_user(&headers) {
-        return refusal;
-    }
+    let identity = match state.auth.require_user(&headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
     let audio = match base64::engine::general_purpose::STANDARD.decode(body.audio_b64.trim()) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -34,6 +35,16 @@ pub(super) async fn worker_asr(
         filename: body.filename,
         mime: body.mime,
         language: body.language,
+    };
+    let _turn = match tenants::turn_at_the_model(person_of(&identity), 0).await {
+        Ok(turn) => turn,
+        Err(refusal) => {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"detail": refusal.to_string()})),
+            )
+                .into_response();
+        }
     };
     match state.whisper.transcribe(request).await {
         Ok(transcript) => Json(json!({
@@ -73,9 +84,10 @@ pub(super) async fn worker_extract(
     headers: HeaderMap,
     Json(body): Json<ExtractBody>,
 ) -> Response {
-    if let Err(refusal) = state.auth.require_user(&headers) {
-        return refusal;
-    }
+    let identity = match state.auth.require_user(&headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
     let kind = match body.kind.trim().to_ascii_lowercase().as_str() {
         "message" => ExtractKind::Message,
         "document" => ExtractKind::Document,
@@ -88,7 +100,8 @@ pub(super) async fn worker_extract(
         }
     };
     let completer = ModelCompleter(Arc::clone(&state.models));
-    match llm_extract(&completer, &body.text, kind).await {
+    let reading = llm_extract(&completer, &body.text, kind);
+    match tenants::on_behalf_of(person_of(&identity), reading).await {
         Ok(reply) => Json(reply).into_response(),
         Err(_) => (
             StatusCode::SERVICE_UNAVAILABLE,

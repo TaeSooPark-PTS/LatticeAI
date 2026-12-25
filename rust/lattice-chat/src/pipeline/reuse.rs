@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use lattice_base::chat_layout::{HistoryMessage, HistoryRole};
+use lattice_base::resource::tenants;
 use lattice_base::runtime::epoch;
 use lattice_search::query_embed::QueryEmbedResolution;
 use lattice_store_api::answers::{
@@ -87,6 +88,8 @@ impl Reuse {
             );
             conditions.push(message.content.clone());
         }
+        let tenant = reader.email.map(tenants::tenant_of);
+        conditions.extend(tenant.filter(|tenant| !tenant.is_empty()));
         Some(Self {
             memory,
             fence: fence.filter(|_| !prompt.model_id.is_empty())?,

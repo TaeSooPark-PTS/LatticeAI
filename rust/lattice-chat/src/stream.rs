@@ -4,11 +4,15 @@ use std::task::{Context, Poll};
 
 use bytes::Bytes;
 use futures_core::Stream;
+use lattice_base::resource::tenants;
 use serde_json::json;
 
 use crate::publication::{PublicationPermit, Revoked};
 
 pub const FRAME_BUFFER: usize = 32;
+
+/// How long a reader may take nothing while tenants share the models of this machine.
+const MOST_STALL: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Shown in place of text that may no longer be published.
 pub const REVOKED_NOTICE: &str = "[접근 권한이 변경되어 나머지 답변을 표시하지 않았습니다. / Access changed, so the rest of this answer was withheld.]";
@@ -35,8 +39,17 @@ pub struct FrameSink {
 }
 
 impl FrameSink {
+    async fn queue(&self, frame: Frame) -> bool {
+        let sent = self.inner.send(frame);
+        if !tenants::is_enforced() {
+            return sent.await.is_ok();
+        }
+        // WHY: the answer holds its tenant's turn, so a reader that stops reading would keep it.
+        matches!(tokio::time::timeout(MOST_STALL, sent).await, Ok(Ok(())))
+    }
+
     pub async fn send(&self, frame: impl Into<Bytes>) -> bool {
-        self.inner.send(Frame::Open(frame.into())).await.is_ok()
+        self.queue(Frame::Open(frame.into())).await
     }
 
     /// Queues a frame that is dropped if its permit is revoked before the reader takes it.
@@ -45,15 +58,13 @@ impl FrameSink {
         frame: impl Into<Bytes>,
         permit: &Arc<PublicationPermit>,
     ) -> bool {
-        self.inner
-            .send(Frame::Gated(frame.into(), Arc::clone(permit)))
+        self.queue(Frame::Gated(frame.into(), Arc::clone(permit)))
             .await
-            .is_ok()
     }
 
     /// Tells the reader that publication stopped. The reader sees this at most once.
     pub async fn send_revoked(&self, reason: Revoked) -> bool {
-        self.inner.send(Frame::Revoked(reason)).await.is_ok()
+        self.queue(Frame::Revoked(reason)).await
     }
 
     pub fn is_closed(&self) -> bool {
@@ -165,5 +176,19 @@ mod tests {
         assert!(!sink.send("data: x\n\n").await);
         assert!(!sink.done().await);
         assert!(format!("{sink:?}").contains("FrameSink"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reader_that_stops_reading_gives_up_the_turn_of_its_tenant() {
+        let (sink, _stream) = frame_channel();
+        for _ in 0..FRAME_BUFFER {
+            assert!(sink.send("data: x\n\n").await);
+        }
+        let quotas = [("red".to_string(), tenants::Quota::default())];
+        tenants::enforce(quotas.into());
+        let stalled = tokio::time::Instant::now();
+        assert!(!sink.send("data: x\n\n").await);
+        assert!(stalled.elapsed() >= MOST_STALL);
+        tenants::enforce(Default::default());
     }
 }

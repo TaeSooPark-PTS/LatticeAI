@@ -1,5 +1,6 @@
 use super::*;
 use lattice_auth::TrustLabel;
+use lattice_base::resource::tenants;
 use lattice_base::runtime::epoch::{self, ScopedKey};
 use lattice_harness_api::model::{ContentPart, ModelLocality};
 
@@ -15,7 +16,7 @@ pub struct InferenceGovernor {
 impl Default for InferenceGovernor {
     fn default() -> Self {
         Self {
-            kv_bytes_per_token: 256 * 1024,
+            kv_bytes_per_token: tenants::BYTES_PER_TOKEN,
             max_attempt_microunits: None,
         }
     }
@@ -86,6 +87,19 @@ impl InferenceGovernor {
             .await
     }
 
+    /// Waits for the turn of the tenant this work belongs to.
+    async fn turn(
+        &self,
+        ctx: &ExecContext,
+        context_bytes: u64,
+    ) -> HarnessResult<Option<tenants::Grant>> {
+        let principal = ctx.principal();
+        let person = (!principal.local_user).then_some(principal.subject.as_str());
+        tenants::turn_at_the_model(person, context_bytes)
+            .await
+            .map_err(|refusal| HarnessError::denied(tenants::DENIED, refusal.to_string()))
+    }
+
     pub(crate) async fn generate(
         &self,
         ctx: &ExecContext,
@@ -128,29 +142,38 @@ impl InferenceGovernor {
                 });
             }
         }
-        let _memory = if profile.locality == ModelLocality::Local {
-            Some(ctx.reserve("kv_cache", total.saturating_mul(self.kv_bytes_per_token))?)
-        } else {
-            None
-        };
-        let tokens = ctx.budget().reserve_tokens(total)?;
         let expiry = async {
             match ctx.deadline() {
                 Some(deadline) => tokio::time::sleep_until(deadline.into()).await,
                 None => std::future::pending::<()>().await,
             }
         };
-        let decode = async {
-            match attempt {
-                Some(attempt) => backend.generate_kv(request, attempt).await,
-                None => backend.generate(request, sink).await,
-            }
+        let answer = async {
+            let context_bytes = total.saturating_mul(self.kv_bytes_per_token);
+            let is_local = profile.locality == ModelLocality::Local;
+            let _turn = match is_local {
+                true => self.turn(ctx, context_bytes).await?,
+                false => None,
+            };
+            let _memory = match is_local {
+                true => Some(ctx.reserve("kv_cache", context_bytes)?),
+                false => None,
+            };
+            let tokens = ctx.budget().reserve_tokens(total)?;
+            let decode = async {
+                match attempt {
+                    Some(attempt) => backend.generate_kv(request, attempt).await,
+                    None => backend.generate(request, sink).await,
+                }
+            };
+            let response = tenants::within_a_turn(decode).await?;
+            Ok::<_, HarnessError>((response, tokens))
         };
-        let response = tokio::select! {
+        let (response, tokens) = tokio::select! {
             biased;
             _ = ctx.cancelled() => return Err(HarnessError::Cancelled{reason:"inference cancelled".into()}),
             _ = expiry => return Err(HarnessError::Timeout { operation: ctx.ids().label.clone(), millis: ctx.budget().wall_deadline_ms() }),
-            result = decode => result?,
+            result = answer => result?,
         };
         let used = if response.usage.input == 0 && response.usage.output == 0 {
             input.saturating_add(estimate(&response.text))
