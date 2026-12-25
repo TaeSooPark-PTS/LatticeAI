@@ -18,9 +18,11 @@ use lattice_desktop_windows::capture::ScreenCapture;
 use lattice_desktop_windows::geometry::{self, Pixel};
 use lattice_desktop_windows::guard::Hands;
 use lattice_desktop_windows::port::WindowsDesktop;
+use lattice_desktop_windows::trust::{Barrier, HIGH};
 use lattice_desktop_windows::uia::UiaInspector;
 use lattice_desktop_windows::{display, process, watch};
 use lattice_harness_api::computer::{InputEvent, LogicalPoint, MouseButton};
+use lattice_harness_api::HarnessResult;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -197,7 +199,7 @@ fn logical(at: Pixel) -> LogicalPoint {
         .center()
 }
 
-fn act(desktop: &WindowsDesktop, event: &InputEvent, at: LogicalPoint) {
+fn try_act(desktop: &WindowsDesktop, event: &InputEvent, at: LogicalPoint) -> HarnessResult<()> {
     let displays: Vec<_> = display::monitors()
         .expect("monitors")
         .iter()
@@ -207,10 +209,36 @@ fn act(desktop: &WindowsDesktop, event: &InputEvent, at: LogicalPoint) {
         lattice_control_core::coords::resolve_display(&displays, None, at).expect("display");
     let ledger = HeldInputLedger::default();
     let holds = Holds::new(&ledger, 1, &|| 1);
-    desktop
-        .actuate(event, &shown, &holds, &|| true)
-        .expect("event");
+    let done = desktop.actuate(event, &shown, &holds, &|| true);
     assert!(ledger.held().is_empty());
+    done
+}
+
+fn act(desktop: &WindowsDesktop, event: &InputEvent, at: LogicalPoint) {
+    try_act(desktop, event, at).expect("event");
+}
+
+#[test]
+#[ignore = "needs `target_window` running as administrator, and rights of its own that are ordinary"]
+fn a_window_of_an_administrator_is_never_driven() {
+    let _alone = alone();
+    let own = process::integrity(std::process::id()).expect("own rights");
+    assert!(own < HIGH, "the test itself has too many rights: {own:#x}");
+    let (x, y) = (333, 271);
+    let at = logical(Pixel { x, y });
+    let desktop = desktop();
+    let seen = desktop.windows_at(&[at]).expect("window");
+    assert_eq!(process::integrity(seen[0].process.pid), Some(HIGH));
+    let click = InputEvent::Click {
+        at,
+        button: MouseButton::Left,
+        count: 1,
+    };
+    let refused = try_act(&desktop, &click, at).expect_err("the click must be refused");
+    assert!(
+        format!("{refused:?}").contains(Barrier::Elevated.reason()),
+        "{refused:?}"
+    );
 }
 
 #[test]
