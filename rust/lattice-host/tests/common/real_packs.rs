@@ -40,20 +40,20 @@ fn built(id: &str) -> PathBuf {
         .path()
 }
 
-/// Puts the program that runs WebAssembly packs beside the test, where the product looks for it.
-fn install_plugin_host() {
+/// Puts a program of this workspace beside the test, where the product looks for it.
+pub fn install_helper(name: &str) {
     let own = std::env::current_exe().unwrap();
     let beside = own.parent().unwrap();
-    let name = format!("lattice-pluginhostd{}", std::env::consts::EXE_SUFFIX);
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let made = beside
         .ancestors()
         .skip(1)
-        .map(|folder| folder.join(&name))
+        .map(|folder| folder.join(&file))
         .find(|path| path.is_file())
-        .expect("run `cargo build -p lattice-plugin-host` first");
+        .unwrap_or_else(|| panic!("build the program {name} first"));
     let part = tempfile::NamedTempFile::new_in(beside).unwrap();
     std::fs::copy(&made, part.path()).unwrap();
-    part.into_temp_path().persist(beside.join(name)).unwrap();
+    part.into_temp_path().persist(beside.join(file)).unwrap();
 }
 
 impl Desk {
@@ -64,7 +64,7 @@ impl Desk {
     /// [`Desk::with`], able to run WebAssembly packs.
     pub fn with_plugin_host(change: impl FnOnce(&mut OneDoorState)) -> Self {
         static INSTALLED: std::sync::Once = std::sync::Once::new();
-        INSTALLED.call_once(install_plugin_host);
+        INSTALLED.call_once(|| install_helper("lattice-pluginhostd"));
         Self::with(change)
     }
 
@@ -98,9 +98,21 @@ impl Desk {
         (status, answer)
     }
 
+    /// What the product says to a request whose answer may be empty.
+    pub async fn status(&self, who: usize, method: Method, path: &str, body: Value) -> StatusCode {
+        let sent = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("authorization", format!("Bearer {}", self.tokens[who]))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.router.clone().oneshot(sent).await.unwrap().status()
+    }
+
     pub async fn post(&self, path: &str, body: Value) -> Value {
         let (status, answer) = self.call(0, Method::POST, path, body).await;
-        assert_eq!(status, StatusCode::OK, "{path}: {answer}");
+        assert!(status.is_success(), "{path}: {status} {answer}");
         answer
     }
 
@@ -154,7 +166,7 @@ impl Desk {
         let since = Instant::now();
         loop {
             let seen = self.view(run).await;
-            if seen["state"] != "running" {
+            if seen["status"] != "running" {
                 return seen;
             }
             assert!(

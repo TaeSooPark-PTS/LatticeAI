@@ -170,6 +170,14 @@ macOS와 Linux 대상은 음성용 `lattice-inferd`, 그리고 `lattice-pluginho
 
 빌드한 뒤 `node scripts/smoke_packs.mjs`를 실행하면 빈 홈에서 그 호스트를 시작해 모든 팩의 기록된 사례를 `/api/packs`로 돌립니다. 인자로 팩 이름을 주면 그 팩만 돌립니다. 실험 팩을 넣어 빌드했다면(`LATTICE_PACKS_LABS=1`) `node scripts/smoke_labs.mjs`가 호스트 두 개에서 실험 팩을 처음부터 끝까지 돌리고, `node scripts/smoke_nearby.mjs`가 휴대폰과 헤드셋용 페이지를 Chromium에서 엽니다. 모델이 필요한 팩에는 작은 모델이 든 폴더를 `LATTICE_MODELS`로 알려 줍니다.
 
+Linux에서는 메일 팩과 MQTT 팩을 실제 서버로 시험할 수 있습니다. LMTP가 있는 Dovecot, Postfix, Mosquitto와 그 클라이언트, Bubblewrap을 설치하고, `plugins`에서 `cargo pack build local-mail`과 `cargo pack build hw-mqtt`로 팩을, `rust`에서 `cargo build -p lattice-egress`로 연결용 도우미를 빌드합니다. 그런 다음 `rust`에서 root로 실행합니다.
+
+```bash
+../scripts/with_mail_and_mqtt.sh cargo test -p lattice-host --test mail_and_mqtt -- --ignored
+```
+
+이 스크립트는 가짜 계정과 자체 인증서로 이 컴퓨터 안에서만 서버를 띄우고, 끝나면 지웁니다. 메일 서버는 `mail.test` 밖의 주소를 모두 거절합니다.
+
 ## 연결된 기기와 오프라인 팩 검증
 
 UDP와 TCP 루프백을 허용하고 `rust`에서 `cargo test -p lattice-sync`를 실행합니다. `cargo test -p lattice-host --test paired_devices --test paired_binaries`는 폴더와 포트가 다른 호스트 두 개를 통째로 시작하며, 두 번째 파일은 실제 프로그램 두 개를 실행합니다. HTTP로 연결한 뒤 동기화, 충돌, 강제 종료된 호스트, 해제된 기기, 선택한 컬렉션, 옮긴 워크플로, 중계 서버, 맡긴 색인 계산을 확인합니다.
