@@ -543,7 +543,7 @@ jobs:
       - name: Debugger on its own
         run: |
           cc -g -O0 -pthread plugins/native/dap-debugger/pack/tests/programs/shop.c -o "$RUNNER_TEMP/shop"
-          timeout 60 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" < /dev/null || true
+          timeout 200 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" < /dev/null || true
 
       - name: Debugger in the sandbox
         working-directory: plugins
@@ -551,19 +551,14 @@ jobs:
           sudo sysctl kernel.yama.ptrace_scope=0
           sed -i 's/&mut std::io::sink()/\&mut std::io::stderr()/' native/dap-debugger/pack/src/session.rs
           git diff --stat
-          cargo test --locked -p dap-debugger-pack --test debug --no-run
-          T=/sys/kernel/tracing
-          echo 16384 | sudo tee $T/buffer_size_kb
-          echo 1 | sudo tee $T/events/signal/signal_generate/enable
-          echo 1 | sudo tee $T/events/sched/sched_process_exit/enable
-          echo 'ret == -1 || ret == -13 || ret == -12 || ret == -11 || ret == -24' | sudo tee $T/events/raw_syscalls/sys_exit/filter
-          echo 1 | sudo tee $T/events/raw_syscalls/sys_exit/enable
+          sudo apt-get install -y --no-install-recommends gdb systemd-coredump debuginfod > /dev/null
           cargo test --locked -p dap-debugger-pack --test debug a_breakpoint_shows || true
-          echo 0 | sudo tee $T/tracing_on
-          sudo cat $T/trace > "$RUNNER_TEMP/trace"
-          grep -E 'signal_generate|sched_process_exit' "$RUNNER_TEMP/trace" | tail -80
-          echo "== refused calls"
-          grep sys_exit "$RUNNER_TEMP/trace" | grep -vE 'cargo|rustc' | awk '{print $1, $(NF-2), $(NF-1), $NF}' | sort | uniq -c | sort -rn | head -60
+          sleep 5
+          sudo coredumpctl list || true
+          sudo coredumpctl info lldb-dap-21 | cut -c1-240 | head -120 || true
+          sudo coredumpctl dump lldb-dap-21 -o "$RUNNER_TEMP/core" > /dev/null || true
+          sudo chmod a+r "$RUNNER_TEMP/core" || true
+          DEBUGINFOD_URLS=https://debuginfod.ubuntu.com timeout 600 gdb -nx -batch -ex 'set debuginfod enabled on' -ex 'bt 25' -ex 'x/6i $pc-12' /usr/lib/llvm-21/bin/lldb-dap "$RUNNER_TEMP/core" 2>&1 | tail -60 || true
 
   formal-models:
     if: github.event_name == 'workflow_dispatch'

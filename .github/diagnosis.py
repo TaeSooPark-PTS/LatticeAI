@@ -3,109 +3,124 @@ import os
 import subprocess
 import sys
 
-p = subprocess.Popen(
-    [
-        next(
-            x
-            for x in (
-                "/usr/bin/lldb-dap",
-                "/usr/bin/lldb-dap-22",
-                "/usr/bin/lldb-dap-21",
-                "/usr/bin/lldb-dap-20",
-            )
-            if os.path.exists(x)
+SUMMARY = "settings set target.max-string-summary-length 4096"
+SCRIPTS = "settings set target.load-script-from-symbol-file false"
+SMALL = {
+    "PATH": "/usr/bin:/bin:/usr/local/bin",
+    "LANG": "C.UTF-8",
+    "HOME": "/tmp",
+    "TERM": "dumb",
+}
+
+
+class Adapter:
+    def __init__(self, env):
+        self.process = subprocess.Popen(
+            ["/usr/bin/lldb-dap-21"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            env=env,
         )
-    ],
-    stdin=subprocess.PIPE,
-    stdout=subprocess.PIPE,
-)
-n = 0
-ev = []
+        self.sent = 0
+        self.events = []
+
+    def send(self, command, arguments):
+        self.sent += 1
+        body = json.dumps(
+            {
+                "seq": self.sent,
+                "type": "request",
+                "command": command,
+                "arguments": arguments,
+            }
+        ).encode()
+        self.process.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        self.process.stdin.flush()
+        return self.sent
+
+    def read(self):
+        size = 0
+        while True:
+            line = self.process.stdout.readline()
+            if not line:
+                raise EOFError(self.process.wait())
+            line = line.strip()
+            if not line:
+                break
+            size = int(line.split(b":")[1])
+        return json.loads(self.process.stdout.read(size))
+
+    def request(self, command, arguments):
+        number = self.send(command, arguments)
+        while True:
+            message = self.read()
+            if message["type"] == "event":
+                self.events.append(message)
+            elif message["request_seq"] == number:
+                return message.get("body") or {}
+
+    def wait(self, name):
+        while True:
+            for event in self.events:
+                if event["event"] == name:
+                    self.events.remove(event)
+                    return event["body"]
+            message = self.read()
+            if message["type"] == "event":
+                self.events.append(message)
 
 
-def send(c, a):
-    global n
-    n += 1
-    b = json.dumps(dict(seq=n, type="request", command=c, arguments=a)).encode()
-    p.stdin.write(b"Content-Length: %d\r\n\r\n" % len(b) + b)
-    p.stdin.flush()
-    return n
+def expand(adapter, reference, depth):
+    found = adapter.request("variables", {"variablesReference": reference})
+    count = 0
+    for item in found.get("variables", []):
+        count += 1
+        if depth and item["variablesReference"]:
+            count += expand(adapter, item["variablesReference"], depth - 1)
+    return count
 
 
-def read():
-    size = 0
-    while True:
-        x = p.stdout.readline()
-        if not x:
-            raise SystemExit("ended %s" % p.poll())
-        x = x.strip()
-        if not x:
-            break
-        size = int(x.split(b":")[1])
-    return json.loads(p.stdout.read(size))
-
-
-def ans(s):
-    while True:
-        m = read()
-        if m["type"] == "event":
-            ev.append(m)
-        elif m["request_seq"] == s:
-            return m
-
-
-def wait(e):
-    while True:
-        for m in ev:
-            if m["event"] == e:
-                ev.remove(m)
-                return m
-        m = read()
-        if m["type"] == "event":
-            ev.append(m)
-
-
-def req(c, a):
-    return ans(send(c, a))
-
-
-req(
-    "initialize",
-    {
-        "clientID": "l",
-        "adapterID": "l",
-        "pathFormat": "path",
-        "linesStartAt1": True,
-        "columnsStartAt1": True,
-        "supportsVariableType": True,
-        "supportsVariablePaging": True,
-        "supportsMemoryReferences": True,
-    },
-)
-s = send("launch", {"program": sys.argv[1], "args": sys.argv[2:]})
-wait("initialized")
-print(
-    json.dumps(req("setFunctionBreakpoints", {"breakpoints": [{"name": "total"}]}))[
-        :300
-    ]
-)
-c = send("configurationDone", {})
-st = wait("stopped")
-print(st["body"])
-t = st["body"]["threadId"]
-f = req("stackTrace", {"threadId": t, "startFrame": 0, "levels": 20})["body"][
-    "stackFrames"
-]
-print([(x["id"], x["name"]) for x in f])
-sc = req("scopes", {"frameId": f[0]["id"]})
-print(json.dumps(sc))
-for x in sc["body"]["scopes"][:2]:
-    for w in ({}, {"start": 0, "count": 64}):
-        print(
-            x["name"],
-            w,
-            json.dumps(
-                req("variables", dict(variablesReference=x["variablesReference"], **w))
-            )[:700],
+def look(env, extra):
+    adapter = Adapter(env)
+    last = "start"
+    try:
+        adapter.request(
+            "initialize",
+            {"clientID": "l", "adapterID": "l", "supportsVariableType": True},
         )
-send("disconnect", {"terminateDebuggee": True})
+        adapter.send("launch", {"program": sys.argv[1], "args": [], **extra})
+        adapter.wait("initialized")
+        adapter.request("setFunctionBreakpoints", {"breakpoints": [{"name": "total"}]})
+        adapter.send("configurationDone", {})
+        thread = adapter.wait("stopped")["threadId"]
+        frames = adapter.request(
+            "stackTrace", {"threadId": thread, "startFrame": 0, "levels": 20}
+        )
+        counts = []
+        for frame in frames["stackFrames"][:2]:
+            last = "scopes of " + frame["name"]
+            scopes = adapter.request("scopes", {"frameId": frame["id"]})
+            last = "variables of " + frame["name"]
+            counts.append(expand(adapter, scopes["scopes"][0]["variablesReference"], 3))
+        return "ok %s" % counts
+    except EOFError as ended:
+        return "ended with %s after %s" % (ended, last)
+    finally:
+        adapter.process.kill()
+
+
+whole = dict(os.environ)
+for name, env, extra in [
+    ("plain", whole, {}),
+    ("small environment", SMALL, {}),
+    ("program environment", whole, {"env": ["PATH=/usr/bin", "LANG=C.UTF-8"]}),
+    ("folder", whole, {"cwd": "/tmp"}),
+    ("scripts off", whole, {"initCommands": [SCRIPTS]}),
+    ("long summaries", whole, {"initCommands": [SUMMARY]}),
+    (
+        "everything",
+        SMALL,
+        {"env": ["A=b"], "cwd": "/tmp", "initCommands": [SCRIPTS, SUMMARY]},
+    ),
+]:
+    print(name, "->", look(env, extra), flush=True)
