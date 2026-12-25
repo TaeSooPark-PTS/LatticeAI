@@ -13,17 +13,14 @@ const STYLES: &str = r#"<w:styles xmlns:w="w"><w:style w:styleId="Body"/></w:sty
 const LOOK: &str = r#"<w:rPr><w:rFonts w:ascii="Batang"/><w:sz w:val="22"/></w:rPr>"#;
 
 fn relations(entries: &[(&str, &str)]) -> String {
-    let entries: String = entries
-        .iter()
-        .enumerate()
-        .map(|(index, (kind, target))| {
-            format!(
-                r#"<Relationship Id="r{index}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>"#
-            )
-        })
-        .collect();
+    let mut xml = String::new();
+    for (index, (kind, target)) in entries.iter().enumerate() {
+        xml.push_str(&format!(
+            r#"<Relationship Id="r{index}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>"#
+        ));
+    }
     format!(
-        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{entries}</Relationships>"#
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{xml}</Relationships>"#
     )
 }
 

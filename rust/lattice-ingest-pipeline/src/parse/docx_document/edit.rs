@@ -289,14 +289,14 @@ impl Plan<'_> {
             }
             Some(_) => Err(EditError::CrossesObject(id.into())),
             None if runs.is_empty() => {
-                self.into_empty(paragraph, inserted);
+                self.fill_empty(paragraph, inserted);
                 Ok(())
             }
             None => Err(EditError::NoTextPlace(id.into())),
         }
     }
 
-    fn into_empty(&mut self, paragraph: &Paragraph, content: String) {
+    fn fill_empty(&mut self, paragraph: &Paragraph, content: String) {
         let xml = &self.document.parts[paragraph.part].xml;
         if is_empty(xml, paragraph.open) {
             let tag = self.raw(paragraph.part, (paragraph.xml.0, paragraph.open));
@@ -348,7 +348,7 @@ impl Plan<'_> {
                 } else if place.1 <= range.0 {
                     &mut before
                 } else {
-                    self.halve(part, item, cut.0 - place.0, (&mut before, &mut after));
+                    self.halve(part, item, cut.0 - place.0, &mut before, &mut after);
                     continue;
                 };
                 side.push_str(&self.raw(part, item.xml));
@@ -387,12 +387,12 @@ impl Plan<'_> {
     }
 
     /// Cuts a text in two at a place inside it.
-    fn halve(&self, part: usize, item: &Item, at: usize, sides: (&mut String, &mut String)) {
+    fn halve(&self, part: usize, item: &Item, at: usize, before: &mut String, after: &mut String) {
         if item.kind == ItemKind::Text {
-            sides.0.push_str(&encode(&item.text[..at], "w:t"));
-            sides.1.push_str(&encode(&item.text[at..], "w:t"));
+            before.push_str(&encode(&item.text[..at], "w:t"));
+            after.push_str(&encode(&item.text[at..], "w:t"));
         } else {
-            sides.0.push_str(&self.raw(part, item.xml));
+            before.push_str(&self.raw(part, item.xml));
         }
     }
 
@@ -466,7 +466,7 @@ impl Plan<'_> {
         let Some(held) = &paragraph.properties else {
             let content = format!("<w:pPr><w:rPr>{mark}</w:rPr></w:pPr>");
             if is_empty(xml, paragraph.open) {
-                self.into_empty(paragraph, content);
+                self.fill_empty(paragraph, content);
             } else {
                 self.splice(part, (paragraph.open, paragraph.open), content);
             }
