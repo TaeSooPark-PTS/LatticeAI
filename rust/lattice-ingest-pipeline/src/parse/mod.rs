@@ -1,5 +1,6 @@
 mod archive;
 mod docx;
+pub mod docx_document;
 mod formulas;
 mod html;
 pub mod hwp;

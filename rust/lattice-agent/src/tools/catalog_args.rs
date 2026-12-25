@@ -336,7 +336,9 @@ pub fn missing_required(entry: &CatalogEntry, args: &Map<String, Value>) -> Opti
 pub(super) fn native_summary(tool: &str) -> &'static str {
     match tool {
         "write_file" => "create or overwrite a file in the workspace",
-        "edit_file" => "replace exact text inside an existing text or HWPX file",
+        "edit_file" => {
+            "replace exact text inside an existing text, HWPX or DOCX file; in a DOCX file the change is tracked and an empty line in new_string starts a new paragraph"
+        }
         "read_document" => {
             "extract the text of a PDF, DOCX, XLSX, PPTX, HWP or HWPX file, with a formula check for workbooks"
         }

@@ -40,6 +40,7 @@ pub use incremental_watch::{
     DebouncedWatchConfig, DebouncedWatchEngine, DetectedMove, RawFsChange, WatchBatch,
 };
 pub use pages::{page_for_offset, pdf_page_offsets};
+pub use parse::docx_document::{DocxBlock, DocxDocument, DocxPatch, DocxProposal};
 pub use parse::hwpx_document::{BlockPatch, HwpxDocument, HwpxProposal};
 pub use sections::{build_overlay, section_id, OverlayScope, SectionOverlay};
 pub use strategy::chunk_strategy_for;

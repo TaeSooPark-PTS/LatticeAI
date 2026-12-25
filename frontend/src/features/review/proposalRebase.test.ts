@@ -106,10 +106,10 @@ function mockRebaseWrites({
 const MISSING_FILE = { ok: false, status: 404, source: "unavailable", data: { content: "" } };
 
 describe("rebaseProposal", () => {
-  it("leaves documents alone, whose bytes are not text", async () => {
-    mockProposalDetail({ path: "docs/a.hwpx" }, { kind: "hwpx_update" });
+  it.each(["hwpx", "docx"])("leaves a %s document alone, whose bytes are not text", async (format) => {
+    mockProposalDetail({ path: `docs/a.${format}` }, { kind: `${format}_update` });
     const { read, create, reject } = mockRebaseWrites();
-    await expect(rebaseProposal("prop-1")).rejects.toThrow("hwpx_update");
+    await expect(rebaseProposal("prop-1")).rejects.toThrow(`${format}_update`);
     expect(read).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
     expect(reject).not.toHaveBeenCalled();

@@ -127,7 +127,7 @@ export function unifiedDiffLines(before: string, after: string, path: string): s
 }
 
 export function canRebase(kind: string | undefined): boolean {
-  return kind !== "hwpx_update";
+  return kind !== "hwpx_update" && kind !== "docx_update";
 }
 
 export async function rebaseProposal(itemId: string): Promise<RebaseOutcome> {

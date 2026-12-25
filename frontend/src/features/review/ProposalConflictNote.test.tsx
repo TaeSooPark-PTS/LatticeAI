@@ -39,8 +39,8 @@ describe("ProposalConflictNote", () => {
     expect(screen.getByRole("button", { name: /다시 읽어서 재적용/ })).toBeEnabled();
   });
 
-  it("asks for a new request when the document cannot be read again as text", () => {
-    renderPage(<ProposalConflictNote language="ko" itemId="rev-9" kind="hwpx_update" />);
+  it.each(["hwpx_update", "docx_update"])("asks for a new request when a %s cannot be read again as text", (kind) => {
+    renderPage(<ProposalConflictNote language="ko" itemId="rev-9" kind={kind} />);
     expect(screen.getByTestId("proposal-conflict-note").textContent).toContain("다시 요청해 주세요");
     expect(screen.queryByRole("button")).toBeNull();
   });

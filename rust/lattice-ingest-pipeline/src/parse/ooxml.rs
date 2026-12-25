@@ -12,6 +12,7 @@ use super::ParseError;
 
 pub(super) struct Package<'a> {
     archive: ZipArchive<Cursor<&'a [u8]>>,
+    names: HashSet<String>,
     opened: ArchiveBudget,
 }
 
@@ -38,6 +39,7 @@ impl<'a> Package<'a> {
         }
         let mut package = Self {
             archive,
+            names,
             opened: ArchiveBudget::with_limits(
                 MAX_ENTRIES,
                 MAX_DOC_ENTRY_BYTES,
@@ -47,6 +49,10 @@ impl<'a> Package<'a> {
         let types = package.part("[Content_Types].xml")?;
         visit(&types, "Types", |_, _| Ok(()))?;
         Ok(package)
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().map(String::as_str)
     }
 
     pub fn part(&mut self, name: &str) -> Result<Vec<u8>, ParseError> {
