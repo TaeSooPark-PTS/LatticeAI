@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["protocol", "sdk", "tools/pack", "tools/rogue/pack", "wasm/*/pack", "native/*/pack", "labs/*/pack"]
+members = ["protocol", "sdk", "tools/pack", "tools/rogue/pack", "wasm/*/pack", "native/*/pack", "labs/*/pack", "labs/small-model"]
 
 [workspace.package]
 version = "1.0.0"
