@@ -25,6 +25,7 @@ use tokio_rustls::server::TlsStream;
 use tokio_rustls::TlsAcceptor;
 
 use super::boxes::{Boxes, MOST_ITEM_BYTES};
+use crate::gateway::serve_nearby;
 
 const MOST_HANDSHAKES: usize = 32;
 const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -157,7 +158,7 @@ impl Door {
                     () = send.closed() => return,
                 };
                 let (acceptor, send) = (acceptor.clone(), send.clone());
-                tokio::spawn(async move {
+                tasks::spawn("nearby-handshake", WorkClass::Maintenance, async move {
                     let _permit = permit;
                     let secured = tokio::time::timeout(HANDSHAKE, acceptor.accept(stream)).await;
                     if let Ok(Ok(stream)) = secured {
@@ -198,13 +199,7 @@ pub async fn serve(listener: TcpListener, config: Arc<ServerConfig>, site: Arc<S
         Ok(door) => door,
         Err(error) => return tracing::warn!("the nearby address did not open: {error}"),
     };
-    let service = router(site);
-    if let Err(error) = axum::serve(door, service)
-        .with_graceful_shutdown(over)
-        .await
-    {
-        tracing::warn!("the nearby address ended: {error}");
-    }
+    serve_nearby(door, router(site), over).await;
 }
 
 fn router(site: Arc<Site>) -> Router {

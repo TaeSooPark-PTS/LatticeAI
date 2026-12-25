@@ -566,6 +566,18 @@ pub(super) async fn serve_screens(listener: TcpListener, screens: axum::Router) 
     }
 }
 
+/// Serves the page of one pack to other devices until `over`.
+pub(super) async fn serve_nearby<L, F>(door: L, page: axum::Router, over: F)
+where
+    L: axum::serve::Listener,
+    L::Addr: std::fmt::Debug,
+    F: Future<Output = ()> + Send + 'static,
+{
+    if let Err(error) = axum::serve(door, page).with_graceful_shutdown(over).await {
+        tracing::warn!("the nearby address ended: {error}");
+    }
+}
+
 async fn serve_gateway_inner<F>(
     listener: TcpListener,
     state: Arc<GatewayState>,
