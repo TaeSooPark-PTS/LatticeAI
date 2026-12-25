@@ -20,6 +20,7 @@
 #include <STEPControl_Reader.hxx>
 #include <STEPControl_Writer.hxx>
 #include <Standard_Failure.hxx>
+#include <Standard_Type.hxx>
 #include <StepData_StepModel.hxx>
 #include <StepRepr_RepresentationItem.hxx>
 #include <StepShape_AdvancedFace.hxx>
@@ -51,6 +52,11 @@ struct CadAnswer {
   std::string text;
   std::vector<double> numbers;
 };
+
+#if defined(__ELF__)
+// WHY: some lists of the library let go of types at exit, so the list of all types has to go last.
+__attribute__((init_priority(101))) static const Handle(Standard_Type) firstType = STANDARD_TYPE(Standard_Transient);
+#endif
 
 namespace {
 
