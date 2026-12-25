@@ -278,6 +278,9 @@ pub struct ResumeBody {
     pub reviewing_model: Option<String>,
     #[serde(default)]
     pub user_email: Option<String>,
+    /// The decision was spoken, not pressed.
+    #[serde(default)]
+    pub by_voice: bool,
 }
 
 fn approved_default() -> bool {
