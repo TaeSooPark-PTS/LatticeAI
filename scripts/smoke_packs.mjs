@@ -104,8 +104,8 @@ async function runCase(id, name, test, folder) {
 }
 
 async function check(pack) {
-  const { id, kind, capabilities } = pack.manifest;
-  const folder = path.join(root, "plugins", kind, id, "pack", "cases");
+  const { id, kind, labs, capabilities } = pack.manifest;
+  const folder = path.join(root, "plugins", labs ? "labs" : kind, id, "pack", "cases");
   const cases = readdirSync(folder).filter(name => name.endsWith(".json")).map(name => [name, JSON.parse(readFileSync(path.join(folder, name)))])
     .filter(([, test]) => test.action && !needsApplication.some(key => test[key]));
   const enable = async () => {

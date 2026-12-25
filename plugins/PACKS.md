@@ -15,6 +15,7 @@ templates without code. They are described in [README.md](README.md).
 | `tools/rogue/` | A pack that breaks every rule, to test hosts |
 | `wasm/<id>/` | Packs that run as WebAssembly components |
 | `native/<id>/` | Packs that run as programs in a sandbox |
+| `labs/<id>/` | Experimental packs of either kind. See [labs/README.md](labs/README.md) |
 
 `wasm/example-word-count` and `native/example-checksum` are small complete packs to copy from.
 
@@ -41,7 +42,7 @@ wasm/<id>/
   Cargo.toml, src/  optional: a plain library that the adapter uses
 ```
 
-The workspace picks up every `wasm/*/pack` and `native/*/pack` folder. A folder without `pack/` is a
+The workspace picks up every `wasm/*/pack`, `native/*/pack` and `labs/*/pack` folder. A folder without `pack/` is a
 library that no pack uses yet, and it is left alone. So a pack touches only its own folder, and no
 list has to be changed. The one shared file is `Cargo.lock`. When it conflicts in a merge, take
 either side and run `cargo check --workspace`.

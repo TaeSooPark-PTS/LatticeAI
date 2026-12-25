@@ -38,6 +38,7 @@ export type PackManifest = {
   name: Text;
   description: Text;
   license: string;
+  labs?: boolean;
   capabilities: Capabilities;
   effects?: Array<{ kind: string; grade: string; title: Text }>;
   actions: PackAction[];
