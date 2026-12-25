@@ -19,3 +19,11 @@ To make one, run `cargo pack new wasm|native <id>`, move the folder here and set
 | `training-dataset` | 16.1 | A text without a complete origin is never put into a version | Met: 13 kinds of gap or change each stop the whole version (`src/tests.rs`, `pack/src/tests.rs`) |
 | `federated-query` | 16.1 | Attacks on the answers do no better than the budget allows, and cannot rebuild a table | Met: with a whole budget of 1.0, a person is guessed right in 72.9% of cases (limit 73.1%, chance 50%), and 200 to 500 answers rebuild 49% to 54% of secret bits (`tests/attacks.rs`) |
 | `homelab-interlock` | 16.1 | No command leaves without an emergency stop of its own | Met in simulation: a bridged contact, a stop that leaves the machine running and a dead relay each keep commands off (`pack/tests/plant.rs`). Not tried on a real relay |
+| `mobile-companion` | 16.1 | At least 70% of the phone's code is the application's own web code | Met: 100%, no native phone code (`scripts/smoke_nearby.mjs mobile-companion`) |
+| `webxr-spatial` | 16.1 | People find things in the graph faster and with fewer errors than on the flat view | Not measured: that needs people with a headset. The pack times both views on the same tasks |
+| `local-lora` | 16.1 | An adapter wins at least 10 points on its own questions, loses at most 2 on general ones and gives no marker away | Not measured on a real model. A tiny model made for the tests wins 47.5 points, loses none and gives away 0 of 4 markers; one taught too long is stopped (`pack/tests/adapters.rs`) |
+
+`small-model` is a crate that several of these packs share: a language model of the Llama or Qwen2
+kind that reads, runs, learns and wears adapters without anything else installed. Its tests compare
+it with the numbers of other implementations. `cargo run --release -p small-model --example toy`
+makes the tiny model of the tests.

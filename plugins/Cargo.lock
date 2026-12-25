@@ -3050,6 +3050,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
+name = "local-lora-pack"
+version = "1.0.0"
+dependencies = [
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+ "small-model",
+ "training-dataset",
+]
+
+[[package]]
 name = "local-mail-pack"
 version = "1.0.0"
 dependencies = [

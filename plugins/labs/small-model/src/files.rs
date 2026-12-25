@@ -19,6 +19,7 @@ struct Place {
 /// Named tensors, read when they are asked for.
 pub struct Tensors<'a> {
     places: BTreeMap<String, (&'a [u8], Place)>,
+    about: BTreeMap<String, String>,
 }
 
 fn wrong(text: impl Into<String>) -> PackError {
@@ -29,6 +30,7 @@ impl<'a> Tensors<'a> {
     /// Several files belong together when a model is split.
     pub fn read(files: &[&'a [u8]]) -> PackResult<Self> {
         let mut places = BTreeMap::new();
+        let mut about = BTreeMap::new();
         for file in files {
             let (size, rest) = file
                 .split_first_chunk::<8>()
@@ -42,6 +44,9 @@ impl<'a> Tensors<'a> {
                 serde_json::from_slice(head).map_err(|error| wrong(error.to_string()))?;
             for (name, value) in head {
                 if name == "__metadata__" {
+                    let own: BTreeMap<String, String> =
+                        serde_json::from_value(value).map_err(|error| wrong(error.to_string()))?;
+                    about.extend(own);
                     continue;
                 }
                 let place: Place =
@@ -49,7 +54,12 @@ impl<'a> Tensors<'a> {
                 places.insert(name, (data, place));
             }
         }
-        Ok(Self { places })
+        Ok(Self { places, about })
+    }
+
+    /// What a file says about itself.
+    pub fn about(&self, key: &str) -> Option<&str> {
+        self.about.get(key).map(String::as_str)
     }
 
     pub fn has(&self, name: &str) -> bool {
@@ -103,14 +113,28 @@ impl<'a> Tensors<'a> {
     }
 }
 
-/// Writes tensors in full precision. The same tensors always give the same bytes.
-pub fn write(tensors: &BTreeMap<String, (Vec<usize>, &[f32])>, about: &Value) -> Vec<u8> {
+/// Tensors by name, each with its shape.
+pub type Named<'a> = BTreeMap<String, (Vec<usize>, &'a [f32])>;
+
+/// How exactly a file keeps numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exact {
+    Full,
+    Half,
+}
+
+/// Writes tensors. The same ones always give the same bytes.
+pub fn write(tensors: &Named<'_>, about: &Value, exact: Exact) -> Vec<u8> {
+    let (kind, size) = match exact {
+        Exact::Full => ("F32", 4),
+        Exact::Half => ("F16", 2),
+    };
     let mut head = serde_json::Map::new();
     head.insert("__metadata__".to_string(), about.clone());
     let mut start = 0;
     for (name, (shape, values)) in tensors {
-        let end = start + values.len() * 4;
-        let place = json!({"dtype": "F32", "shape": shape, "data_offsets": [start, end]});
+        let end = start + values.len() * size;
+        let place = json!({"dtype": kind, "shape": shape, "data_offsets": [start, end]});
         head.insert(name.clone(), place);
         start = end;
     }
@@ -121,7 +145,10 @@ pub fn write(tensors: &BTreeMap<String, (Vec<usize>, &[f32])>, about: &Value) ->
     file.reserve(start);
     for (_, values) in tensors.values() {
         for value in *values {
-            file.extend_from_slice(&value.to_le_bytes());
+            match exact {
+                Exact::Full => file.extend_from_slice(&value.to_le_bytes()),
+                Exact::Half => file.extend_from_slice(&f16::from_f32(*value).to_le_bytes()),
+            }
         }
     }
     file

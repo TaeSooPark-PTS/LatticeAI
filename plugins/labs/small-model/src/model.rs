@@ -6,7 +6,7 @@ use std::ops::Range;
 use lattice_pack_sdk::PackResult;
 
 use crate::config::Config;
-use crate::files::Tensors;
+use crate::files::{Named, Tensors};
 use crate::linear::{Kept, Linear, Quarter};
 use crate::math::{multiply, rows, softmax, Dice, Rope};
 
@@ -221,7 +221,7 @@ impl Model {
     }
 
     /// The tensors as a file names them. A part in four bits is not a file of its own.
-    pub fn named(&self) -> BTreeMap<String, (Vec<usize>, &[f32])> {
+    pub fn named(&self) -> Named<'_> {
         let size = &self.config;
         let table = vec![size.vocab, size.width];
         let mut all = BTreeMap::new();

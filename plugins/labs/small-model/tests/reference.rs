@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
-use small_model::files::Tensors;
+use serde_json::json;
+use small_model::files::{write, Exact, Tensors};
 use small_model::model::line;
 use small_model::train::Learn;
 use small_model::wear::Worn;
@@ -73,7 +74,8 @@ fn adapters_from_peft_answer_the_same_and_go_back_unchanged() -> Checked {
         let weights = file(&format!("{name}/adapter_model.safetensors"))?;
         model.wear(&about, &Tensors::read(&[&weights])?)?;
         answers(&model, name)?;
-        let (written, again) = model.worn().ok_or("no adapter")?;
+        let (tensors, again) = model.worn().ok_or("no adapter")?;
+        let written = write(&tensors, &json!({"format": "pt"}), Exact::Full);
         assert_eq!(again, about);
         let mut other = published("llama")?;
         other.wear(&again, &Tensors::read(&[&written])?)?;

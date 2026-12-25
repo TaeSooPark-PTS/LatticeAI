@@ -4,10 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lattice_pack_sdk::{PackError, PackResult};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 use crate::adapter::{Adapter, Method};
-use crate::files::{write, Tensors};
+use crate::files::{Named, Tensors};
 use crate::model::{Model, PARTS};
 
 const BEFORE: &str = "base_model.model.";
@@ -27,8 +26,8 @@ pub struct Worn {
 }
 
 impl Model {
-    /// The adapters on this model as a file, and what goes beside it.
-    pub fn worn(&self) -> Option<(Vec<u8>, Worn)> {
+    /// The adapters on this model, by the names that PEFT gives them, and what goes beside them.
+    pub fn worn(&self) -> Option<(Named<'_>, Worn)> {
         let mut tensors = BTreeMap::new();
         let mut about: Option<Worn> = None;
         for (at, layer) in self.layers.iter().enumerate() {
@@ -61,7 +60,7 @@ impl Model {
                 about.target_modules.insert(short.to_owned());
             }
         }
-        about.map(|about| (write(&tensors, &json!({"format": "pt"})), about))
+        about.map(|about| (tensors, about))
     }
 
     /// Puts adapters from a file on this model, in place of those it has.

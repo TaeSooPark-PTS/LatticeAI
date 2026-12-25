@@ -37,6 +37,9 @@ debug = false
 [profile.dev.package."*"]
 opt-level = 1
 
+[profile.dev.package.small-model]
+opt-level = 3
+
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
 unwrap_used = "warn"

@@ -105,6 +105,13 @@ impl Config {
         Ok(config)
     }
 
+    /// How many numbers a model of this shape has.
+    pub fn numbers(&self) -> usize {
+        let (all, shared) = (self.heads * self.head, 2 * self.groups * self.head);
+        let layer = self.width * (2 * all + shared + 3 * self.inner + 2);
+        self.vocab * self.width * (2 - usize::from(self.tied)) + self.layers * layer
+    }
+
     fn check(&self) -> Result<(), &'static str> {
         let sizes = [self.vocab, self.width, self.inner, self.layers, self.head];
         if sizes.contains(&0) || sizes.iter().any(|size| *size > 1 << 20) || self.layers > 256 {
