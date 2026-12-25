@@ -90,7 +90,7 @@ function Items({ act }: { act: <T>(work: Promise<ApiResult<T>>) => Promise<boole
               </li>
             ))}
           </ul>
-          <Button size="sm" variant="outline" className="self-start" onClick={() => void act(observationApi.clear())}>{t(language, "observation.clear")}</Button>
+          {wanted ? null : <Button size="sm" variant="outline" className="self-start" onClick={() => void act(observationApi.clear())}>{t(language, "observation.clear")}</Button>}
         </>
       ) : <p className="text-sm text-muted-foreground">{t(language, "observation.empty")}</p>}
     </section>

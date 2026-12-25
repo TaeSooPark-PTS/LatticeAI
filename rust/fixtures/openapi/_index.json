@@ -56,10 +56,10 @@
     {
       "family": "memory_brain",
       "file": "memory_brain.json",
-      "operations": 89,
-      "paths": 82,
-      "schemas": 77,
-      "sha256": "7a5a24971dd3677ce793753e7805f642389361983aceec6c19f4f334e25f907b"
+      "operations": 79,
+      "paths": 73,
+      "schemas": 67,
+      "sha256": "97ade4a9708e04b11001936e9b34bce34ec8bccc0d9cc6a51c007b44ffd7de14"
     },
     {
       "family": "models_fit",
@@ -76,6 +76,14 @@
       "paths": 30,
       "schemas": 19,
       "sha256": "00ca0e194dc1a0d6515673152c035758c69d5bf3791c3847c2755ccf719c6c4f"
+    },
+    {
+      "family": "observation",
+      "file": "observation.json",
+      "operations": 10,
+      "paths": 9,
+      "schemas": 12,
+      "sha256": "d3fcf05ee5a6c50971d8565ab66c87decad143f0ce7a21d52192e9f0540f6d7c"
     },
     {
       "family": "packs",
@@ -168,9 +176,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 18,
+    "families": 19,
     "operations": 633,
     "paths": 567,
-    "schemas": 365
+    "schemas": 367
   }
 }

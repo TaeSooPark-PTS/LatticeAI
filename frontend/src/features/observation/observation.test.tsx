@@ -96,6 +96,8 @@ describe("what this device notices", () => {
     expect(items).toHaveBeenLastCalledWith("보고서");
     await press("Delete “ls 보고서”");
     expect(forget).toHaveBeenCalledWith(7);
+    expect(screen.queryByRole("button", { name: "Delete all" })).toBeNull();
+    await settle(async () => { fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } }); });
     await press("Delete all");
     expect(clear).toHaveBeenCalled();
   });

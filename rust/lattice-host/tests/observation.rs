@@ -23,6 +23,7 @@ use tokio::io::AsyncWriteExt;
 
 const ADMIN: &str = "admin@lattice.test";
 const MEMBER: &str = "member@lattice.test";
+const CONTRACT: &str = include_str!("../../fixtures/openapi/observation.json");
 const FACT: &str = "정기 회의: 매주 화요일 10시";
 
 struct App {
@@ -124,6 +125,29 @@ fn desktop(line: &str) -> ScriptedControl {
     let screen = SyntheticScreen::new(seen.display, [9, 9, 9, 255])
         .with_window("com.apple.Notes", seen.display.logical);
     ScriptedControl::new(seen, screen).unwrap()
+}
+
+#[test]
+fn the_contract_lists_every_route() {
+    let contract: Value = serde_json::from_str(CONTRACT).unwrap();
+    let mut listed: Vec<String> =
+        serde_json::from_value(contract["operation_order"].clone()).unwrap();
+    let mut mounted: Vec<String> = MOUNTED
+        .iter()
+        .map(|(method, path)| {
+            let path: Vec<String> = path
+                .split('/')
+                .map(|part| match part.strip_prefix(':') {
+                    Some(name) => format!("{{{name}}}"),
+                    None => part.to_owned(),
+                })
+                .collect();
+            format!("{method} {}", path.join("/"))
+        })
+        .collect();
+    listed.sort();
+    mounted.sort();
+    assert_eq!(listed, mounted);
 }
 
 #[tokio::test]
