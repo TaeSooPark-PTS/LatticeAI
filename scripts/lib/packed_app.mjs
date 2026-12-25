@@ -14,7 +14,7 @@ const freePort = () => new Promise((done, failed) => {
   });
 });
 
-export async function startApp(root) {
+export async function startApp(root, settings = {}) {
   const asset = assets.target(`${process.platform}-${process.arch}`);
   const place = mkdtempSync(path.join(os.tmpdir(), "lattice-app-"));
   const [bin, home, agent] = ["bin", "home", "agent"].map(name => path.join(place, name));
@@ -30,7 +30,7 @@ export async function startApp(root) {
   const libraries = LD_LIBRARY_PATH ? { LD_LIBRARY_PATH } : {};
   const host = spawn(path.join(bin, asset.binaryName), ["serve", "--port", String(port)], {
     cwd: place, stdio: ["ignore", "ignore", "pipe"],
-    env: { ...libraries, PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agent },
+    env: { ...libraries, PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agent, ...settings },
   });
   let log = "";
   host.stderr.on("data", part => { log = (log + part).slice(-20000); });
@@ -71,6 +71,14 @@ export async function startApp(root) {
       await pause(20);
     }
   }
+  async function give(slot, name, bytes, mediaType) {
+    const query = new URLSearchParams({ name, media_type: mediaType });
+    const answer = await fetch(`http://127.0.0.1:${port}/api/packs/files?${query}`, {
+      method: "POST", body: bytes, headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" },
+    });
+    if (!answer.ok) throw Error(`give ${name}: ${answer.status} ${await answer.text()}`);
+    return { slot, file: (await answer.json()).file };
+  }
   const file = async (from, index) => Buffer.from(await (await request("GET", `/api/packs/runs/${from}/files/${index}`)).arrayBuffer());
   async function stop() {
     host.kill("SIGTERM");
@@ -78,5 +86,5 @@ export async function startApp(root) {
     host.kill("SIGKILL");
     rmSync(place, { recursive: true, force: true });
   }
-  return { port, token, call, upload, install, run, file, stop, log: () => log };
+  return { port, token, call, upload, install, give, run, file, stop, log: () => log, data: path.join(place, "data") };
 }

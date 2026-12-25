@@ -143,6 +143,7 @@ and one hour. A call that goes over is stopped.
 | `http` | Requests with these methods to these hosts, through the egress process |
 | `store` | The pack's own records in this workspace |
 | `model` | Questions to the local chat model |
+| `nearby` | One page for the owner's other devices on the same network, with a sealed box for files |
 | `native` | Devices, open programs, loopback, outside streams, child programs, GPU, shared inference |
 
 **Streams.** `streams` takes `web_socket`, `imap`, `smtp`, `mqtt` and `tls`. The owner names the hosts
@@ -156,6 +157,15 @@ that nothing came in time.
 `device` of the input has its full name, and only for that run. `apps` lets a pack join a program that
 is already open through the socket of its add-on. `blender` is the only one now. All other paths
 stay closed.
+
+**Nearby.** `nearby.page` names a folder in `ui` whose page the owner's other devices may open. An
+admin switches one page on for at most two hours, and only then does the application listen. An
+action asks for an address by answering `nearby` with a `box`, a `label` and a `fragment`. The
+fragment holds the secret and never reaches the application's server, so the page and the pack must
+seal everything they leave for each other. `labs/mobile-companion` is an example.
+
+**Long work.** A native pack that can wait calls `host.power()` between its steps. `spare` is true
+while the computer runs from mains, is cool and nobody uses it.
 
 **Effects.** Anything that leaves the application or cannot be undone is an effect. The pack names
 its kinds, each action names which of them it may ask for, and the owner sees the request before it
