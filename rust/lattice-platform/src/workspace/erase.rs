@@ -51,6 +51,7 @@ impl WorkspaceOsStore {
     pub fn erase_workspace(&self, mut marks: Marks) -> Result<Marks, StoreError> {
         self.mutate_access(|state| {
             marks.runs.extend(runs_of(state, &marks.workspace));
+            marks.learn(state);
             let mut ids = erased_ids(state);
             if !ids.contains(&marks.workspace) {
                 ids.push(marks.workspace.clone());

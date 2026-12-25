@@ -395,6 +395,219 @@
         "title": "VaultBackups",
         "type": "object"
       },
+      "VaultErasable": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "VaultErasable",
+        "type": "object"
+      },
+      "VaultErase": {
+        "additionalProperties": false,
+        "properties": {
+          "remove_copies": {
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "remove_copies"
+        ],
+        "title": "VaultErase",
+        "type": "object"
+      },
+      "VaultErased": {
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erase": {
+            "$ref": "#/components/schemas/VaultErasures"
+          },
+          "in_hardware": {
+            "type": "boolean"
+          },
+          "keystore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_covered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "enum": [
+                  "protect",
+                  "change_key",
+                  "remove"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "recovery": {
+            "type": "boolean"
+          },
+          "recovery_code": {
+            "type": "string"
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/VaultWaiting"
+          }
+        },
+        "required": [
+          "protected",
+          "pending",
+          "problem",
+          "created_at",
+          "keystore",
+          "in_hardware",
+          "recovery",
+          "waiting",
+          "not_covered",
+          "recovery_code",
+          "erase"
+        ],
+        "title": "VaultErased",
+        "type": "object"
+      },
+      "VaultErasure": {
+        "properties": {
+          "asked_at": {
+            "type": "string"
+          },
+          "copies": {
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "out_of_reach": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "waits_for_restart",
+              "problem",
+              "copies_remain",
+              "complete"
+            ],
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "asked_at",
+          "finished_at",
+          "state",
+          "copies",
+          "problem",
+          "out_of_reach"
+        ],
+        "title": "VaultErasure",
+        "type": "object"
+      },
+      "VaultErasures": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "erasures": {
+            "items": {
+              "$ref": "#/components/schemas/VaultErasure"
+            },
+            "type": "array"
+          },
+          "workspaces": {
+            "items": {
+              "$ref": "#/components/schemas/VaultErasable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "workspaces",
+          "erasures"
+        ],
+        "title": "VaultErasures",
+        "type": "object"
+      },
       "VaultNewPasskey": {
         "additionalProperties": false,
         "properties": {
@@ -850,7 +1063,7 @@
   "family": "vault",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 19,
+  "operation_count": 21,
   "operation_order": [
     "GET /api/vault",
     "POST /api/vault/protect",
@@ -870,9 +1083,11 @@
     "POST /api/vault/backups/open",
     "DELETE /api/vault/backups/{backup_id}",
     "POST /api/vault/restore",
-    "DELETE /api/vault/restore"
+    "DELETE /api/vault/restore",
+    "GET /api/vault/erase",
+    "POST /api/vault/erase"
   ],
-  "path_count": 15,
+  "path_count": 16,
   "path_order": [
     "/api/vault",
     "/api/vault/protect",
@@ -888,7 +1103,8 @@
     "/api/vault/backups/check",
     "/api/vault/backups/open",
     "/api/vault/backups/{backup_id}",
-    "/api/vault/restore"
+    "/api/vault/restore",
+    "/api/vault/erase"
   ],
   "paths": {
     "/api/vault": {
@@ -1118,6 +1334,62 @@
           }
         },
         "summary": "Change the data key"
+      }
+    },
+    "/api/vault/erase": {
+      "get": {
+        "description": "Which workspaces can be erased, and which backups still hold an erased one.",
+        "operationId": "api_vault_erase_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErasures"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the erased workspaces"
+      },
+      "post": {
+        "description": "Delete its content and destroy its keys. The next start rewrites every file. The answer has a new recovery code.",
+        "operationId": "api_vault_erase_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultErase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErased"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Erase a workspace for good"
       }
     },
     "/api/vault/passkeys": {
@@ -1427,7 +1699,7 @@
       }
     }
   },
-  "schema_count": 24,
+  "schema_count": 29,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "The encryption of the data folder and its keys.",

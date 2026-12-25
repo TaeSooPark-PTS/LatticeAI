@@ -1,5 +1,6 @@
 pub mod consolidate;
 pub mod contradiction;
+pub mod erase;
 pub mod eval;
 pub mod layers;
 pub mod review;

@@ -4,9 +4,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use lattice_auth::audit_sqlite::while_closed;
 use lattice_base::pytime::now_iso;
 use lattice_base::store::sealed;
 use lattice_vault::{registry, Intent, Vault, VaultError};
+
+use super::erase;
 
 /// The folders whose files were already looked through in this process, with what went wrong.
 static LOOKED_THROUGH: Mutex<BTreeMap<PathBuf, Option<String>>> = Mutex::new(BTreeMap::new());
@@ -63,8 +66,15 @@ pub fn keep_out_of_core_files() {
 /// next start tries again.
 pub fn prepare(root: &Path) -> Result<(), VaultError> {
     if let Some(vault) = unlock(root)? {
+        if !looked_through().contains_key(root) {
+            erase::carry_on(&vault, false);
+        }
         settle(&vault);
-        super::backups::finish_restore(&vault);
+        erase::conclude(&vault);
+        if super::backups::finish_restore(&vault) && erase::carry_on(&vault, true) {
+            settle(&vault);
+            erase::conclude(&vault);
+        }
     }
     Ok(())
 }
@@ -76,7 +86,8 @@ pub fn settle(vault: &Vault) {
     if intent == Intent::Protect && looked_through().contains_key(&root) {
         return;
     }
-    let outcome = move_files(vault).and_then(|()| match intent {
+    let moved = while_closed(&root, || move_files(vault));
+    let outcome = moved.and_then(|()| match intent {
         Intent::Protect => Ok(()),
         Intent::ChangeKey => vault
             .finish_key_change()

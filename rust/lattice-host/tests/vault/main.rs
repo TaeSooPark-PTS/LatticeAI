@@ -1,6 +1,7 @@
 mod backups;
 #[path = "../common/mod.rs"]
 mod common;
+mod erase;
 mod home;
 #[cfg(target_os = "linux")]
 mod kept_prompts;

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use axum::extract::{Path as RoutePath, State};
 use axum::http::StatusCode;
 use axum::Json;
+use lattice_auth::audit_sqlite::while_closed;
 use lattice_base::pytime::{now_iso, unix_secs_now};
 use lattice_base::resource::tasks::{spawn, TaskRegistry};
 use lattice_base::resource::{grid_wait, EcoScheduler, WorkClass};
@@ -110,14 +111,25 @@ pub fn keys_changed(root: &Path) {
     }
 }
 
-/// Carries out a restore that waits, before any store opens.
-pub(super) fn finish_restore(vault: &Vault) {
+/// The backups that are there now, without opening them.
+pub(super) fn snapshot_ids(root: &Path, vault: &Vault) -> Result<Vec<String>, CapsuleError> {
+    capsule::snapshot_ids(&chosen_folder(root, vault)?)
+}
+
+/// Carries out a restore that waits, before any store opens, and says whether files were replaced.
+pub(super) fn finish_restore(vault: &Vault) -> bool {
     let root = vault.root();
     let placed = chosen_folder(root, vault)
         .or_else(|_| own_folder(root, vault))
-        .and_then(|folder| capsule::place(root, &folder, (&now_iso(), unix_secs_now())));
+        .and_then(|folder| {
+            let now = now_iso();
+            while_closed(root, || {
+                capsule::place(root, &folder, (&now, unix_secs_now()))
+            })
+        });
+    let replaced = placed.as_ref().is_ok_and(Option::is_some);
     let noted = match placed {
-        Ok(None) => return,
+        Ok(None) => return false,
         Ok(Some(placed)) => {
             tracing::info!("the backup of {} is back in place", placed.taken_at);
             let fields = [
@@ -145,6 +157,7 @@ pub(super) fn finish_restore(vault: &Vault) {
     if let Err(error) = noted {
         tracing::warn!("the outcome of the restore was not kept: {error}");
     }
+    replaced
 }
 
 /// Whether the next start brings a backup back.
@@ -179,7 +192,7 @@ pub struct Backups {
 }
 
 /// The right to work with the backups.
-struct Claim(Arc<Backups>);
+pub(super) struct Claim(Arc<Backups>);
 
 impl Drop for Claim {
     fn drop(&mut self) {
@@ -189,7 +202,7 @@ impl Drop for Claim {
 
 impl Claim {
     /// Waits for a page that is looking into the folder, which is short.
-    fn folder(&self) -> MutexGuard<'_, ()> {
+    pub(super) fn folder(&self) -> MutexGuard<'_, ()> {
         self.0.folder.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -226,6 +239,42 @@ impl Claim {
         }
         self.0.seen().last = Some(last);
         outcome
+    }
+
+    /// Deletes every backup, those with older keys too, and says which place was out of reach.
+    pub(super) fn erase_all(&self, root: &Path) -> Result<Vec<String>, CapsuleError> {
+        let own = root.join(FOLDER);
+        let entries = match std::fs::read_dir(&own) {
+            Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        for folder in entries {
+            capsule::erase(&folder)?;
+        }
+        let Some(chosen) = settings(root).folder else {
+            return Ok(Vec::new());
+        };
+        if capsule::exists(&chosen)? {
+            capsule::erase(&chosen)?;
+            return Ok(Vec::new());
+        }
+        Ok(vec![chosen.display().to_string()])
+    }
+
+    /// Goes on with an empty backup folder after the key of the backups was destroyed. A chosen
+    /// folder that is out of reach holds backups that nothing here opens, so it is let go.
+    pub(super) fn start_over(&self, root: &Path, vault: &Vault) -> Result<(), CapsuleError> {
+        if let Some(chosen) = settings(root).folder {
+            if !chosen.is_dir() || Capsule::open(&chosen, vault, &now_iso()).is_err() {
+                change_settings(root, |settings| settings.folder = None)?;
+            }
+        }
+        *self.0.seen() = Seen {
+            running: Some((None, Progress::default())),
+            ..Seen::default()
+        };
+        Ok(())
     }
 
     fn take(
@@ -268,7 +317,7 @@ impl Backups {
     }
 
     /// Nobody else may work with the backups until the claim is dropped.
-    fn claim(self: &Arc<Self>) -> Result<Claim, CapsuleError> {
+    pub(super) fn claim(self: &Arc<Self>) -> Result<Claim, CapsuleError> {
         let mut seen = self.seen();
         if seen.running.is_some() {
             return Err(CapsuleError::Busy);
@@ -494,6 +543,7 @@ pub(super) async fn take(
 ) -> Api {
     let label: String = named.note.trim().chars().take(LONGEST_NOTE).collect();
     let state = noted(state, admin, "take a backup").await?;
+    super::erase::no_erasure_waits(&state.data_dir)?;
     let claim = state.backups.claim()?;
     begin(state, claim, move |root, claim| {
         claim.take(root, Kind::Manual, &label, || true)
@@ -587,6 +637,7 @@ pub(super) async fn restore(
     Json(wanted): Json<Restore>,
 ) -> Api {
     let state = noted(state, admin, "bring a backup back").await?;
+    super::erase::no_erasure_waits(&state.data_dir)?;
     let from = tokio::task::spawn_blocking({
         let root = state.data_dir.clone();
         let claim = state.backups.claim()?;

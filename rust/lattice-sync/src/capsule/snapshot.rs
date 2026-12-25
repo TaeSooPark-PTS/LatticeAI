@@ -26,7 +26,8 @@ const USUAL: usize = 64 * 1024;
 const NAMES: usize = PAGES / 32;
 
 /// What a backup leaves out, as [`state_files`] says of each: it can be computed again, it was
-/// noticed within a day, or a second copy of it would confuse the paired devices.
+/// noticed within a day, a second copy of it would confuse the paired devices, or it says what
+/// must not come back.
 const LEFT_OUT: &[&str] = &[
     state_files::ANSWER_CACHE,
     state_files::PERCEPTION,
@@ -36,6 +37,7 @@ const LEFT_OUT: &[&str] = &[
     state_files::DEVICE_SYNC_KEY,
     state_files::DEVICE_SETTINGS,
     state_files::SESSIONS,
+    state_files::ERASURES,
 ];
 /// Folders that hold copies or what can be built again.
 const FOLDERS_LEFT_OUT: &[&str] = &[
@@ -245,6 +247,34 @@ impl Taking<'_> {
     }
 }
 
+pub(super) fn ids(folder: &Path) -> Result<Vec<String>> {
+    let folder = folder.join(SNAPSHOTS);
+    let entries = match std::fs::read_dir(&folder) {
+        Err(error) if is_gone(&error) => return Ok(Vec::new()),
+        entries => entries.map_err(failed("read", &folder))?,
+    };
+    let mut ids = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(failed("read", &folder))?.path();
+        let named = path.extension().is_some_and(|kind| kind == "snapshot");
+        if let (true, Some(id)) = (named, path.file_stem().and_then(|stem| stem.to_str())) {
+            ids.push(id.to_owned());
+        }
+    }
+    ids.sort_unstable();
+    Ok(ids)
+}
+
+/// A name that sorts after the backups taken before, also after one of the same second.
+fn next_id(taken: &[String], unix: i64, random: &str) -> String {
+    let second = format!("{:012}-", unix.max(0));
+    let last = taken.iter().rev().find_map(|id| id.strip_prefix(&second));
+    let nth = last
+        .and_then(|rest| u16::from_str_radix(rest.get(..4)?, 16).ok())
+        .map_or(0, |last| last.saturating_add(1));
+    format!("{second}{nth:04x}{random}")
+}
+
 impl Capsule {
     /// Takes a snapshot of the opened data folder `root` while the application goes on.
     ///
@@ -311,7 +341,7 @@ impl Capsule {
         let entries = entries?;
         let random = crate::random().map_err(|error| CapsuleError::Io(error.to_string()))?;
         let summary = Summary {
-            id: format!("{:012}-{}", taken.unix.max(0), &hex_id(random)[..8]),
+            id: next_id(&ids(&self.folder)?, taken.unix, &hex_id(random)[..8]),
             kind: taken.kind,
             taken_at: taken.at.into(),
             unix: taken.unix,
@@ -335,23 +365,9 @@ impl Capsule {
         self.folder.join(SNAPSHOTS).join(format!("{id}.snapshot"))
     }
 
-    fn snapshot_ids(&self) -> Result<Vec<String>> {
-        let folder = self.folder.join(SNAPSHOTS);
-        let mut ids = Vec::new();
-        for entry in std::fs::read_dir(&folder).map_err(failed("read", &folder))? {
-            let path = entry.map_err(failed("read", &folder))?.path();
-            let named = path.extension().is_some_and(|kind| kind == "snapshot");
-            if let (true, Some(id)) = (named, path.file_stem().and_then(|stem| stem.to_str())) {
-                ids.push(id.to_owned());
-            }
-        }
-        ids.sort_unstable();
-        Ok(ids)
-    }
-
     /// Every snapshot, the oldest first. One that cannot be read stands with the reason.
     pub(super) fn all(&self) -> Result<Vec<(String, Result<Snapshot>)>> {
-        let ids = self.snapshot_ids()?.into_iter();
+        let ids = ids(&self.folder)?.into_iter();
         Ok(ids.map(|id| (id.clone(), self.snapshot(&id))).collect())
     }
 
@@ -410,5 +426,21 @@ impl Capsule {
             lists.push(list);
         }
         Ok((content, lists))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_id;
+
+    #[test]
+    fn backups_of_one_second_keep_their_order() {
+        let mut ids = vec![next_id(&[], 5, "ffffffff")];
+        for random in ["99999999", "00000000"] {
+            ids.push(next_id(&ids, 5, random));
+        }
+        ids.push(next_id(&ids, 6, "00000000"));
+        assert!(ids.is_sorted(), "{ids:?}");
+        assert!(ids[3].starts_with("000000000006-0000"));
     }
 }

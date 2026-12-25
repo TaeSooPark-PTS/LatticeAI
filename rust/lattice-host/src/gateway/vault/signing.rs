@@ -51,6 +51,7 @@ const RISKY: &[(Method, &str)] = &[
     (Method::DELETE, "/api/vault/passkeys/*"),
     (Method::DELETE, "/api/vault/backups/*"),
     (Method::POST, "/api/vault/restore"),
+    (Method::POST, "/api/vault/erase"),
 ];
 
 fn is_risky(method: &Method, path: &str) -> bool {

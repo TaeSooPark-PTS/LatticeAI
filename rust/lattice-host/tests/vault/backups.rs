@@ -11,7 +11,7 @@ const RESTORE: &str = "/api/vault/restore";
 const FIRST: &str = "wolframotter";
 const SECOND: &str = "quartzheron";
 
-async fn protected(home: &Home) -> (Running, String) {
+pub async fn protected(home: &Home) -> (Running, String) {
     let plain = home.start().await;
     let made = plain
         .ok(Method::POST, "/api/vault/protect", json!({}))
@@ -35,7 +35,7 @@ async fn finds(running: &Running, word: &str) -> bool {
 }
 
 /// Waits until the work with the backups is over.
-async fn settled(running: &Running) -> Value {
+pub async fn settled(running: &Running) -> Value {
     for _ in 0..400 {
         let backups = running.ok(Method::GET, BACKUPS, Value::Null).await;
         if backups["running"].is_null() {
@@ -46,7 +46,7 @@ async fn settled(running: &Running) -> Value {
     panic!("the work with the backups never ended");
 }
 
-async fn take(running: &Running, note: &str) -> Value {
+pub async fn take(running: &Running, note: &str) -> Value {
     let begun = running
         .ok(Method::POST, BACKUPS, json!({"note": note}))
         .await;

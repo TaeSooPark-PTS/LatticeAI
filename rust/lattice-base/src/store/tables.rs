@@ -326,6 +326,10 @@ pub mod state_files {
     /// A backup that the next start puts in place.
     pub const CAPSULE_RESTORE: &str = "capsule_restore";
 
+    /// Which workspaces were erased, and what is left to do. A restore must not undo that, so no
+    /// backup takes it.
+    pub const ERASURES: &str = "erasures.json";
+
     pub const STATE_FILES: &[StateStore] = &[
         StateStore {
             name: USERS,
@@ -486,6 +490,11 @@ pub mod state_files {
             name: CAPSULE_RESTORE,
             owner: Owner::RustPlatform,
             written_by: "lattice-sync/src/capsule/restore.rs",
+        },
+        StateStore {
+            name: ERASURES,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-host/src/gateway/vault/erase/journal.rs",
         },
     ];
 

@@ -573,6 +573,12 @@ fn knowledge_router_with_files(
             data_dir: state.data_dir.clone(),
             signing: Arc::clone(&state.signing),
             backups: Arc::clone(&state.backups),
+            stores: Arc::new(super::vault::erase::Stores {
+                graph: state.graph.clone(),
+                state: Arc::clone(&state.workspace_state.store),
+                governance: state.governance.clone(),
+                kept_prompts: state.kept_prompts.clone(),
+            }),
         }))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(

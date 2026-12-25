@@ -3,6 +3,7 @@
 //! Every route is for an administrator. A recovery code is in an answer once and is kept nowhere.
 
 pub mod backups;
+pub mod erase;
 pub mod gate;
 pub mod signing;
 pub mod start;
@@ -44,6 +45,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("DELETE", "/api/vault/backups/:backup_id"),
     ("POST", "/api/vault/restore"),
     ("DELETE", "/api/vault/restore"),
+    ("GET", "/api/vault/erase"),
+    ("POST", "/api/vault/erase"),
 ];
 
 /// What the encryption leaves as it is, for the page to say so.
@@ -62,6 +65,7 @@ pub struct VaultState {
     pub data_dir: PathBuf,
     pub signing: Arc<signing::Signing>,
     pub backups: Arc<backups::Backups>,
+    pub stores: Arc<erase::Stores>,
 }
 
 pub fn router(state: VaultState) -> Router {
@@ -87,6 +91,7 @@ pub fn router(state: VaultState) -> Router {
             "/api/vault/restore",
             post(backups::restore).delete(backups::call_off),
         )
+        .route("/api/vault/erase", get(erase::overview).post(erase::erase))
         .with_state(state)
 }
 

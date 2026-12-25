@@ -32,6 +32,7 @@ const FILES: &[&str] = &[
     "device_identity.key",
     "device_sync.json",
     "device_sync.key",
+    "erasures.json",
     "folder_watch.json",
     "folder_watch_state.json",
     "funnel_metrics.json",

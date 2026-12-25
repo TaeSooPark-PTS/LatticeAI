@@ -284,6 +284,11 @@ pub fn copy_keys(folder: &Path, vault: &Vault) -> Result<()> {
     Ok(())
 }
 
+/// The names of the snapshots that lie in `folder`.
+pub fn snapshot_ids(folder: &Path) -> Result<Vec<String>> {
+    snapshot::ids(folder)
+}
+
 /// Deletes every backup in `folder` and nothing else that may lie there.
 pub fn erase(folder: &Path) -> Result<()> {
     if read_mark(folder)?.is_none() {
