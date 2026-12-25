@@ -412,8 +412,50 @@ fn press_button(id: i32) {
                 },
             },
         });
-        assert_eq!(SendInput(&click, size_of::<INPUT>() as i32), 3);
+        assert_eq!(SendInput(&click[..1], size_of::<INPUT>() as i32), 1);
+        thread::sleep(Duration::from_millis(50));
+        let mut pointer = POINT::default();
+        GetCursorPos(&mut pointer).expect("pointer");
+        let under = WindowFromPoint(pointer);
+        assert_eq!(
+            under,
+            button,
+            "the pointer stands at {pointer:?} and not in {place:?}, {} is in front",
+            title(front_window())
+        );
+        assert_eq!(SendInput(&click[1..], size_of::<INPUT>() as i32), 2);
     }
+}
+
+fn title(window: HWND) -> String {
+    let mut text = [0u16; 256];
+    // SAFETY: The buffer is writable and its size is given.
+    let used = unsafe { GetWindowTextW(window, &mut text) };
+    format!(
+        "{:?}",
+        String::from_utf16_lossy(&text[..usize::try_from(used).unwrap_or(0)])
+    )
+}
+
+/// Waits until the question stands in front, as a person would see it.
+fn wait_for_panel() {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    // SAFETY: The calls take plain values and only read window state.
+    while !unsafe {
+        FindWindowW(w!("#32770"), None).is_ok_and(|panel| GetForegroundWindow() == panel)
+    } {
+        assert!(
+            Instant::now() < deadline,
+            "no panel in front, but {}",
+            title(front_window())
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn front_window() -> HWND {
+    // SAFETY: The call takes nothing and only reads window state.
+    unsafe { GetForegroundWindow() }
 }
 
 #[test]
@@ -421,11 +463,13 @@ fn press_button(id: i32) {
 fn a_program_that_presses_the_panel_is_not_taken_for_a_person() {
     let _alone = alone();
     let asked = thread::spawn(|| desktop().ask(&question()));
+    wait_for_panel();
     press_button(100);
     let answer = asked.join().expect("thread").expect("answer");
     assert!(answer.approved);
     assert_eq!(answer.input, InputOrigin::Own);
     let asked = thread::spawn(|| desktop().ask(&question()));
+    wait_for_panel();
     press_button(2);
     assert!(!asked.join().expect("thread").expect("answer").approved);
 }
@@ -435,14 +479,7 @@ fn a_program_that_presses_the_panel_is_not_taken_for_a_person() {
 fn return_refuses() {
     let _alone = alone();
     let asked = thread::spawn(|| desktop().ask(&question()));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    // SAFETY: The calls take plain values and only read window state.
-    while !unsafe {
-        FindWindowW(w!("#32770"), None).is_ok_and(|panel| GetForegroundWindow() == panel)
-    } {
-        assert!(Instant::now() < deadline, "no panel");
-        thread::sleep(Duration::from_millis(20));
-    }
+    wait_for_panel();
     thread::sleep(Duration::from_millis(700));
     press_key(0x0D, 0, KEYBD_EVENT_FLAGS(0));
     press_key(0x0D, 0, KEYEVENTF_KEYUP);
