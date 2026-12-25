@@ -2,8 +2,10 @@
 //!
 //! Similar questions are easily opposites ("2025 sales" and "2026 sales", "approved" and "not
 //! approved"), so similarity never makes two questions equal here. They have to consist of the
-//! same words in the same order. Only case, punctuation, digit grouping, the closing request
-//! ("알려줘") and particles that do not change who does what may differ.
+//! same words in the same order. What may differ is a closed list, and none of it can turn a
+//! question around: case, punctuation, digit grouping, polite and filler words, the closing request
+//! ("알려줘"), where "in my notes" stands, articles, a compound written with or without a space,
+//! and particles that do not change who does what.
 
 use lattice_text::korean::{analyze, is_hangul};
 
@@ -27,6 +29,130 @@ const REQUESTS: &[&str] = &[
     "무엇입니까",
     "무엇이야",
     "무엇인지",
+    "보여줘",
+    "보여줘요",
+    "보여주세요",
+    "가르쳐줘",
+    "가르쳐주세요",
+    "알려주라",
+    "궁금해",
+    "궁금해요",
+    "궁금합니다",
+    "알고싶어",
+    "알고싶어요",
+    "알고싶습니다",
+];
+/// What a question about one figure, day or person asks for, and the question word that says it.
+const ASKED_FOR: &[(&str, &[&str])] = &[
+    (
+        "얼마",
+        &[
+            "예산",
+            "금액",
+            "비용",
+            "가격",
+            "매출",
+            "단가",
+            "요금",
+            "총액",
+            "잔액",
+            "보증금",
+        ],
+    ),
+    (
+        "언제",
+        &[
+            "마감일",
+            "기한",
+            "날짜",
+            "납기",
+            "만료일",
+            "시작일",
+            "종료일",
+        ],
+    ),
+    ("누구", &["담당자", "책임자", "작성자"]),
+];
+/// Two closing words that ask for the same as the question words of [`ASKED_FOR`].
+const OPEN_ENDINGS: &[&str] = &[
+    "어떻게돼",
+    "어떻게돼요",
+    "어떻게되나요",
+    "어떻게되지",
+    "어떻게됩니까",
+];
+/// Words that only soften a question.
+const FILLERS: &[&str] = &["좀", "혹시", "please", "hey"];
+/// English openings that only ask for an answer.
+const OPENINGS_EN: &[&[&str]] = &[
+    &["can", "you", "tell", "me"],
+    &["could", "you", "tell", "me"],
+    &["can", "you", "show", "me"],
+    &["could", "you", "show", "me"],
+    &["tell", "me"],
+    &["show", "me"],
+];
+const ARTICLES: &[&str] = &["the", "a", "an"];
+/// Words that an article changes the meaning of.
+const AFTER_ARTICLE: &[&str] = &["few", "little", "lot", "number"];
+/// Where the reader's own records are, whoever's they are called.
+const OWN: &[&str] = &["내", "제", "나의", "저의"];
+const PLACES: &[&str] = &[
+    "문서에서",
+    "노트에서",
+    "기록에서",
+    "메모에서",
+    "자료에서",
+    "파일에서",
+];
+
+/// Korean and English words that ask for something to be made up. The reader expects another
+/// one each time.
+const CREATIVE: &[&str] = &[
+    "써줘",
+    "써주",
+    "써봐",
+    "작성",
+    "지어",
+    "만들",
+    "추천",
+    "아이디어",
+    "제안",
+    "그려",
+    "번역",
+    "고쳐",
+    "다듬",
+    "상상",
+    "이야기해",
+    "농담",
+    "아무",
+    "다시",
+    "다른",
+    "랜덤",
+    "무작위",
+];
+const CREATIVE_EN: &[&str] = &[
+    "write",
+    "rewrite",
+    "draft",
+    "create",
+    "generate",
+    "make",
+    "compose",
+    "brainstorm",
+    "suggest",
+    "recommend",
+    "invent",
+    "imagine",
+    "draw",
+    "design",
+    "translate",
+    "again",
+    "another",
+    "random",
+    "joke",
+    "story",
+    "poem",
 ];
 /// Question words whose polite and plain endings mean the same.
 const QUESTION_WORDS: &[&str] = &["얼마", "언제", "누구", "어디"];
@@ -218,6 +344,57 @@ fn plain(word: String) -> String {
     question.map_or(word, |question| (*question).to_string())
 }
 
+fn spelled_out(word: String) -> Vec<String> {
+    let word = word.replace('’', "'");
+    if word == "what's" {
+        return vec!["what".to_string(), "is".to_string()];
+    }
+    match word
+        .strip_suffix("n't")
+        .filter(|verb| !["ca", "wo"].contains(verb))
+    {
+        Some(verb) if !verb.is_empty() => vec![verb.to_string(), "not".to_string()],
+        _ => vec![word],
+    }
+}
+
+/// Moves "in my notes" to the front, where most people write it.
+fn place_first(words: &mut [String]) {
+    let places = |word: &String| PLACES.contains(&word.as_str());
+    if words.iter().filter(|word| places(word)).count() != 1 {
+        return;
+    }
+    let Some(at) = words.iter().position(places).filter(|at| *at > 0) else {
+        return;
+    };
+    if OWN.contains(&words[at - 1].as_str()) {
+        words[at - 1] = OWN[0].to_string();
+        words[..=at].rotate_right(2);
+    }
+}
+
+/// Drops the question word where the noun before it already says what is asked for.
+fn ends_with_what_it_names(words: &mut Vec<String>) {
+    let names = |word: &str, question: Option<&str>| {
+        ASKED_FOR.iter().any(|(asks, nouns)| {
+            question.is_none_or(|question| question == *asks)
+                && nouns.contains(&split_particle(word).0)
+        })
+    };
+    if words.len() > 3 {
+        let closing = words[words.len() - 2..].concat();
+        if OPEN_ENDINGS.contains(&closing.as_str()) && names(&words[words.len() - 3], None) {
+            words.truncate(words.len() - 2);
+            words.push("?".to_string());
+        }
+    }
+    if let [.., noun, question] = words.as_mut_slice() {
+        if names(noun, Some(question)) {
+            *question = "?".to_string();
+        }
+    }
+}
+
 /// The words of `text`, with a marker in place of a closing request.
 fn words(text: &str) -> Vec<String> {
     let mut words: Vec<String> = text
@@ -225,12 +402,15 @@ fn words(text: &str) -> Vec<String> {
         .map(tidy)
         .filter(|word| !word.is_empty())
         .map(plain)
+        .flat_map(spelled_out)
         .collect();
-    if words.first().is_some_and(|word| word == "please") {
-        words.remove(0);
+    if words.iter().any(|word| !FILLERS.contains(&word.as_str())) {
+        words.retain(|word| !FILLERS.contains(&word.as_str()));
     }
-    if words.last().is_some_and(|word| word == "please") {
-        words.pop();
+    if let Some(opening) = OPENINGS_EN.iter().find(|opening| {
+        words.len() > opening.len() + 1 && words.iter().zip(**opening).all(|(a, b)| a == b)
+    }) {
+        words.drain(..opening.len());
     }
     if words.len() > 2 {
         let closing = words[words.len() - 2..].concat();
@@ -247,6 +427,17 @@ fn words(text: &str) -> Vec<String> {
             *last = "?".to_string();
         }
     }
+    if let [.., question, last] = words.as_mut_slice() {
+        let asked = question
+            .strip_suffix("인지")
+            .filter(|asked| last == "?" && QUESTION_WORDS.contains(asked));
+        if let Some(asked) = asked.map(str::to_string) {
+            *question = asked;
+            words.pop();
+        }
+    }
+    place_first(&mut words);
+    ends_with_what_it_names(&mut words);
     words
 }
 
@@ -262,6 +453,13 @@ pub(super) fn is_of_the_moment(text: &str) -> bool {
             || word
                 .split(|c: char| !is_hangul(c))
                 .any(|run| MOMENT_WORDS.iter().any(|moment| run.starts_with(moment)))
+    })
+}
+
+/// Whether `text` asks for something new to be made, rather than for an answer.
+pub(super) fn is_creative(text: &str) -> bool {
+    text.split_whitespace().map(tidy).any(|word| {
+        CREATIVE_EN.contains(&word.as_str()) || CREATIVE.iter().any(|made| word.starts_with(made))
     })
 }
 
@@ -281,9 +479,50 @@ fn split_particle(word: &str) -> (&str, Particle) {
     (word, Particle::None)
 }
 
-fn names_both_sides(words: &[(&str, Particle)]) -> bool {
+fn names_both_sides(words: &[Word]) -> bool {
     let has = |particle| words.iter().any(|(_, found)| *found == particle);
     has(Particle::Subject) && has(Particle::Object)
+}
+
+type Word = (String, Particle);
+
+fn split_words(text: &str) -> Vec<Word> {
+    let words: Vec<&str> = text.split(' ').collect();
+    words
+        .iter()
+        .enumerate()
+        .filter(|(at, word)| {
+            !ARTICLES.contains(word)
+                || words
+                    .get(at + 1)
+                    .is_none_or(|next| AFTER_ARTICLE.contains(next))
+        })
+        .map(|(_, word)| {
+            let (base, particle) = split_particle(word);
+            (base.to_string(), particle)
+        })
+        .collect()
+}
+
+/// How many of `parts` written together are `whole`, with the particle of the last of them.
+///
+/// Every part has at least two letters and no particle of its own, so "이 사건" never turns into
+/// "이사 건".
+fn written_together(whole: &str, parts: &[Word]) -> Option<(usize, Particle)> {
+    let mut rest = whole;
+    for (at, (base, particle)) in parts.iter().enumerate() {
+        rest = rest.strip_prefix(base.as_str())?;
+        if base.chars().count() < 2 || !base.chars().all(is_hangul) {
+            return None;
+        }
+        if rest.is_empty() {
+            return (at > 0).then_some((at + 1, *particle));
+        }
+        if *particle != Particle::None {
+            return None;
+        }
+    }
+    None
 }
 
 /// Compares two questions that [`folded`] returned.
@@ -291,30 +530,30 @@ pub(super) fn compare(left: &str, right: &str) -> Sameness {
     if left == right {
         return Sameness::Exact;
     }
-    let split = |text: &'_ str| -> Vec<(String, Particle)> {
-        text.split(' ')
-            .map(|word| {
-                let (base, particle) = split_particle(word);
-                (base.to_string(), particle)
-            })
-            .collect()
+    let (left, right) = (split_words(left), split_words(right));
+    let may_drop = !names_both_sides(&left) && !names_both_sides(&right);
+    let same = |one: Particle, other: Particle| {
+        one == other || (may_drop && [one, other].contains(&Particle::None))
     };
-    let (left, right) = (split(left), split(right));
-    let borrowed = |words: &[(String, Particle)]| {
-        names_both_sides(
-            &words
-                .iter()
-                .map(|(base, particle)| (base.as_str(), *particle))
-                .collect::<Vec<_>>(),
-        )
-    };
-    let may_drop = !borrowed(&left) && !borrowed(&right);
-    let same = left.len() == right.len()
-        && left.iter().zip(&right).all(|(one, other)| {
-            one.0 == other.0
-                && (one.1 == other.1 || (may_drop && [one.1, other.1].contains(&Particle::None)))
-        });
-    if same {
+    let (mut at, mut to) = (0, 0);
+    while let (Some(one), Some(other)) = (left.get(at), right.get(to)) {
+        let step = if one.0 == other.0 {
+            Some((1, 1, one.1, other.1))
+        } else if let Some((count, particle)) = written_together(&one.0, &right[to..]) {
+            Some((1, count, one.1, particle))
+        } else {
+            written_together(&other.0, &left[at..])
+                .map(|(count, particle)| (count, 1, particle, other.1))
+        };
+        match step {
+            Some((own, others, one, other)) if same(one, other) => {
+                at += own;
+                to += others;
+            }
+            _ => return Sameness::Different,
+        }
+    }
+    if at == left.len() && to == right.len() {
         Sameness::Reworded
     } else {
         Sameness::Different

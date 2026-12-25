@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
+pub use spare::{spare_reader, SpareReader};
+
 use crate::paths::{resolve_data_dir, DATA_DIR_ENV, DB_FILE_NAME};
 
 pub const BUSY_TIMEOUT_MS: u32 = 2_000;
@@ -416,6 +418,22 @@ impl Pool {
             inner = self.free.wait(inner).map_err(|_| poisoned())?;
         }
     }
+
+    /// Takes an idle connection to `path` without waiting, unless it is the last one.
+    fn spare(&self, path: &str) -> Option<(Connection, u64)> {
+        let current = self.generation.load(Ordering::Acquire);
+        let mut inner = self.inner.lock().ok()?;
+        if inner.slots.len() < 2 {
+            return None;
+        }
+        let position = inner
+            .slots
+            .iter()
+            .rposition(|slot| slot.generation == current && slot.conn.path() == Some(path))?;
+        let slot = inner.slots.remove(position);
+        inner.outstanding += 1;
+        Some((slot.conn, slot.generation))
+    }
 }
 
 /// The limit belongs to the process, so a caller that lowered it keeps its own.
@@ -477,7 +495,7 @@ impl Drop for PooledConnection<'_> {
 #[derive(Debug)]
 pub struct Store {
     path: PathBuf,
-    readers: Pool,
+    readers: Arc<Pool>,
     writers: Pool,
     generation: Arc<AtomicU64>,
     maintenance: RwLock<()>,
@@ -494,8 +512,12 @@ impl Store {
         let generation = Arc::new(AtomicU64::new(0));
         let writers =
             Pool::open_with_generation(path, Access::Write, writers, Arc::clone(&generation))?;
-        let readers =
-            Pool::open_with_generation(path, Access::Read, readers, Arc::clone(&generation))?;
+        let readers = Arc::new(Pool::open_with_generation(
+            path,
+            Access::Read,
+            readers,
+            Arc::clone(&generation),
+        )?);
         limit_process_heap(&*writers.checkout()?)?;
         Ok(Self {
             path: path.to_path_buf(),
@@ -557,6 +579,7 @@ impl Store {
     {
         let _guard = self.maintenance.read().map_err(|_| poisoned())?;
         let conn = self.readers.checkout()?;
+        let _lending = spare::Lending::from(&self.readers);
         work(&conn)
     }
 
@@ -739,6 +762,7 @@ pub mod pages;
 pub mod perception;
 pub mod schema_v15;
 pub mod sealed;
+mod spare;
 pub mod tables;
 pub mod workspace;
 

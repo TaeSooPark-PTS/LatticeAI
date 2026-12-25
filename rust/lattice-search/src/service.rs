@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::{clean_text, round6, truncate_chars};
@@ -7,8 +8,10 @@ use lattice_graph_store::read::filter_scoped_nodes;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
-use crate::graph_reads::{relationship_search, traverse, RelationshipQuery, TraverseOptions};
-use crate::keyword::KeywordRanking;
+use crate::graph_reads::{relationships, RelationshipQuery};
+use crate::keyword::{KeywordRanking, SharedWords, Words};
+use crate::linked;
+use crate::neighbours::{node_texts, Link, Neighbourhoods};
 use crate::shape::{py_str, truthy};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -27,7 +30,7 @@ impl Scope {
         }
     }
 
-    fn allowed(&self) -> Option<&BTreeSet<String>> {
+    pub(crate) fn allowed(&self) -> Option<&BTreeSet<String>> {
         self.allowed_workspaces.as_ref()
     }
 }
@@ -90,16 +93,38 @@ pub fn keyword_search_ranked(
     scope: &Scope,
     ranking: KeywordRanking,
 ) -> Result<Value, CoreError> {
-    let payload = crate::keyword::search_ranked(
+    let words = word_matches(conn, query, limit, scope, ranking, &SharedWords::default())?;
+    keyword_answer(conn, query, &words.found, scope)
+}
+
+/// The nodes that match the words of `query`, before they are shaped for one channel.
+pub(crate) fn word_matches(
+    conn: &Connection,
+    query: &str,
+    limit: i64,
+    scope: &Scope,
+    ranking: KeywordRanking,
+    shared: &SharedWords,
+) -> Result<Words, CoreError> {
+    crate::keyword::find(
         conn,
         query,
         limit,
         scope.allowed(),
         scope.include_legacy_global,
         ranking,
-    )?;
+        shared,
+    )
+}
+
+pub(crate) fn keyword_answer(
+    conn: &Connection,
+    query: &str,
+    words: &Value,
+    scope: &Scope,
+) -> Result<Value, CoreError> {
     let mut matches = Vec::new();
-    for (index, item) in payload["matches"]
+    for (index, item) in words["matches"]
         .as_array()
         .into_iter()
         .flatten()
@@ -243,6 +268,17 @@ pub struct GraphSearchOptions {
     pub keyword_ranking: KeywordRanking,
 }
 
+impl GraphSearchOptions {
+    fn shown(&self) -> i64 {
+        if self.limit == 0 { 30 } else { self.limit }.clamp(1, 100)
+    }
+
+    /// How many word matches the search starts from.
+    pub(crate) fn word_limit(&self) -> i64 {
+        self.shown().max(10)
+    }
+}
+
 impl Default for GraphSearchOptions {
     fn default() -> Self {
         Self {
@@ -254,85 +290,122 @@ impl Default for GraphSearchOptions {
     }
 }
 
-struct Candidate {
-    id: String,
+/// What a search result says about a node.
+struct NodeText {
     node_type: Value,
     title: Value,
     summary: String,
     metadata: Value,
     updated_at: Value,
-    score: f64,
-    graph_score: f64,
-    graph_context: Vec<Value>,
 }
 
+impl NodeText {
+    fn of(node: &Value) -> Self {
+        Self {
+            node_type: field(node, "type"),
+            title: field(node, "title"),
+            summary: clean(node.get("summary")),
+            metadata: metadata_of(node),
+            updated_at: field(node, "updated_at"),
+        }
+    }
+}
+
+struct Candidate {
+    id: String,
+    /// `None` until the node is known to be shown.
+    text: Option<NodeText>,
+    score: f64,
+    reasons: Vec<(&'static str, Option<Rc<Link>>)>,
+}
+
+impl Candidate {
+    fn context(&self) -> Vec<Value> {
+        self.reasons
+            .iter()
+            .map(|(reason, link)| match link {
+                None => serde_json::json!({ "reason": reason }),
+                Some(link) => serde_json::json!({
+                    "reason": reason,
+                    "relationship": {
+                        "id": link.id,
+                        "type": link.link_type,
+                        "weight": link.weight,
+                        "from": link.from,
+                        "to": link.to,
+                    },
+                }),
+            })
+            .collect()
+    }
+}
+
+#[derive(Default)]
 struct Accumulator {
     order: Vec<Candidate>,
     index: HashMap<String, usize>,
 }
 
 impl Accumulator {
-    fn new() -> Self {
-        Self {
-            order: Vec::new(),
-            index: HashMap::new(),
-        }
-    }
-
-    fn add(&mut self, node: &Value, score: f64, reason: &str, edge: Option<&Value>) {
-        let node_id = node
-            .get("id")
-            .filter(|value| truthy(value))
-            .map(py_str)
-            .unwrap_or_default();
-        if node_id.is_empty() {
+    fn add(
+        &mut self,
+        id: &str,
+        text: impl FnOnce() -> Option<NodeText>,
+        score: f64,
+        reason: &'static str,
+        link: Option<Rc<Link>>,
+    ) {
+        if id.is_empty() {
             return;
         }
-        let position = match self.index.get(&node_id) {
+        let position = match self.index.get(id) {
             Some(position) => *position,
             None => {
                 self.order.push(Candidate {
-                    id: node_id.clone(),
-                    node_type: field(node, "type"),
-                    title: field(node, "title"),
-                    summary: clean(node.get("summary")),
-                    metadata: metadata_of(node),
-                    updated_at: field(node, "updated_at"),
+                    id: id.to_string(),
+                    text: text(),
                     score: 0.0,
-                    graph_score: 0.0,
-                    graph_context: Vec::new(),
+                    reasons: Vec::new(),
                 });
-                let position = self.order.len() - 1;
-                self.index.insert(node_id, position);
-                position
+                self.index.insert(id.to_string(), self.order.len() - 1);
+                self.order.len() - 1
             }
         };
         let candidate = &mut self.order[position];
         candidate.score = candidate.score.max(score);
-        candidate.graph_score = candidate.graph_score.max(score);
-        let mut context = Map::new();
-        context.insert("reason".into(), Value::String(reason.to_string()));
-        if let Some(edge) = edge {
-            let mut relationship = Map::new();
-            relationship.insert("id".into(), field(edge, "id"));
-            relationship.insert("type".into(), field(edge, "type"));
-            relationship.insert("weight".into(), field(edge, "weight"));
-            relationship.insert("from".into(), edge_end(edge, "from", "source"));
-            relationship.insert("to".into(), edge_end(edge, "to", "target"));
-            context.insert("relationship".into(), Value::Object(relationship));
+        candidate.reasons.push((reason, link));
+    }
+
+    /// The best `limit` candidates, with their texts.
+    fn best(self, conn: &Connection, limit: usize) -> Result<Vec<Candidate>, CoreError> {
+        let mut best = self.order;
+        best.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        best.truncate(limit);
+        let unread: Vec<&str> = best
+            .iter()
+            .filter(|candidate| candidate.text.is_none())
+            .map(|candidate| candidate.id.as_str())
+            .collect();
+        let texts = node_texts(conn, &unread)?;
+        for candidate in &mut best {
+            if candidate.text.is_none() {
+                candidate.text = texts.get(&candidate.id).map(NodeText::of);
+            }
         }
-        candidate.graph_context.push(Value::Object(context));
+        best.retain(|candidate| candidate.text.is_some());
+        Ok(best)
     }
 }
 
-fn edge_end(edge: &Value, flat: &str, nested: &str) -> Value {
-    if let Some(value) = edge.get(flat).filter(|value| truthy(value)) {
-        return value.clone();
-    }
-    edge.get(nested)
-        .and_then(|side| side.get("id"))
-        .cloned()
-        .unwrap_or(Value::Null)
+fn node_id(node: &Value) -> String {
+    node.get("id")
+        .filter(|value| truthy(value))
+        .map(py_str)
+        .unwrap_or_default()
 }
 
 pub fn graph_search(
@@ -340,12 +413,25 @@ pub fn graph_search(
     query: &str,
     options: &GraphSearchOptions,
 ) -> Result<Value, CoreError> {
-    let limit = if options.limit == 0 {
-        30
-    } else {
-        options.limit
-    }
-    .clamp(1, 100);
+    let words = word_matches(
+        conn,
+        query,
+        options.word_limit(),
+        &options.scope,
+        options.keyword_ranking,
+        &SharedWords::default(),
+    )?;
+    graph_answer(conn, query, options, &words)
+}
+
+/// Follows the graph from the nodes that match the words of the question.
+pub(crate) fn graph_answer(
+    conn: &Connection,
+    query: &str,
+    options: &GraphSearchOptions,
+    direct: &Words,
+) -> Result<Value, CoreError> {
+    let limit = options.shown();
     let expand_depth = if options.expand_depth == 0 {
         1
     } else {
@@ -354,15 +440,8 @@ pub fn graph_search(
     .clamp(0, 3);
     let scope = &options.scope;
 
-    let direct = crate::keyword::search_ranked(
-        conn,
-        query,
-        limit.max(10),
-        scope.allowed(),
-        scope.include_legacy_global,
-        options.keyword_ranking,
-    )?;
-    let relationships = relationship_search(
+    let absent = direct.absent && direct.found["query"] == query.trim();
+    let relationships = relationships(
         conn,
         &RelationshipQuery {
             query: query.to_string(),
@@ -371,90 +450,81 @@ pub fn graph_search(
             include_legacy_global: scope.include_legacy_global,
             ..RelationshipQuery::default()
         },
+        absent,
+        linked::FEW,
     )?;
 
-    let mut accumulator = Accumulator::new();
-    let empty: Vec<Value> = Vec::new();
-    let direct_matches = direct["matches"].as_array().unwrap_or(&empty).clone();
-    for (index, item) in direct_matches.iter().enumerate() {
+    let mut found = Accumulator::default();
+    let depth = expand_depth;
+    let mut around = Neighbourhoods::new(conn, scope, depth, (limit * 3) as usize);
+    for (index, item) in direct.found["matches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
         let rank = index as f64 + 1.0;
-        accumulator.add(item, 1.0 / rank, "direct_match", None);
-        if expand_depth <= 0 {
+        let start = node_id(item);
+        let text = || Some(NodeText::of(item));
+        found.add(&start, text, 1.0 / rank, "direct_match", None);
+        if depth <= 0 {
             continue;
         }
-        let seed = item.get("id").and_then(Value::as_str).unwrap_or_default();
-        let neighbourhood = traverse(
-            conn,
-            seed,
-            &TraverseOptions {
-                depth: expand_depth,
-                limit: limit * 3,
-                allowed_workspaces: scope.allowed_workspaces.clone(),
-                include_legacy_global: scope.include_legacy_global,
-            },
-        )
-        .unwrap_or_else(|_| serde_json::json!({"nodes": [], "edges": []}));
-        let edges = neighbourhood["edges"].as_array().unwrap_or(&empty).clone();
-        for node in neighbourhood["nodes"].as_array().unwrap_or(&empty) {
-            let node_id = node.get("id").and_then(Value::as_str).unwrap_or_default();
-            if node_id == seed {
-                continue;
-            }
-            let related = edges.iter().find(|edge| {
-                let ends = [
-                    edge.get("from").and_then(Value::as_str).unwrap_or_default(),
-                    edge.get("to").and_then(Value::as_str).unwrap_or_default(),
-                ];
-                ends.contains(&seed) && ends.contains(&node_id)
-            });
-            accumulator.add(node, 0.45 / rank, "neighbor_expansion", related);
+        for near in around.around(&start).unwrap_or_default() {
+            found.add(
+                &near.id,
+                || None,
+                0.45 / rank,
+                "neighbor_expansion",
+                near.link,
+            );
         }
     }
     for (index, relationship) in relationships["relationships"]
         .as_array()
-        .unwrap_or(&empty)
-        .iter()
+        .into_iter()
+        .flatten()
         .enumerate()
     {
         let score = 0.75 / (index as f64 + 1.0);
-        for side in ["source", "target"] {
-            let node = relationship.get(side).cloned().unwrap_or(Value::Null);
-            accumulator.add(&node, score, "relationship_match", Some(relationship));
+        let [from, to] = ["source", "target"].map(|side| field(relationship, side));
+        let link = Rc::new(Link {
+            id: field(relationship, "id"),
+            link_type: field(relationship, "type"),
+            weight: field(relationship, "weight"),
+            from: node_id(&from),
+            to: node_id(&to),
+        });
+        for node in [&from, &to] {
+            let text = || Some(NodeText::of(node));
+            let link = Some(Rc::clone(&link));
+            found.add(&node_id(node), text, score, "relationship_match", link);
         }
     }
 
-    let mut candidates = accumulator.order;
-    candidates.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    candidates.truncate(limit as usize);
-
-    let matches: Vec<Value> = candidates
+    let matches: Vec<Value> = found
+        .best(conn, limit as usize)?
         .into_iter()
         .enumerate()
-        .map(|(index, candidate)| {
-            let mut source_scores = Map::new();
-            source_scores.insert("graph".into(), Value::from(round6(candidate.graph_score)));
-            let mut item = Map::new();
-            item.insert("id".into(), Value::String(candidate.id.clone()));
-            item.insert("node_id".into(), Value::String(candidate.id));
-            item.insert("item_type".into(), Value::String("node".into()));
-            item.insert("type".into(), candidate.node_type);
-            item.insert("title".into(), candidate.title);
-            item.insert("summary".into(), Value::String(candidate.summary));
-            item.insert("score".into(), Value::from(round6(candidate.score)));
-            item.insert("sources".into(), Value::Array(vec!["graph".into()]));
-            item.insert("source_scores".into(), Value::Object(source_scores));
-            item.insert("metadata".into(), candidate.metadata);
-            item.insert("updated_at".into(), candidate.updated_at);
-            item.insert(
-                "graph_context".into(),
-                Value::Array(candidate.graph_context),
-            );
-            item.insert("rank".into(), Value::from(index + 1));
-            Value::Object(item)
+        .filter_map(|(index, candidate)| {
+            let score = round6(candidate.score);
+            let context = candidate.context();
+            let text = candidate.text?;
+            Some(serde_json::json!({
+                "id": candidate.id,
+                "node_id": candidate.id,
+                "item_type": "node",
+                "type": text.node_type,
+                "title": text.title,
+                "summary": text.summary,
+                "score": score,
+                "sources": ["graph"],
+                "source_scores": { "graph": score },
+                "metadata": text.metadata,
+                "updated_at": text.updated_at,
+                "graph_context": context,
+                "rank": index + 1,
+            }))
         })
         .collect();
 
@@ -537,25 +607,6 @@ mod tests {
     }
 
     #[test]
-    fn edge_ends_read_flat_and_nested_shapes() {
-        assert_eq!(edge_end(&json!({"from": "a"}), "from", "source"), "a");
-        assert_eq!(
-            edge_end(&json!({"source": {"id": "s"}}), "from", "source"),
-            "s"
-        );
-        assert_eq!(
-            edge_end(
-                &json!({"from": "", "source": {"id": "s"}}),
-                "from",
-                "source"
-            ),
-            "s",
-            "an empty string is falsy, so the `or` chain falls through"
-        );
-        assert_eq!(edge_end(&json!({}), "from", "source"), Value::Null);
-    }
-
-    #[test]
     fn graph_search_scores_by_how_a_node_was_reached() {
         let (_dir, conn) = graph();
         let out = graph_search(&conn, "ranking", &GraphSearchOptions::default()).unwrap();
@@ -635,16 +686,15 @@ mod tests {
 
     #[test]
     fn a_blank_id_never_becomes_a_candidate() {
-        let mut accumulator = Accumulator::new();
-        accumulator.add(&json!({}), 1.0, "direct_match", None);
-        accumulator.add(&json!({"id": ""}), 1.0, "direct_match", None);
+        let mut accumulator = Accumulator::default();
+        accumulator.add("", || None, 1.0, "direct_match", None);
         assert!(accumulator.order.is_empty());
-        accumulator.add(&json!({"id": "x"}), 0.4, "direct_match", None);
-        accumulator.add(&json!({"id": "x"}), 0.9, "relationship_match", None);
+        accumulator.add("x", || None, 0.4, "direct_match", None);
+        accumulator.add("x", || None, 0.9, "relationship_match", None);
         assert_eq!(accumulator.order.len(), 1);
         assert_eq!(accumulator.order[0].score, 0.9);
-        assert_eq!(accumulator.order[0].graph_context.len(), 2);
-        accumulator.add(&json!({"id": "x"}), 0.1, "neighbor_expansion", None);
+        assert_eq!(accumulator.order[0].reasons.len(), 2);
+        accumulator.add("x", || None, 0.1, "neighbor_expansion", None);
         assert_eq!(accumulator.order[0].score, 0.9);
     }
 

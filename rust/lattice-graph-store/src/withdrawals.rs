@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use lattice_base::runtime::{epoch, lock};
+use lattice_base::sha256_hex;
 use lattice_base::store::CoreError;
-use lattice_store_api::epoch::{GraphEpoch, GLOBAL_SCOPE};
+use lattice_store_api::epoch::{GraphEpoch, GraphTouch, GLOBAL_SCOPE};
 use rusqlite::Connection;
 
 use crate::graph_write::outbox::{read_epoch, read_outbox};
@@ -20,13 +21,45 @@ const FOLLOWED_COMMITS: u64 = 10_000;
 /// The sequence each graph was followed up to in this process, by lineage.
 static FOLLOWED: Mutex<BTreeMap<[u8; 16], u64>> = Mutex::new(BTreeMap::new());
 
+/// How the log names a record.
+///
+/// An identifier can hold words of the record, and the log outlives a deletion.
+pub fn record_mark(id: &str) -> String {
+    let mut mark = sha256_hex(&[id]);
+    mark.truncate(32);
+    mark
+}
+
 /// What was withdrawn between two positions of the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Withdrawn {
-    /// The newest withdrawal of each workspace scope. Empty when there was none.
-    Scopes(BTreeMap<String, u64>),
+    /// The newest withdrawals. Empty when there was none.
+    Records(Withdrawals),
     /// The log does not reach back far enough, or it is another graph.
     Everything,
+}
+
+/// The sequence of the newest withdrawal of each kind.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Withdrawals {
+    /// By workspace scope, whatever was withdrawn there.
+    pub scopes: BTreeMap<String, u64>,
+    /// By workspace scope, only the withdrawals that named no records and so concern all of them.
+    pub whole_scopes: BTreeMap<String, u64>,
+    /// By the node that a withdrawn record belongs to.
+    pub records: BTreeMap<String, u64>,
+}
+
+impl Withdrawals {
+    fn add(&mut self, touch: GraphTouch, seq: u64) {
+        if touch.records.is_empty() {
+            self.whole_scopes.insert(touch.scope.clone(), seq);
+        }
+        for record in touch.records {
+            self.records.insert(record, seq);
+        }
+        self.scopes.insert(touch.scope, seq);
+    }
 }
 
 /// Reads what was withdrawn after `from`, and the position that is now followed.
@@ -47,7 +80,7 @@ pub fn withdrawn_since(
     if behind > FOLLOWED_COMMITS {
         return everything;
     }
-    let mut scopes = BTreeMap::new();
+    let mut found = Withdrawals::default();
     if behind > 0 {
         let entries = read_outbox(conn, from.seq, usize::try_from(behind).unwrap_or(0))?;
         if entries.first().map(|entry| entry.seq) != Some(from.seq + 1) {
@@ -56,12 +89,12 @@ pub fn withdrawn_since(
         for entry in entries {
             for touch in entry.effects {
                 if touch.visibility_changed {
-                    scopes.insert(touch.scope, entry.seq);
+                    found.add(touch, entry.seq);
                 }
             }
         }
     }
-    Ok(Some((now, Withdrawn::Scopes(scopes))))
+    Ok(Some((now, Withdrawn::Records(found))))
 }
 
 /// Ends every cached prompt that a withdrawal since the last call concerns.
@@ -81,7 +114,7 @@ pub fn retire_withdrawn(conn: &Connection) -> Result<(), CoreError> {
     };
     match withdrawn {
         Withdrawn::Everything => epoch::retire_every_workspace(),
-        Withdrawn::Scopes(scopes) => retire(&scopes.into_keys().collect()),
+        Withdrawn::Records(found) => retire(&found.scopes.into_keys().collect()),
     }
     followed.insert(now.lineage, now.seq);
     Ok(())
@@ -97,7 +130,9 @@ pub fn follow(conn: &Connection) -> Result<Option<GraphEpoch>, CoreError> {
 /// Whether nothing was withdrawn after `since` that a prompt kept under the workspace with this
 /// [`epoch::workspace_tag`] could contain.
 pub fn holds(conn: &Connection, since: GraphEpoch, workspace: u64) -> Result<bool, CoreError> {
-    let Some((_, Withdrawn::Scopes(scopes))) = withdrawn_since(conn, Some(since))? else {
+    let Some((_, Withdrawn::Records(Withdrawals { scopes, .. }))) =
+        withdrawn_since(conn, Some(since))?
+    else {
         return Ok(false);
     };
     let concerns =

@@ -7,9 +7,12 @@
 //! - nothing that the answer may rest on was withdrawn since it was written;
 //! - the question is the same (see [`question`]); particles may differ only when a real embedding
 //!   model also finds the two questions nearly identical;
-//! - neither the question nor the answer speaks of a moment such as "today".
+//! - neither the question nor the answer speaks of a moment such as "today";
+//! - the question asks for an answer, not for something new to be written.
 
 mod question;
+#[cfg(test)]
+mod rewording;
 #[cfg(test)]
 mod tests;
 
@@ -17,10 +20,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use lattice_base::pytext::clean_text;
 use lattice_base::runtime::hex_lower;
 use lattice_base::store::{CoreError, Store};
 use lattice_graph_store::cag::{CagStore, KeptAnswer, NewAnswer};
-use lattice_store_api::answers::{AnswerAsk, AnswerFence, AnswerMemory, EarlierAnswer};
+use lattice_store_api::answers::{AnswerAsk, AnswerFence, AnswerMemory, EarlierAnswer, Echoes};
 use sha2::{Digest, Sha256};
 
 use question::Sameness;
@@ -130,8 +134,30 @@ impl AnswerMemory for AnswerCache {
         self.follow().ok().flatten()
     }
 
+    fn echoes(&self, reader: Option<&str>, workspace: Option<&str>, question: &str) -> Echoes {
+        if question::is_of_the_moment(question) || question::is_creative(question) {
+            return Arc::new(|_| false);
+        }
+        let folded = question::folded(question);
+        let same = move |other: &str| question::compare(&folded, other) != Sameness::Different;
+        let answers: Vec<String> = self
+            .kept
+            .exchanges(reader, workspace)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(asked, _)| same(asked))
+            .map(|(_, answer)| clean_text(&answer))
+            .collect();
+        Arc::new(move |recorded| {
+            let text = clean_text(recorded.text);
+            !text.is_empty()
+                && (same(&question::folded(&text))
+                    || !recorded.by_person && answers.iter().any(|answer| answer.contains(&text)))
+        })
+    }
+
     fn recall(&self, ask: &AnswerAsk<'_>) -> Option<EarlierAnswer> {
-        if question::is_of_the_moment(ask.question) {
+        if question::is_of_the_moment(ask.question) || question::is_creative(ask.question) {
             return None;
         }
         let fence = self.fence()?;
@@ -155,6 +181,7 @@ impl AnswerMemory for AnswerCache {
         if folded.is_empty()
             || answer.trim().is_empty()
             || question::is_of_the_moment(ask.question)
+            || question::is_creative(ask.question)
             || question::is_of_the_moment(answer)
             || self.fence().is_none()
         {
@@ -169,6 +196,7 @@ impl AnswerMemory for AnswerCache {
             bucket: &bucket(ask),
             workspace: ask.workspace,
             reader: ask.reader,
+            slots: ask.slots,
             question: &folded,
             answer,
             model_id: ask.vector.map_or("", |vector| vector.model_id),

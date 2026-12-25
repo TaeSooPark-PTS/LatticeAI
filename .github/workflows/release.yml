@@ -246,6 +246,9 @@ jobs:
             src-tauri
             plugins
 
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
+
       - name: Install dependencies & build frontend assets
         run: |
           pip install "."
@@ -566,6 +569,7 @@ jobs:
             rust
             plugins
           key: release-native-${{ matrix.key }}
+      - uses: ./.github/actions/setup-cpp
       - run: node scripts/build_native.mjs host
         env:
           LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}

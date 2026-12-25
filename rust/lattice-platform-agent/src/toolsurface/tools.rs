@@ -260,6 +260,13 @@ pub(crate) fn check_governance(
     identity: &Identity,
     trusted_admin: bool,
 ) -> Result<(), String> {
+    lattice_auth::org::refuse_tool(
+        name,
+        lattice_auth::org::ToolCaller {
+            email: Some(&identity.email),
+            role: &identity.role,
+        },
+    )?;
     let g = gov_named(name).unwrap_or_else(default_gov);
     if matches!(name, "run_command" | "build_project" | "deploy_project")
         && !trusted_admin

@@ -261,6 +261,7 @@ impl NativeTools {
 
     async fn run(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
         authorize::check_role(call.tool, call.policy, &self.config.role)?;
+        authorize::check_organization(call.tool, call.scope, &self.config.role).await?;
         if matches!(call.tool, "computer_open_app" | "computer_open_url")
             && (call.policy.auto_approve || call.policy.risk() == "read")
         {
@@ -412,12 +413,14 @@ impl NativeTools {
             creator if render::is_creator(creator) => {
                 let (creator, scope) = (creator.to_string(), call.scope.clone());
                 let (formats, sources) = (self.formats.clone(), self.sources.clone());
+                let role = self.config.role.clone();
                 self.blocking(call.args, move |workspace, args| {
                     let lender = Lender {
                         workspace,
                         formats: formats.as_deref(),
                         book: sources.as_deref(),
                         scope: &scope,
+                        role: &role,
                     };
                     render::create_document(lender, &creator, args)
                 })

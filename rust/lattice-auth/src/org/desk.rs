@@ -254,7 +254,7 @@ impl OrgDesk {
         let mut held = lock(&desk.held);
         *held = desk.read();
         if held.standing != Standing::Free {
-            put_in_force(&held.standing);
+            put_in_force(&held.standing, &desk.data_dir);
         }
         drop(held);
         desk
@@ -326,7 +326,7 @@ impl OrgDesk {
             (Some(_), None) => false,
         };
         if kept {
-            put_in_force(&read.standing);
+            put_in_force(&read.standing, &self.data_dir);
             *held = read;
             return;
         }
@@ -414,7 +414,7 @@ impl OrgDesk {
         };
         held.last = Some((signer, sequence));
         held.file = Some(file.into_bytes());
-        put_in_force(&held.standing);
+        put_in_force(&held.standing, &self.data_dir);
         let standing = held.standing.clone();
         drop(held);
         self.audit("org_policy_accepted", actor, fields);
@@ -496,7 +496,8 @@ impl From<(&str, &dyn Signer)> for OrgKey {
 }
 
 /// Makes the whole process follow the policy.
-fn put_in_force(standing: &Standing) {
+fn put_in_force(standing: &Standing, data_dir: &Path) {
+    super::tools::enforce(standing, data_dir);
     org_limits::enforce(limits_of(standing));
     tenants::enforce(match standing {
         Standing::Managed(policy) => policy.quotas(),

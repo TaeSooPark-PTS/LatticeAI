@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use lattice_graph_store::graph_write::GraphWriter;
-use lattice_store_api::answers::QuestionVector;
+use lattice_store_api::answers::{AnswerSlot, QuestionVector};
 use lattice_store_api::graph::NodeSpec;
 
 use super::*;
@@ -16,6 +16,7 @@ struct Rig {
     graph: GraphWriter,
     cache: AnswerCache,
     conditions: Vec<String>,
+    slots: Vec<AnswerSlot>,
 }
 
 impl Rig {
@@ -40,6 +41,10 @@ impl Rig {
             conditions: ["model-a", "512", "0.2", "context"]
                 .map(String::from)
                 .into(),
+            slots: vec![AnswerSlot {
+                name: "knowledge",
+                records: Some(BTreeSet::from(["plan".to_string()])),
+            }],
         }
     }
 
@@ -54,6 +59,7 @@ impl Rig {
             workspace: Some("w1"),
             reader: Some("ann"),
             allowed: None,
+            slots: &self.slots,
             conditions: &self.conditions,
         }
     }

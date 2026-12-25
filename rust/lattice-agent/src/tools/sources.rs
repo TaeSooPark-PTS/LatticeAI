@@ -87,6 +87,19 @@ pub struct Lender<'a> {
     pub formats: Option<&'a dyn DocumentFormats>,
     pub book: Option<&'a dyn SourceBook>,
     pub scope: &'a CallScope,
+    /// The role of the person that the document is made for.
+    pub role: &'a str,
+}
+
+impl Lender<'_> {
+    /// Refuses a source that this person could not open with `tool` either.
+    fn may_use(&self, tool: &str) -> Result<(), ToolError> {
+        let caller = lattice_auth::org::ToolCaller {
+            email: self.scope.user_email.as_deref(),
+            role: self.role,
+        };
+        lattice_auth::org::refuse_tool(tool, caller).map_err(ToolError::tool)
+    }
 }
 
 /// A number of a text. A share is not the same claim as a count.
@@ -192,6 +205,7 @@ impl<'a> Sources<'a> {
 
     fn file(&self, path: &str) -> Result<Option<SourceText>, ToolError> {
         let workspace = self.lender.workspace;
+        self.lender.may_use("read_document")?;
         let Some(target) = workspace.resolve(path).ok().filter(|at| at.is_file()) else {
             return Ok(None);
         };
@@ -214,7 +228,10 @@ impl<'a> Sources<'a> {
     fn known(&mut self, id: &str) -> Result<&Known, ToolError> {
         if !self.known.contains_key(id) {
             let held = match self.lender.book {
-                Some(book) => book.read(id, self.lender.scope).map_err(ToolError::tool)?,
+                Some(book) => {
+                    self.lender.may_use("knowledge_search")?;
+                    book.read(id, self.lender.scope).map_err(ToolError::tool)?
+                }
                 None => None,
             };
             let followed = held.is_some();

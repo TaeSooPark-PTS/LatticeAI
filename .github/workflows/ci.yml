@@ -350,6 +350,9 @@ jobs:
           workspaces: plugins
           key: plugin-packs
 
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
+
       - name: Format
         working-directory: plugins
         run: cargo fmt --all -- --check

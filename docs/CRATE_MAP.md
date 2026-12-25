@@ -221,7 +221,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Verify with**: `cargo test -p lattice-knowledge -p lattice-platform -p lattice-retrieval -p lattice-host` (always check portability archive restore tests).
 
 #### `lattice-graph-store`
-- **Role**: The only owner of the graph's SQL: the single-writer `GraphWriter`, schema and upgrades with a verified copy taken first, the commit log and its lineage, workspace- and viewer-scoped reads, bi-temporal history, Korean term index, integrity checks and repair, and the separate `cag.sqlite` of reusable answers.
+- **Role**: The only owner of the graph's SQL: the single-writer `GraphWriter`, schema and upgrades with a verified copy taken first, the commit log and its lineage, workspace- and viewer-scoped reads, bi-temporal history, Korean term index, integrity checks and repair, and the separate `cag.sqlite` of reusable answers with the records that each part of their prompt held.
 - **Direct deps**: `lattice-base`, `lattice-store-api`, `lattice-text` (dev-dep: `lattice-knowledge`).
 - **Direct dependents (10)**: `lattice-bench`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-search`.
 - **Transitive blast radius (10 crates)**: the direct dependents.

@@ -1,14 +1,15 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
 use lattice_graph_store::node_terms;
-use lattice_graph_store::read::{filter_scoped_nodes, read_tables, NodeRow};
+use lattice_graph_store::read::{filter_scoped_nodes, node_row_from, read_tables, NodeRow};
 use lattice_text::korean::forms::{folded, other_names, read_aloud};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 
-use crate::bm25::scoring::{build_node_scope_sql, detect_nodes_v2_schema};
+use crate::bm25::scoring::{build_node_scope_sql, detect_nodes_v2_schema, NodeScopeSqlParts};
 use crate::service::Scope;
 use crate::shape::{haystack, json_opt};
 use crate::trigrams::{self, Candidates};
@@ -33,22 +34,21 @@ pub const TYPE_BOOST: [&str; 12] = [
 
 const NODE_COLUMNS_N: &str = "n.id, n.type, n.title, n.summary, n.metadata_json, n.updated_at";
 
-pub fn fts_match_ids(conn: &Connection, query: &str, limit: i64) -> Vec<String> {
+/// The nodes that hold the whole query, the best match first.
+///
+/// `None` when the index cannot say, for a query shorter than a trigram or a store without one.
+pub fn fts_match_ids(conn: &Connection, query: &str, limit: i64) -> Option<Vec<String>> {
     if query.chars().count() < 3 {
-        return Vec::new();
+        return None;
     }
     let escaped = format!("\"{}\"", query.replace('"', "\"\""));
-    let Ok(mut stmt) =
-        conn.prepare("SELECT node_id FROM node_fts WHERE node_fts MATCH ? ORDER BY rank LIMIT ?")
-    else {
-        return Vec::new();
-    };
-    let Ok(rows) = stmt.query_map(rusqlite::params![escaped, limit], |row| {
-        row.get::<_, String>(0)
-    }) else {
-        return Vec::new();
-    };
-    rows.filter_map(Result::ok).collect()
+    let mut stmt = conn
+        .prepare("SELECT node_id FROM node_fts WHERE node_fts MATCH ? ORDER BY rank LIMIT ?")
+        .ok()?;
+    let rows = stmt
+        .query_map(rusqlite::params![escaped, limit], |row| row.get(0))
+        .ok()?;
+    rows.collect::<Result<_, _>>().ok()
 }
 
 fn query_nodes(
@@ -57,16 +57,7 @@ fn query_nodes(
     params: Vec<SqlValue>,
 ) -> Result<Vec<NodeRow>, CoreError> {
     let mut stmt = conn.prepare(sql)?;
-    let rows = stmt.query_map(params_from_iter(params), |row| {
-        Ok(NodeRow {
-            id: row.get("id")?,
-            node_type: row.get("type")?,
-            title: row.get("title")?,
-            summary: row.get("summary")?,
-            metadata_json: row.get("metadata_json")?,
-            updated_at: row.get("updated_at")?,
-        })
-    })?;
+    let rows = stmt.query_map(params_from_iter(params), node_row_from)?;
     Ok(rows.filter_map(Result::ok).collect())
 }
 
@@ -267,6 +258,39 @@ fn worded_nodes(
     let Some(expression) = node_terms::expression(query) else {
         return Ok(Vec::new());
     };
+    let mut statement = conn.prepare(&format!(
+        "SELECT bm25(node_terms, {TITLE_WEIGHT:?}, {TAGS_WEIGHT:?}, {SUMMARY_WEIGHT:?}), rowid \
+         FROM node_terms WHERE node_terms MATCH ?"
+    ))?;
+    let mut scored: Vec<(f64, i64)> = statement
+        .query_map([expression], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    scored.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+
+    let wanted = limit.max(0) as usize;
+    let mut found: Vec<NodeRow> = Vec::new();
+    let mut rest = scored.as_slice();
+    let mut step = wanted.max(1);
+    while found.len() < wanted && !rest.is_empty() {
+        let mut end = step.min(rest.len());
+        while end < rest.len() && rest[end].0 == rest[end - 1].0 {
+            end += 1;
+        }
+        let (next, later) = rest.split_at(end);
+        found.extend(ranked_nodes(conn, next, source)?);
+        rest = later;
+        step *= 2;
+    }
+    found.truncate(wanted);
+    Ok(found)
+}
+
+/// The visible nodes behind `scored` word index rows, by score, then the newest first.
+fn ranked_nodes(
+    conn: &Connection,
+    scored: &[(f64, i64)],
+    source: &NodeSource<'_>,
+) -> Result<Vec<NodeRow>, CoreError> {
     let NodeSource {
         table,
         join,
@@ -278,19 +302,31 @@ fn worded_nodes(
     } else {
         format!(" AND ({condition})")
     };
+    let docs: Vec<i64> = scored.iter().map(|(_, doc)| *doc).collect();
     let sql = format!(
-        "SELECT {NODE_COLUMNS_N} FROM node_terms \
-         JOIN node_term_docs d ON d.doc = node_terms.rowid \
+        "SELECT {NODE_COLUMNS_N}, d.doc AS doc FROM node_term_docs d \
          JOIN {table} n ON n.id = d.node_id {join} \
-         WHERE node_terms MATCH ?{within} \
-         ORDER BY bm25(node_terms, {TITLE_WEIGHT:?}, {TAGS_WEIGHT:?}, {SUMMARY_WEIGHT:?}), \
-                  n.updated_at DESC, n.id ASC LIMIT ?"
+         WHERE d.doc IN (SELECT value FROM json_each(?)){within}"
     );
-    let bound = std::iter::once(SqlValue::Text(expression))
-        .chain(params.iter().cloned())
-        .chain(std::iter::once(SqlValue::Integer(limit)))
-        .collect();
-    query_nodes(conn, &sql, bound)
+    let bound = std::iter::once(SqlValue::Text(Value::from(docs).to_string()))
+        .chain(params.iter().cloned());
+    let scores: HashMap<i64, f64> = scored.iter().map(|(score, doc)| (*doc, *score)).collect();
+    let mut statement = conn.prepare(&sql)?;
+    let rows = statement.query_map(params_from_iter(bound), |row| {
+        let doc: i64 = row.get("doc")?;
+        Ok((
+            scores.get(&doc).copied().unwrap_or(0.0),
+            node_row_from(row)?,
+        ))
+    })?;
+    let mut nodes: Vec<(f64, NodeRow)> = rows.filter_map(Result::ok).collect();
+    nodes.sort_by(|(left_score, left), (right_score, right)| {
+        left_score
+            .total_cmp(right_score)
+            .then_with(|| right.updated_at.cmp(&left.updated_at))
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    Ok(nodes.into_iter().map(|(_, row)| row).collect())
 }
 
 /// The condition, and its parameter, that keeps a `LIKE` for `texts` to the nodes that can match.
@@ -333,31 +369,101 @@ pub fn search_ranked(
     include_legacy_global: bool,
     ranking: KeywordRanking,
 ) -> Result<Value, CoreError> {
-    let query = folded(query.trim()).into_owned();
-    let like = format!("%{query}%");
-    let limit = if limit == 0 { 30 } else { limit }.clamp(1, 100);
-    let (nodes_table, _edges_table) = read_tables(conn);
-    let scope = Scope {
-        allowed_workspaces: allowed.cloned(),
+    find(
+        conn,
+        query,
+        limit,
+        allowed,
         include_legacy_global,
-    };
-    let schema = detect_nodes_v2_schema(conn)?;
-    let scope_parts = build_node_scope_sql(schema, "n", &scope, true);
-    let scope_cond = scope_parts
-        .where_clause
-        .strip_prefix("WHERE ")
-        .unwrap_or("")
-        .to_string();
+        ranking,
+        &SharedWords::default(),
+    )
+    .map(|words| words.found)
+}
+
+/// What a search for words found.
+pub(crate) struct Words {
+    pub(crate) found: Value,
+    /// Whether no node at all holds the whole query, as it stands in the answer.
+    pub(crate) absent: bool,
+}
+
+/// The nodes that share words with a query, for searches that ask for them at the same time.
+#[derive(Default)]
+pub(crate) struct SharedWords(OnceLock<Option<Vec<NodeRow>>>);
+
+/// A query over the nodes that its caller may see.
+pub(crate) struct Asked {
+    query: String,
+    limit: i64,
+    nodes_table: &'static str,
+    scope: NodeScopeSqlParts,
+}
+
+impl Asked {
+    pub(crate) fn new(
+        conn: &Connection,
+        query: &str,
+        limit: i64,
+        allowed: Option<&BTreeSet<String>>,
+        include_legacy_global: bool,
+    ) -> Result<Self, CoreError> {
+        let scope = Scope {
+            allowed_workspaces: allowed.cloned(),
+            include_legacy_global,
+        };
+        let schema = detect_nodes_v2_schema(conn)?;
+        Ok(Self {
+            query: folded(query.trim()).into_owned(),
+            limit: if limit == 0 { 30 } else { limit }.clamp(1, 100),
+            nodes_table: read_tables(conn).0,
+            scope: build_node_scope_sql(schema, "n", &scope, true),
+        })
+    }
+
+    fn condition(&self) -> &str {
+        let clause = self.scope.where_clause.as_str();
+        clause.strip_prefix("WHERE ").unwrap_or("")
+    }
+
+    /// Looks the words up, or waits for the search that is already doing so.
+    pub(crate) fn worded(
+        &self,
+        conn: &Connection,
+        shared: &SharedWords,
+    ) -> Result<Vec<NodeRow>, CoreError> {
+        let source = NodeSource {
+            table: self.nodes_table,
+            join: self.scope.join_clause,
+            condition: self.condition(),
+            params: &self.scope.params,
+        };
+        let look_up = || worded_nodes(conn, &self.query, &source, self.limit * 3);
+        let found = shared.0.get_or_init(|| look_up().ok());
+        found.clone().map_or_else(look_up, Ok)
+    }
+}
+
+pub(crate) fn find(
+    conn: &Connection,
+    query: &str,
+    limit: i64,
+    allowed: Option<&BTreeSet<String>>,
+    include_legacy_global: bool,
+    ranking: KeywordRanking,
+    shared: &SharedWords,
+) -> Result<Words, CoreError> {
+    let asked = Asked::new(conn, query, limit, allowed, include_legacy_global)?;
+    let query = asked.query.clone();
+    let like = format!("%{query}%");
+    let limit = asked.limit;
+    let nodes_table = asked.nodes_table;
+    let scope_cond = asked.condition();
+    let scope_parts = &asked.scope;
     let join_clause = scope_parts.join_clause;
 
-    let word_source = NodeSource {
-        table: nodes_table,
-        join: join_clause,
-        condition: &scope_cond,
-        params: &scope_parts.params,
-    };
-
     let mut rows: Vec<NodeRow> = Vec::new();
+    let mut absent = false;
     if !query.is_empty() {
         let fts_limit = if allowed.is_some() {
             (limit * 4).min(400)
@@ -365,6 +471,9 @@ pub fn search_ranked(
             limit
         };
         let fts_ids = fts_match_ids(conn, &query, fts_limit);
+        absent = fts_ids.as_ref().is_some_and(Vec::is_empty)
+            && trigrams::answers(conn, nodes_table, &query);
+        let fts_ids = fts_ids.unwrap_or_default();
         if !fts_ids.is_empty() {
             let placeholders = vec!["?"; fts_ids.len()].join(",");
             let extra_scope = if scope_cond.is_empty() {
@@ -384,7 +493,7 @@ pub fn search_ranked(
                 .filter_map(|id| hydrated.iter().find(|row| &row.id == id).cloned())
                 .take(limit as usize)
                 .collect();
-        } else {
+        } else if !absent {
             let extra_scope = if scope_cond.is_empty() {
                 String::new()
             } else {
@@ -409,7 +518,7 @@ pub fn search_ranked(
         }
     }
 
-    let worded = worded_nodes(conn, &query, &word_source, limit * 3)?;
+    let worded = asked.worded(conn, shared)?;
     let by_words = !worded.is_empty();
     if by_words {
         ranking.order(&mut rows, &query);
@@ -468,8 +577,14 @@ pub fn search_ranked(
         "matches".into(),
         Value::Array(matches.into_iter().map(Value::Object).collect()),
     );
-    Ok(Value::Object(out))
+    Ok(Words {
+        found: Value::Object(out),
+        absent,
+    })
 }
+
+#[cfg(test)]
+mod same_answer_tests;
 
 #[cfg(test)]
 mod tests {
@@ -622,15 +737,18 @@ mod tests {
     #[test]
     fn fts_is_skipped_below_three_characters_and_when_absent() {
         let (_dir, conn) = fixture();
-        assert!(fts_match_ids(&conn, "ab", 10).is_empty());
-        assert!(fts_match_ids(&conn, "ranking", 10).is_empty());
+        assert!(fts_match_ids(&conn, "ab", 10).is_none());
+        assert!(fts_match_ids(&conn, "ranking", 10).is_none());
         conn.execute_batch(
             "CREATE VIRTUAL TABLE node_fts USING fts5(node_id UNINDEXED, title, tokenize='trigram');
              INSERT INTO node_fts(node_id, title) VALUES ('a','Alpha ranking');",
         )
         .unwrap();
-        assert_eq!(fts_match_ids(&conn, "ranking", 10), vec!["a".to_string()]);
-        assert!(fts_match_ids(&conn, "say \"hi\" now", 10).is_empty());
+        assert_eq!(
+            fts_match_ids(&conn, "ranking", 10),
+            Some(vec!["a".to_string()])
+        );
+        assert!(fts_match_ids(&conn, "say \"hi\" now", 10).is_some_and(|ids| ids.is_empty()));
     }
 
     #[test]

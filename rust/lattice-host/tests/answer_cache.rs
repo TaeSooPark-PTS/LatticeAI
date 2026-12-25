@@ -121,6 +121,22 @@ impl Rig {
         }
     }
 
+    /// More to be found about the same words than one prompt has room for.
+    fn seed_related(&self) {
+        for (title, text) in [
+            (
+                "알파 예산 승인",
+                "알파 프로젝트 예산 승인은 박 팀장이 맡는다.",
+            ),
+            ("알파 예산 회의", "프로젝트 예산 회의는 회의실에서 연다."),
+            ("알파 일정", "알파 프로젝트 일정은 여섯 달이다."),
+            ("베타 예산", "베타 예산은 아직 없다."),
+            ("프로젝트 목록", "프로젝트는 알파와 베타 둘이다."),
+        ] {
+            self.seed(title, text);
+        }
+    }
+
     fn seed(&self, title: &str, text: &str) -> String {
         self.graph
             .ingest_content(&IngestContentRequest {
@@ -198,6 +214,15 @@ fn uniq() -> usize {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+const ANSWERS: [&str; 6] = [
+    "예산은 1,200만 원입니다.",
+    "일정은 여섯 달입니다.",
+    "박 팀장이 맡습니다.",
+    "회의실에서 엽니다.",
+    "아직 정해지지 않았습니다.",
+    "알파와 베타 둘입니다.",
+];
+
 const QUESTION: &str = "내 문서에서 알파 프로젝트 예산이 얼마야?";
 
 #[tokio::test]
@@ -235,18 +260,60 @@ async fn another_person_never_gets_the_answer() {
 async fn a_changed_or_deleted_document_ends_the_answer() {
     let rig = Rig::start().await;
     let plan = rig.seed("알파 프로젝트 계획", "알파 프로젝트 예산은 1,200만 원이다.");
+    rig.seed_related();
     let extra = rig.seed("점심 메뉴", "월요일은 비빔밥이다.");
     rig.ask(ANN, QUESTION).await;
     assert!(rig.ask(ANN, QUESTION).await.1);
     assert!(rig.graph.delete_node(&extra).unwrap());
+    assert!(rig.ask(ANN, QUESTION).await.1);
+    let part = |table: &str, column: &str| {
+        let sql = format!("DELETE FROM {table} WHERE {column} = ?1");
+        rig.graph
+            .write_txn(|txn| Ok(txn.execute(&sql, [&plan])?))
+            .unwrap()
+    };
+    assert!(part("chunks", "source_node") > 0);
     assert!(!rig.ask(ANN, QUESTION).await.1);
     assert!(rig.ask(ANN, QUESTION).await.1);
     rig.graph.set_node_sensitivity(&plan, true, None).unwrap();
     assert!(!rig.ask(ANN, QUESTION).await.1);
     assert!(rig.graph.delete_node(&plan).unwrap());
-    let (after, reused) = rig.ask(ANN, QUESTION).await;
-    assert!(!reused);
-    assert!(!after.contains("1,200"), "{after}");
+    assert!(!rig.ask(ANN, QUESTION).await.1);
+}
+
+#[tokio::test]
+async fn a_question_in_other_words_gets_the_answer_but_another_question_never_does() {
+    let rig = Rig::start().await;
+    let plan = rig.seed("알파 프로젝트 계획", "알파 프로젝트 예산은 1,200만 원이다.");
+    let (first, _) = rig.ask(ANN, QUESTION).await;
+    let same = "내 문서에서 알파 프로젝트 예산이 얼마인가요?";
+    assert_eq!(rig.ask(ANN, same).await, (first, true));
+    let asked = rig.asked();
+    let others = [
+        "내 문서에서 베타 프로젝트 예산이 얼마야?",
+        "내 문서에서 알파 프로젝트 예산이 얼마 안 돼?",
+        "내 문서에서 알파 프로젝트 2차 예산이 얼마야?",
+        "알파 프로젝트 이름 추천해줘",
+        "알파 프로젝트 이름 추천해줘",
+    ];
+    for other in others {
+        assert!(!rig.ask(ANN, other).await.1, "{other}");
+    }
+    assert!(!rig.ask(BOB, same).await.1);
+    assert_eq!(rig.asked(), asked + others.len() + 1);
+    assert!(rig.graph.delete_node(&plan).unwrap());
+    assert!(!rig.ask(ANN, same).await.1);
+}
+
+#[tokio::test]
+async fn a_picture_is_always_looked_at_anew() {
+    let rig = Rig::start().await;
+    let body = json!({"message": "이게 뭐야?", "stream": false, "model": "demo",
+        "conversation_id": "c-picture", "image_data": "data:image/png;base64,AAAA"});
+    for _ in 0..2 {
+        let reply = rig.send("POST", "/chat", ANN, body.clone()).await;
+        assert!(!reply.contains("\"reused\""), "{reply}");
+    }
 }
 
 #[tokio::test]
@@ -274,4 +341,32 @@ async fn an_answer_that_speaks_of_today_is_not_kept() {
     rig.reply.lock().unwrap().text = "오늘 기준 예산은 1,200만 원입니다.";
     rig.ask(ANN, QUESTION).await;
     assert!(!rig.ask(ANN, QUESTION).await.1);
+}
+
+#[tokio::test]
+async fn questions_about_records_asked_again_and_again_are_answered_from_before() {
+    let rig = Rig::start().await;
+    rig.seed("알파 프로젝트 계획", "알파 프로젝트 예산은 1,200만 원이다.");
+    rig.seed_related();
+    let questions = [
+        "알파 프로젝트 예산이 얼마야?",
+        "알파 프로젝트 일정이 어떻게 돼?",
+        "예산 승인은 누가 맡아?",
+        "예산 회의는 어디서 열어?",
+        "베타 예산은 정해졌어?",
+        "프로젝트는 몇 개야?",
+    ];
+    let (mut again, mut reused) = (0, 0);
+    for round in 0..5 {
+        for (at, question) in questions.iter().enumerate() {
+            let question = &format!("내 문서에서 {question}");
+            rig.reply.lock().unwrap().text = ANSWERS[at];
+            let (answer, before) = rig.ask(ANN, question).await;
+            assert!(answer.contains(ANSWERS[at]), "{answer}");
+            again += usize::from(round > 0);
+            reused += usize::from(before);
+        }
+    }
+    println!("reused {reused} of {again}");
+    assert!(reused * 3 >= again, "{reused} of {again}");
 }

@@ -139,6 +139,12 @@ impl ToolCatalog for PlatformCatalog {
         scope: &'a CallScope,
     ) -> ToolFuture<'a> {
         Box::pin(async move {
+            let role = identity_from_scope(scope).role;
+            if let Err(error) =
+                lattice_agent::tools::authorize::check_organization(name, scope, &role).await
+            {
+                return ToolOutcome::Error(error.message);
+            }
             let Some(skill_name) = name.strip_prefix(lattice_agent::tools::catalog::SKILL_PREFIX)
             else {
                 let identity = identity_from_scope(scope);

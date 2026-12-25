@@ -6,6 +6,8 @@ use lattice_graph_store::read::{column_json, filter_scoped_nodes, read_tables};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
+use crate::linked::{self, Edges};
+
 #[derive(Debug, Clone, Default)]
 pub struct RelationshipQuery {
     pub query: String,
@@ -54,6 +56,19 @@ pub fn relationship_search(
     conn: &Connection,
     request: &RelationshipQuery,
 ) -> Result<Value, CoreError> {
+    relationships(conn, request, false, linked::FEW)
+}
+
+/// The relationships that `request` asks for.
+///
+/// `absent` says that no node holds the text of the request, and `few` is how many nodes are
+/// looked up one by one. Neither changes the answer.
+pub(crate) fn relationships(
+    conn: &Connection,
+    request: &RelationshipQuery,
+    absent: bool,
+    few: usize,
+) -> Result<Value, CoreError> {
     let query = request.query.trim().to_string();
     let node_id = request.node_id.trim().to_string();
     let relationship_type = request.relationship_type.trim().to_string();
@@ -79,14 +94,21 @@ pub fn relationship_search(
         for _ in 0..6 {
             params.push(format!("%{query}%"));
         }
-        if let Some(named) = crate::trigrams::named_in_text(conn, nodes_table, &query) {
-            where_clauses.push(
-                "(e.type LIKE ? OR e.metadata_json LIKE ? \
-                 OR e.from_node IN (SELECT node_id FROM node_fts WHERE node_fts MATCH ?) \
-                 OR e.to_node IN (SELECT node_id FROM node_fts WHERE node_fts MATCH ?))",
-            );
-            params.extend([format!("%{query}%"), format!("%{query}%")]);
-            params.extend([named.clone(), named]);
+    }
+    let edges = if query.is_empty() || !node_id.is_empty() {
+        Edges::Unknown
+    } else {
+        linked::holding(conn, nodes_table, edges_table, &query, absent, few)?
+    };
+    let mut strongest_first = "e.weight DESC, e.created_at DESC, e.id ASC";
+    match edges {
+        Edges::Among(ids) => {
+            where_clauses.push("e.id IN (SELECT value FROM json_each(?))");
+            params.push(ids);
+        }
+        Edges::Strongest if relationship_type.is_empty() => {}
+        Edges::Strongest | Edges::Unknown => {
+            strongest_first = "+e.weight DESC, e.created_at DESC, e.id ASC";
         }
     }
     let where_sql = if where_clauses.is_empty() {
@@ -98,7 +120,7 @@ pub fn relationship_search(
         "SELECT {RELATIONSHIP_COLUMNS} FROM {edges_table} e \
          JOIN {nodes_table} src ON src.id=e.from_node \
          JOIN {nodes_table} dst ON dst.id=e.to_node \
-         {where_sql} ORDER BY e.weight DESC, e.created_at DESC, e.id ASC LIMIT ?"
+         {where_sql} ORDER BY {strongest_first} LIMIT ?"
     );
 
     let mut statement = conn.prepare(&sql)?;

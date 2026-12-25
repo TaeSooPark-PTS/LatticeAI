@@ -165,6 +165,14 @@ pub fn dispatch(
     args: &Value,
 ) -> Result<Value, DispatchError> {
     if let Some(skill) = parse_skill_name(name) {
+        lattice_auth::org::refuse_tool(
+            name,
+            lattice_auth::org::ToolCaller {
+                email: Some(&identity.email),
+                role: &identity.role,
+            },
+        )
+        .map_err(DispatchError::Governance)?;
         return dispatch_skill(skills_dir, skill, args);
     }
     if !is_native_tool(name) {

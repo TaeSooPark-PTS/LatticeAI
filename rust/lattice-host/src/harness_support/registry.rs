@@ -137,12 +137,10 @@ impl HarnessRegistry {
             (RoleToolKind::ApplyPatch, runtime.sandbox_client()),
             (RoleToolKind::ComputerStep, runtime.computer_client()),
         ] {
-            tools.push(Arc::new(RoleTool::new(
-                kind,
-                client,
-                root.clone(),
-                context.autonomy,
-            )));
+            tools.push(Arc::new(
+                RoleTool::new(kind, client, root.clone(), context.autonomy)
+                    .on_behalf_of(context.scope.clone(), context.role.clone()),
+            ));
         }
         Ok(Self::from_tools(tools))
     }

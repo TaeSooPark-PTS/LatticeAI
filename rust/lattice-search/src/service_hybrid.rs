@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, OnceLock};
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::{parse_iso, recency_score, round6};
@@ -10,14 +11,41 @@ use crate::channels;
 use crate::expansion::{
     expansion_enabled, one_hop, rrf_enabled, rrf_scores, EXPANSION_SCORE_FACTOR, EXPANSION_SEEDS,
 };
+use crate::keyword::{Asked, SharedWords, Words};
 use crate::policy::{class_weights, resolve_policy};
 use crate::service::{
-    graph_search, keyword_search_ranked, vector_search, GraphSearchOptions, Scope,
+    graph_answer, keyword_answer, vector_search, word_matches, GraphSearchOptions, Scope,
 };
 use crate::shape::{truthy, DEFAULT_EXPANSION_CAP};
 
 pub const DEFAULT_HYBRID_WEIGHTS: [(&str, f64); 3] =
     [("keyword", 0.35), ("vector", 0.40), ("graph", 0.25)];
+
+/// Picks the matches that a search counts as if they were not there.
+#[derive(Clone)]
+pub struct LeaveOut(Arc<dyn Fn(&Value) -> bool + Send + Sync>);
+
+impl LeaveOut {
+    pub fn new(picks: impl Fn(&Value) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(picks))
+    }
+
+    pub fn picks(&self, item: &Value) -> bool {
+        (self.0)(item)
+    }
+
+    fn apply(&self, payload: &mut Value) {
+        if let Some(matches) = payload.get_mut("matches").and_then(Value::as_array_mut) {
+            matches.retain(|item| !self.picks(item));
+        }
+    }
+}
+
+impl std::fmt::Debug for LeaveOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LeaveOut")
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ServiceHybridOptions {
@@ -33,6 +61,7 @@ pub struct ServiceHybridOptions {
     pub recency: Option<crate::temporal::RecencyDecay>,
     pub include_historical: bool,
     pub keyword_ranking: crate::keyword::KeywordRanking,
+    pub leave_out: Option<LeaveOut>,
 }
 
 impl Default for ServiceHybridOptions {
@@ -50,6 +79,7 @@ impl Default for ServiceHybridOptions {
             recency: None,
             include_historical: false,
             keyword_ranking: crate::keyword::KeywordRanking::Legacy,
+            leave_out: None,
         }
     }
 }
@@ -229,28 +259,48 @@ pub fn service_hybrid_search(
             )
         }
     };
+    let graph_options = GraphSearchOptions {
+        limit: options.graph_limit,
+        expand_depth: 1,
+        scope: scope.clone(),
+        keyword_ranking: options.keyword_ranking,
+    };
+    let same_words = options.keyword_limit == graph_options.word_limit();
+    let shared = OnceLock::new();
+    let ahead = SharedWords::default();
+    let words = |conn: &Connection, limit: i64| {
+        let find = |ahead: &SharedWords| {
+            let ranking = options.keyword_ranking;
+            let mut words = word_matches(conn, &search_query, limit, scope, ranking, ahead)?;
+            if let Some(leave_out) = options.leave_out.as_ref() {
+                leave_out.apply(&mut words.found);
+            }
+            Ok::<_, CoreError>(words)
+        };
+        if !same_words {
+            return find(&SharedWords::default()).map(Arc::new);
+        }
+        let found: &Option<Arc<Words>> = shared.get_or_init(|| find(&ahead).ok().map(Arc::new));
+        found.clone().map_or_else(|| find(&ahead).map(Arc::new), Ok)
+    };
     let keyword_channel = |conn: &Connection| {
-        keyword_search_ranked(
-            conn,
-            &search_query,
-            options.keyword_limit,
-            scope,
-            options.keyword_ranking,
-        )
+        let words = words(conn, options.keyword_limit)?;
+        keyword_answer(conn, &search_query, &words.found, scope)
     };
     let graph_channel = |conn: &Connection| {
-        graph_search(
-            conn,
-            &search_query,
-            &GraphSearchOptions {
-                limit: options.graph_limit,
-                expand_depth: 1,
-                scope: scope.clone(),
-                keyword_ranking: options.keyword_ranking,
-            },
-        )
+        if same_words {
+            let (limit, legacy) = (graph_options.word_limit(), scope.include_legacy_global);
+            Asked::new(conn, &search_query, limit, scope.allowed(), legacy)?
+                .worded(conn, &ahead)?;
+        }
+        let words = words(conn, graph_options.word_limit())?;
+        graph_answer(conn, &search_query, &graph_options, &words)
     };
-    let found = channels::run(conn, &keyword_channel, &vector_channel, &graph_channel)?;
+    let mut found = channels::run(conn, &keyword_channel, &vector_channel, &graph_channel)?;
+    if let Some(leave_out) = options.leave_out.as_ref() {
+        leave_out.apply(&mut found.vector);
+        leave_out.apply(&mut found.graph);
+    }
     let class = query_class.as_deref().unwrap_or("fact");
     let routed =
         pinned.is_none() && options.keyword_ranking == crate::keyword::KeywordRanking::Relevance;
