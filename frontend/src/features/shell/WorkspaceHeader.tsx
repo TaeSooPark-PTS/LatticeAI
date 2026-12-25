@@ -2,6 +2,7 @@ import { Brain, Ellipsis, Moon, Search, Sun } from "lucide-react";
 import { WorkspaceProfileSwitcher } from "@/components/WorkspaceProfileSwitcher";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { BrainVitalPill } from "@/components/BrainVitalPill";
+import { ScreenLight } from "@/features/screen/ScreenLight";
 import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n";
 import type { useShellMenu } from "@/hooks/useAppBootstrap";
@@ -22,6 +23,7 @@ export function WorkspaceHeader({ menuOpen, desktopMenuButtonRef, toggleMenu }: 
         {t(language, "shell.localBadge")}
       </span>
       <BrainVitalPill language={language} />
+      <ScreenLight language={language} />
 
       <div className="spatial-workspace"><WorkspaceProfileSwitcher language={language} /></div>
 

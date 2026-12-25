@@ -93,6 +93,9 @@ export function useVoice({ language, conversationId, streaming, answer, onSay, o
         if (event.what === "listen") close("voice.trouble.start");
         else change({ notice: event.what === "speak" ? "voice.trouble.speak" : "voice.trouble.hear" });
         break;
+      case "deafened":
+        close("voice.deafened");
+        break;
       case "ended":
         close(event.unexpected ? "voice.trouble.ended" : null);
         break;

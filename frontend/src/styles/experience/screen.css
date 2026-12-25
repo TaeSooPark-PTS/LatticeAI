@@ -1,0 +1,38 @@
+.screen-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  margin-left: 0.45rem;
+  padding: 0.24rem 0.3rem 0.24rem 0.65rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-radius-pill);
+  background: hsl(var(--surface-overlay));
+  color: hsl(var(--foreground));
+  font-size: var(--lt-type-caption);
+  font-weight: 650;
+}
+
+.screen-light-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  flex-shrink: 0;
+}
+
+.screen-light[data-doing="control"] .screen-light-dot {
+  background: hsl(var(--destructive));
+}
+
+.screen-light[data-doing="stopped"] .screen-light-dot {
+  border-radius: 1px;
+  background: hsl(var(--muted-foreground));
+}
+
+.screen-light button {
+  padding: 0.12rem 0.55rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-radius-pill);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}

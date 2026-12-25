@@ -13,6 +13,7 @@ import { DayStory } from "@/features/chronicle/DayStory";
 import { GrowthScrubber } from "@/features/chronicle/GrowthScrubber";
 import { RewindPanel } from "@/features/chronicle/RewindPanel";
 import { t } from "@/i18n";
+import { ScreenQuestions } from "@/features/screen/ScreenQuestions";
 import { useAppStore } from "@/store/appStore";
 
 export function ChroniclePage() {
@@ -53,6 +54,8 @@ export function ChroniclePage() {
         </div>
         <TemporalStrataStage language={language} date={selectedDate} count={selected?.daily ?? 0} />
       </header>
+
+      <ScreenQuestions language={language} />
 
       {overview.isLoading ? (
         <LoadingPanel title={t(language, "chronicle.loading")} />

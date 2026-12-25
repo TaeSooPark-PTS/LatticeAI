@@ -244,6 +244,7 @@ describe("a conversation by voice", () => {
 
   it.each([
     [{ event: "failed", what: "listen", reason: "x" }, "voice.trouble.start"],
+    [{ event: "deafened", reason: "stopped by a person" }, "voice.deafened"],
     [{ event: "ended", unexpected: true }, "voice.trouble.ended"],
     [{ event: "ended", unexpected: false }, null],
   ])("ends with the speech process", async (event, notice) => {
