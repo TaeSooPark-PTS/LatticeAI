@@ -138,7 +138,10 @@ impl Store {
                 return Ok(left);
             }
             let pages = left.min(u64::from(VACUUM_PAGES));
-            conn.execute_batch(&format!("PRAGMA incremental_vacuum({pages});"))?;
+            // WHY: SQLite frees one page for each row that is read, so every row has to be read.
+            let mut freed = conn.prepare(&format!("PRAGMA incremental_vacuum({pages})"))?;
+            let mut rows = freed.query([])?;
+            while rows.next()?.is_some() {}
         }
     }
 
@@ -316,7 +319,7 @@ mod tests {
         let mut slices = 0;
         while store.vacuum_slice().unwrap() > 0 {
             slices += 1;
-            assert!(slices < 1_000);
+            assert!(slices < 100, "a slice frees many pages");
         }
         let after = size(&store);
         assert!(before > 20 * 1024 * 1024, "{before}");
