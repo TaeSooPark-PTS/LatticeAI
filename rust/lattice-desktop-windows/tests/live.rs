@@ -32,8 +32,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, SetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
-    VIRTUAL_KEY,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -385,21 +385,34 @@ fn press_button(id: i32) {
     // SAFETY: `place` is writable, every input is complete and its size is given.
     unsafe {
         GetWindowRect(button, &mut place).expect("button");
-        SetCursorPos(
-            (place.left + place.right) / 2,
-            (place.top + place.bottom) / 2,
-        )
-        .expect("move");
-        let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(|flags| INPUT {
+        let middle = Pixel {
+            x: i64::from((place.left + place.right) / 2),
+            y: i64::from((place.top + place.bottom) / 2),
+        };
+        let screen = PixelRect {
+            x: i64::from(GetSystemMetrics(SM_XVIRTUALSCREEN)),
+            y: i64::from(GetSystemMetrics(SM_YVIRTUALSCREEN)),
+            width: GetSystemMetrics(SM_CXVIRTUALSCREEN).unsigned_abs(),
+            height: GetSystemMetrics(SM_CYVIRTUALSCREEN).unsigned_abs(),
+        };
+        let (dx, dy) = geometry::absolute(screen, middle).expect("place");
+        let click = [
+            MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+            MOUSEEVENTF_LEFTDOWN,
+            MOUSEEVENTF_LEFTUP,
+        ]
+        .map(|flags| INPUT {
             r#type: INPUT_MOUSE,
             Anonymous: INPUT_0 {
                 mi: MOUSEINPUT {
+                    dx,
+                    dy,
                     dwFlags: flags,
                     ..Default::default()
                 },
             },
         });
-        assert_eq!(SendInput(&click, size_of::<INPUT>() as i32), 2);
+        assert_eq!(SendInput(&click, size_of::<INPUT>() as i32), 3);
     }
 }
 

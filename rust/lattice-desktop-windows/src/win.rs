@@ -66,12 +66,14 @@ pub(crate) fn sized_text(
     Ok(text(&buffer))
 }
 
-/// A random number that is never zero.
+/// A random number that is never zero and never negative.
+///
+/// It has 31 bits, because Windows hands on only the lower half of what a mouse event carries.
 pub(crate) fn random_nonce() -> HarnessResult<i64> {
     use windows::Win32::Security::Cryptography::{
         BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
     };
-    let mut bytes = [0u8; 8];
+    let mut bytes = [0u8; 4];
     // SAFETY: Without an algorithm handle the system generator fills the given buffer.
     let status = unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
     if status.is_err() {
@@ -80,5 +82,5 @@ pub(crate) fn random_nonce() -> HarnessResult<i64> {
             status.0
         )));
     }
-    Ok(i64::from_ne_bytes(bytes) | 1)
+    Ok(i64::from(u32::from_ne_bytes(bytes) >> 1 | 1))
 }

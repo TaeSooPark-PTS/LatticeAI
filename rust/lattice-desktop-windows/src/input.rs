@@ -322,6 +322,8 @@ fn click(
 ) -> HarnessResult<()> {
     let (down, up, code) = button_of(button, is_swapped());
     for _ in 0..count {
+        // WHY: Windows does not even move the pointer over a window of an administrator.
+        check_owner(at)?;
         poster.move_to(desktop, at)?;
         check_owner(at)?;
         check()?;
@@ -347,6 +349,7 @@ fn drag(
     (from, to): (Pixel, Pixel),
 ) -> HarnessResult<()> {
     let (down, _, code) = button_of(MouseButton::Left, is_swapped());
+    check_owner(from)?;
     poster.move_to(desktop, from)?;
     check_owner(from)?;
     check_owner(to)?;
@@ -447,6 +450,7 @@ pub(crate) fn actuate(
         }
         InputEvent::Scroll { at, dx, dy } => {
             let at = locate(at)?;
+            check_owner(at)?;
             poster.move_to(desktop, at)?;
             check_owner(at)?;
             check()?;
