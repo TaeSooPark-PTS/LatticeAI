@@ -43,6 +43,8 @@ const GDB_STDIN: &str = r#"set exec-wrapper /bin/sh -c 'exec "$0" "$@" < ../inpu
 
 const LLDB_NAMES: &[&str] = &[
     "lldb-dap",
+    "lldb-dap-23",
+    "lldb-dap-22",
     "lldb-dap-21",
     "lldb-dap-20",
     "lldb-dap-19",
@@ -96,24 +98,48 @@ fn gdb() -> Option<Adapter> {
             "python import gdb.dap; print('gdb ' + gdb.VERSION)",
         ],
     )?);
-    let major: u32 = version.split('.').next()?.parse().ok()?;
-    (major >= FIRST_GDB).then_some(Adapter {
+    (major(&version)? >= FIRST_GDB).then_some(Adapter {
         kind: Kind::Gdb,
         program,
         version,
     })
 }
 
+/// Whether this version of lldb works in the sandbox. Versions 20 and 21 crash when a source file is
+/// there but may not be read, which is what the sandbox of Linux answers for files out of reach.
+fn survives_the_sandbox(version: &str) -> bool {
+    !cfg!(target_os = "linux") || !matches!(major(version), Some(20 | 21))
+}
+
+fn major(version: &str) -> Option<u32> {
+    version.split('.').next()?.parse().ok()
+}
+
+/// The version in the path where Linux distributions install lldb: `/usr/lib/llvm-20/bin/lldb-dap`.
+fn version_in_path(program: &Path) -> Option<String> {
+    program.iter().find_map(|part| {
+        let version = part.to_str()?.strip_prefix("llvm-")?;
+        major(version).map(|_| version.to_owned())
+    })
+}
+
 fn lldb() -> Option<Adapter> {
-    let program = find_program(LLDB_NAMES)?;
-    let version = find_program(&["lldb", "lldb-21", "lldb-20", "lldb-19", "lldb-18"])
-        .and_then(|lldb| version_line(&lldb, &["--version"]))
-        .map(|line| version_number(&line))
-        .unwrap_or_default();
-    Some(Adapter {
-        kind: Kind::Lldb,
-        program,
-        version,
+    LLDB_NAMES.iter().find_map(|name| {
+        let program = find_program(&[name])?;
+        let own = version_line(&program, &["--version"]);
+        let version = own
+            .or_else(|| {
+                let shell = name.replace("-dap", "").replace("-vscode", "");
+                version_line(&find_program(&[&shell])?, &["--version"])
+            })
+            .map(|line| version_number(&line))
+            .or_else(|| version_in_path(&program.canonicalize().ok()?))
+            .unwrap_or_default();
+        survives_the_sandbox(&version).then_some(Adapter {
+            kind: Kind::Lldb,
+            program,
+            version,
+        })
     })
 }
 
@@ -160,7 +186,11 @@ pub fn choose(wanted: Option<Kind>, is_python: bool) -> PackResult<&'static Adap
         let needed = match (wanted, is_python) {
             (Some(Kind::Python), _) | (None, true) => "Python 3.8 or newer",
             (Some(Kind::Gdb), _) => "gdb 14 or newer",
+            (Some(Kind::Lldb), _) if cfg!(target_os = "linux") => "lldb-dap 22 or newer",
             (Some(Kind::Lldb), _) => "lldb-dap",
+            (None, false) if cfg!(target_os = "linux") => {
+                "gdb 14 or newer, or lldb-dap 22 or newer"
+            }
             (None, false) => "gdb 14 or newer, or lldb-dap",
         };
         PackError::new(
@@ -209,6 +239,20 @@ mod tests {
             "15.1"
         );
         assert_eq!(version_number("lldb version 18.1.3"), "18.1.3");
+        assert_eq!(version_number("LLVM version 21.1.8"), "21.1.8");
         assert_eq!(version_number("nothing"), "");
+        let path = |path: &str| version_in_path(Path::new(path));
+        assert_eq!(path("/usr/lib/llvm-20/bin/lldb-dap").as_deref(), Some("20"));
+        assert_eq!(path("/opt/llvm-tools/bin/lldb-dap"), None);
+    }
+
+    #[test]
+    fn versions_that_crash_in_the_sandbox_are_passed_over_on_linux() {
+        for version in ["20.1.8", "21.1.8"] {
+            assert_eq!(survives_the_sandbox(version), !cfg!(target_os = "linux"));
+        }
+        for version in ["18.1.3", "19.1.7", "22.1.0", "1700.0.9", ""] {
+            assert!(survives_the_sandbox(version), "{version}");
+        }
     }
 }

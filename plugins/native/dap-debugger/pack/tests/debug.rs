@@ -1,5 +1,5 @@
 //! Debugs real programs with the debuggers of this computer. Needs `cc`, `rustc`, `python3` and
-//! gdb 14 or lldb-dap.
+//! gdb 14 or lldb-dap 22.
 
 #![cfg(target_os = "linux")]
 
@@ -124,7 +124,7 @@ fn native_debuggers() -> Try<Vec<String>> {
         .collect();
     assert!(
         !found.is_empty(),
-        "install gdb 14 or lldb-dap to run these tests"
+        "install gdb 14 or lldb-dap 22 to run these tests"
     );
     Ok(found)
 }

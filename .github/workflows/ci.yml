@@ -374,6 +374,11 @@ jobs:
         working-directory: plugins
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - name: Install both debuggers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gdb lldb-22
+
       # WHY: the debugger pack is also tested on programs that it did not start.
       - name: Let debuggers look into running programs
         run: sudo sysctl kernel.yama.ptrace_scope=0
