@@ -644,7 +644,7 @@ async fn click_on(name: &str, label: &str, short: &[&str]) -> Clicked {
         .expect("execute");
     let clicks = std::mem::take(&mut *pointer.clicks.lock().expect("lock"));
     let asked = std::mem::take(&mut *model.asked.lock().expect("lock"));
-    let decisions = ctx.trace.events.iter().cloned().collect();
+    let decisions = ctx.trace.events.to_vec();
     Clicked {
         clicks,
         asked,

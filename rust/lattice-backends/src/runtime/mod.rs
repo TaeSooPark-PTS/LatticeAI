@@ -434,6 +434,12 @@ impl ModelRuntime {
         self.registry.current().is_some()
     }
 
+    /// The model in use, when what it is asked stays on this device.
+    pub fn model_on_this_device(&self) -> Option<String> {
+        let (key, model) = self.registry.resolve(None).ok()??;
+        model.answers_here().then_some(key)
+    }
+
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
         let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));

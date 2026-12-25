@@ -16,6 +16,7 @@ pub mod product;
 pub mod proxy;
 pub mod routes;
 pub mod scopes;
+pub mod screen;
 pub mod search;
 pub mod sinks;
 mod spatial;

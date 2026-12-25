@@ -1,0 +1,1313 @@
+{
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ScreenAct": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "press",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "write",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "chord": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "keys",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "chord"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "dx": {
+                "type": "integer"
+              },
+              "dy": {
+                "type": "integer"
+              },
+              "kind": {
+                "const": "scroll",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "dx",
+              "dy"
+            ],
+            "type": "object"
+          }
+        ],
+        "title": "ScreenAct"
+      },
+      "ScreenAnswer": {
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenEvidence"
+            },
+            "type": "array"
+          },
+          "hidden": {
+            "type": "integer"
+          },
+          "left_out": {
+            "type": "integer"
+          },
+          "read": {
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "answer",
+          "evidence",
+          "app",
+          "title",
+          "read",
+          "left_out",
+          "hidden"
+        ],
+        "title": "ScreenAnswer",
+        "type": "object"
+      },
+      "ScreenCheck": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "changed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "exists",
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "role",
+              "label"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "contains": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "title",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "contains"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "bundle_id": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "app",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "bundle_id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "equals": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "value",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "equals"
+            ],
+            "type": "object"
+          }
+        ],
+        "title": "ScreenCheck"
+      },
+      "ScreenDeleted": {
+        "properties": {
+          "deleted": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "ScreenDeleted",
+        "type": "object"
+      },
+      "ScreenEarlier": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "first_ms": {
+            "type": "integer"
+          },
+          "last_ms": {
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "screen",
+              "clipboard",
+              "terminal",
+              "browser"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "text",
+          "source",
+          "first_ms",
+          "last_ms"
+        ],
+        "title": "ScreenEarlier",
+        "type": "object"
+      },
+      "ScreenEvidence": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "last_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "number": {
+            "type": "integer"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreenPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "app",
+          "text",
+          "place",
+          "last_ms"
+        ],
+        "title": "ScreenEvidence",
+        "type": "object"
+      },
+      "ScreenMacro": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parameters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "steps"
+        ],
+        "title": "ScreenMacro",
+        "type": "object"
+      },
+      "ScreenMacroKept": {
+        "properties": {
+          "finished": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "macro": {
+            "$ref": "#/components/schemas/ScreenMacro"
+          },
+          "made_ms": {
+            "type": "integer"
+          },
+          "ran_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "made_ms",
+          "ran_ms",
+          "finished",
+          "macro"
+        ],
+        "title": "ScreenMacroKept",
+        "type": "object"
+      },
+      "ScreenMacroList": {
+        "properties": {
+          "macros": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenMacroKept"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "macros"
+        ],
+        "title": "ScreenMacroList",
+        "type": "object"
+      },
+      "ScreenMacroReport": {
+        "properties": {
+          "finished": {
+            "type": "boolean"
+          },
+          "looks": {
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenMacroStepReport"
+            },
+            "type": "array"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "finished",
+          "steps",
+          "stopped",
+          "looks"
+        ],
+        "title": "ScreenMacroReport",
+        "type": "object"
+      },
+      "ScreenMacroRun": {
+        "properties": {
+          "parameters": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "wait_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "title": "ScreenMacroRun",
+        "type": "object"
+      },
+      "ScreenMacroStepReport": {
+        "properties": {
+          "duration_ms": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "looked_ahead": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": "string"
+          },
+          "step": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "role",
+          "label",
+          "looked_ahead",
+          "duration_ms"
+        ],
+        "title": "ScreenMacroStepReport",
+        "type": "object"
+      },
+      "ScreenPart": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "label"
+        ],
+        "title": "ScreenPart",
+        "type": "object"
+      },
+      "ScreenPlace": {
+        "properties": {
+          "height": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "ScreenPlace",
+        "type": "object"
+      },
+      "ScreenPoint": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wait_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app",
+          "texts"
+        ],
+        "title": "ScreenPoint",
+        "type": "object"
+      },
+      "ScreenPointed": {
+        "properties": {
+          "shown": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "shown"
+        ],
+        "title": "ScreenPointed",
+        "type": "object"
+      },
+      "ScreenQuestion": {
+        "properties": {
+          "look": {
+            "type": "boolean"
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "question": {
+            "type": "string"
+          },
+          "wait_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "ScreenQuestion",
+        "type": "object"
+      },
+      "ScreenRecorded": {
+        "properties": {
+          "kept": {
+            "$ref": "#/components/schemas/ScreenMacroKept"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kept",
+          "skipped"
+        ],
+        "title": "ScreenRecorded",
+        "type": "object"
+      },
+      "ScreenRecording": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "steps": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "steps",
+          "skipped"
+        ],
+        "title": "ScreenRecording",
+        "type": "object"
+      },
+      "ScreenRecordingName": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ScreenRecordingName",
+        "type": "object"
+      },
+      "ScreenStep": {
+        "properties": {
+          "act": {
+            "$ref": "#/components/schemas/ScreenAct"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ScreenCheck"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ScreenTarget"
+          }
+        },
+        "required": [
+          "target",
+          "act"
+        ],
+        "title": "ScreenStep",
+        "type": "object"
+      },
+      "ScreenTarget": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "within": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreenPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "app",
+          "role",
+          "label"
+        ],
+        "title": "ScreenTarget",
+        "type": "object"
+      },
+      "ScreenTimeline": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenEarlier"
+            },
+            "type": "array"
+          },
+          "noticing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "noticing"
+        ],
+        "title": "ScreenTimeline",
+        "type": "object"
+      },
+      "ScreenView": {
+        "properties": {
+          "capture": {
+            "type": "boolean"
+          },
+          "control": {
+            "type": "boolean"
+          },
+          "listening_first": {
+            "type": "boolean"
+          },
+          "microphone": {
+            "type": "boolean"
+          },
+          "recording": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreenRecording"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "capture",
+          "control",
+          "microphone",
+          "watching",
+          "stopped",
+          "listening_first",
+          "recording",
+          "running"
+        ],
+        "title": "ScreenView",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "family": "screen",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 13,
+  "operation_order": [
+    "GET /api/screen/state",
+    "POST /api/screen/stop",
+    "POST /api/screen/resume",
+    "GET /api/screen/macros",
+    "POST /api/screen/macros",
+    "DELETE /api/screen/macros/{macro_id}",
+    "POST /api/screen/macros/{macro_id}/run",
+    "POST /api/screen/recording",
+    "DELETE /api/screen/recording",
+    "POST /api/screen/recording/finish",
+    "GET /api/screen/timeline",
+    "POST /api/screen/ask",
+    "POST /api/screen/point-out"
+  ],
+  "path_count": 11,
+  "path_order": [
+    "/api/screen/state",
+    "/api/screen/stop",
+    "/api/screen/resume",
+    "/api/screen/macros",
+    "/api/screen/macros/{macro_id}",
+    "/api/screen/macros/{macro_id}/run",
+    "/api/screen/recording",
+    "/api/screen/recording/finish",
+    "/api/screen/timeline",
+    "/api/screen/ask",
+    "/api/screen/point-out"
+  ],
+  "paths": {
+    "/api/screen/ask": {
+      "post": {
+        "description": "Answer a question about the screen from its text.",
+        "operationId": "api_screen_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer a question about the screen from its text"
+      }
+    },
+    "/api/screen/macros": {
+      "get": {
+        "description": "List the repeatable steps of this person.",
+        "operationId": "api_screen_macros_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenMacroList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List the repeatable steps of this person"
+      },
+      "post": {
+        "description": "Keep repeatable steps under a name.",
+        "operationId": "api_screen_macros_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenMacro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenMacroKept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Keep repeatable steps under a name"
+      }
+    },
+    "/api/screen/macros/{macro_id}": {
+      "delete": {
+        "description": "Delete repeatable steps.",
+        "operationId": "api_screen_macros_macro_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "macro_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete repeatable steps"
+      }
+    },
+    "/api/screen/macros/{macro_id}/run": {
+      "post": {
+        "description": "Run repeatable steps in the window as it is now.",
+        "operationId": "api_screen_macros_macro_id_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "macro_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenMacroRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenMacroReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run repeatable steps in the window as it is now"
+      }
+    },
+    "/api/screen/point-out": {
+      "post": {
+        "description": "Show where texts stand on the screen.",
+        "operationId": "api_screen_point_out_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenPoint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenPointed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Show where texts stand on the screen"
+      }
+    },
+    "/api/screen/recording": {
+      "delete": {
+        "description": "Forget the recording.",
+        "operationId": "api_screen_recording_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget the recording"
+      },
+      "post": {
+        "description": "Begin to note the steps of the assistant.",
+        "operationId": "api_screen_recording_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRecordingName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenRecording"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Begin to note the steps of the assistant"
+      }
+    },
+    "/api/screen/recording/finish": {
+      "post": {
+        "description": "Keep the recording as repeatable steps.",
+        "operationId": "api_screen_recording_finish_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenRecorded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Keep the recording as repeatable steps"
+      }
+    },
+    "/api/screen/resume": {
+      "post": {
+        "description": "Let work on the screen go on after a stop.",
+        "operationId": "api_screen_resume_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Let work on the screen go on after a stop"
+      }
+    },
+    "/api/screen/state": {
+      "get": {
+        "description": "Show what happens on the screen, or wait for a change.",
+        "operationId": "api_screen_state_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wait_ms",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Show what happens on the screen, or wait for a change"
+      }
+    },
+    "/api/screen/stop": {
+      "post": {
+        "description": "Stop every capture and every action on the screen.",
+        "operationId": "api_screen_stop_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop every capture and every action on the screen"
+      }
+    },
+    "/api/screen/timeline": {
+      "get": {
+        "description": "List the texts that were noticed in the last minutes.",
+        "operationId": "api_screen_timeline_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "minutes",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenTimeline"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List the texts that were noticed in the last minutes"
+      }
+    }
+  },
+  "schema_count": 26,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "What the application does on the screen, repeatable steps and questions about it.",
+  "target": "lattice-host",
+  "wp": "16.1.0"
+}

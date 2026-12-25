@@ -118,6 +118,14 @@
       "sha256": "f3daafb576449610f596f5bfee356397ae92d9d6f1c7fc0ac3c08b4432bfecd7"
     },
     {
+      "family": "screen",
+      "file": "screen.json",
+      "operations": 13,
+      "paths": 11,
+      "schemas": 26,
+      "sha256": "63cdd8f7eb563d1ad4837475f84019fc441fa7b939e0e5d7f51002f870c22d3e"
+    },
+    {
       "family": "spatial",
       "file": "spatial.json",
       "operations": 12,
@@ -184,9 +192,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 20,
-    "operations": 647,
-    "paths": 581,
-    "schemas": 376
+    "families": 21,
+    "operations": 660,
+    "paths": 592,
+    "schemas": 402
   }
 }
