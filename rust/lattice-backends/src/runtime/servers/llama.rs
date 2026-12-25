@@ -11,6 +11,7 @@ use tokio::process::Command;
 use super::llama_mmproj::{
     is_projector_failure, MmprojCompatCache, MmprojVerdict, MultimodalStatus,
 };
+use super::slot_files::{server_slots, SlotFiles};
 use super::{Binaries, ServerError, ServerManager};
 use crate::runtime::fit_launch::{
     catalog_recommendations, constrain_to_ram, fit_request, plan_on_device,
@@ -25,7 +26,7 @@ use crate::runtime::llama_server::{
     LOG_CAP_BYTES,
 };
 use crate::runtime::providers::EnvLookup;
-use lattice_base::resource::kv::{EngineIdentity, ServerSlots};
+use lattice_base::resource::kv::ServerSlots;
 use lattice_base::resource::{DraftGain, EcoScheduler};
 use lattice_model_manifest as manifest;
 
@@ -88,11 +89,13 @@ impl PublishedEndpoints {
             .insert(label.to_string(), PublishedEntry { values, slots });
     }
 
-    pub fn withdraw(&self, label: &str) {
+    /// Nobody gets the slots of the server from here any more. They are returned to be saved.
+    pub fn withdraw(&self, label: &str) -> Option<ServerSlots> {
         self.entries
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(label);
+            .remove(label)?
+            .slots
     }
 }
 
@@ -386,25 +389,6 @@ fn speculative_report(plan: &LlamaServerPlan, compiled: &CompiledArgs) -> Value 
     })
 }
 
-/// The slots to hand out, unless the number that the server runs with is its own choice.
-fn server_slots(
-    plan: &LlamaServerPlan,
-    compiled: &CompiledArgs,
-    build: &str,
-) -> Option<ServerSlots> {
-    let count = plan.parallel?;
-    if compiled
-        .dropped
-        .iter()
-        .any(|dropped| dropped.option == "parallel")
-    {
-        return None;
-    }
-    let format = format!("{:?}/{:?}/{build}", plan.cache_type_k, plan.cache_type_v);
-    let engine = EngineIdentity::new(&plan.alias, "gguf", "gguf", &format);
-    Some(ServerSlots::new(engine, usize::try_from(count).ok()?))
-}
-
 fn compile_for(
     plan: &LlamaServerPlan,
     features: &ServerFeatures,
@@ -555,6 +539,8 @@ impl ServerManager {
             env,
             &engine,
         )?;
+        let keeper = self.slot_keeper.get().cloned();
+        plan.slot_folder = keeper.as_ref().map(|keeper| keeper.folder().to_path_buf());
         let mut compiled = compile_for(&plan, &binary.features)?;
         let log = self.engine_log().await?;
         let timeout = ready_timeout(env(READY_TIMEOUT_ENV));
@@ -604,13 +590,21 @@ impl ServerManager {
                     .unwrap_or(MultimodalStatus::Ready);
             }
         }
+        let keeping = keeper.map(|keeper| {
+            let files = SlotFiles {
+                client: self.client.clone(),
+                origin: origin.clone(),
+                key: key.clone(),
+            };
+            (keeper, files)
+        });
         self.published.publish_with_slots(
             LABEL,
             vec![
                 (BASE_URL_ENV.to_string(), format!("{origin}/v1")),
                 (API_KEY_ENV.to_string(), key),
             ],
-            server_slots(&plan, &compiled, &binary.facts.build),
+            server_slots(&plan, &compiled, &binary.facts.build, keeping),
         );
         Ok(json!({
             "engine": binary.provenance,
@@ -708,9 +702,9 @@ mod tests {
             args: Vec::new(),
             dropped: Vec::new(),
         };
-        assert_eq!(server_slots(&plan, &compiled, "b1"), None);
+        assert_eq!(server_slots(&plan, &compiled, "b1", None), None);
         plan.parallel = Some(2);
-        let slots = server_slots(&plan, &compiled, "b1");
+        let slots = server_slots(&plan, &compiled, "b1", None);
         let published = PublishedEndpoints::default();
         let url = "http://127.0.0.1:9/v1";
         let values = vec![(BASE_URL_ENV.to_string(), url.to_string())];
@@ -723,6 +717,6 @@ mod tests {
             option: "parallel".into(),
             reason: "not supported by this build".into(),
         });
-        assert_eq!(server_slots(&plan, &compiled, "b1"), None);
+        assert_eq!(server_slots(&plan, &compiled, "b1", None), None);
     }
 }

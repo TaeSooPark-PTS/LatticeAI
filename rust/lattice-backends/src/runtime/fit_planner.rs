@@ -166,6 +166,7 @@ impl FitPlan {
             speculative,
             lazy_engram_cpu,
             lora: None,
+            slot_folder: None,
         }
     }
 }

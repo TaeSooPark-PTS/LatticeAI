@@ -87,6 +87,25 @@ pub fn retire_withdrawn(conn: &Connection) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// Does what [`retire_withdrawn`] does and returns a position that this reached at least.
+pub fn follow(conn: &Connection) -> Result<Option<GraphEpoch>, CoreError> {
+    let reached = read_epoch(conn)?;
+    retire_withdrawn(conn)?;
+    Ok(reached)
+}
+
+/// Whether nothing was withdrawn after `since` that a prompt kept under the workspace with this
+/// [`epoch::workspace_tag`] could contain.
+pub fn holds(conn: &Connection, since: GraphEpoch, workspace: u64) -> Result<bool, CoreError> {
+    let Some((_, Withdrawn::Scopes(scopes))) = withdrawn_since(conn, Some(since))? else {
+        return Ok(false);
+    };
+    let concerns =
+        |scope: &String| scope == GLOBAL_SCOPE || epoch::workspace_tag(scope) == workspace;
+    let default = workspace == epoch::workspace_tag(DEFAULT_WORKSPACE_ID);
+    Ok(scopes.is_empty() || !(default || scopes.keys().any(concerns)))
+}
+
 /// Prompts of a reader who named no workspace are kept under the default one, although that
 /// reader may see all of them, so a withdrawal anywhere also ends the prompts kept there.
 fn retire(scopes: &BTreeSet<String>) {

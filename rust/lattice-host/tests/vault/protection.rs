@@ -1,19 +1,13 @@
-mod common;
-#[path = "common/home.rs"]
-mod home;
-#[path = "common/product_controls.rs"]
-mod product_controls;
-
+use crate::home::{Home, Running};
+use crate::product_controls::{product, request};
 use axum::http::{Method, StatusCode};
-use home::{Home, Running};
 use lattice_base::store::sealed;
 use lattice_egress::header::{ACCEPT, ORIGIN};
 use lattice_host::gateway::vault::{start, MOUNTED};
 use lattice_vault::files;
-use product_controls::{product, request};
 use serde_json::{json, Value};
 
-const CONTRACT: &str = include_str!("../../fixtures/openapi/vault.json");
+const CONTRACT: &str = include_str!("../../../fixtures/openapi/vault.json");
 const SECRET: &str = "청록색 고래 9417 은 화요일에 이사한다";
 const ANY_USER: &str = "/api/vault/signing/options";
 const ANCHOR: &str = "zanzibarquokka";

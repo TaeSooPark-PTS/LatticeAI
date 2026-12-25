@@ -4,10 +4,12 @@
 //! scope covers was withdrawn. Whether a slot still holds is asked when it is claimed, so a
 //! withdrawal takes effect with the next request without visiting any slot.
 
+pub mod keep;
 pub mod prefix;
 pub mod server;
 pub mod slots;
 
+pub use keep::{SlotKeeper, SlotPort, Transfer};
 pub use prefix::{PrefixTree, BLOCK_TOKENS};
 pub use server::{ServerSlots, SlotLease, SlotUse};
 pub use slots::{Reuse, SlotState, SlotTable};
@@ -29,6 +31,10 @@ impl EngineIdentity {
             hash.update(field.as_bytes());
         }
         Self(hash.finalize().into())
+    }
+
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
     }
 }
 

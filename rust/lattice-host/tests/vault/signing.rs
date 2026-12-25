@@ -1,12 +1,6 @@
-mod common;
-#[path = "common/home.rs"]
-mod home;
-#[path = "../../lattice-auth/tests/common/security_key.rs"]
-mod security_key;
-
+use crate::home::{Home, Running};
+use crate::security_key::{encoded, SecurityKey};
 use axum::http::Method;
-use home::{Home, Running};
-use security_key::{encoded, SecurityKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 

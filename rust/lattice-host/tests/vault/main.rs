@@ -1,0 +1,11 @@
+#[path = "../common/mod.rs"]
+mod common;
+mod home;
+#[cfg(target_os = "linux")]
+mod kept_prompts;
+#[path = "../common/product_controls.rs"]
+mod product_controls;
+mod protection;
+#[path = "../../../lattice-auth/tests/common/security_key.rs"]
+mod security_key;
+mod signing;

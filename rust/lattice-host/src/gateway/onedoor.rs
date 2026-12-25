@@ -17,6 +17,7 @@ use lattice_platform_agent::governance::workflow_designer::{
 use lattice_retrieval::answer_cache::AnswerCache;
 
 use super::agent_catalog::{self, PlatformCatalog};
+use super::kept_prompts::KeptPrompts;
 use lattice_platform::review_queue::GovernanceState;
 use lattice_platform::workspaceos::workspace::{WorkspaceDeps, WorkspaceService, WorkspaceState};
 
@@ -58,6 +59,7 @@ pub struct OneDoorState {
     pub retrieval_models: Arc<RetrievalModels>,
     pub text_models: TextModels,
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
+    pub kept_prompts: KeptPrompts,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
     pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
 }
@@ -205,7 +207,8 @@ impl OneDoorState {
             .reset_interrupted_spatial_exports()
             .map_err(|e| GatewayError::State(e.to_string()))?;
         let answers = open_answers(&store, &data_dir);
-        let kv_data_dir = data_dir.clone();
+        let kept_prompts = KeptPrompts::open(&data_dir, &store);
+        let forgotten = kept_prompts.clone();
         let kept = governance.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
@@ -214,11 +217,7 @@ impl OneDoorState {
             })
             .with_worker(seam.clone())
             .with_workspace_archived_hook(Arc::new(move |workspace_id| {
-                let store = lattice_harness::kv_store::KvSessionStore::new(
-                    &kv_data_dir,
-                    lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
-                );
-                let _ = store.purge_workspace(workspace_id);
+                forgotten.forget_workspace(workspace_id);
                 erase_kept(&kept, Gone::Workspace(workspace_id));
             }));
         let resolver = Arc::new(workspace_state.resolver());
@@ -298,6 +297,7 @@ impl OneDoorState {
             Arc::new(|| None),
             Arc::new(|| false),
         ));
+        kept_prompts.serve(&native_runtime);
         let loop_config = loop_config.with_completion(
             super::agent_inference::RuntimeCompletion::shared(&native_runtime.models),
         );
@@ -330,6 +330,7 @@ impl OneDoorState {
             retrieval_models,
             text_models,
             native_runtime,
+            kept_prompts,
             chat_coverage: Arc::default(),
             workspace_writer: shared_writer,
         })
@@ -341,6 +342,7 @@ impl OneDoorState {
                 .with_completion(super::agent_inference::RuntimeCompletion::shared(
                     &runtime.models,
                 ));
+        self.kept_prompts.serve(&runtime);
         self.native_runtime = runtime;
         self
     }

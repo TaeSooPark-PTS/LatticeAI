@@ -42,10 +42,22 @@ impl Home {
         self.folder.path().join("data")
     }
 
+    pub fn folder(&self) -> &Path {
+        self.folder.path()
+    }
+
+    /// The folder where the program looks for other programs first.
+    pub fn programs(&self) -> PathBuf {
+        self.folder.path().join("bin")
+    }
+
     pub fn launch(&self) -> Running {
         let port = free_port();
         let discovery = self.folder.path().join("home").join("host.json");
         let _ = std::fs::remove_file(&discovery);
+        let mut path = self.programs().into_os_string();
+        path.push(":");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
         let child = Command::new(env!("CARGO_BIN_EXE_lattice-host"))
             .args(["--no-spawn", "--port", &port.to_string()])
             .args(["--worker-port", &self.worker.port().to_string()])
@@ -53,6 +65,7 @@ impl Home {
             .env("LATTICEAI_AGENT_ROOT", self.folder.path().join("agent"))
             .env("LATTICEAI_HOST_DISCOVERY", &discovery)
             .env("HOME", self.folder.path())
+            .env("PATH", path)
             .env_remove("LATTICEAI_LOCAL_TOKEN")
             .stdout(Stdio::null())
             .stderr(Stdio::null())

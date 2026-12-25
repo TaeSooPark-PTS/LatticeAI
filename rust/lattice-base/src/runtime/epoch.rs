@@ -70,7 +70,8 @@ pub fn adopt_lineage(lineage: Option<[u8; 16]>) {
     }
 }
 
-fn workspace_tag(workspace: &str) -> u64 {
+/// The number that stands for `workspace` in keys and file names.
+pub fn workspace_tag(workspace: &str) -> u64 {
     let digest = Sha256::digest(workspace.as_bytes());
     digest[..8]
         .iter()
@@ -143,11 +144,21 @@ impl ScopedKey {
             workspace_epoch,
             epoch: CacheEpoch {
                 policy,
-                lineage: from_hex(parts.next()?)?,
+                lineage: super::from_hex(parts.next()?)?,
             },
-            digest: from_hex(parts.next()?)?,
+            digest: super::from_hex(parts.next()?)?,
         };
         parts.next().is_none().then_some(key)
+    }
+
+    /// The workspace, as [`workspace_tag`] gives it.
+    pub fn workspace(&self) -> u64 {
+        self.workspace
+    }
+
+    /// Who asked for which prompt, without the epochs. The same in every run of the program.
+    pub fn digest(&self) -> &[u8; 32] {
+        &self.digest
     }
 
     /// Whether nothing was withdrawn since the key was written: same policy, same graph, and no
@@ -169,17 +180,6 @@ impl std::fmt::Display for ScopedKey {
             super::hex_lower(&self.digest)
         )
     }
-}
-
-fn from_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    if text.len() != N * 2 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    let mut out = [0; N];
-    for (at, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[at * 2..at * 2 + 2], 16).ok()?;
-    }
-    Some(out)
 }
 
 /// Tests that read or change the process-wide epochs take turns.

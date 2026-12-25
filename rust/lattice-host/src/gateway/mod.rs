@@ -6,6 +6,7 @@ pub mod discovery;
 pub mod harness;
 pub mod host_guard;
 pub mod isolation;
+pub mod kept_prompts;
 pub mod metrics;
 pub mod mounts;
 pub mod observation;
@@ -590,7 +591,8 @@ where
         .product
         .as_ref()
         .and_then(|product| product.answers.clone());
-    let upkeep = upkeep::Upkeep::start(graph, answers);
+    let prompts = state.product.as_ref().map(|it| it.kept_prompts.clone());
+    let upkeep = upkeep::Upkeep::start(graph, answers, prompts);
     let devices = state.product.as_ref().map(|product| {
         lattice_base::resource::tasks::spawn_service(
             "host.devices",

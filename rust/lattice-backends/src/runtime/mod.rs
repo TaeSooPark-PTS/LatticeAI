@@ -372,6 +372,14 @@ impl ModelRuntime {
             .map(|(_, v)| v.clone())
     }
 
+    /// See [`ServerManager::install_slot_keeper`].
+    pub fn install_slot_keeper(
+        &self,
+        keeper: Arc<dyn lattice_base::resource::kv::SlotKeeper>,
+    ) -> bool {
+        self.servers.install_slot_keeper(keeper)
+    }
+
     pub fn install_engine_ledger(&self, ledger: Arc<lattice_base::resource::MemoryLedger>) {
         let _ = self.engine_ledger.set(ledger);
     }

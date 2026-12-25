@@ -2419,6 +2419,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
+ "tracing",
  "whisper-rs",
 ]
 
@@ -2670,6 +2671,7 @@ dependencies = [
  "lattice-base",
  "lattice-control-core",
  "lattice-harness-api",
+ "lattice-sys",
  "lattice-text",
  "lattice-vault",
  "rusqlite",
