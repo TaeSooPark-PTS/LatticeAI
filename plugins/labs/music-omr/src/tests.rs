@@ -1,9 +1,10 @@
 use crate::events::{Clef, Holding, Length, Meter, Stem, QUARTER};
 use crate::net::Net;
 use crate::page::Picture;
+use crate::paper::Paper;
 use crate::piece::{self, Carry, Line};
 use crate::score::{Doubt, Item, Measure, Score, Tone};
-use crate::{xml, Problem};
+use crate::{staves, xml, Problem};
 
 type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -14,6 +15,23 @@ fn page(bytes: &[u8], carry: Carry) -> Fallible<Score> {
     let mut carry = carry;
     let sheet = piece::read(&Net::trained()?, &Picture::open(bytes)?, &mut carry)?;
     Ok(Score::page(&sheet, carry))
+}
+
+#[test]
+fn a_pdf_is_drawn_like_its_picture() -> Fallible {
+    let bytes = include_bytes!("../pack/cases/minuets.pdf");
+    assert!(Paper::is(bytes) && !Paper::is(FIRST));
+    let paper = Paper::open(bytes.to_vec())?;
+    assert_eq!(paper.pages(), 3);
+    let (drawn, picture) = (paper.draw(1)?, Picture::open(FIRST)?);
+    assert_eq!((drawn.wide, drawn.high), (1_291, 344));
+    let dark = |own: &Picture| {
+        own.grey.iter().filter(|shade| **shade < 128).count() as f64 / own.grey.len() as f64
+    };
+    assert!((dark(&drawn) - dark(&picture)).abs() < 0.02);
+    assert!(paper.draw(3).is_err());
+    assert!(Paper::open(b"%PDF-1.7 and nothing else".to_vec()).is_err());
+    Ok(())
 }
 
 /// The notes of a staff, bar by bar: key of the piano and quarters.
@@ -125,9 +143,10 @@ fn a_page_without_staves_says_so() -> Fallible {
     let small = Picture::open(&bytes)?;
     assert_eq!((small.wide, small.high), (400, 300));
     assert!(small.grey.iter().all(|shade| *shade == 255));
-    assert!(
-        matches!(page(&bytes, Carry::default()), Err(error) if error.to_string().contains("staves"))
-    );
+    let empty = Net::trained()
+        .and_then(|net| piece::read(&net, &small, &mut Carry::default()))
+        .map(|sheet| sheet.bars.len());
+    assert!(matches!(empty, Err(Problem::NoMusic(_))));
     let cut = Picture::open(&FIRST[..4000]);
     assert!(matches!(cut, Err(Problem::Unreadable(_))));
     Ok(())
@@ -249,5 +268,21 @@ fn the_file_keeps_groups_ties_and_both_staves_of_a_piano() -> Fallible {
     assert_eq!(count("<accidental>"), 2);
     assert!(text.contains("<measure number=\"0\" implicit=\"yes\">"));
     assert!(text.contains("<divisions>6</divisions>"));
+    Ok(())
+}
+
+#[test]
+fn a_blurred_page_with_grey_lines_keeps_its_staves() -> Fallible {
+    let sharp = Picture::open(FIRST)?;
+    let mut soft = Picture::open(FIRST)?;
+    for y in 2..sharp.high - 2 {
+        for x in 0..sharp.wide {
+            let near = (y - 2..=y + 2).map(|row| u32::from(sharp.grey[row * sharp.wide + x]));
+            soft.grey[y * sharp.wide + x] = (near.sum::<u32>() / 5) as u8;
+        }
+    }
+    let count =
+        |picture: &Picture| -> Fallible<usize> { Ok(staves::find(&picture.level()?.0).len()) };
+    assert_eq!((count(&sharp)?, count(&soft)?), (2, 2));
     Ok(())
 }

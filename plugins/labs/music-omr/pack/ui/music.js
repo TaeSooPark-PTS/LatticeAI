@@ -2,7 +2,7 @@ const words = {
   en: {
     piece: "Music", play: "Play", stop: "Stop", speed: "Speed", before: "Previous page", after: "Next page", heads: "Show the notes that were read",
     hint: "Click a bar to play from there. Compare what you hear and the marked heads with the print. Orange bars need a look.",
-    none: "There is no music yet. Run \"Read a page\" with a picture of printed music first.",
+    none: "There is no music yet. Run \"Read a page\" with a picture or a PDF of printed music first.",
     loading: "Loading", failed: "This did not work. Choose the music again to retry.",
     page: "Page {page} of {pages}", state: "{bars} bars and {notes} notes read", fine: "All times add up.", look: "Bars to look at: {count}",
     bar: "Bar {number}: {reasons}",
@@ -14,7 +14,7 @@ const words = {
   ko: {
     piece: "곡", play: "재생", stop: "멈춤", speed: "빠르기", before: "앞 장", after: "다음 장", heads: "읽은 음표 표시",
     hint: "마디를 누르면 거기서부터 들려줍니다. 들리는 소리와 표시된 음표를 인쇄된 악보와 견주어 보세요. 주황색 마디는 확인이 필요합니다.",
-    none: "아직 곡이 없습니다. 먼저 인쇄된 악보 그림으로 \"악보 한 장 읽기\"를 실행해 주세요.",
+    none: "아직 곡이 없습니다. 먼저 인쇄된 악보의 그림이나 PDF로 \"악보 한 장 읽기\"를 실행해 주세요.",
     loading: "불러오는 중", failed: "불러오지 못했습니다. 곡을 다시 고르면 한 번 더 시도합니다.",
     page: "{pages}장 가운데 {page}장", state: "마디 {bars}개, 음표 {notes}개를 읽음", fine: "박자가 모두 맞습니다.", look: "확인할 마디 {count}개",
     bar: "{number}마디: {reasons}",

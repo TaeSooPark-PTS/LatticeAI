@@ -423,7 +423,7 @@ fn ties(bars: &mut [Bar]) {
                 let end = start + events[event].length.ticks();
                 for note in 0..events[event].notes.len() {
                     let own = events[event].notes[note].clone();
-                    if own.bow[1] > 0.4 {
+                    if own.bow[1] > 0.6 {
                         let near = inner
                             .iter()
                             .position(|(at, pitch, _, _, _)| *at == start && *pitch == own.pitch);
@@ -451,7 +451,7 @@ fn ties(bars: &mut [Bar]) {
                         }
                     }
                     let own = &events[event].notes[note];
-                    if own.bow[0] > 0.4 {
+                    if own.bow[0] > 0.6 {
                         inner.push((end, own.pitch, own.alter, event, note));
                     }
                 }

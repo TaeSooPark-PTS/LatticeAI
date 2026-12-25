@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
+
 use lattice_pack_sdk::{
     export_pack, input, read_all, Bytes, ErrorCode, Host, Outcome, Pack, PackError, PackResult,
     Request, StoreOp,
@@ -10,6 +12,7 @@ use lattice_pack_sdk::{
 use music_omr::events::QUARTER;
 use music_omr::net::Net;
 use music_omr::page::Picture;
+use music_omr::paper::Paper;
 use music_omr::score::{Score, Verdict};
 use music_omr::{piece, xml, Problem};
 use serde::{Deserialize, Serialize};
@@ -36,6 +39,10 @@ struct ReadInput {
     /// The piece that the page belongs to.
     id: Option<String>,
     title: Option<String>,
+    /// The first page of a PDF that is read; 1 when it is left out.
+    first: Option<usize>,
+    /// How many pages of a PDF are read; 1 when it is left out.
+    count: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -183,11 +190,70 @@ fn fresh(host: &dyn Host) -> PackResult<String> {
     Ok(format!("piece-{}", largest + 1_u32))
 }
 
+/// A file that holds pages: a picture is one page, a PDF has many.
+enum Source {
+    Picture(Picture),
+    Paper(Paper),
+}
+
+impl Source {
+    fn open(bytes: Vec<u8>) -> Result<Self, Problem> {
+        if Paper::is(&bytes) {
+            Paper::open(bytes).map(Self::Paper)
+        } else {
+            Picture::open(&bytes).map(Self::Picture)
+        }
+    }
+
+    fn pages(&self) -> usize {
+        match self {
+            Self::Picture(_) => 1,
+            Self::Paper(paper) => paper.pages(),
+        }
+    }
+
+    fn page(&self, page: usize) -> Result<Cow<'_, Picture>, Problem> {
+        match self {
+            Self::Picture(picture) => Ok(Cow::Borrowed(picture)),
+            Self::Paper(paper) => paper.draw(page).map(Cow::Owned),
+        }
+    }
+}
+
+/// Reads a page, keeps it behind the others and adds it to the music. Says no when it holds none.
+fn add(
+    host: &dyn Host,
+    net: &Net,
+    picture: &Picture,
+    (id, kept, score): (&str, &mut Kept, &mut Score),
+) -> PackResult<bool> {
+    let mut carry = score.carry.clone();
+    let sheet = match piece::read(net, picture, &mut carry) {
+        Ok(sheet) if !sheet.bars.is_empty() => sheet,
+        Ok(_) | Err(Problem::NoMusic(_)) => return Ok(false),
+        Err(problem) => return Err(unfit(&problem)),
+    };
+    let page = kept.pages.len();
+    if page >= MOST_PAGES {
+        let error = format!("a piece may have at most {MOST_PAGES} pages");
+        return Err(PackError::invalid(error).at("/id"));
+    }
+    let own = Score::page(&sheet, carry);
+    let small = picture.small(WIDEST).map_err(|problem| unfit(&problem))?;
+    let text = serde_json::to_vec(&own).map_err(|error| broken(&error))?;
+    kept.pages.push(KeptPage {
+        music: put_all(host, |part| part_key(id, page, "music", part), &text)?,
+        picture: put_all(host, |part| part_key(id, page, "picture", part), &small)?,
+    });
+    score.add(own);
+    Ok(true)
+}
+
 fn read(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let wanted: ReadInput = input(request)?;
     let blob = request
         .blob("page")
-        .ok_or_else(|| PackError::invalid("choose a picture of a page"))?;
+        .ok_or_else(|| PackError::invalid("choose a picture of a page or a PDF"))?;
     let earlier = wanted.id.as_deref().map(|id| known(host, id)).transpose()?;
     let stem = blob.name.rsplit_once('.').map_or(&*blob.name, |own| own.0);
     let mut kept = earlier.unwrap_or_else(|| Kept {
@@ -197,33 +263,32 @@ fn read(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     if let Some(title) = wanted.title {
         kept.title = title;
     }
-    if kept.pages.len() >= MOST_PAGES {
-        let error = format!("a piece may have at most {MOST_PAGES} pages");
-        return Err(PackError::invalid(error).at("/id"));
-    }
     let id = match wanted.id {
         Some(id) => id,
         None => fresh(host)?,
     };
     let mut score = whole(host, &id, &kept)?;
-    let picture =
-        Picture::open(&read_all(host, blob, MOST_PICTURE)?).map_err(|problem| unfit(&problem))?;
+    let source =
+        Source::open(read_all(host, blob, MOST_PICTURE)?).map_err(|problem| unfit(&problem))?;
+    let first = wanted.first.unwrap_or(1);
+    if first == 0 || first > source.pages() {
+        let error = format!("the file has {} pages", source.pages());
+        return Err(PackError::invalid(error).at("/first"));
+    }
+    let last = source.pages().min(first - 1 + wanted.count.unwrap_or(1));
     let net = Net::trained().map_err(|problem| unfit(&problem))?;
-    let mut carry = score.carry.clone();
-    let sheet = piece::read(&net, &picture, &mut carry).map_err(|problem| unfit(&problem))?;
-    if sheet.bars.is_empty() {
+    let mut empty = Vec::new();
+    for page in first..=last {
+        let picture = source.page(page - 1).map_err(|problem| unfit(&problem))?;
+        if !add(host, &net, &picture, (&id, &mut kept, &mut score))? {
+            empty.push(page);
+        }
+    }
+    if empty.len() > last - first {
         return Err(PackError::invalid("there are no notes on the page"));
     }
-    let own = Score::page(&sheet, carry);
-    let page = kept.pages.len();
-    let small = picture.small(WIDEST).map_err(|problem| unfit(&problem))?;
-    let text = serde_json::to_vec(&own).map_err(|error| broken(&error))?;
-    kept.pages.push(KeptPage {
-        music: put_all(host, |part| part_key(&id, page, "music", part), &text)?,
-        picture: put_all(host, |part| part_key(&id, page, "picture", part), &small)?,
-    });
-    score.add(own);
-    let told = told(&id, &kept, &score);
+    let mut told = told(&id, &kept, &score);
+    told["file"] = json!({ "pages": source.pages(), "last": last, "empty": empty });
     put(
         host,
         piece_key(&id),

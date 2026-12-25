@@ -11,6 +11,19 @@
     }
   ],
   "expect": {
-    "output": {}
+    "output": {
+      "bars": 4,
+      "doubts": [],
+      "file": {
+        "empty": [],
+        "last": 1,
+        "pages": 1
+      },
+      "id": "piece-1",
+      "notes": 14,
+      "pages": 1,
+      "staves": 2,
+      "title": "Minuet, second page"
+    }
   }
 }

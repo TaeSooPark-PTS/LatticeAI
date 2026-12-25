@@ -13,8 +13,8 @@
     "ko": "인쇄 악보 읽기"
   },
   "description": {
-    "en": "Reads notes, keys, clefs and rhythms from pictures of printed music, marks the bars whose times do not add up, plays the result and writes MusicXML.",
-    "ko": "인쇄된 악보 그림에서 음표, 조표, 음자리표, 리듬을 읽고, 박자가 맞지 않는 마디를 표시하며, 결과를 들려주고 MusicXML로 내보냅니다."
+    "en": "Reads notes, keys, clefs and rhythms from pictures and PDF files of printed music, marks the bars whose times do not add up, plays the result and writes MusicXML.",
+    "ko": "인쇄된 악보의 그림과 PDF에서 음표, 조표, 음자리표, 리듬을 읽고, 박자가 맞지 않는 마디를 표시하며, 결과를 들려주고 MusicXML로 내보냅니다."
   },
   "license": "MIT",
   "labs": true,
@@ -38,8 +38,8 @@
         "ko": "악보 한 장 읽기"
       },
       "description": {
-        "en": "Reads a picture of a page of printed music (PNG or JPEG) and keeps it. With an id the page follows the pages that the piece already has.",
-        "ko": "인쇄된 악보 한 장의 그림(PNG 또는 JPEG)을 읽어 보관합니다. id를 주면 그 곡의 다음 장으로 이어집니다."
+        "en": "Reads a page of printed music from a picture (PNG or JPEG) or a PDF and keeps it. For a PDF, give the first page and how many. With an id the pages follow the ones that the piece already has.",
+        "ko": "인쇄된 악보를 그림(PNG, JPEG)이나 PDF에서 읽어 보관합니다. PDF는 첫 쪽과 쪽수를 정할 수 있고, id를 주면 그 곡의 다음 장으로 이어집니다."
       },
       "input": {
         "type": "object",
@@ -53,6 +53,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "first": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
           }
         },
         "required": [],
@@ -63,7 +73,8 @@
           "slot": "page",
           "media_types": [
             "image/png",
-            "image/jpeg"
+            "image/jpeg",
+            "application/pdf"
           ],
           "required": true
         }
@@ -140,6 +151,32 @@
               ],
               "additionalProperties": false
             }
+          },
+          "file": {
+            "type": "object",
+            "properties": {
+              "pages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "last": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "empty": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "pages",
+              "last",
+              "empty"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -149,7 +186,8 @@
           "staves",
           "bars",
           "notes",
-          "doubts"
+          "doubts",
+          "file"
         ],
         "additionalProperties": false
       }

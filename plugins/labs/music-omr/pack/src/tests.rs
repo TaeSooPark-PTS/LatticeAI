@@ -36,8 +36,10 @@ fn pages_are_read_shown_played_and_written() -> Fallible {
     assert_eq!((&read["bars"], &read["notes"]), (&json!(7), &json!(32)));
     assert_eq!(read["doubts"], json!([]));
     let again = json!({ "id": "piece-1", "title": "Minuet" });
-    let read = run(&host, "read", again)?.output;
+    let mut read = run(&host, "read", again)?.output;
     assert_eq!((&read["pages"], &read["bars"]), (&json!(2), &json!(14)));
+    let file = read.as_object_mut().and_then(|own| own.remove("file"));
+    assert_eq!(file, Some(json!({ "pages": 1, "last": 1, "empty": [] })));
     let other = run(&host, "read", json!({}))?.output;
     assert_eq!(other["id"], "piece-2");
 
@@ -67,6 +69,23 @@ fn pages_are_read_shown_played_and_written() -> Fallible {
     };
     let text = std::str::from_utf8(&bytes.0)?;
     assert_eq!(text.matches("<measure ").count(), 14);
+    Ok(())
+}
+
+#[test]
+fn the_pages_of_a_pdf_follow_each_other() -> Fallible {
+    let paper = include_bytes!("../cases/minuets.pdf");
+    let host =
+        MemoryHost::for_pack::<MusicOmr>()?.file("page", "two.pdf", "application/pdf", paper);
+    let read = run(&host, "read", json!({ "count": 3 }))?.output;
+    assert_eq!(read["file"], json!({ "pages": 3, "last": 3, "empty": [1] }));
+    assert_eq!((&read["pages"], &read["bars"]), (&json!(2), &json!(11)));
+    assert_eq!(read["doubts"][0]["reasons"], json!(["short"]));
+    assert_eq!(read["doubts"].as_array().map(Vec::len), Some(1));
+    let cover = run(&host, "read", json!({})).map_err(|error| error.code);
+    assert_eq!(cover.err(), Some(ErrorCode::InvalidInput));
+    let beyond = run(&host, "read", json!({ "first": 4 })).map_err(|error| error.field);
+    assert_eq!(beyond.err(), Some(Some("/first".to_owned())));
     Ok(())
 }
 

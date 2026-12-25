@@ -3,6 +3,7 @@
 pub mod events;
 pub mod net;
 pub mod page;
+pub mod paper;
 pub mod piece;
 pub mod score;
 pub mod signs;

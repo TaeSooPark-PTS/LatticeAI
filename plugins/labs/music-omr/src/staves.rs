@@ -193,7 +193,7 @@ pub fn find(page: &Page) -> Vec<Staff> {
         let sums: Vec<f32> = (0..page.high as i32).map(|y| looks.sum(y)).collect();
         for (y, sum) in sums.iter().enumerate() {
             let near = &sums[y.saturating_sub(4)..(y + 5).min(sums.len())];
-            if *sum > 1.6 && near.iter().all(|other| other <= sum) {
+            if *sum > 0.5 && near.iter().all(|other| other <= sum) {
                 found.push((*sum, y as i32, size));
             }
         }
@@ -224,18 +224,17 @@ fn measure(page: &Page, looks: &Looks, y: i32, size: f32) -> Option<Staff> {
         line,
     };
     let step = 4;
+    let ink = |x: usize, index: usize| -> f32 {
+        let y = staff.top(x as f32) + index as f32 * staff.space();
+        [-1.5, -0.5, 0.0, 0.5, 1.5]
+            .map(|by| page.at(x as f32, y + by))
+            .into_iter()
+            .fold(0.0, f32::max)
+    };
+    let least = 0.5 * usual(&staff.line, looks, page, ink);
+    let least = least.clamp(0.1, 0.25);
     let lines = |x: usize| -> bool {
-        let seen = (0..5)
-            .filter(|index| {
-                let y = staff.top(x as f32) + *index as f32 * staff.space();
-                let ink = |by: f32| page.at(x as f32, y + by);
-                let line = [-1.5, -0.5, 0.0, 0.5, 1.5]
-                    .map(ink)
-                    .into_iter()
-                    .fold(0.0, f32::max);
-                line > 0.25
-            })
-            .count();
+        let seen = (0..5).filter(|index| ink(x, *index) > least).count();
         let between = (0..4)
             .filter(|index| {
                 let y = staff.top(x as f32) + (*index as f32 + 0.5) * staff.space();
@@ -267,6 +266,25 @@ fn measure(page: &Page, looks: &Looks, y: i32, size: f32) -> Option<Staff> {
     staff.right = (to * step + step) as f32;
     steady(&mut staff);
     Some(staff)
+}
+
+/// How dark the lines of a staff are where it is seen best: a blurred or pale page has grey ones.
+fn usual(line: &[f32], looks: &Looks, page: &Page, ink: impl Fn(usize, usize) -> f32) -> f32 {
+    let mut strips: Vec<(f32, usize)> = line
+        .iter()
+        .enumerate()
+        .map(|(strip, y)| (looks.get(strip, y.round() as i32), strip))
+        .collect();
+    strips.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut inks: Vec<f32> = strips
+        .iter()
+        .take(strips.len().div_ceil(6))
+        .flat_map(|(_, strip)| (strip * STRIP..(strip + 1) * STRIP).step_by(4))
+        .filter(|x| *x < page.wide)
+        .flat_map(|x| [0, 1, 2, 3, 4].map(|index| ink(x, index)))
+        .collect();
+    inks.sort_by(f32::total_cmp);
+    inks.get(inks.len() / 2).copied().unwrap_or(1.0)
 }
 
 /// Straightens the line beyond both ends, where there is nothing to follow, and smooths it.

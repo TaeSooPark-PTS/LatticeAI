@@ -79,6 +79,20 @@ fn grey(pixel: &[u8]) -> u8 {
 }
 
 impl Picture {
+    /// Takes a picture whose pixels hold `samples` bytes each.
+    pub fn shades(wide: usize, high: usize, bytes: &[u8], samples: usize) -> Result<Self, Problem> {
+        size(wide, high)?;
+        let shades: Vec<u8> = bytes.chunks_exact(samples.max(1)).map(grey).collect();
+        if shades.len() != wide * high {
+            return Err(Problem::Unreadable("the picture ends too early".into()));
+        }
+        Ok(Self {
+            wide,
+            high,
+            grey: shades,
+        })
+    }
+
     /// Opens a PNG or a JPEG picture.
     pub fn open(bytes: &[u8]) -> Result<Self, Problem> {
         if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
@@ -86,7 +100,9 @@ impl Picture {
         } else if bytes.starts_with(&[0xff, 0xd8]) {
             Self::jpeg(bytes)
         } else {
-            Err(Problem::Unreadable("give a PNG or a JPEG picture".into()))
+            Err(Problem::Unreadable(
+                "give a PNG or JPEG picture, or a PDF".into(),
+            ))
         }
     }
 
@@ -247,9 +263,18 @@ impl Picture {
         page
     }
 
-    /// The most common distance between two thin dark lines, in pixels.
+    /// The most common distance between two thin lines, in pixels. On a blurred page the lines are
+    /// only grey.
     fn period(&self) -> Option<f32> {
-        let (columns, paper, black) = self.paper();
+        let shades = self.paper();
+        [0.45, 0.2]
+            .into_iter()
+            .find_map(|ink| self.period_of(&shades, ink))
+    }
+
+    /// The same for lines with at least this part of the darkest ink.
+    fn period_of(&self, shades: &(usize, Vec<f32>, f32), ink: f32) -> Option<f32> {
+        let (columns, paper, black) = shades;
         let cell = (self.wide.max(self.high) / 40).max(16);
         let longest = (self.high / 8).clamp(12, 400);
         let mut votes = vec![0_u32; longest];
@@ -258,7 +283,7 @@ impl Picture {
             let (mut dark, mut light, mut inside) = (0_usize, 0_usize, false);
             for y in 0..self.high {
                 let white = paper[(y / cell) * columns + x / cell];
-                let limit = (white * 0.55 + black * 0.45).min(white - 25.0);
+                let limit = (white * (1.0 - ink) + black * ink).min(white - 25.0);
                 let now = f32::from(self.grey[y * self.wide + x]) < limit;
                 if now && !inside {
                     let sum = dark + light;
