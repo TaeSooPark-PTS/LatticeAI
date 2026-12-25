@@ -33,7 +33,7 @@ def send(c, a):
 
 
 def read():
-    l = 0
+    size = 0
     while True:
         x = p.stdout.readline()
         if not x:
@@ -41,8 +41,8 @@ def read():
         x = x.strip()
         if not x:
             break
-        l = int(x.split(b":")[1])
-    return json.loads(p.stdout.read(l))
+        size = int(x.split(b":")[1])
+    return json.loads(p.stdout.read(size))
 
 
 def ans(s):

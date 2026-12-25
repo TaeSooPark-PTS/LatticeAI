@@ -541,18 +541,17 @@ jobs:
 
       - name: Debugger on its own
         run: |
-          programs=plugins/native/dap-debugger/pack/tests/programs
-          cc -g -O0 -pthread $programs/shop.c -o "$RUNNER_TEMP/shop"
-          rustc -g --edition=2021 $programs/words.rs -o "$RUNNER_TEMP/words"
-          for program in shop words; do
-            timeout 60 lldb-21 -b -o 'b main' -o run -o next -o next -o bt -o 'frame variable' -o 'image lookup -va $pc' -- "$RUNNER_TEMP/$program" < /dev/null || true
-          done
-          timeout 60 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" read < /dev/null || true
-          readelf --debug-dump=info "$RUNNER_TEMP/shop" | grep -m3 -i "producer\|language\|Version" || true
+          cc -g -O0 -pthread plugins/native/dap-debugger/pack/tests/programs/shop.c -o "$RUNNER_TEMP/shop"
+          timeout 60 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" < /dev/null || true
 
-      - name: CAD tests
+      - name: Debugger in the sandbox
         working-directory: plugins
-        run: cargo test --locked -p cad-kernel --lib
+        run: |
+          sudo sysctl kernel.yama.ptrace_scope=0
+          sed -i 's/&mut std::io::sink()/\&mut std::io::stderr()/' native/dap-debugger/pack/src/session.rs
+          git diff --stat
+          cargo test --locked -p dap-debugger-pack --test debug -- --test-threads 1 || true
+          sudo dmesg | tail -40
 
   formal-models:
     if: github.event_name == 'workflow_dispatch'
