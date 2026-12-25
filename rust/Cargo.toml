@@ -65,7 +65,7 @@ serde_json = "1"
 # Storage / retrieval. FTS5 must be verifiably available — lattice-graph-store
 # carries a unit test that creates a trigram fts5 table and fails loudly if
 # the bundled build lacks the module.
-rusqlite = { version = "0.43", features = ["bundled", "backup", "blob"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup", "blob", "serialize"] }
 # Host / gateway.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "signal", "io-util", "sync"] }
 axum = "0.8"

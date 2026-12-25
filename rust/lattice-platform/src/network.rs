@@ -253,7 +253,7 @@ impl PeerRegistry {
     }
 
     fn load(&self) -> Vec<OrderedMap> {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        let Ok(text) = lattice_vault::files::read_to_string(&self.path) else {
             return Vec::new();
         };
         serde_json::from_str::<Vec<OrderedMap>>(&text).unwrap_or_default()

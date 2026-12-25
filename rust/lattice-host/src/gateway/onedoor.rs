@@ -49,6 +49,7 @@ pub struct OneDoorState {
     pub workflow_designer: WorkflowDesignerState,
     pub devices: Arc<super::devices::Devices>,
     pub observation: Arc<super::observation::Observation>,
+    pub signing: Arc<super::vault::signing::Signing>,
     pub hooks: HooksStore,
     pub loop_config: LoopConfig,
     pub agent_changes: ActionRecoveryLedger,
@@ -86,6 +87,12 @@ fn open_answers(store: &Arc<Store>, data_dir: &Path) -> Option<Arc<AnswerCache>>
     }
 }
 
+/// Has to come before anything reads the data folder, its settings included.
+fn open_data_folder(config: &RuntimeConfig) -> Result<(), GatewayError> {
+    super::vault::start::prepare(config.data_dir())
+        .map_err(|error| GatewayError::State(error.to_string()))
+}
+
 impl OneDoorState {
     pub fn open(
         worker_origin: &str,
@@ -94,20 +101,15 @@ impl OneDoorState {
         loop_config: LoopConfig,
         bind: Option<std::net::IpAddr>,
     ) -> Result<Self, GatewayError> {
+        let config = RuntimeConfig::from_env().with_worker_origin(worker_origin);
+        open_data_folder(&config)?;
         let mut auth = AuthConfig::from_env()
             .with_stored_sso()
             .with_local_token_default(lattice_auth::LocalTokenPolicy::Required);
         if let Some(bind) = bind {
             auth = auth.with_bind(bind);
         }
-        Self::open_with_auth(
-            RuntimeConfig::from_env().with_worker_origin(worker_origin),
-            worker_origin,
-            client,
-            agent_root,
-            loop_config,
-            auth,
-        )
+        Self::open_with_auth(config, worker_origin, client, agent_root, loop_config, auth)
     }
 
     pub fn open_with_config(
@@ -117,6 +119,7 @@ impl OneDoorState {
         agent_root: &Path,
         loop_config: LoopConfig,
     ) -> Result<Self, GatewayError> {
+        open_data_folder(&config)?;
         Self::open_with_auth(
             config,
             worker_origin,
@@ -135,6 +138,7 @@ impl OneDoorState {
         loop_config: LoopConfig,
         auth_config: AuthConfig,
     ) -> Result<Self, GatewayError> {
+        open_data_folder(&config)?;
         let data_dir = config.data_dir().to_path_buf();
         let store = Arc::new(
             config
@@ -309,6 +313,7 @@ impl OneDoorState {
             auth,
             seam,
             client,
+            signing: Arc::new(super::vault::signing::Signing::new(&data_dir)),
             data_dir,
             workspace,
             workspace_state,

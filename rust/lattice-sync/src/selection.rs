@@ -67,10 +67,10 @@ impl FileCache {
             .ok_or(Error::Denied)
     }
 
-    /// The path of a file that is here and whole.
+    /// The path of a file that is here and whole. Read it with `lattice_vault::files::read`.
     pub fn find(&self, file: Id) -> Option<PathBuf> {
         let path = self.place(file);
-        let data = std::fs::read(&path).ok()?;
+        let data = lattice_vault::files::read(&path).ok()?;
         (digest(&data) == file).then_some(path)
     }
 
@@ -98,8 +98,9 @@ impl FileCache {
 }
 
 fn write_whole(folder: &Path, path: &Path, data: &[u8]) -> Result<()> {
+    let stored = lattice_vault::files::to_store(path, data).map_err(|_| Error::Storage)?;
     let mut file = tempfile::NamedTempFile::new_in(folder).map_err(|_| Error::Storage)?;
-    file.write_all(data)
+    file.write_all(&stored)
         .and_then(|()| file.as_file().sync_all())
         .map_err(|_| Error::Storage)?;
     file.persist(path).map(|_| ()).map_err(|_| Error::Storage)

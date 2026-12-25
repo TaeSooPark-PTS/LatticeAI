@@ -337,9 +337,18 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
     }
 }
 
+/// Most commands ask the running host. The ones that read the store themselves need its keys.
+fn unlock_data_folder() {
+    let config = lattice_base::store::RuntimeConfig::from_env();
+    if let Err(error) = lattice_host::gateway::vault::start::unlock(config.data_dir()) {
+        eprintln!("lattice-host: {}", clean(&error.to_string()));
+    }
+}
+
 async fn dispatch(command: &str, args: Result<Args>) -> Result {
     let args = args?;
     let gateway = Gateway::new(&args)?;
+    unlock_data_folder();
     match command {
         "search" => search::run(&gateway, &args).await,
         "chat" => chat::run(&gateway, &args).await,

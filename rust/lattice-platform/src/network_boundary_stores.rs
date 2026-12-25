@@ -92,7 +92,7 @@ impl BoundaryStore {
     }
 
     fn read(&self) -> Value {
-        std::fs::read_to_string(&self.path)
+        lattice_vault::files::read_to_string(&self.path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_else(|| json!({"default":"local_only","users":{},"workspaces":{}}))
@@ -201,7 +201,7 @@ impl PolicyStore {
     }
 
     fn read(&self) -> Value {
-        std::fs::read_to_string(&self.path)
+        lattice_vault::files::read_to_string(&self.path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_else(|| {

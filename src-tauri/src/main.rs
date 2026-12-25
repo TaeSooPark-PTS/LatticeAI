@@ -54,6 +54,12 @@ fn boot(app: &tauri::App) {
 
     let shell = Arc::clone(&app.state::<Arc<DesktopBackend>>());
     let handle = app.handle().clone();
+    let (door, door_window) = (Arc::downgrade(&shell), window.clone());
+    shell.when_waiting(move || {
+        if let Some(shell) = door.upgrade() {
+            deeplink::navigate(&door_window, &shell, None);
+        }
+    });
     tauri::async_runtime::spawn(async move {
         if shell.prepare_gateway().await {
             deeplink::ready(&handle, window);

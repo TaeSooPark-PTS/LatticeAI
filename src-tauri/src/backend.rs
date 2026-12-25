@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lattice_host::gateway::discovery::{self, Publication};
+use lattice_host::gateway::vault::gate;
 use lattice_host::gateway::{bind_loopback, mounts, serve_gateway, GatewayState};
 use lattice_host::supervisor::{
     proxy_client, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig, SystemProbe,
@@ -55,7 +56,11 @@ pub struct DesktopBackend {
     gateway_error: Mutex<Option<String>>,
     access_token: Mutex<Option<String>>,
     discovery: Option<std::path::PathBuf>,
+    on_wait: Mutex<Option<WaitHook>>,
+    leaving: tokio::sync::watch::Sender<bool>,
 }
+
+type WaitHook = Box<dyn FnOnce() + Send>;
 
 fn discovery_file(probe: &dyn HostProbe) -> Option<std::path::PathBuf> {
     if let Some(explicit) = probe
@@ -274,6 +279,8 @@ impl DesktopBackend {
             gateway_error: Mutex::new(None),
             access_token: Mutex::new(None),
             discovery: discovery_file(&*probe),
+            on_wait: Mutex::new(None),
+            leaving: tokio::sync::watch::Sender::new(false),
         })
     }
 
@@ -335,6 +342,37 @@ impl DesktopBackend {
         self.status().await
     }
 
+    /// Runs `hook` once when the data folder needs a person before the app can start.
+    pub fn when_waiting(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.on_wait.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(hook));
+    }
+
+    /// Waits at the door of an encrypted data folder. Returns nothing when the app is closing.
+    async fn open_data_folder(
+        &self,
+        listener: tokio::net::TcpListener,
+    ) -> Result<Option<tokio::net::TcpListener>, String> {
+        let hook = self.on_wait.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let mut leaving = self.leaving.subscribe();
+        let (listener, passed) = gate::pass_from_env(
+            listener,
+            std::net::Ipv4Addr::LOCALHOST.into(),
+            || {
+                if let Some(hook) = hook {
+                    hook();
+                }
+            },
+            async move {
+                if leaving.wait_for(|leaving| *leaving).await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        Ok((passed == gate::Passed::Open).then_some(listener))
+    }
+
     pub async fn prepare_gateway(&self) -> bool {
         self.start_gateway().await;
         if let Some(reason) = self.gateway_error() {
@@ -389,6 +427,20 @@ impl DesktopBackend {
                     ),
                 };
                 tracing::warn!("{message}");
+                *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
+                return;
+            }
+        };
+
+        let listener = match self.open_data_folder(listener).await {
+            Ok(Some(listener)) => listener,
+            Ok(None) => {
+                *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some("the app closed before the data folder was opened".into());
+                return;
+            }
+            Err(message) => {
+                tracing::error!("{message}");
                 *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
                 return;
             }
@@ -569,7 +621,9 @@ impl DesktopBackend {
     }
 
     pub async fn stop_gateway(&self) {
+        self.leaving.send_replace(true);
         let _lifecycle = self.gateway_lifecycle.lock().await;
+        self.leaving.send_replace(false);
         let running = {
             let mut guard = self.gateway.lock().unwrap_or_else(|e| e.into_inner());
             guard.take()

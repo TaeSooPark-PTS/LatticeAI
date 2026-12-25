@@ -21,6 +21,7 @@ pub mod sinks;
 mod spatial;
 pub mod speech;
 mod upkeep;
+pub mod vault;
 
 use crate::worker_gateway::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
@@ -490,6 +491,10 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
             .layer(axum::middleware::from_fn_with_state(
                 bind,
                 agent_bind::bind_agent_run,
+            ))
+            .layer(axum::middleware::from_fn_with_state(
+                Arc::clone(&product.signing),
+                vault::signing::require,
             ))
             .layer(axum::middleware::from_fn_with_state(
                 Arc::clone(&product.auth),

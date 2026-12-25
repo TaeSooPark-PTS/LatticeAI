@@ -20,6 +20,7 @@ axum = { workspace = true, features = ["ws"] }
 lattice-knowledge = { workspace = true }
 lattice-auth.workspace = true
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-harness-api = { workspace = true }

@@ -493,6 +493,50 @@ pub fn copy_database(source: &Path, destination: &Path, form: &Form<'_>) -> Resu
     copied
 }
 
+/// The content of a database that nobody has open, as a plain database image in memory.
+///
+/// Archives carry this form, because a file that only this device can open could not be restored
+/// anywhere else.
+pub fn image(path: &Path) -> Result<Zeroizing<Vec<u8>>, CoreError> {
+    if header_of_file(path)? == Header::Plain {
+        return std::fs::read(path)
+            .map(Zeroizing::new)
+            .map_err(|error| io_error("read", path, &error));
+    }
+    let mut conn = super::open_read_only(path)?;
+    let image = conn.serialize("main")?;
+    Ok(Zeroizing::new(image.to_vec()))
+}
+
+/// Writes a plain database image to a new file, encrypted where the folder is protected.
+pub fn place_image(image: &[u8], destination: &Path) -> Result<(), CoreError> {
+    let vault = match registry::protection_of(destination) {
+        Protection::Open(vault) if vault.intent() != Intent::Remove => vault,
+        Protection::Locked(root) => return Err(locked(&root)),
+        _ => {
+            return std::fs::write(destination, image)
+                .map_err(|error| io_error("write", destination, &error))
+        }
+    };
+    if !image.starts_with(MAGIC) {
+        return Err(CoreError::Runtime("this is not a database".into()));
+    }
+    let mut image = Zeroizing::new(image.to_vec());
+    // WHY: an image in memory has no log beside it, and SQLite refuses one that names a log.
+    if let Some(versions) = image.get_mut(18..20) {
+        versions.fill(1);
+    }
+    let mut conn = Connection::open_in_memory()?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF")?;
+    let size = image.len();
+    conn.deserialize_read_exact("main", image.as_slice(), size, false)?;
+    let placed = export(&conn, destination, &Form::Sealed(&vault));
+    if placed.is_err() {
+        let _ = remove_database(destination);
+    }
+    placed
+}
+
 /// Overwrites and removes a file that had readable content.
 ///
 /// Solid-state drives and copy-on-write file systems may keep the old blocks for a while, which no
@@ -639,19 +683,21 @@ pub fn databases(root: &Path) -> Result<Vec<PathBuf>, CoreError> {
 pub struct Converted {
     pub changed: usize,
     pub unchanged: usize,
+    /// The databases that keep their old form, each with the reason.
+    pub failed: Vec<(PathBuf, String)>,
 }
 
 /// Moves every database of an opened data folder to the form that its key file asks for.
 ///
 /// Run it before any store of the folder is open. It can stop at any point and be run again: each
-/// file's first bytes say whether it is done.
+/// file's first bytes say whether it is done. One damaged database does not hold up the others.
 pub fn convert_all(vault: &Vault) -> Result<Converted, CoreError> {
     let mut report = Converted::default();
     for path in databases(vault.root())? {
-        if convert(&path, vault)? {
-            report.changed += 1;
-        } else {
-            report.unchanged += 1;
+        match convert(&path, vault) {
+            Ok(true) => report.changed += 1,
+            Ok(false) => report.unchanged += 1,
+            Err(error) => report.failed.push((path, error.to_string())),
         }
     }
     Ok(report)

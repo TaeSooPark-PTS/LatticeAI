@@ -14,7 +14,7 @@ pub struct DeviceIdentity {
 impl DeviceIdentity {
     pub fn load_or_create(key_file: &Path) -> Self {
         let raw = if key_file.exists() {
-            std::fs::read_to_string(key_file)
+            lattice_vault::files::read_to_string(key_file)
                 .ok()
                 .and_then(|text| decode_b64(text.trim()))
                 .filter(|bytes| bytes.len() == 32)
@@ -33,7 +33,7 @@ impl DeviceIdentity {
                 if let Some(parent) = key_file.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
-                let _ = std::fs::write(key_file, encode_b64(&arr));
+                let _ = lattice_vault::files::write(key_file, encode_b64(&arr));
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;

@@ -281,7 +281,7 @@ fn store_migrated_key(data_dir: &Path, reference: &Value, key: &str) -> bool {
 
 fn persist_user_api_key(data_dir: &Path, email: &str, provider: &str, key: &str) {
     let path = data_dir.join("users.json");
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = lattice_vault::files::read_to_string(&path) else {
         return;
     };
     let Ok(mut users) = serde_json::from_str::<OrderedMap>(&text) else {

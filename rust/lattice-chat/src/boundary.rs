@@ -116,7 +116,7 @@ pub fn blocked_reason_for_policy(node: &Value, policy: &HybridPolicy) -> Option<
 }
 
 fn read_store(path: &Path) -> Map<String, Value> {
-    let mut data = std::fs::read_to_string(path)
+    let mut data = lattice_vault::files::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.as_object().cloned())

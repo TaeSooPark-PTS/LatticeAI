@@ -33,6 +33,7 @@ pub mod state;
 pub mod step_proof;
 pub mod trust;
 pub mod users;
+pub mod webauthn;
 
 pub use audit_chain::{AuditChainBreak, AuditChainReport};
 pub use audit_sink::{

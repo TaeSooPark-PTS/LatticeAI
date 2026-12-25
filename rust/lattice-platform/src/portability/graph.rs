@@ -1,4 +1,3 @@
-use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -12,9 +11,9 @@ use lattice_graph_store::graph_write::chunk_parents::export_chunk_parents;
 use lattice_knowledge::archive_limits::{
     check_size, copy_bounded, ArchiveBudget, MAX_ENTRY_BYTES, MAX_METADATA_BYTES,
 };
+use lattice_vault::files;
 use rusqlite::Connection;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use lattice_auth::http_reply;
 use lattice_auth::http_reply::{detail, json_ok, parse_json_object};
@@ -22,7 +21,7 @@ use lattice_auth::http_reply::{detail, json_ok, parse_json_object};
 use super::archive::ArchiveMode;
 use super::archive_restore::PreparedRestore;
 use super::bounded_io::{archive_job, destination, open_archive, read_entry, unique_stamp};
-use super::crypto::{validate_archive_entry_name, validate_zip_entries};
+use super::crypto::{sha256_hex, validate_archive_entry_name, validate_zip_entries};
 use super::status::{graph_refusal, schema_versions};
 use super::*;
 
@@ -322,16 +321,18 @@ pub(super) fn write_backup_snapshot(
         .parent()
         .ok_or("Missing backup destination directory.")?;
     let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
-    let mut zip = zip::ZipWriter::new(file.as_file_mut());
+    let stored = files::Writer::new(&dest, file.as_file_mut()).map_err(|err| err.to_string())?;
+    let mut zip = zip::ZipWriter::new_stream(stored);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
+    let mut db_sha = String::new();
     let mut budget = if prefix == "kg-pre-restore" {
         ArchiveBudget::with_limits(65_536, 2 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024)
     } else {
         ArchiveBudget::default()
     };
     if let Some(snapshot) = snapshot {
-        add_file_to_zip(
+        db_sha = add_database_to_zip(
             &mut zip,
             options,
             snapshot,
@@ -356,10 +357,7 @@ pub(super) fn write_backup_snapshot(
     manifest.insert("format", json!("latticeai.kg.backup"));
     manifest.insert("format_version", json!(FORMAT_VERSION));
     manifest.insert("created_at", json!(http_reply::now_iso_utc()));
-    manifest.insert(
-        "db_sha256",
-        json!(snapshot.map(sha256_file).transpose()?.unwrap_or_default()),
-    );
+    manifest.insert("db_sha256", json!(db_sha));
     manifest.insert("has_blobs", json!(has_blobs));
     manifest.insert("blob_count", json!(blob_count));
     manifest.insert("snapshot", json!(SNAPSHOT_KIND));
@@ -374,7 +372,8 @@ pub(super) fn write_backup_snapshot(
         .map_err(|err| err.to_string())?;
     zip.write_all(manifest_text.as_bytes())
         .map_err(|e| e.to_string())?;
-    zip.finish().map_err(|e| e.to_string())?;
+    let stored = zip.finish().map_err(|e| e.to_string())?.into_inner();
+    stored.finish().map_err(|err| err.to_string())?;
     file.as_file().sync_all().map_err(|err| err.to_string())?;
     file.persist_noclobber(&dest)
         .map_err(|err| err.to_string())?;
@@ -440,9 +439,9 @@ pub(super) fn add_file_to_zip<W: Write + std::io::Seek>(
     if !metadata.is_file() {
         return Err("Archive entries must be regular files.".into());
     }
-    let size = metadata.len();
+    let file = files::open(path).map_err(|err| err.to_string())?;
+    let size = file.size().map_err(|err| err.to_string())?;
     budget.add_entry(size).map_err(|err| err.to_string())?;
-    let file = File::open(path).map_err(|err| err.to_string())?;
     zip.start_file(name, options)
         .map_err(|err| err.to_string())?;
     if copy_bounded(file, zip, size).map_err(|err| err.to_string())? != size {
@@ -451,31 +450,36 @@ pub(super) fn add_file_to_zip<W: Write + std::io::Seek>(
     Ok(())
 }
 
-pub(super) fn sha256_file(path: &Path) -> Result<String, String> {
-    let mut digest = Sha256::new();
-    let file = File::open(path).map_err(|err| err.to_string())?;
-    let size = file.metadata().map_err(|err| err.to_string())?.len();
-    check_size(size, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
-    let mut reader = file.take(size);
-    let mut buf = vec![0u8; 32 * 1024];
-    let mut remaining = size;
-    while remaining != 0 {
-        let n = reader.read(&mut buf).map_err(|err| err.to_string())?;
-        if n == 0 {
-            return Err("Archive source file changed during hashing.".into());
-        }
-        remaining -= n as u64;
-        digest.update(&buf[..n]);
-    }
-    if reader
-        .into_inner()
-        .read(&mut [0])
-        .map_err(|err| err.to_string())?
-        != 0
-    {
-        return Err("Archive source file changed during hashing.".into());
-    }
-    Ok(lattice_base::runtime::hex_lower(&digest.finalize()))
+/// Adds a database in the form that any computer can open, and returns its digest.
+pub(super) fn add_database_to_zip<W: Write + std::io::Seek>(
+    zip: &mut zip::ZipWriter<W>,
+    options: zip::write::SimpleFileOptions,
+    path: &Path,
+    name: &str,
+    budget: &mut ArchiveBudget,
+) -> Result<String, String> {
+    validate_archive_entry_name(name)?;
+    let image = lattice_base::store::sealed::image(path).map_err(|err| err.to_string())?;
+    check_size(image.len() as u64, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
+    budget
+        .add_entry(image.len() as u64)
+        .map_err(|err| err.to_string())?;
+    zip.start_file(name, options)
+        .and_then(|()| zip.write_all(&image).map_err(Into::into))
+        .map_err(|err| err.to_string())?;
+    Ok(sha256_hex(&image))
+}
+
+/// Puts a database from an archive at `path`, encrypted where the data folder is protected.
+/// Returns the digest of what the archive held.
+pub(super) fn place_database<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    name: &str,
+    path: &Path,
+) -> Result<String, String> {
+    let image = read_entry(archive, name, MAX_ENTRY_BYTES)?;
+    lattice_base::store::sealed::place_image(&image, path).map_err(|err| err.to_string())?;
+    Ok(sha256_hex(&image))
 }
 
 pub(crate) async fn restore_graph(
@@ -559,7 +563,7 @@ fn restore_backup_zip(
     Ok(map)
 }
 
-fn read_archive_manifest(archive: &mut zip::ZipArchive<File>) -> Result<Value, String> {
+fn read_archive_manifest(archive: &mut zip::ZipArchive<files::Reader>) -> Result<Value, String> {
     if !archive
         .file_names()
         .any(|name| name.is_ok_and(|name| name == "manifest.json"))

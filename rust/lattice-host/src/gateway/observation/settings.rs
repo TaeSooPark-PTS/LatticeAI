@@ -42,7 +42,7 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load(data_dir: &Path) -> Self {
-        let Ok(bytes) = std::fs::read(data_dir.join(OBSERVATION_SETTINGS)) else {
+        let Ok(bytes) = lattice_vault::files::read(data_dir.join(OBSERVATION_SETTINGS)) else {
             return Self::default();
         };
         serde_json::from_slice::<Self>(&bytes)

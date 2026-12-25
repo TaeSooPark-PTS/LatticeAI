@@ -123,7 +123,7 @@ impl Access {
         let parent = path.parent().ok_or(INTERNAL)?;
         fs::create_dir_all(parent)?;
         let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-        temp.write_all(bytes)?;
+        temp.write_all(&lattice_vault::files::to_store(&path, bytes)?)?;
         temp.persist_noclobber(&path).map_err(|_| INTERNAL)?;
         let result = self.transition(
             id,
@@ -347,14 +347,15 @@ pub(super) async fn download(a: Access, Path(id): Path<String>) -> Api<Response>
     }
     let format = job["format"].as_str().ok_or(INTERNAL)?;
     let path = a.location(&id, format)?;
-    if !path
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_file() && m.len() <= LIMIT && job["bytes"] == m.len())
+    if !path.symlink_metadata().is_ok_and(|m| m.is_file())
+        || !lattice_vault::files::open(&path)
+            .and_then(|file| file.size())
+            .is_ok_and(|size| size <= LIMIT && job["bytes"] == size)
     {
         a.transition(&id, Transition::Expire)?;
         return Err(MISSING);
     }
-    let bytes = fs::read(path)?;
+    let bytes = lattice_vault::files::read(path)?;
     if job["sha256"] != sha256_bytes(&bytes) {
         a.transition(&id, Transition::Expire)?;
         return Err(MISSING);

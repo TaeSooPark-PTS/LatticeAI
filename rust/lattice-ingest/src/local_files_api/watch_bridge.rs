@@ -27,7 +27,7 @@ fn watch_state_path(data_dir: &Path) -> PathBuf {
 }
 
 fn read_watch_state(data_dir: &Path) -> Map<String, Value> {
-    std::fs::read_to_string(watch_state_path(data_dir))
+    lattice_vault::files::read_to_string(watch_state_path(data_dir))
         .ok()
         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
         .and_then(|value| value.as_object().cloned())
@@ -46,7 +46,7 @@ fn load_watch_catalog(data_dir: &Path) -> Result<Value, String> {
     if !path.exists() {
         return Ok(json!({"watches": []}));
     }
-    let raw = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let raw = lattice_vault::files::read_to_string(&path).map_err(|error| error.to_string())?;
     let parsed: Value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
     match parsed.get("watches") {
         Some(Value::Array(_)) => Ok(parsed),

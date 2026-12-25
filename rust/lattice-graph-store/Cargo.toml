@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 lattice-store-api = { workspace = true }
 lattice-text = { workspace = true }
 serde = { workspace = true }

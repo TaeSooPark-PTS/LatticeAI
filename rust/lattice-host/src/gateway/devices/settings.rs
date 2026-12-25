@@ -116,7 +116,7 @@ fn is_near(address: Ipv4Addr) -> bool {
 impl Settings {
     pub fn load(data_dir: &Path) -> Self {
         let path = data_dir.join(SETTINGS_FILE);
-        match std::fs::read(&path) {
+        match lattice_vault::files::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
                 tracing::error!("the device settings are not readable: {error}");
                 Self::default()
@@ -155,7 +155,7 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     // WHY: tempfile creates files that only their owner can read, and persist keeps that.
     let mut file = tempfile::NamedTempFile::new_in(folder)?;
-    file.write_all(bytes)?;
+    file.write_all(&lattice_vault::files::to_store(path, bytes)?)?;
     file.as_file().sync_all()?;
     file.persist(path)?;
     Ok(())
@@ -210,7 +210,7 @@ pub fn device_key(store: &KeyStore) -> Result<DeviceKey, String> {
     let told = |error: &dyn std::fmt::Display| error.to_string();
     let fresh = || random().map_err(|error| told(&error));
     let secret: Id = match store {
-        KeyStore::File(path) => match std::fs::read_to_string(path) {
+        KeyStore::File(path) => match lattice_vault::files::read_to_string(path) {
             Ok(text) => parse_id(text.trim()).map_err(|error| told(&error))?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let secret = fresh()?;

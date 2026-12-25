@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lattice AI</title>
+    <link rel="stylesheet" href="/vault/door.css">
+    <script src="/vault/door.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Lattice AI</h1>
+      <p id="lead" role="status" aria-live="polite"></p>
+      <form id="form" hidden novalidate>
+        <label for="code" id="label"></label>
+        <input id="code" name="code" type="text" autocomplete="off" autocapitalize="characters"
+          spellcheck="false" maxlength="64" aria-describedby="hint error">
+        <p id="hint"></p>
+        <button id="submit" type="submit"></button>
+      </form>
+      <button id="passkey" type="button" hidden></button>
+      <p id="error" role="alert"></p>
+      <details id="more" hidden><summary id="why"></summary><p id="reason"></p></details>
+    </main>
+  </body>
+</html>

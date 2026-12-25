@@ -7,6 +7,7 @@
 
 pub mod device;
 mod error;
+pub mod files;
 mod keyfile;
 mod keyring;
 pub mod recovery;

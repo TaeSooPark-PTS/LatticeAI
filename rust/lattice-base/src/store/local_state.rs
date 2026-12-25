@@ -71,7 +71,7 @@ pub fn read(path: &Path) -> io::Result<String> {
         return Ok(text);
     }
     if key == state_files::SESSIONS {
-        return std::fs::read_to_string(path);
+        return lattice_vault::files::read_to_string(path);
     }
     let txn = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -79,7 +79,7 @@ pub fn read(path: &Path) -> io::Result<String> {
     if let Some(text) = lookup(&txn, key)? {
         return Ok(text);
     }
-    let text = std::fs::read_to_string(path)?;
+    let text = lattice_vault::files::read_to_string(path)?;
     txn.execute("INSERT INTO local_state VALUES(?1,?2,1)", (key, &text))
         .map_err(io::Error::other)?;
     txn.commit().map_err(io::Error::other)?;
@@ -124,7 +124,7 @@ mod tests {
         assert_eq!(read(&path).unwrap(), "[]");
         write(&path, "[3]", |p, s| std::fs::write(p, s)).unwrap();
         assert_eq!(read(&path).unwrap(), "[3]");
-        assert_eq!(std::fs::read_to_string(path).unwrap(), "[3]");
+        assert_eq!(lattice_vault::files::read_to_string(path).unwrap(), "[3]");
         assert!(read(&dir.path().join(state_files::CHAT_HISTORY)).is_err());
     }
 }

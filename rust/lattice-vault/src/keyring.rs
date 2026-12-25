@@ -49,6 +49,8 @@ pub(crate) struct Keyring {
     pub scopes: BTreeMap<String, Held>,
     pub revoked: Vec<RevokedScope>,
     pub passkeys: Vec<Passkey>,
+    /// Whether a risky action needs the signature of one of the passkeys.
+    pub signs_risky: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -57,6 +59,8 @@ struct Stored {
     scopes: BTreeMap<String, String>,
     revoked: Vec<RevokedScope>,
     passkeys: Vec<Passkey>,
+    #[serde(default)]
+    signs_risky: bool,
 }
 
 impl Drop for Stored {
@@ -82,6 +86,7 @@ impl Keyring {
             scopes: BTreeMap::new(),
             revoked: Vec::new(),
             passkeys: Vec::new(),
+            signs_risky: false,
         })
     }
 
@@ -99,6 +104,7 @@ impl Keyring {
                 .collect(),
             revoked: self.revoked.clone(),
             passkeys: self.passkeys.clone(),
+            signs_risky: self.signs_risky,
         };
         serde_json::to_vec(&stored)
             .map(Zeroizing::new)
@@ -125,6 +131,7 @@ impl Keyring {
                 .collect::<Result<_, VaultError>>()?,
             revoked: stored.revoked.clone(),
             passkeys: stored.passkeys.clone(),
+            signs_risky: stored.signs_risky,
         })
     }
 }

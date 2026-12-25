@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use lattice_harness_api::ids::{RunId, SnapshotId};
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_vault::files;
 use serde::{Deserialize, Serialize};
 
 use crate::fsutil::{
@@ -59,7 +60,7 @@ impl SnapshotStore {
                 Ok(meta) if meta.is_file() => {
                     let blob = format!("{:04}.blob", entries.len());
                     let bytes = fs::read(&abs).map_err(|e| storage("read for snapshot", e))?;
-                    fs::write(target.join(&blob), bytes)
+                    files::write(target.join(&blob), bytes)
                         .map_err(|e| storage("write snapshot blob", e))?;
                     Entry {
                         rel: rel_canonical,
@@ -95,14 +96,17 @@ impl SnapshotStore {
         };
         let body = serde_json::to_vec_pretty(&manifest)
             .map_err(|e| HarnessError::internal(format!("encode snapshot manifest: {e}")))?;
-        atomic_write(&target.join(MANIFEST), &body, 0o600)?;
+        let manifest = target.join(MANIFEST);
+        let body =
+            files::to_store(&manifest, &body).map_err(|e| storage("seal snapshot manifest", e))?;
+        atomic_write(&manifest, &body, 0o600)?;
         Ok(SnapshotId::new(id))
     }
 
     pub fn restore(&self, snapshot: &SnapshotId) -> HarnessResult<()> {
         let id = safe_component("snapshot id", snapshot.as_str())?;
         let target = self.dir.join(id);
-        let body = fs::read(target.join(MANIFEST))
+        let body = files::read(target.join(MANIFEST))
             .map_err(|_| HarnessError::not_found(format!("snapshot {id}")))?;
         let manifest: Manifest =
             serde_json::from_slice(&body).map_err(|e| storage("decode snapshot manifest", e))?;
@@ -114,7 +118,7 @@ impl SnapshotStore {
                     .blob
                     .as_ref()
                     .ok_or_else(|| storage("snapshot", "entry without blob"))?;
-                let bytes = fs::read(target.join(blob)).map_err(|e| storage("read blob", e))?;
+                let bytes = files::read(target.join(blob)).map_err(|e| storage("read blob", e))?;
                 if let Some(parent) = abs.parent() {
                     fs::create_dir_all(parent).map_err(|e| storage("recreate parent", e))?;
                 }

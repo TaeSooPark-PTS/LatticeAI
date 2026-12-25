@@ -4,11 +4,13 @@
 //! else in the clear. Every frame is bound to the header, its position and the caller's context,
 //! so frames cannot be cut off, reordered or moved to another place.
 
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use chacha20poly1305::aead::generic_array::GenericArray;
-use chacha20poly1305::aead::stream::{DecryptorBE32, EncryptorBE32};
+use chacha20poly1305::aead::stream::{
+    DecryptorBE32, EncryptorBE32, NewStream, StreamBE32, StreamPrimitive,
+};
 use chacha20poly1305::aead::{KeyInit, Payload};
 use chacha20poly1305::XChaCha20Poly1305;
 
@@ -197,6 +199,102 @@ impl<R: Read> Read for SealedReader<R> {
     }
 }
 
+/// Reads any part of a sealed file without opening the rest.
+///
+/// The last frame is checked first, so a file that was cut off is refused before anything of it
+/// is used.
+pub struct SealedFile<R: Read + Seek> {
+    inner: R,
+    stream: StreamBE32<XChaCha20Poly1305>,
+    aad: Vec<u8>,
+    size: u64,
+    at: u64,
+    frame: Option<(u64, Vec<u8>)>,
+}
+
+impl<R: Read + Seek> SealedFile<R> {
+    pub fn new(mut inner: R, header: &Header, key: &Key, context: &[u8]) -> io::Result<Self> {
+        let body = inner.seek(SeekFrom::End(0))?.saturating_sub(HEADER as u64);
+        let frames = body.div_ceil((FRAME + TAG) as u64).max(1);
+        let mut file = Self {
+            inner,
+            stream: StreamBE32::from_aead(
+                cipher(key, &header.0),
+                GenericArray::from_slice(&header.0[12..]),
+            ),
+            aad: bound(&header.0, context),
+            size: body.saturating_sub(frames * TAG as u64),
+            at: 0,
+            frame: None,
+        };
+        file.load(frames - 1, true)?;
+        Ok(file)
+    }
+
+    /// How many bytes the file holds once it is opened.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn load(&mut self, frame: u64, last: bool) -> io::Result<()> {
+        let damaged = || {
+            io::Error::from(VaultError::Damaged(
+                "a frame does not match its seal".into(),
+            ))
+        };
+        let start = HEADER as u64 + frame * (FRAME + TAG) as u64;
+        self.inner.seek(SeekFrom::Start(start))?;
+        let mut stored = vec![0u8; FRAME + TAG];
+        let got = read_full(&mut self.inner, &mut stored)?;
+        stored.truncate(got);
+        let position = u32::try_from(frame).map_err(|_| damaged())?;
+        let payload = Payload {
+            msg: &stored,
+            aad: &self.aad,
+        };
+        let plain = self
+            .stream
+            .decrypt(position, last, payload)
+            .map_err(|_| damaged())?;
+        self.frame = Some((frame, plain));
+        Ok(())
+    }
+}
+
+impl<R: Read + Seek> Read for SealedFile<R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if out.is_empty() || self.at >= self.size {
+            return Ok(0);
+        }
+        let wanted = self.at / FRAME as u64;
+        if self
+            .frame
+            .as_ref()
+            .is_none_or(|(frame, _)| *frame != wanted)
+        {
+            self.load(wanted, wanted == (self.size - 1) / FRAME as u64)?;
+        }
+        let ready = self.frame.as_ref().map_or(&[][..], |(_, plain)| plain);
+        let from = (self.at % FRAME as u64) as usize;
+        let count = out.len().min(ready.len().saturating_sub(from));
+        out[..count].copy_from_slice(&ready[from..from + count]);
+        self.at += count as u64;
+        Ok(count)
+    }
+}
+
+impl<R: Read + Seek> Seek for SealedFile<R> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let place = match to {
+            SeekFrom::Start(at) => Some(at),
+            SeekFrom::End(by) => self.size.checked_add_signed(by),
+            SeekFrom::Current(by) => self.at.checked_add_signed(by),
+        };
+        self.at = place.ok_or(io::ErrorKind::InvalidInput)?;
+        Ok(self.at)
+    }
+}
+
 /// Whether these bytes start like a sealed file.
 pub fn is_sealed(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER && bytes.starts_with(MAGIC)
@@ -280,6 +378,34 @@ mod tests {
             open(&Key::random().unwrap(), b"here", &sealed),
             Err(VaultError::WrongKey)
         );
+    }
+
+    #[test]
+    fn any_part_of_a_sealed_file_can_be_read_by_itself() {
+        let key = Key::random().unwrap();
+        for size in [0, 1, FRAME, FRAME + 1, FRAME * 2 + 7] {
+            let plain = (0..size).map(|at| (at % 251) as u8).collect::<Vec<_>>();
+            let sealed = seal(&key, b"here", &plain).unwrap();
+            let open = |bytes: &[u8]| {
+                let mut start = bytes;
+                let header = Header::read(&mut start).unwrap().unwrap();
+                SealedFile::new(io::Cursor::new(bytes.to_vec()), &header, &key, b"here")
+            };
+            let mut file = open(&sealed).unwrap();
+            assert_eq!(file.size(), size as u64);
+            for from in [size.saturating_sub(3), 0, size / 2] {
+                file.seek(SeekFrom::Start(from as u64)).unwrap();
+                let mut part = Vec::new();
+                (&mut file)
+                    .take(FRAME as u64 + 2)
+                    .read_to_end(&mut part)
+                    .unwrap();
+                assert_eq!(part, plain[from..(from + FRAME + 2).min(size)]);
+            }
+            if size > FRAME {
+                assert!(open(&sealed[..HEADER + FRAME + TAG]).is_err());
+            }
+        }
     }
 
     #[test]

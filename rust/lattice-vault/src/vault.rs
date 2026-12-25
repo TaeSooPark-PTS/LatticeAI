@@ -365,7 +365,23 @@ impl Vault {
             state.file.entries.retain(
                 |entry| !matches!(&entry.lock, Lock::Passkey { id: held, .. } if held == id),
             );
+            state.ring.signs_risky &= !state.ring.passkeys.is_empty();
             Ok(state.ring.passkeys.len() < before)
+        })
+    }
+
+    /// Whether a risky action needs the signature of one of the registered passkeys.
+    pub fn signs_risky(&self) -> bool {
+        self.read().ring.signs_risky
+    }
+
+    pub fn set_signs_risky(&self, required: bool) -> Result<(), VaultError> {
+        self.change(|state| {
+            if required && state.ring.passkeys.is_empty() {
+                return Err(VaultError::Invalid("no security key is registered".into()));
+            }
+            state.ring.signs_risky = required;
+            Ok(())
         })
     }
 
@@ -427,6 +443,11 @@ impl Vault {
         })
     }
 
+    /// The key for files that belong to no scope. It changes together with the database key.
+    pub fn file_key(&self) -> Key {
+        file_key(&self.read().ring.data[0].key)
+    }
+
     /// The key of `scope`, made on first use.
     pub fn scope_key(&self, scope: &str) -> Result<Key, VaultError> {
         if let Some(held) = self.read().ring.scopes.get(scope) {
@@ -448,6 +469,10 @@ impl Vault {
         let state = self.read();
         if let Some(held) = state.ring.scopes.values().find(|held| held.id == id) {
             return Ok(held.key.clone());
+        }
+        let files = state.ring.data.iter().map(|held| file_key(&held.key));
+        if let Some(key) = files.into_iter().find(|key| key.id() == id) {
+            return Ok(key);
         }
         let name = id.to_string();
         Err(state
@@ -506,6 +531,10 @@ impl Vault {
             .for_each(|entry| forget_device(&self.root, &entry.lock));
         Ok(())
     }
+}
+
+fn file_key(data: &Key) -> Key {
+    data.derive(&[], "lattice.files.v1")
 }
 
 fn ways(file: &KeyFile) -> Vec<WayIn> {

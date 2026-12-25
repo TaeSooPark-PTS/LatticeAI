@@ -59,6 +59,24 @@ pub fn open_for(path: &Path) -> Option<Arc<Vault>> {
         .map(|(_, vault)| Arc::clone(vault))
 }
 
+/// Where `path` lies below `root`, whether or not either of them names a link.
+pub(crate) fn relative_to(root: &Path, path: &Path) -> Option<PathBuf> {
+    let path = absolute(path);
+    let below = |root: &Path| path.strip_prefix(root).ok().map(Path::to_path_buf);
+    below(&absolute(root)).or_else(|| below(&root.canonicalize().ok()?))
+}
+
+/// The key that sealed content at `path` names, from any folder that is open in this process.
+pub(crate) fn key_named(path: &Path, id: crate::secret::KeyId) -> Option<crate::Key> {
+    let near = open_for(path);
+    let open = OPEN
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    near.iter()
+        .chain(open.iter().map(|(_, vault)| vault))
+        .find_map(|vault| vault.key_named(id).ok())
+}
+
 /// How `path` is protected. It looks for a key file in the folders above the path.
 pub fn protection_of(path: &Path) -> Protection {
     if let Some(vault) = open_for(path) {

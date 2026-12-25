@@ -16,6 +16,7 @@ use lattice_sync::link::{Link, Message};
 use lattice_sync::replica::digest;
 use lattice_sync::seal::Envelope;
 use lattice_sync::{hex_id, parse_id, Error, Id, Result};
+use lattice_vault::files;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -217,10 +218,11 @@ impl Devices {
             let file = file?;
             let path = self.stored(file).filter(|_| wanted.contains(&file));
             let Some(path) = path else { continue };
-            let length = std::fs::metadata(&path).map_or(u64::MAX, |found| found.len());
+            let length = files::open(&path).and_then(|found| found.size());
+            let length = length.unwrap_or(u64::MAX);
             if length <= MOST_WITH_RUN && size + length <= 2 * MOST_WITH_RUN {
                 size += length;
-                blobs.insert(file, std::fs::read(path).map_err(|_| Error::Storage)?);
+                blobs.insert(file, files::read(path).map_err(|_| Error::Storage)?);
             }
         }
         let handoff = Handoff {
@@ -312,8 +314,8 @@ impl Devices {
         let node = message.head["node"].as_str().ok_or(Error::Invalid)?;
         let from = message.head["from"].as_u64().ok_or(Error::Invalid)?;
         let found = self.original(&space, node)?.ok_or(Error::Invalid)?;
-        let mut file = std::fs::File::open(found.path).map_err(|_| Error::Storage)?;
-        let size = file.metadata().map_err(|_| Error::Storage)?.len();
+        let mut file = files::open(found.path).map_err(|_| Error::Storage)?;
+        let size = file.size().map_err(|_| Error::Storage)?;
         file.seek(SeekFrom::Start(from))
             .map_err(|_| Error::Storage)?;
         let mut piece = Vec::new();

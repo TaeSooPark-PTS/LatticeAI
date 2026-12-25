@@ -183,7 +183,7 @@ impl AppServices {
         if !path.starts_with(folder) {
             return Err(not_found("original file"));
         }
-        let bytes = std::fs::read(path).map_err(unavailable)?;
+        let bytes = lattice_vault::files::read(path).map_err(unavailable)?;
         if metadata["sha256"] != lattice_base::runtime::sha256_bytes(&bytes) {
             return Err(internal("the original file was changed"));
         }

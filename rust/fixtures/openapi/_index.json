@@ -150,6 +150,14 @@
       "sha256": "31cadea0d153d727566e01d23b096d59bdc413bab499bd3f1de1e3a6712d7d5e"
     },
     {
+      "family": "vault",
+      "file": "vault.json",
+      "operations": 11,
+      "paths": 10,
+      "schemas": 12,
+      "sha256": "45b4cca91e9d2a102a1c2eaf7cb7618991f3a9b0b64d5ce37cc8bd13b8f166f0"
+    },
+    {
       "family": "worker_keep",
       "file": "worker_keep.json",
       "operations": 7,
@@ -184,9 +192,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 20,
-    "operations": 647,
-    "paths": 581,
-    "schemas": 376
+    "families": 21,
+    "operations": 658,
+    "paths": 591,
+    "schemas": 388
   }
 }

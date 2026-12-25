@@ -1,4 +1,5 @@
 use super::{snapshot_v2, NativeHnswGraph, SnapshotError, StoredSnapshot, MAX_LEVEL};
+use lattice_vault::files;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -62,19 +63,19 @@ pub(super) fn save(
     };
     let mut meta = serde_json::to_vec(&index).map_err(err)?;
     let digest = Sha256::new()
-        .chain_update(fs::read(&path).map_err(err)?)
+        .chain_update(files::read(&path).map_err(err)?)
         .chain_update(&meta)
         .finalize();
     meta.extend_from_slice(&digest);
-    fs::write(path.with_extension("index"), meta).map_err(err)
+    files::write(path.with_extension("index"), meta).map_err(err)
 }
 
 /// Whether an index file is the one its description was written for.
 fn described(path: &Path) -> Result<Vec<u8>, SnapshotError> {
-    let mut meta = fs::read(path.with_extension("index")).map_err(err)?;
+    let mut meta = files::read(path.with_extension("index")).map_err(err)?;
     let hash = meta.split_off(meta.len().saturating_sub(32));
     let digest = Sha256::new()
-        .chain_update(fs::read(path).map_err(err)?)
+        .chain_update(files::read(path).map_err(err)?)
         .chain_update(&meta)
         .finalize();
     if digest.as_slice() != hash {

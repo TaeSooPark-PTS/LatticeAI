@@ -283,3 +283,41 @@ fn two_connections_that_create_one_file_agree_on_its_key() {
         .unwrap();
     assert_eq!(count, 6);
 }
+
+#[test]
+fn an_archive_image_is_plain_and_goes_back_encrypted() {
+    let folder = protected(tempfile::tempdir().unwrap());
+    let path = folder.dir.path().join("knowledge_graph.sqlite");
+    fill(&path);
+    let copy = folder.dir.path().join("copy.sqlite");
+    backup_database(&open_read_write(&path).unwrap(), &copy).unwrap();
+    let image = image(&copy).unwrap();
+    assert!(image.starts_with(MAGIC));
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let plain = elsewhere.path().join("knowledge_graph.sqlite");
+    place_image(&image, &plain).unwrap();
+    assert_eq!(header_of_file(&plain).unwrap(), Header::Plain);
+    let start = |path: &Path| {
+        open_read_write(path)
+            .unwrap()
+            .query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))
+            .unwrap();
+    };
+    start(&plain);
+    check(&plain);
+
+    let back = folder.dir.path().join("back.sqlite");
+    place_image(&image, &back).unwrap();
+    assert!(matches!(header_of_file(&back).unwrap(), Header::Other(_)));
+    start(&back);
+    check(&back);
+    assert_eq!(readable(folder.dir.path()), Vec::<PathBuf>::new());
+
+    let mut wrong = image.to_vec();
+    wrong.truncate(5000);
+    let broken = folder.dir.path().join("broken.sqlite");
+    assert!(place_image(&wrong, &broken).is_err());
+    assert!(place_image(b"not a database", &broken).is_err());
+    assert!(!broken.exists());
+}

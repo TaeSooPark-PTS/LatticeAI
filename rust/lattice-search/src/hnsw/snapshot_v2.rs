@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -153,6 +153,11 @@ pub fn write_v2_file(
 }
 
 fn patch_pages(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let stored = lattice_vault::files::to_store(path, bytes)?;
+    if matches!(stored, std::borrow::Cow::Owned(_)) {
+        // WHY: every sealed copy differs from the last one, so there is no page to keep.
+        return lattice_vault::files::replace(path, &stored);
+    }
     let mut file = File::options()
         .read(true)
         .write(true)
@@ -174,11 +179,7 @@ fn patch_pages(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 pub fn read_v2_file(path: &Path) -> Result<SnapshotV2Data, SnapshotError> {
-    let file =
-        File::open(path).map_err(|e| SnapshotError(format!("open {}: {e}", path.display())))?;
-    let mut raw = Vec::new();
-    BufReader::new(file)
-        .read_to_end(&mut raw)
+    let raw = lattice_vault::files::read(path)
         .map_err(|e| SnapshotError(format!("read {}: {e}", path.display())))?;
     if raw.len() < PAGE_ALIGN_BYTES + 32 || &raw[0..8] != SNAPSHOT_V2_MAGIC {
         return Err(SnapshotError("bad v2 magic or truncated header".into()));
