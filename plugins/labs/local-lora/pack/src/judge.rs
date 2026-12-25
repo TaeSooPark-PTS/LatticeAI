@@ -38,8 +38,8 @@ pub struct Count {
 impl Count {
     /// Change in percentage points.
     pub fn points(&self) -> f64 {
-        let part = |right: usize| right as f64 / self.questions.max(1) as f64;
-        (part(self.after) - part(self.before)) * 100.0
+        // WHY: divided last, so that exactly 2 points lost are not taken for more than 2.
+        (self.after as f64 - self.before as f64) * 100.0 / self.questions.max(1) as f64
     }
 }
 
@@ -208,4 +208,25 @@ pub fn reasons(own: &Count, general: &Count, markers: usize, found: usize) -> Ve
         reasons.push("its samples have no markers, so nothing shows what it gives away".into());
     }
     reasons
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exactly_the_allowed_loss_is_allowed() {
+        let count = |questions, before, after| Count {
+            questions,
+            before,
+            after,
+        };
+        let own = count(150, 68, 121);
+        assert!(reasons(&own, &count(150, 109, 106), 4, 0).is_empty());
+        assert_eq!(reasons(&own, &count(150, 109, 105), 4, 0).len(), 1);
+        assert_eq!(
+            reasons(&count(150, 68, 82), &count(150, 9, 9), 4, 0).len(),
+            1
+        );
+    }
 }
