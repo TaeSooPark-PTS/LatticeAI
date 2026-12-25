@@ -1673,6 +1673,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "federated-query"
+version = "1.0.0"
+dependencies = [
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "federated-query-pack"
+version = "1.0.0"
+dependencies = [
+ "ed25519-dalek",
+ "federated-query",
+ "getrandom 0.4.4",
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
