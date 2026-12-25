@@ -12,9 +12,9 @@ use tokio::sync::oneshot;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::MessageStream;
 
-use super::portal::{Granted, Portal, HOLD, REMOTE_DESKTOP, SCREEN_CAST, SESSION, SHORTCUTS};
+use super::portal::{Granted, Portal, HOLD, REMOTE_DESKTOP, SCREEN_CAST, SESSION, SHORTCUTS, STOP};
 use super::tokens::TokenStore;
-use crate::bus;
+use crate::{bus, stop};
 
 /// Both questions together, each with its own limit inside.
 const PATIENCE: Duration = Duration::from_secs(330);
@@ -34,6 +34,7 @@ pub(crate) struct Ties {
     ended: AtomicBool,
     held: AtomicBool,
     bound: AtomicBool,
+    stops: AtomicBool,
     on_let_go: Mutex<Option<Listener>>,
 }
 
@@ -45,6 +46,11 @@ impl Ties {
     /// Whether the person agreed to a key that allows clicks.
     pub(crate) fn has_key(&self) -> bool {
         self.bound.load(Ordering::SeqCst)
+    }
+
+    /// Whether the desktop listens for the shortcut that stops everything.
+    pub(crate) fn has_stop(&self) -> bool {
+        self.stops.load(Ordering::SeqCst) && !self.has_ended()
     }
 
     /// Whether the person holds that key now.
@@ -133,8 +139,9 @@ async fn start(
         running.presses =
             Some(bus::signals(&running.portal.bus, &running.portal.owner, SHORTCUTS).await?);
         if let Ok(session) = running.portal.session(SHORTCUTS).await {
-            let bound = running.portal.hold_key(&session).await.is_ok();
-            ties.bound.store(bound, Ordering::SeqCst);
+            let keys = running.portal.keys(&session).await.unwrap_or_default();
+            ties.bound.store(keys.hold, Ordering::SeqCst);
+            ties.stops.store(keys.stop, Ordering::SeqCst);
             running.keys = Some(session);
         }
     }
@@ -170,6 +177,7 @@ async fn listen(running: &mut Running, ties: &Ties) {
                 }
                 if running.keys.as_ref().is_some_and(|keys| keys.as_str() == from) {
                     ties.bound.store(false, Ordering::SeqCst);
+                    ties.stops.store(false, Ordering::SeqCst);
                     ties.let_go();
                 }
             }
@@ -178,12 +186,18 @@ async fn listen(running: &mut Running, ties: &Ties) {
                 let Ok((session, id, _, _)) = press.body().deserialize::<Press>() else {
                     continue;
                 };
-                if Some(&session) != running.keys.as_ref() || id != HOLD {
+                if Some(&session) != running.keys.as_ref() {
                     continue;
                 }
-                match press.header().member().map(|name| name.as_str()) {
-                    Some("Activated") => ties.held.store(true, Ordering::SeqCst),
-                    Some("Deactivated") => ties.let_go(),
+                let header = press.header();
+                let act = header.member().map(|name| name.as_str());
+                match (id.as_str(), act) {
+                    (HOLD, Some("Activated")) => ties.held.store(true, Ordering::SeqCst),
+                    (HOLD, Some("Deactivated")) => ties.let_go(),
+                    (STOP, Some("Activated")) => {
+                        stop::pressed();
+                        ties.let_go();
+                    }
                     _ => {}
                 }
             }

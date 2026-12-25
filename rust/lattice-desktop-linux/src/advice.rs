@@ -118,10 +118,11 @@ fn words(gap: Gap) -> Words {
             key: "desktop.linux.no_shortcuts",
             en: "The desktop has no global shortcuts, so Lattice AI does not click at positions.",
             ko: "데스크톱에 전역 단축키 기능이 없어 Lattice AI가 화면 위치를 직접 클릭하지 않습니다.",
-            ko_steps: "전역 단축키 포털이 있는 버전으로 업데이트하세요. 이름이 있는 버튼은 지금도 누를 수 있습니다.",
+            ko_steps: "전역 단축키 포털이 있는 버전으로 업데이트하세요. 이름이 있는 버튼은 지금도 누를 수 있습니다. 한 번에 멈추려면 데스크톱 키보드 설정에서 ltcai stop 명령에 단축키를 지정하세요.",
             steps: &[
                 "Update your desktop to a version whose portal has global shortcuts.",
                 "Buttons that name themselves can still be pressed.",
+                "To stop everything with a key, give the command ltcai stop a shortcut in the keyboard settings.",
             ],
             code: C::PolicyDenied,
             action: A::ChangeRequest,

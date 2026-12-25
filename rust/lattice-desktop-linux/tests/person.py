@@ -193,8 +193,8 @@ class Person:
         dialog = self.dialog()
         self.find(dialog, "push button", "Cancel").get_action_iface().do_action(0)
 
-    def hold(self, signal):
-        given = GLib.Variant("(osta{sv})", (self.key, "hold-to-point", 0, {}))
+    def hold(self, signal, name="hold-to-point"):
+        given = GLib.Variant("(osta{sv})", (self.key, name, 0, {}))
         self.bus.emit_signal(None, DESKTOP, SHORTCUTS, signal, given)
 
     def do(self, act, words):
@@ -208,6 +208,8 @@ class Person:
             self.hold("Activated")
         elif act == "let-go":
             self.hold("Deactivated")
+        elif act == "stop":
+            self.hold("Activated", "stop-at-once")
         elif act == "move":
             self.move(*words)
         elif act == "place":

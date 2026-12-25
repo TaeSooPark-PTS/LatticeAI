@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use lattice_egress::child::{confine, ChildReach};
 use serde::Serialize;
 use tokio::process::Command;
 
@@ -108,9 +109,9 @@ pub fn child_command(workspace: &Workspace, validated: &Validated) -> Result<Com
             validated.executable
         )));
     };
-    let mut command = Command::new(program);
+    let confined = confine(program, &validated.args, ChildReach::Nothing);
+    let mut command = Command::from(confined);
     command
-        .args(&validated.args)
         .current_dir(&validated.workdir)
         .env_clear()
         .envs(sandbox_env(

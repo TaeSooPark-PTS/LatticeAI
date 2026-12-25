@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -14,16 +15,16 @@ use lattice_control_core::grab::{FrameSource, GrabPlan};
 use lattice_control_core::held::{Gesture, GuardPlatform, HeldInput, HeldInputLedger};
 use lattice_control_core::physical::InputOrigin;
 use lattice_control_core::port::{DesktopPort, Holds, PanelAnswer, PointerCue, Question};
-use lattice_control_core::BootMs;
+use lattice_control_core::{AtomicKillSwitch, BootMs};
 use lattice_desktop_linux::geometry::{self, Pixel};
 use lattice_desktop_linux::x11::capture::ScreenCapture;
 use lattice_desktop_linux::x11::guard::Hands;
 use lattice_desktop_linux::x11::port::{self, X11Desktop};
 use lattice_desktop_linux::x11::watch;
-use lattice_desktop_linux::{process, roles};
+use lattice_desktop_linux::{process, roles, stop};
 use lattice_harness_api::computer::{
-    DisplayInfo, InputEvent, InspectRequest, LogicalPoint, MouseButton, UiElement, UiInspector,
-    UiSnapshot,
+    DisplayInfo, InputEvent, InspectRequest, KillSwitch, LogicalPoint, MouseButton, UiElement,
+    UiInspector, UiSnapshot,
 };
 use lattice_harness_api::HarnessResult;
 use support::{soon, Target, SOON};
@@ -119,10 +120,14 @@ impl Session {
     }
 
     fn act(&self, event: &InputEvent) -> HarnessResult<()> {
+        self.act_while(event, &|| true)
+    }
+
+    fn act_while(&self, event: &InputEvent, allowed: &dyn Fn() -> bool) -> HarnessResult<()> {
         let ledger = HeldInputLedger::default();
         let holds = Holds::new(&ledger, 1, &|| 1);
         let display = self.read().display;
-        let result = self.desktop.actuate(event, &display, &holds, &|| true);
+        let result = self.desktop.actuate(event, &display, &holds, allowed);
         assert!(ledger.held().is_empty());
         result
     }
@@ -557,6 +562,45 @@ fn a_real_device_is_told_from_a_program() {
         hand.fake(xproto::BUTTON_RELEASE_EVENT, 1);
     });
     assert_eq!(allowed.input, InputOrigin::Foreign);
+}
+
+#[test]
+#[ignore = "drives a desktop that is a window of LATTICE_OUTER_DISPLAY"]
+fn the_stop_shortcut_of_a_real_keyboard_ends_a_drag_and_lets_go() {
+    const STEPS: usize = 8;
+    const CONTROL_ALT_SUPER_ESCAPE: [u8; 4] = [37, 64, 133, 9];
+    let session = Session::open();
+    let outer = std::env::var("LATTICE_OUTER_DISPLAY").expect("LATTICE_OUTER_DISPLAY");
+    let hand = Stranger::on(Some(&outer));
+    let switch = AtomicKillSwitch::new();
+    let chord = AtomicKillSwitch::default_chord().expect("chord");
+    let _tied = stop::register_hotkey(switch.clone(), chord).expect("a shortcut");
+    let pad = session.element("Pad").frame;
+    let point = |dx, dy| LogicalPoint {
+        x: pad.x + dx,
+        y: pad.y + dy,
+    };
+    let (from, to) = (point(20.0, 20.0), point(220.0, 60.0));
+    let (asked, pressed) = (AtomicUsize::new(0), Mutex::new(Instant::now()));
+    let ended = session.act_while(&InputEvent::Drag { from, to }, &|| {
+        if asked.fetch_add(1, Ordering::SeqCst) == STEPS {
+            *pressed.lock().expect("lock") = Instant::now();
+            for key in CONTROL_ALT_SUPER_ESCAPE {
+                hand.fake(xproto::KEY_PRESS_EVENT, key);
+            }
+            soon("the stop", || switch.engaged().then_some(()));
+            println!("heard {:?}", pressed.lock().expect("lock").elapsed());
+        }
+        !switch.engaged()
+    });
+    for key in CONTROL_ALT_SUPER_ESCAPE {
+        hand.fake(xproto::KEY_RELEASE_EVENT, key);
+    }
+    assert!(ended.is_err() && switch.is_stopped());
+    session.target.wait("press");
+    let up = session.target.wait("release");
+    println!("let go {:?}", pressed.lock().expect("lock").elapsed());
+    assert_ne!((up[1], up[2]), (to.x as i64, to.y as i64));
 }
 
 #[test]

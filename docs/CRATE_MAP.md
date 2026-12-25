@@ -113,7 +113,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Verify with**: `cargo test --workspace` and `cargo xtask layers`.
 
 #### `lattice-sys`
-- **Role**: Platform-native hardware and OS probes (`facts`, `platform`, `bandwidth`, `storage`, `process`, `qos`, `fingerprint`), including macOS unified memory pressure, Metal GPU working-set limits, and Windows/Linux RAM and CPU telemetry.
+- **Role**: Platform-native hardware and OS probes (`facts`, `platform`, `bandwidth`, `storage`, `process`, `qos`, `fingerprint`), including macOS unified memory pressure, Metal GPU working-set limits, and Windows/Linux RAM and CPU telemetry. On Linux, `reach` holds a started program to the connections it was given.
 - **Direct deps**: None.
 - **Direct dependents (10)**: `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-computer`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-egress`, `lattice-host`, `lattice-inferd`, `lattice-platform`.
 - **Transitive blast radius (27 crates)**: the direct dependents plus `lattice-agent`, `lattice-auth`, `lattice-chat`, `lattice-code-grammar`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.

@@ -55,6 +55,13 @@ pub(crate) struct Granted {
     pub(crate) token: Option<String>,
 }
 
+/// What the person agreed to.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Keys {
+    pub(super) hold: bool,
+    pub(super) stop: bool,
+}
+
 pub(super) struct Portal {
     pub(super) bus: Connection,
     pub(super) owner: String,
@@ -273,20 +280,24 @@ impl Portal {
         })
     }
 
-    /// Asks for a key that the person holds down while the pointer may move.
-    pub(super) async fn hold_key(&mut self, session: &OwnedObjectPath) -> HarnessResult<()> {
-        let key = Options::from([
-            (
-                "description",
-                Value::from("Lattice AI: hold to let it click"),
-            ),
-            ("preferred_trigger", Value::from("Pause")),
-        ]);
+    /// Asks for a key that the person holds down while the pointer may move,
+    /// and for a shortcut that stops everything.
+    pub(super) async fn keys(&mut self, session: &OwnedObjectPath) -> HarnessResult<Keys> {
+        let key = |about: &'static str, keys: &'static str| {
+            Options::from([
+                ("description", Value::from(about)),
+                ("preferred_trigger", Value::from(keys)),
+            ])
+        };
+        let wanted = vec![
+            (HOLD, key("Lattice AI: hold to let it click", "Pause")),
+            (STOP, key("Lattice AI: stop at once", STOP_KEYS)),
+        ];
         let results = self
             .ask((SHORTCUTS, "BindShortcuts"), PERSON, |request| {
                 (
                     session,
-                    vec![(HOLD, key)],
+                    wanted,
                     NO_PARENT,
                     Options::from([("handle_token", Value::from(request))]),
                 )
@@ -296,17 +307,21 @@ impl Portal {
             .get("shortcuts")
             .and_then(|value| value.try_clone().ok())
             .and_then(|value| Vec::<(String, Results)>::try_from(value).ok())
-            .is_some_and(|all| all.iter().any(|(id, _)| id == HOLD));
-        if bound {
-            Ok(())
-        } else {
-            Err(refused("no key was chosen that allows clicks"))
-        }
+            .unwrap_or_default();
+        let has = |wanted: &str| bound.iter().any(|(id, _)| id == wanted);
+        Ok(Keys {
+            hold: has(HOLD),
+            stop: has(STOP),
+        })
     }
 }
 
 /// The name of the key that has to be held down.
 pub(super) const HOLD: &str = "hold-to-point";
+/// The name of the shortcut that stops everything.
+pub(super) const STOP: &str = "stop-at-once";
+/// The same keys as on the other platforms, as a desktop spells them.
+const STOP_KEYS: &str = "CTRL+ALT+LOGO+Escape";
 
 async fn owner(bus: &Connection) -> HarnessResult<String> {
     let name = Some("org.freedesktop.DBus");

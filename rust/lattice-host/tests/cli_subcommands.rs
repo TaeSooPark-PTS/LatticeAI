@@ -414,3 +414,29 @@ async fn local_only_chat_passes_the_network_boundary_and_collects_stream_frames(
     let payload: Value = serde_json::from_slice(&response.stdout).unwrap();
     assert_eq!(payload["chunk"], "안녕");
 }
+
+#[tokio::test]
+async fn stop_asks_the_running_host_to_stop_everything() {
+    let stops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let heard = stops.clone();
+    let addr = mock(Router::new().route(
+        "/api/screen/stop",
+        post(|headers: HeaderMap| async move {
+            assert_eq!(headers["authorization"], "Bearer key");
+            heard.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Json(json!({}))
+        }),
+    ))
+    .await;
+    let run = |args: &'static [&'static str]| {
+        cli(addr.port())
+            .env("LATTICEAI_API_TOKEN", "key")
+            .args(args)
+            .output()
+    };
+    let stopped = run(&["stop"]).await.unwrap();
+    assert!(stopped.status.success());
+    assert_eq!(stopped.stdout, b"stopped\n");
+    assert_eq!(run(&["stop", "now"]).await.unwrap().status.code(), Some(2));
+    assert_eq!(stops.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

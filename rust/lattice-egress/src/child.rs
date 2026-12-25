@@ -16,6 +16,11 @@ use std::time::Duration;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use lattice_base::runtime::org_limits;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+use lattice_sys::reach::{self, Reach};
 use reqwest::Url;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -61,8 +66,23 @@ pub enum ChildReach<'a> {
 }
 
 /// Whether the system holds a program of [`confine`] to its reach.
-pub const fn is_enforced() -> bool {
+#[cfg(not(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+)))]
+pub fn is_enforced() -> bool {
     cfg!(target_os = "macos")
+}
+
+/// Whether the system holds a program of [`confine`] to its reach.
+///
+/// On Linux a container or an old kernel may lack what that takes.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub fn is_enforced() -> bool {
+    reach::is_held()
 }
 
 /// A command for `program` that cannot connect beyond `reach`.
@@ -112,7 +132,28 @@ fn locate(program: &OsStr) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn launcher(program: &OsStr, wanted: ChildReach<'_>) -> Command {
+    let mut command = Command::new(program);
+    let reach = match wanted {
+        ChildReach::Nothing => Reach::Nothing,
+        ChildReach::ThisMachine | ChildReach::Serving(_) => Reach::ThisMachine,
+        ChildReach::Through(gateway) => Reach::Port(gateway.address.port()),
+    };
+    reach::hold(&mut command, reach);
+    command
+}
+
+#[cfg(not(any(
+    target_os = "macos",
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    )
+)))]
 fn launcher(program: &OsStr, _: ChildReach<'_>) -> Command {
     Command::new(program)
 }

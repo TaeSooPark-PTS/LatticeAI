@@ -31,6 +31,8 @@ pub mod process;
 #[cfg(target_os = "linux")]
 mod random;
 #[cfg(target_os = "linux")]
+pub mod stop;
+#[cfg(target_os = "linux")]
 pub mod wayland;
 #[cfg(target_os = "linux")]
 mod worker;
