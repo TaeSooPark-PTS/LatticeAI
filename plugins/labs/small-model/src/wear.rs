@@ -6,7 +6,7 @@ use lattice_pack_sdk::{PackError, PackResult};
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{Adapter, Method};
-use crate::files::{Named, Tensors};
+use crate::files::{Named, Source, Tensors};
 use crate::model::{Model, PARTS};
 
 const BEFORE: &str = "base_model.model.";

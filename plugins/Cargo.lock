@@ -2924,6 +2924,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "layer-sharding-pack"
+version = "1.0.0"
+dependencies = [
+ "aes-gcm",
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "hkdf",
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "small-model",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

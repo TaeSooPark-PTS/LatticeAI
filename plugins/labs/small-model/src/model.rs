@@ -6,7 +6,7 @@ use std::ops::Range;
 use lattice_pack_sdk::PackResult;
 
 use crate::config::Config;
-use crate::files::{Named, Tensors};
+use crate::files::{Named, Source};
 use crate::linear::{Kept, Linear, Quarter};
 use crate::math::{multiply, rows, softmax, Dice, Rope};
 
@@ -26,6 +26,16 @@ pub struct Layer {
     pub parts: [Linear; 7],
     pub before: Vec<f32>,
     pub between: Vec<f32>,
+}
+
+impl Layer {
+    fn absent() -> Self {
+        Self {
+            parts: std::array::from_fn(|_| Linear::new(Vec::new(), None, 1)),
+            before: Vec::new(),
+            between: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -142,7 +152,19 @@ pub fn head_of(all: &[f32], heads: usize, head: usize, at: usize) -> Vec<f32> {
 }
 
 impl Model {
-    pub fn read(config: Config, tensors: &Tensors) -> PackResult<Self> {
+    pub fn read(config: Config, tensors: &dyn Source) -> PackResult<Self> {
+        let layers = 0..config.layers;
+        Self::part(config, tensors, layers, true)
+    }
+
+    /// Only some of the layers, with the tables that words go in and out through or without.
+    /// The other layers are there but cannot run.
+    pub fn part(
+        config: Config,
+        tensors: &dyn Source,
+        chosen: Range<usize>,
+        ends: bool,
+    ) -> PackResult<Self> {
         let size = &config;
         let sizes = [
             (size.width, size.heads * size.head),
@@ -153,9 +175,17 @@ impl Model {
             (size.width, size.inner),
             (size.inner, size.width),
         ];
-        let words = tensors.get("model.embed_tokens.weight", &[size.vocab, size.width])?;
+        let table = |name: &str| tensors.get(name, &[size.vocab, size.width]);
+        let mut words = Vec::new();
+        if ends {
+            words = table("model.embed_tokens.weight")?;
+        }
         let mut layers = Vec::with_capacity(size.layers);
         for at in 0..size.layers {
+            if !chosen.contains(&at) {
+                layers.push(Layer::absent());
+                continue;
+            }
             let name = |part: &str| format!("model.layers.{at}.{part}.weight");
             let part = |index: usize| -> PackResult<Linear> {
                 let (from, to) = sizes[index];
@@ -178,8 +208,8 @@ impl Model {
                 between: tensors.get(&name("post_attention_layernorm"), &[size.width])?,
             });
         }
-        let own = !size.tied && tensors.has("lm_head.weight");
-        let out = own.then(|| tensors.get("lm_head.weight", &[size.vocab, size.width]));
+        let own = ends && !size.tied && tensors.has("lm_head.weight");
+        let out = own.then(|| table("lm_head.weight"));
         Ok(Self {
             words,
             layers,
