@@ -42,7 +42,8 @@ impl Video {
         })
     }
 
-    fn of(host: &dyn Host, blob: &Blob) -> PackResult<Self> {
+    /// Opens one file of a request.
+    pub fn of(host: &dyn Host, blob: &Blob) -> PackResult<Self> {
         let (mut file, copy) = open(host, blob)?;
         let path = blob
             .path

@@ -5758,6 +5758,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-matte-pack"
+version = "1.0.0"
+dependencies = [
+ "audio-text-edit",
+ "lattice-pack-sdk",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+ "video-studio-pack",
+]
+
+[[package]]
 name = "video-multicam-pack"
 version = "1.0.0"
 dependencies = [
