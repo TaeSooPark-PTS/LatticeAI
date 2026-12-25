@@ -320,19 +320,30 @@ pub fn systems(page: &Page, staves: &[Staff]) -> Vec<Vec<usize>> {
     systems
 }
 
+/// Follows a line that may lean from the one staff to the other.
 fn linked(page: &Page, above: &Staff, below: &Staff) -> bool {
     let left = above.left.min(below.left);
-    (-6..=10).any(|by| {
-        let x = left + by as f32;
+    (-10..=10).any(|by| {
+        let mut x = left + by as f32;
         let (from, to) = (above.bottom(x) + 3.0, below.top(x) - 3.0);
         let count = (to - from).max(1.0) as usize;
-        let dark = (0..count)
-            .filter(|step| {
-                let y = from + *step as f32;
-                let ink = [-1.0, 0.0, 1.0].map(|by| page.at(x + by, y));
-                ink.into_iter().fold(0.0, f32::max) > 0.3
-            })
-            .count();
-        dark * 10 > count * 9
+        let ink = |x: f32, y: f32| page.at(x, y);
+        let dark =
+            (0..count)
+                .filter(|step| {
+                    let y = from + *step as f32;
+                    let near = [x, x - 1.0, x + 1.0].map(|x| (x, ink(x, y)));
+                    let best = near.into_iter().fold((x, 0.0), |best, one| {
+                        if one.1 > best.1 + 0.05 {
+                            one
+                        } else {
+                            best
+                        }
+                    });
+                    x = best.0;
+                    best.1 > 0.3
+                })
+                .count();
+        dark * 10 > count * 9 && (x - left).abs() < 2.0 * SPACE
     })
 }
