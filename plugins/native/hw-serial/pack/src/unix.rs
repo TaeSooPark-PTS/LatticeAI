@@ -193,6 +193,15 @@ fn gone() -> PackError {
     PackError::new(ErrorCode::Unavailable, "the device was unplugged")
 }
 
+impl Drop for UnixLine {
+    /// Linux keeps the refusal of other programs for as long as anything holds the port, such as
+    /// the far end of a pseudo-terminal.
+    fn drop(&mut self) {
+        // SAFETY: this request has no argument, so the call touches no memory.
+        unsafe { libc::ioctl(self.fd(), libc::TIOCNXCL as _) };
+    }
+}
+
 impl Line for UnixLine {
     fn read(&mut self, buffer: &mut [u8], patience: Duration) -> PackResult<usize> {
         if !self.ready(libc::POLLIN, patience)? {
