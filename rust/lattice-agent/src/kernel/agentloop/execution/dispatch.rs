@@ -62,9 +62,14 @@ impl Runtime {
                         &[("action", json!(original)), ("args", json!(stated))],
                     );
                 }
-                if let Some((element, cx, cy)) =
-                    self.resolve_ui_element_coords(ctx, req, &original, &mut args)
-                {
+                let picked = self.pick_on_screen(ctx, req, &original, &mut args).await;
+                if let screen_pick::Pick::Undecided(message) = picked {
+                    return self.refuse_ambiguous_element(ctx, &original, message);
+                }
+                let resolved = (picked == screen_pick::Pick::Unread)
+                    .then(|| self.resolve_ui_element_coords(ctx, req, &original, &mut args))
+                    .flatten();
+                if let Some((element, cx, cy)) = resolved {
                     ctx.trace.decision(
                         "execute",
                         "ui_element_resolved",

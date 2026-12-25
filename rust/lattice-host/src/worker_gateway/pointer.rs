@@ -232,6 +232,17 @@ impl PointerActuator for NativePointer {
         })
     }
 
+    fn outline(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Option<lattice_control_core::ScreenOutline>> {
+        Box::pin(async move {
+            if self.kill_switch().engaged() {
+                return None;
+            }
+            self.control.outline().await.ok()
+        })
+    }
+
     fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
         Box::pin(async move {
             let PointerRequest {

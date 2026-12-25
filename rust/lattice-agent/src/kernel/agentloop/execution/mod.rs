@@ -413,6 +413,7 @@ Choose one of these exact names: {known}."
 }
 
 mod dispatch;
+mod screen_pick;
 mod verify_step;
 
 #[cfg(test)]

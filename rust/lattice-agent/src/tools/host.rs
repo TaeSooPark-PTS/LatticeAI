@@ -87,6 +87,13 @@ pub trait ToolHost: std::fmt::Debug + Send + Sync {
         None
     }
 
+    /// The window in front as named elements, when the desktop can be read here.
+    fn screen_outline(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Option<lattice_control_core::ScreenOutline>> {
+        Box::pin(async { None })
+    }
+
     /// Where code of the workspace is run.
     fn bench(&self) -> Option<&Arc<CodeBench>> {
         None
@@ -530,6 +537,15 @@ where
 }
 
 impl ToolHost for NativeTools {
+    fn screen_outline(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Option<lattice_control_core::ScreenOutline>> {
+        match &self.pointer {
+            Some(pointer) => pointer.outline(),
+            None => Box::pin(async { None }),
+        }
+    }
+
     fn hooks(&self) -> Option<&Arc<dyn HookSink>> {
         self.hooks.as_ref()
     }

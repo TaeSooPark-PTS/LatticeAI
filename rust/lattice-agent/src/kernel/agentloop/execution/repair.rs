@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{json, Map, Value};
 
+use super::screen_pick::{named_element, points_at_an_element};
 use super::*;
 use crate::kernel::agentloop::guided;
 use crate::kernel::state::AgentState;
@@ -329,41 +330,10 @@ Send it again with that argument's value."
         action: &str,
         args: &mut Map<String, Value>,
     ) -> Option<(String, i64, i64)> {
-        let bare = action
-            .strip_prefix(crate::tools::catalog::MCP_PREFIX)
-            .unwrap_or(action);
-        if !matches!(bare, "computer_click" | "computer_scroll" | "computer_move") {
+        if !points_at_an_element(action) {
             return None;
         }
-        let has_numeric_xy = args.get("x").is_some_and(Value::is_number)
-            && args.get("y").is_some_and(Value::is_number);
-        let explicit_needle = [
-            "element_id",
-            "element",
-            "label",
-            "target",
-            "id",
-            "name",
-            "text",
-        ]
-        .into_iter()
-        .find_map(|key| {
-            args.get(key).and_then(|v| match v {
-                Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
-                Value::Number(n) => Some(n.to_string()),
-                _ => None,
-            })
-        })
-        .or_else(|| {
-            if has_numeric_xy {
-                return None;
-            }
-            args.get("x")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty() && s.parse::<f64>().is_err())
-                .map(String::from)
-        });
+        let explicit_needle = named_element(args);
         if let Some(needle) = explicit_needle {
             if let Some((cx, cy)) = find_ui_element_center(&ctx.transcript, &needle) {
                 args.insert("x".into(), json!(cx));

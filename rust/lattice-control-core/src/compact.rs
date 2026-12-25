@@ -143,10 +143,12 @@ pub fn menu(among: &[&SeenElement]) -> String {
             .map_or(String::new(), |part| format!(" in {:?}", part.label));
         if writeln!(
             lines,
-            "{} {} {:?}{within}",
+            "{} {} {:?}{within} at {:.0},{:.0}",
             element.index,
             element.role.trim_start_matches("AX"),
-            element.label
+            element.label,
+            element.frame.x,
+            element.frame.y
         )
         .is_err()
         {
@@ -304,7 +306,10 @@ mod tests {
         assert!(grammar(&[], &among).is_none());
         assert!(grammar(&[Op::Press], &[]).is_none());
         let menu = menu(&among);
-        assert_eq!(menu, "1 Button \"Send later\"\n2 Button \"Send later\"\n");
+        assert_eq!(
+            menu,
+            "1 Button \"Send later\" at 0,30\n2 Button \"Send later\" at 0,60\n"
+        );
     }
 
     #[test]

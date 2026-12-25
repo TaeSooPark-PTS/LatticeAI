@@ -193,3 +193,17 @@ fn wire_temperature_keeps_the_shortest_decimal() {
         assert_eq!(wire_temperature(value as f32), value);
     }
 }
+
+#[tokio::test]
+async fn a_grammar_reaches_the_server_that_can_hold_to_it() {
+    let mut short = Generation::chat("Which one?");
+    short.grammar = Some("root ::= \"1\" | \"2\"".into());
+    short.max_tokens = 8;
+    let turn = chat_turn(&through_gateway(&short).await);
+    assert_eq!(turn.grammar, short.grammar);
+    let body = chat_body(MODEL, &turn.clone().for_provider("llamacpp"), false);
+    assert_eq!(body["grammar"], "root ::= \"1\" | \"2\"");
+    assert_eq!(body["max_tokens"], 8);
+    let body = chat_body(MODEL, &turn.for_provider("openai"), false);
+    assert!(body.get("grammar").is_none());
+}

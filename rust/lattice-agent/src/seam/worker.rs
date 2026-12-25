@@ -485,6 +485,26 @@ impl WorkerClient {
             .map_err(|error| error.to_string())
     }
 
+    /// Asks for an answer that follows a GBNF grammar where the model's engine can hold it to one.
+    /// Whoever calls this has to read the answer strictly, because not every engine can.
+    pub async fn constrained(
+        &self,
+        request: Completion<'_>,
+        grammar: &str,
+    ) -> Result<String, WorkerError> {
+        let direct = self
+            .direct
+            .as_ref()
+            .filter(|direct| direct.available(request.model_id));
+        let Some(direct) = direct else {
+            return self.llm(request).await;
+        };
+        self.check_run()?;
+        self.until_disconnect(direct.constrained(self.exec.as_ref(), request, grammar))
+            .await
+            .ok_or_else(|| self.interrupted())?
+    }
+
     pub async fn llm(&self, request: Completion<'_>) -> Result<String, WorkerError> {
         self.check_run()?;
         if let Some(direct) = self
