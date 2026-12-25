@@ -1,0 +1,52 @@
+{
+  "action": "add",
+  "input": {},
+  "files": [
+    {
+      "slot": "cloud",
+      "path": "yard.las",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "output": {
+      "facts": {
+        "classes": [
+          2,
+          6
+        ],
+        "exact": true,
+        "format": "LAS 1.2, point format 3",
+        "frame": {
+          "origin": [
+            200000.0,
+            500000.0,
+            0.0
+          ],
+          "step": 0.01
+        },
+        "highest": [
+          200005.5,
+          500005.5,
+          3.21
+        ],
+        "kept": 144,
+        "laid": 0,
+        "left_out": 0,
+        "lowest": [
+          200000.0,
+          500000.0,
+          0.0
+        ],
+        "merged": 0,
+        "paint": "colour",
+        "points": 144,
+        "strongest": 100,
+        "triangles": 0
+      },
+      "id": "faa67eba9101a018",
+      "name": "yard",
+      "tiles": 1
+    }
+  }
+}

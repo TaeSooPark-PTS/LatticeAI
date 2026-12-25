@@ -3572,6 +3572,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "point-cloud"
+version = "1.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "point-cloud-pack"
+version = "1.0.0"
+dependencies = [
+ "lattice-pack-sdk",
+ "point-cloud",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "poly1305"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
