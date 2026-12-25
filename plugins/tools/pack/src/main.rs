@@ -35,10 +35,7 @@ fn run(arguments: &[String]) -> Result<()> {
             for pack in workspace::packs(&root)? {
                 say(&format!(
                     "{:<8}{:<28}{}",
-                    match pack.manifest.kind {
-                        PackKind::Wasm => "wasm",
-                        PackKind::Native => "native",
-                    },
+                    workspace::home(&pack.manifest),
                     pack.manifest.id,
                     pack.manifest.name.en
                 ))?;

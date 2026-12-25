@@ -4772,6 +4772,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "training-dataset"
+version = "1.0.0"
+dependencies = [
+ "lattice-plugin-protocol",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
+name = "training-dataset-pack"
+version = "1.0.0"
+dependencies = [
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+ "training-dataset",
+]
+
+[[package]]
 name = "transpose"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

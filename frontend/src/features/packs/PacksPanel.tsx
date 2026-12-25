@@ -47,6 +47,7 @@ function Consent({ pack, act, onDone }: { pack: Pack; act: Act; onDone: () => vo
   return (
     <section aria-label={t(language, "packs.consent.title", { name: manifest.name[language] })} className="flex flex-col gap-3 rounded-md border border-warning/40 p-3 text-sm">
       <p className="font-medium">{t(language, "packs.consent.title", { name: manifest.name[language] })}</p>
+      {manifest.labs ? <p className="text-warning">{t(language, "packs.labsAsk")}</p> : null}
       <ul className="list-disc pl-5">{rightsOf(manifest, language).map((right) => <li key={right}>{right}</li>)}</ul>
       <div className="flex gap-2">
         <Button size="sm" onClick={async () => { if (await act(enablePack(manifest.id, pack.rights))) onDone(); }}>{t(language, "packs.consent.agree")}</Button>
@@ -109,6 +110,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
           {pack.problem ? <p className="mt-1 text-xs text-destructive">{pack.problem}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {manifest.labs ? <Badge variant="warning">{t(language, "packs.labs")}</Badge> : null}
           {pack.installed ? <Badge variant={ready ? "success" : "muted"}>{t(language, `packs.state.${state}`)}</Badge> : null}
           {pack.installed ? null : (
             <Button size="sm" variant="outline" disabled={Boolean(pack.problem)} onClick={async () => { if (await act(installPack({ pack: manifest.id }))) setShown("consent"); }}>
