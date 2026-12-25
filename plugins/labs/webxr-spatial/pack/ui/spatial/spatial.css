@@ -1,0 +1,13 @@
+html, body { margin: 0; height: 100%; background: #0d131b; color: #eaf0f7; font: 16px/1.45 system-ui, sans-serif; overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+canvas:focus-visible { outline: 3px solid #9cc2f0; outline-offset: -3px; }
+header, footer { position: fixed; left: 0; right: 0; padding: .75rem max(1rem, env(safe-area-inset-left)); pointer-events: none; }
+header { top: env(safe-area-inset-top); }
+footer { bottom: env(safe-area-inset-bottom); display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; background: #0d131bcc; }
+footer > * { pointer-events: auto; }
+p { margin: 0; text-shadow: 0 0 4px #000; }
+#chosen { font-weight: 600; }
+button, select { min-height: 48px; padding: .5rem .9rem; border: 1px solid #52667f; border-radius: .6rem; background: #1c2734; color: inherit; font: inherit; }
+select { flex: 1 1 10rem; min-width: 0; }
+button:focus-visible, select:focus-visible { outline: 3px solid #9cc2f0; outline-offset: 2px; }
+[hidden] { display: none; }
