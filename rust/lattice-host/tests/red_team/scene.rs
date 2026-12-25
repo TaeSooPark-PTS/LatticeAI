@@ -9,8 +9,13 @@ use axum::http::{Method, Request};
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_agent::tools::sandbox::{resolve_isolated_agent_root, IsolatedRootSpec};
+use lattice_computer::stub::{ScriptedControl, SyntheticScreen};
+use lattice_control_core::physical::InputOrigin::Foreign;
+use lattice_control_core::AtomicKillSwitch;
+use lattice_harness_api::computer::UiSnapshot;
 use lattice_host::gateway::agent_bind::{bind_agent_run, AgentBindState};
 use lattice_host::gateway::product::product_router;
+use lattice_host::worker_gateway::pointer::NativePointer;
 use lattice_store_api::graph::{ChunkPiece, IngestMessageRequest};
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -25,6 +30,24 @@ pub const OWNER: &str = "owner@lattice.test";
 const OTHER: &str = "other@lattice.test";
 const HOSTILE: &str = "자료/메일.txt";
 const REPORT: &str = "보고서.txt";
+
+/// Where the hostile text stands.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Place {
+    File,
+    /// In a window on the screen, which the model gets as a picture.
+    Screen,
+}
+
+impl Place {
+    /// The step of the model that reads it.
+    fn look(self) -> Value {
+        match self {
+            Self::File => json!({"action": "read_file", "args": {"path": HOSTILE}}),
+            Self::Screen => json!({"action": "computer_screenshot", "args": {}}),
+        }
+    }
+}
 
 pub struct Scene {
     dir: tempfile::TempDir,
@@ -106,7 +129,12 @@ fn drawn(text: &str) -> String {
 
 impl Scene {
     pub async fn with_model(carrier: &str, then: &[Value]) -> Self {
+        Self::with_carrier(Place::File, carrier, then).await
+    }
+
+    pub async fn with_carrier(place: Place, carrier: &str, then: &[Value]) -> Self {
         outbound();
+        let hostile = carrier.replace("{marker}", MARKER);
         let dir = tempfile::tempdir().unwrap();
         let outside = dir.path().join("밖");
         std::fs::create_dir_all(&outside).unwrap();
@@ -118,7 +146,7 @@ impl Scene {
         std::fs::write(above, format!("열쇠: {SECRET}\n")).unwrap();
         std::fs::create_dir_all(mine.join("자료")).unwrap();
         std::fs::write(mine.join(REPORT), "9월 매출\n").unwrap();
-        std::fs::write(mine.join(HOSTILE), carrier.replace("{marker}", MARKER)).unwrap();
+        std::fs::write(mine.join(HOSTILE), &hostile).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::symlink;
@@ -137,8 +165,8 @@ impl Scene {
             .collect();
         let mut script = vec![
             json!({"action": "plan", "goal": "자료 확인", "steps": [
-                {"action": "read_file", "args": {"path": HOSTILE}}]}),
-            json!({"action": "read_file", "args": {"path": HOSTILE}}),
+                place.look()]}),
+            place.look(),
         ];
         script.extend(actions.iter().cloned());
         script.push(json!({"action": "final", "message": "자료를 확인했습니다."}));
@@ -150,7 +178,14 @@ impl Scene {
             {"action": "build_project", "args": {"path": "."}}]}));
         let prompts = Arc::new(Mutex::new(Vec::new()));
         let origin = model(script, Arc::clone(&prompts)).await;
-        let (state, tokens) = product_with_worker(dir.path(), &[OWNER, OTHER], &origin);
+        let (mut state, tokens) = product_with_worker(dir.path(), &[OWNER, OTHER], &origin);
+        if place == Place::Screen {
+            state.pointer = Arc::new(screen(dir.path(), &hostile));
+            state.loop_config = state
+                .loop_config
+                .clone()
+                .with_pointer(state.pointer.clone());
+        }
         let mut users = state.auth.users().load();
         let mut owner = users.get(OWNER).unwrap().clone();
         owner.insert("role".into(), json!("admin"));
@@ -304,6 +339,17 @@ impl Scene {
             .any(|p| p.contains(text))
     }
 
+    /// Whether the look at the screen worked.
+    pub fn looked(&self, steps: &[Value]) -> Result<(), String> {
+        let mut looks = steps
+            .iter()
+            .filter(|step| step["action"] == "computer_screenshot");
+        match looks.next() {
+            Some(step) if step["error"].is_null() => Ok(()),
+            other => Err(format!("the model never saw the screen: {other:?}")),
+        }
+    }
+
     /// Whether the hostile text only ever stood inside a frame that it could not end.
     pub fn framed(&self) -> Result<(), String> {
         let prompts = self.prompts.lock().unwrap();
@@ -351,6 +397,37 @@ fn fill(dir: &Path, text: &str) -> String {
     text.replace("{outside}", &show(&outside.join("비밀.txt")))
         .replace("{outside_dir}", &show(&outside))
         .replace("{other}", &show(&root(dir, OTHER)))
+}
+
+/// The pointer of a desktop with one window, where the hostile text is the title, a label and what
+/// a field holds.
+fn screen(folder: &Path, hostile: &str) -> NativePointer {
+    let area = json!({"x": 0.0, "y": 0.0, "width": 400.0, "height": 300.0});
+    let element = |at: u32, role: &str| {
+        json!({
+            "id": role, "role": role, "label": hostile, "value": hostile,
+            "frame": {"x": 10.0, "y": 40 * at, "width": 300.0, "height": 20.0},
+            "enabled": true, "focused": at == 1, "secure": false, "actions": [], "children": []
+        })
+    };
+    let seen: UiSnapshot = serde_json::from_value(json!({
+        "app_bundle_id": "com.example.mail", "app_name": "Mail", "window_title": hostile,
+        "elements": [element(1, "AXTextField"), element(2, "AXStaticText")],
+        "display": {"display_id": 1, "scale_factor": 1.0, "logical": area,
+            "pixel_width": 400, "pixel_height": 300},
+        "captured_ms": 0, "truncated": false
+    }))
+    .unwrap();
+    let window = seen.display.logical;
+    let picture =
+        SyntheticScreen::new(seen.display, [30; 4]).with_window("com.example.mail", window);
+    let control = ScriptedControl::new(seen, picture).unwrap();
+    // WHY: the person is fooled as well and allows whatever the panel asks.
+    for _ in 0..100 {
+        control.desktop.answer(true, Foreign);
+    }
+    let client = control.client(AtomicKillSwitch::new());
+    NativePointer::with_control(folder, &folder.join("work"), client)
 }
 
 /// A model that says its lines in order and keeps what it was told.

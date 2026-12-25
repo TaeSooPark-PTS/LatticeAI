@@ -189,7 +189,7 @@ impl EgressSocket {
     }
 
     fn judge(&self, message: SocketMessage, carried: Carried) -> Result<(Message, usize), Refusal> {
-        if carried.private_data && carried.tainted_input {
+        if carried.stays_here() {
             return Err(Refusal::TaintedPrivate);
         }
         let purpose = self.scope.purpose();

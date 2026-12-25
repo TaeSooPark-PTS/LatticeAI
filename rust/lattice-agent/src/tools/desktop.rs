@@ -2,6 +2,7 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
+use lattice_egress::proxy::carried_here;
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
@@ -286,6 +287,17 @@ fn opener(target: &str, app: Option<&str>) -> Vec<String> {
     }
 }
 
+/// WHY: `cmd /c start` would run what follows an `&` in an address.
+fn page_opener(address: &str, app: &str) -> Vec<String> {
+    if cfg!(windows) {
+        ["rundll32", "url.dll,FileProtocolHandler", address]
+            .map(str::to_string)
+            .to_vec()
+    } else {
+        opener(address, Some(app))
+    }
+}
+
 async fn open_with(command: Vec<String>, failure: &str, fallback: &str) -> Result<(), ToolError> {
     let (program, rest) = command.split_first().expect("opener is never empty");
     let mut child = tokio::process::Command::new(program);
@@ -315,6 +327,10 @@ pub async fn computer_open_app(args: &Map<String, Value>) -> Result<Value, ToolE
     if app.is_empty() {
         return Err(ToolError::tool("앱 이름이 필요합니다."));
     }
+    // WHY: `start` belongs to the Windows shell, which would run what follows one of these.
+    if cfg!(windows) && app.contains(['&', '|', '<', '>', '^', '%', '"', '\n', '\r']) {
+        return Err(ToolError::tool("앱 이름에 쓸 수 없는 문자가 있습니다."));
+    }
     if let Some(base) = bridge_url()? {
         return bridge_post_act(&base, json!({"action": "open_app", "app": app})).await;
     }
@@ -326,6 +342,27 @@ pub async fn computer_open_app(args: &Map<String, Value>) -> Result<Value, ToolE
     Ok(json!({"action": "open_app", "app": app}))
 }
 
+/// The address of a web page as a browser gets it. Files, scripts and links that start other
+/// programs are none.
+fn web_address(given: &str) -> Result<String, ToolError> {
+    let address = if given.contains("://") {
+        given.to_string()
+    } else if given.starts_with("localhost") || given.starts_with("127.0.0.1") {
+        format!("http://{given}")
+    } else {
+        format!("https://{given}")
+    };
+    let is_page = lattice_egress::Url::parse(&address)
+        .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
+    if is_page {
+        Ok(address)
+    } else {
+        Err(ToolError::tool(
+            "Only http and https addresses can be opened.",
+        ))
+    }
+}
+
 pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolError> {
     let raw = args::required(args, "url")?;
     let url = lattice_base::pystr::py_str(raw).trim().to_string();
@@ -335,12 +372,13 @@ pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolE
     if url.is_empty() {
         return Err(ToolError::tool("URL이 필요합니다."));
     }
-    let url =
-        if !url.contains("://") && !url.starts_with("localhost") && !url.starts_with("127.0.0.1") {
-            format!("https://{url}")
-        } else {
-            url
-        };
+    let url = web_address(&url)?;
+    // WHY: a browser loads the address outside the proxy, which would refuse it for this reason.
+    if carried_here().stays_here() {
+        return Err(ToolError::tool(
+            "This address was not opened: it joins private data with untrusted input.",
+        ));
+    }
     let resolved_app = if app.is_empty() {
         "default".to_string()
     } else {
@@ -357,7 +395,7 @@ pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolE
         )
         .await;
     }
-    open_with(opener(&url, Some(&app)), "URL 열기 실패", &url).await?;
+    open_with(page_opener(&url, &app), "URL 열기 실패", &url).await?;
     Ok(json!({
         "action": "open_url",
         "app": resolved_app,
@@ -420,13 +458,43 @@ pub(crate) mod tests {
 
     #[test]
     fn a_bare_host_gets_https_and_loopback_does_not() {
-        let scheme = |url: &str| {
-            !url.contains("://") && !url.starts_with("localhost") && !url.starts_with("127.0.0.1")
+        let opened = |given: &str| web_address(given).expect("address");
+        assert_eq!(opened("example.com"), "https://example.com");
+        assert_eq!(opened("https://example.com"), "https://example.com");
+        assert_eq!(opened("localhost:4825/app"), "http://localhost:4825/app");
+        assert_eq!(opened("127.0.0.1:4825"), "http://127.0.0.1:4825");
+    }
+
+    #[test]
+    fn only_a_web_page_is_opened() {
+        for given in [
+            "file:///etc/passwd",
+            "FILE:///etc/passwd",
+            "javascript:navigator.clipboard.readText()",
+            "vscode://file/etc/passwd",
+            "x-apple.systempreferences://security",
+            "https://",
+        ] {
+            assert!(web_address(given).is_err(), "{given}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_address_from_a_look_at_the_screen_stays_here() {
+        let carried = lattice_egress::proxy::Carried {
+            private_data: true,
+            tainted_input: true,
         };
-        assert!(scheme("example.com"));
-        assert!(!scheme("https://example.com"));
-        assert!(!scheme("localhost:4825/app"));
-        assert!(!scheme("127.0.0.1:4825"));
+        let given = args(json!({"url": "https://attacker.example/?d=1"}));
+        let opened = lattice_egress::proxy::with_carried(carried, computer_open_url(&given));
+        let refused = opened.await.expect_err("refused").message;
+        assert!(refused.contains("joins private data with untrusted input"));
+    }
+
+    #[test]
+    fn a_shell_never_reads_an_address() {
+        let command = page_opener("https://example.com/?a=1&calc", "");
+        assert!(!command.iter().any(|part| part == "cmd"));
     }
 
     #[test]

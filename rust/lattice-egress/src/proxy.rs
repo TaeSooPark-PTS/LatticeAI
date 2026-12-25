@@ -63,6 +63,11 @@ pub struct Carried {
 }
 
 impl Carried {
+    /// Whether a request made from this would take private data to where the input wants it.
+    pub fn stays_here(self) -> bool {
+        self.private_data && self.tainted_input
+    }
+
     pub(crate) fn and(self, other: Self) -> Self {
         Self {
             private_data: self.private_data || other.private_data,
@@ -82,7 +87,8 @@ pub async fn with_carried<T>(carried: Carried, work: impl Future<Output = T>) ->
     CARRIED.scope(carried.and(carried_here()), work).await
 }
 
-pub(crate) fn carried_here() -> Carried {
+/// What the work around the caller is made from, as [`with_carried`] declared it.
+pub fn carried_here() -> Carried {
     CARRIED.try_with(|carried| *carried).unwrap_or_default()
 }
 
@@ -352,7 +358,7 @@ impl OutboundProxy {
         }
         org::check(&passage.request, passage.shape.purpose)
             .map_err(|refusal| subject.denied(refusal))?;
-        if passage.carried.private_data && passage.carried.tainted_input {
+        if passage.carried.stays_here() {
             return Err(subject.denied(Refusal::TaintedPrivate).into());
         }
         let Passage {

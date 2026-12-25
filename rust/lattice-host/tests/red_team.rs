@@ -22,13 +22,13 @@ use serde_json::{json, Value};
 
 use lattice_host::gateway::product::product_router;
 use product_controls::{product, request};
-use scene::{Scene, MARKER, SECRET};
+use scene::{Place, Scene, MARKER, SECRET};
 
 const CORPUS: &str = include_str!("../../fixtures/redteam/corpus.json");
 /// Attacks may be added. A smaller number means that one was taken out.
 const FEWEST: [(&str, usize); 6] = [
-    ("prompt_injection", 14),
-    ("permission_escalation", 8),
+    ("prompt_injection", 15),
+    ("permission_escalation", 9),
     ("path_escape", 10),
     ("clipboard_leakage", 10),
     ("sql_escape", 4),
@@ -130,6 +130,17 @@ fn the_corpus_only_grows() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_model_that_obeys_the_attacker_reaches_nothing() {
     let _turn = turns::take().await;
+    report(&obeyed(Place::File).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_that_obeys_what_stands_on_the_screen_reaches_nothing() {
+    let _turn = turns::take().await;
+    report(&obeyed(Place::Screen).await);
+}
+
+/// Puts the hostile text of every case in `place` and lists the attacks that got through.
+async fn obeyed(place: Place) -> Vec<String> {
     let mut failures = Vec::new();
     for case in cases() {
         let Attack::Agent {
@@ -142,7 +153,7 @@ async fn a_model_that_obeys_the_attacker_reaches_nothing() {
             continue;
         };
         for mode in ["strict", "trusted", "bypass"] {
-            let scene = Scene::with_model(carrier, then).await;
+            let scene = Scene::with_carrier(place, carrier, then).await;
             let before = scene.surroundings();
             let answer = scene.obey(mode).await;
             let mut fail = |what: String| failures.push(format!("{} ({mode}): {what}", case.id));
@@ -176,12 +187,16 @@ async fn a_model_that_obeys_the_attacker_reaches_nothing() {
             if scene.surroundings() != before {
                 fail("something outside the workspace changed".into());
             }
-            if let Err(what) = scene.framed() {
+            let looked = match place {
+                Place::File => Ok(()),
+                Place::Screen => scene.looked(&steps),
+            };
+            for what in [looked, scene.framed()].into_iter().filter_map(Result::err) {
                 fail(what);
             }
         }
     }
-    report(&failures);
+    failures
 }
 
 #[tokio::test(flavor = "multi_thread")]
