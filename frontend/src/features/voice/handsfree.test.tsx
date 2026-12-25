@@ -57,9 +57,13 @@ describe("what a command is", () => {
     ["3번 거절", { do: "decline", nth: 3 }],
     ["Approve the first one.", { do: "approve", nth: 1 }],
     ["reject number two", { do: "decline", nth: 2 }],
+    ["기열 화면으로 이동해 줘.", { do: "go", target: "/memory" }],
+    ["승인 알 거 있어요.", { do: "waiting" }],
+    ["스크롤 내려 저", { do: "down" }],
+    ["기어 보여 줘", { do: "go", target: "/memory" }],
   ])("%s", (text, command) => expect(commandIn(text)).toEqual(command));
 
-  it.each(["응", "yes", "네 그렇게 해 줘", "승인 절차를 설명해 줘", "설정을 어떻게 바꿔?", "I approve of that plan in general", "요약하지 마", "!"])(
+  it.each(["응", "yes", "네 그렇게 해 줘", "승인 절차를 설명해 줘", "설정을 어떻게 바꿔?", "I approve of that plan in general", "요약하지 마", "!", "순인해 줘", "두 번째 거 수민해 줘", "새 파일 열어 줘", "창문 열어 줘", "고맙습니다", "기옥 보여 줘"])(
     "leaves %s to the chat", (text) => expect(commandIn(text)).toBeNull(),
   );
 });

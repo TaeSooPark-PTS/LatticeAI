@@ -45,6 +45,56 @@ function place(found: string | undefined, names: string[]): number | null {
   return found ? names.findIndex((name) => whole(name).test(found)) + 1 : null;
 }
 
+function sounds(text: string): string {
+  return text.normalize("NFD");
+}
+
+function apart(one: string, other: string): number {
+  let row = Array.from({ length: other.length }, (_, at) => at + 1);
+  [...one].forEach((letter, line) => {
+    let corner = line;
+    let left = line + 1;
+    row = row.map((above, at) => {
+      left = Math.min(above + 1, left + 1, corner + (letter === other[at] ? 0 : 1));
+      corner = above;
+      return left;
+    });
+  });
+  return row.reduce((_, last) => last, one.length);
+}
+
+const pageVerbs = ["열어", "열어줘", "보여", "보여줘", "이동해", "이동해줘", "가", "가줘"];
+const pageEndings = ["", "을", "를", "로", "으로", "화면", "화면을", "화면으로", "페이지", "페이지를", "페이지로"];
+const harmless: Array<[command: SpokenCommand, sound: string]> = [
+  ...pages.flatMap(([target, names]) =>
+    names.split("|").flatMap((name) =>
+      pageEndings.flatMap((ending) => pageVerbs.map((verb): [SpokenCommand, string] => [{ do: "go", target }, sounds(name + ending + verb)])),
+    ),
+  ),
+  ...["아래로내려줘", "스크롤내려줘"].map((said): [SpokenCommand, string] => [{ do: "down" }, sounds(said)]),
+  ...["위로올려줘", "스크롤올려줘"].map((said): [SpokenCommand, string] => [{ do: "up" }, sounds(said)]),
+  [{ do: "summarize" }, sounds("요약해줘")],
+  [{ do: "waiting" }, sounds("승인할거있어")],
+];
+
+// WHY: a page opened by mistake does no harm, an approval does, so only what looks is guessed.
+function nearly(korean: string): SpokenCommand | null {
+  const heard = sounds(korean);
+  const most = Math.min(2, Math.floor(heard.length / 10));
+  let best = most + 1;
+  let found = new Map<string, SpokenCommand>();
+  for (const [command, sound] of harmless) {
+    if (Math.abs(sound.length - heard.length) > most) continue;
+    const far = apart(heard, sound);
+    if (far > best || far > most) continue;
+    if (far < best) found = new Map();
+    best = far;
+    found.set(JSON.stringify(command), command);
+  }
+  const [command, another] = found.values();
+  return command && !another ? command : null;
+}
+
 export function commandIn(text: string): SpokenCommand | null {
   const english = text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^please | please$/g, "");
   const korean = english.replace(/ /g, "").replace(/(?:주세요|줘요)$/, "줘").replace(/요$/, "");
@@ -59,5 +109,5 @@ export function commandIn(text: string): SpokenCommand | null {
     if (said) return { do: kind, nth: place(said[1], ordinals) };
   }
   const page = [...goKorean.filter(([, pattern]) => pattern.test(korean)), ...goEnglish.filter(([, pattern]) => pattern.test(english))][0];
-  return page ? { do: "go", target: page[0] } : null;
+  return page ? { do: "go", target: page[0] } : nearly(korean);
 }
