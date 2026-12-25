@@ -122,6 +122,22 @@ describe("the data lock", () => {
     await waitFor(() => expect((screen.getByRole("checkbox", { name: /every risky action/ }) as HTMLInputElement).disabled).toBe(true));
   });
 
+  it("says when the time to register a key is over, and registers at the next try", async () => {
+    await show(locked, "ko");
+    const add = vi.spyOn(vault, "registerKey").mockResolvedValue({ ...page.fail("the time is over", {}), status: 410 } as never);
+    await screen.findByLabelText("키 이름");
+    type("키 이름", "지문");
+    await press("보안 키 추가");
+    const alert = (await screen.findByRole("alert")).textContent;
+    expect(alert).toContain("등록 시간 2분이 지났습니다");
+    expect(alert).not.toContain("the time is over");
+    expect((screen.getByLabelText("키 이름") as HTMLInputElement).value).toBe("지문");
+    add.mockResolvedValue(ok({ passkeys: [key], signs_risky: false }));
+    await press("보안 키 추가");
+    await waitFor(() => expect((screen.getByLabelText("키 이름") as HTMLInputElement).value).toBe(""));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("points to an address where keys work", async () => {
     vi.mocked(vault.keyPlace).mockResolvedValue({ link: "http://localhost:4000/app" });
     await show(locked);

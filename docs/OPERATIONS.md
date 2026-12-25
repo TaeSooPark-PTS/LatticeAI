@@ -526,7 +526,10 @@ a request that approves an agent step or a permission, pairs a device, restores,
 deletes or changes keys answers `428` until a registered key has signed that very
 request. Keys belong to one address: use `http://localhost:4825` or an `https`
 name, not `127.0.0.1`. The window of the desktop app cannot use them, so open the
-address in a browser. A lost key is no dead end, because the recovery code turns
+address in a browser. Registering a key has to end within two minutes; after that
+the answer is `410`, and the page asks to start again. A key opens the data
+folder only if the place that stores it supports this (WebAuthn PRF), and the
+list says **signs only** otherwise. A lost key is no dead end, because the recovery code turns
 the requirement off. Permission to control the screen is still asked for in a
 window of the operating system.
 
