@@ -551,8 +551,19 @@ jobs:
           sudo sysctl kernel.yama.ptrace_scope=0
           sed -i 's/&mut std::io::sink()/\&mut std::io::stderr()/' native/dap-debugger/pack/src/session.rs
           git diff --stat
-          cargo test --locked -p dap-debugger-pack --test debug -- --test-threads 1 || true
-          sudo dmesg | tail -40
+          cargo test --locked -p dap-debugger-pack --test debug --no-run
+          T=/sys/kernel/tracing
+          echo 16384 | sudo tee $T/buffer_size_kb
+          echo 1 | sudo tee $T/events/signal/signal_generate/enable
+          echo 1 | sudo tee $T/events/sched/sched_process_exit/enable
+          echo 'ret == -1 || ret == -13 || ret == -12 || ret == -11 || ret == -24' | sudo tee $T/events/raw_syscalls/sys_exit/filter
+          echo 1 | sudo tee $T/events/raw_syscalls/sys_exit/enable
+          cargo test --locked -p dap-debugger-pack --test debug a_breakpoint_shows || true
+          echo 0 | sudo tee $T/tracing_on
+          sudo cat $T/trace > "$RUNNER_TEMP/trace"
+          grep -E 'signal_generate|sched_process_exit' "$RUNNER_TEMP/trace" | tail -80
+          echo "== refused calls"
+          grep sys_exit "$RUNNER_TEMP/trace" | grep -vE 'cargo|rustc' | awk '{print $1, $(NF-2), $(NF-1), $NF}' | sort | uniq -c | sort -rn | head -60
 
   formal-models:
     if: github.event_name == 'workflow_dispatch'
