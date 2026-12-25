@@ -179,6 +179,7 @@ pub struct Number {
     pub value: Option<u32>,
     /// How clear its digits are, from 0 to 1.
     pub clear: f64,
+    digits: u32,
     pieces: Vec<usize>,
 }
 
@@ -340,7 +341,7 @@ impl Upright {
     }
 
     /// The digits that explain the ink best: the value, how clear it is, and whether it is sure.
-    fn digits(&self, known: &[(u8, Shape)]) -> Option<(u32, f64, bool)> {
+    fn digits(&self, known: &[(u8, Shape)]) -> Option<(u32, f64, bool, u32)> {
         #[derive(Clone, Copy)]
         struct Way {
             sum: f64,
@@ -375,7 +376,7 @@ impl Upright {
                     continue;
                 }
                 let (digit, same, lead) = digit(&shape, known);
-                let sum = before.sum + same * wide.max(self.high * 0.3) - self.high * 0.05;
+                let sum = before.sum + same * wide.max(self.high * 0.3) - self.high * 0.13;
                 if best[to].is_none_or(|other| sum > other.sum) {
                     best[to] = Some(Way {
                         sum,
@@ -388,7 +389,7 @@ impl Upright {
         }
         let way = best.last().copied().flatten()?;
         let clear = way.sum / self.wide;
-        Some((way.value, clear, way.sure && way.count >= 2))
+        Some((way.value, clear, way.sure && way.count >= 2, way.count))
     }
 }
 
@@ -410,8 +411,8 @@ fn digit(shape: &Shape, known: &[(u8, Shape)]) -> (u8, f64, f64) {
     )
 }
 
-const LEAST_SAME: f64 = 0.62;
-const LEAST_LEAD: f64 = 0.035;
+const LEAST_SAME: f64 = 0.7;
+const LEAST_LEAD: f64 = 0.03;
 
 /// Finds the groups of pieces that look like numbers, and reads them.
 pub fn numbers(mask: &Mask, pieces: &[Piece], stroke: f64) -> Vec<Number> {
@@ -419,7 +420,7 @@ pub fn numbers(mask: &Mask, pieces: &[Piece], stroke: f64) -> Vec<Number> {
     let solid: Vec<usize> = (0..pieces.len())
         .filter(|k| {
             let piece = &pieces[*k];
-            f64::from(piece.longest()) >= (stroke * 3.0).max(8.0)
+            f64::from(piece.longest()) >= (stroke * 2.2).max(7.0)
         })
         .collect();
     let cell = pieces.iter().map(Piece::longest).max().unwrap_or(1) + room;
@@ -449,7 +450,10 @@ pub fn numbers(mask: &Mask, pieces: &[Piece], stroke: f64) -> Vec<Number> {
                         .max(two.top - one.bottom)
                         .max(one.top - two.bottom);
                     let (a, b) = (f64::from(one.longest()), f64::from(two.longest()));
-                    if !taken[*other] && apart <= room && a.max(b) / a.min(b) < 3.4 {
+                    if !taken[*other]
+                        && apart <= room.max((a.min(b) * 0.3) as i32)
+                        && a.max(b) / a.min(b) < 3.4
+                    {
                         taken[*other] = true;
                         members.push(*other);
                     }
@@ -458,23 +462,90 @@ pub fn numbers(mask: &Mask, pieces: &[Piece], stroke: f64) -> Vec<Number> {
         }
         found.push(members);
     }
+    let bits: Vec<usize> = (0..pieces.len())
+        .filter(|k| {
+            let piece = &pieces[*k];
+            f64::from(piece.longest()) < (stroke * 2.2).max(7.0) && piece.pixels.len() >= 3
+        })
+        .collect();
+    let mut loose = std::collections::HashMap::<(i32, i32), Vec<usize>>::new();
+    for index in bits {
+        loose.entry(key(&pieces[index])).or_default().push(index);
+    }
+    for members in found.iter_mut().filter(|members| members.len() <= 6) {
+        for k in 0..members.len() {
+            let one = &pieces[members[k]];
+            let (cx, cy) = key(one);
+            for (dx, dy) in crate::ink::AROUND.into_iter().chain([(0, 0)]) {
+                for other in loose.get(&(cx + dx, cy + dy)).into_iter().flatten() {
+                    let two = &pieces[*other];
+                    let apart = (two.left - one.right)
+                        .max(one.left - two.right)
+                        .max(two.top - one.bottom)
+                        .max(one.top - two.bottom);
+                    if !taken[*other] && apart <= 3 {
+                        taken[*other] = true;
+                        members.push(*other);
+                    }
+                }
+            }
+        }
+    }
     let mut known = Drawn::new();
     found
         .into_iter()
-        .filter(|members| members.len() <= 5)
-        .filter_map(|members| read(mask, pieces, members, stroke, &mut known))
+        .filter_map(|members| {
+            let whole = attempt(mask, pieces, &members, stroke, &mut known);
+            if whole.as_ref().is_some_and(|number| number.value.is_some()) {
+                return whole;
+            }
+            let mut sizes: Vec<i32> = members.iter().map(|k| pieces[*k].longest()).collect();
+            sizes.sort_unstable();
+            let usual = f64::from(sizes[sizes.len() / 2]);
+            let kept: Vec<usize> = members
+                .iter()
+                .copied()
+                .filter(|k| f64::from(pieces[*k].longest()) <= usual * 1.4)
+                .collect();
+            if kept.len() == members.len() {
+                return whole;
+            }
+            attempt(mask, pieces, &kept, stroke, &mut known)
+                .filter(|number| number.value.is_some())
+                .or(whole)
+        })
         .collect()
 }
 
 type Drawn = std::collections::HashMap<usize, Vec<(u8, Shape)>>;
 
-fn read(
+fn attempt(
     mask: &Mask,
     pieces: &[Piece],
-    members: Vec<usize>,
+    members: &[usize],
     stroke: f64,
     known: &mut Drawn,
 ) -> Option<Number> {
+    let around = |one: &Piece, two: &Piece| {
+        let (x, y) = two.middle();
+        let inside = f64::from(one.left) < x && x < f64::from(one.right);
+        inside && f64::from(one.top) < y && y < f64::from(one.bottom)
+    };
+    let rings = members.iter().any(|one| {
+        members.iter().any(|two| {
+            let (one, two) = (&pieces[*one], &pieces[*two]);
+            one.longest() > two.longest()
+                && f64::from(two.longest()) > stroke * 2.2
+                && around(one, two)
+                && one.left < two.left
+                && one.right > two.right
+                && one.top < two.top
+                && one.bottom > two.bottom
+        })
+    });
+    if members.len() > 16 || rings {
+        return None;
+    }
     let ink: Vec<(f64, f64)> = members
         .iter()
         .flat_map(|k| &pieces[*k].pixels)
@@ -522,18 +593,24 @@ fn read(
             let shapes = known
                 .entry(level)
                 .or_insert_with(|| drawn_digits(level as f32 / 50.0));
-            let Some((value, clear, sure)) = text.digits(shapes) else {
+            let Some((value, clear, sure, digits)) = text.digits(shapes) else {
                 continue;
             };
+            if lean == 0.0 && clear < 0.35 {
+                break;
+            }
+            if digits >= 2 && value.to_string().bytes().all(|digit| digit == b'1') {
+                continue;
+            }
             let clear = (clear + if way.0 > 0.17 { 0.02 } else { 0.0 }).clamp(0.0, 1.0);
-            if std::env::var("DBG").is_ok(){eprintln!("{:.0},{:.0} h{:.0} w{:.0} lean{lean} half{half:.0} v{value} c{clear:.3} s{sure} pen{level}",middle.0,middle.1,text.high,text.wide);}
             if best.as_ref().is_none_or(|other| clear > other.clear) {
                 best = Some(Number {
                     at: middle,
                     size: text.high,
                     value: sure.then_some(value),
                     clear,
-                    pieces: members.clone(),
+                    digits,
+                    pieces: members.to_vec(),
                 });
             }
         }
@@ -544,7 +621,7 @@ fn read(
 impl Number {
     /// Whether this looks like writing rather than like pieces of a broken line.
     pub fn is_writing(&self) -> bool {
-        self.value.is_some() || self.clear > 0.5
+        self.value.is_some() || (self.digits >= 2 && self.clear > 0.68)
     }
 
     /// Takes the ink of the number away.

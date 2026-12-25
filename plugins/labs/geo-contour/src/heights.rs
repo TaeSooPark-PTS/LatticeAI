@@ -32,6 +32,8 @@ pub struct Height {
 pub struct Known {
     pub line: usize,
     pub step: i64,
+    /// Whether a person gave it. Such a height wins over one that was read.
+    pub given: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +42,7 @@ struct Steps(Vec<u64>);
 impl Steps {
     fn all(count: usize) -> Self {
         let mut words = vec![u64::MAX; count.div_ceil(64)];
-        if let (Some(last), true) = (words.last_mut(), count % 64 != 0) {
+        if let (Some(last), true) = (words.last_mut(), !count.is_multiple_of(64)) {
             *last = (1 << (count % 64)) - 1;
         }
         Self(words)
@@ -211,6 +213,13 @@ fn cut_off(line: &Line, size: Place) -> Option<Vec<Place>> {
     }
 }
 
+/// Labels that do not contradict each other.
+struct Agreed {
+    labels: Vec<Option<usize>>,
+    seen: Vec<Steps>,
+    refused: Vec<usize>,
+}
+
 impl Nest {
     /// Finds which area lies in which. `size` is the largest place of the map.
     pub fn of(lines: &[Line], size: Place) -> Self {
@@ -299,6 +308,43 @@ impl Nest {
         seen
     }
 
+    /// Takes the labels one by one and refuses those that contradict the ones before.
+    fn agree(
+        &self,
+        known: &[(usize, Known)],
+        count: usize,
+        level: impl Fn(i64) -> Option<usize>,
+    ) -> Agreed {
+        let mut labels = vec![None; self.parent.len()];
+        let mut seen = self.upward(&labels, count);
+        let mut refused = Vec::new();
+        for (index, label) in known {
+            let Some(step) = level(label.step) else {
+                refused.push(*index);
+                continue;
+            };
+            if let Some(there) = labels[label.line] {
+                if there != step {
+                    refused.push(*index);
+                }
+                continue;
+            }
+            labels[label.line] = Some(step);
+            let tried = self.upward(&labels, count);
+            if tried.iter().any(Steps::is_empty) {
+                labels[label.line] = None;
+                refused.push(*index);
+            } else {
+                seen = tried;
+            }
+        }
+        Agreed {
+            labels,
+            seen,
+            refused,
+        }
+    }
+
     /// Gives every line its height. Returns also the labels that contradict surer ones.
     pub fn heights(&self, known: &[Known]) -> (Vec<Height>, Vec<usize>) {
         const MOST: usize = 4_096;
@@ -313,8 +359,14 @@ impl Nest {
             .enumerate()
             .filter(|(_, label)| self.member[label.line])
             .collect();
-        let mut refused = Vec::new();
-        let Some(first) = usable.first().map(|(_, label)| label.step) else {
+        let refused = Vec::new();
+        let mut steps: Vec<i64> = usable.iter().map(|(_, label)| label.step).collect();
+        steps.sort_unstable();
+        let given_first = usable.iter().find(|(_, label)| label.given);
+        let Some(first) = given_first
+            .map(|(_, label)| label.step)
+            .or(steps.get(steps.len() / 2).copied())
+        else {
             return (heights, refused);
         };
         let reach = (self.depth() * 2 + 2).min(MOST / 4);
@@ -334,28 +386,42 @@ impl Nest {
             .unwrap_or(first)
             + reach as i64;
         let count = (most - least + 1) as usize;
-        let mut labels: Vec<Option<usize>> = vec![None; self.parent.len()];
-        let mut seen = self.upward(&labels, count);
-        for (index, label) in usable {
-            if !near(label.step) {
-                refused.push(index);
-                continue;
+        let given = usable.iter().filter(|(_, label)| label.given).count();
+        let seeds = if given > 0 {
+            1
+        } else {
+            usable.len().clamp(1, 24)
+        };
+        let mut best: Option<Agreed> = None;
+        for seed in 0..seeds {
+            let mut order = usable.clone();
+            if given == 0 {
+                order[..=seed].rotate_right(1);
             }
-            let step = (label.step - least) as usize;
-            if let Some(there) = labels[label.line] {
-                if there != step {
-                    refused.push(index);
+            let agreed = self.agree(&order, count, |step| {
+                near(step).then(|| (step - least) as usize)
+            });
+            if best
+                .as_ref()
+                .is_none_or(|best| agreed.refused.len() < best.refused.len())
+            {
+                let whole = agreed.refused.is_empty();
+                best = Some(agreed);
+                if whole {
+                    break;
                 }
-                continue;
             }
-            labels[label.line] = Some(step);
-            let tried = self.upward(&labels, count);
-            if tried.iter().any(Steps::is_empty) {
-                labels[label.line] = None;
-                refused.push(index);
-            } else {
-                seen = tried;
-            }
+        }
+        let Some(Agreed {
+            labels,
+            seen,
+            refused,
+        }) = best
+        else {
+            return (heights, refused);
+        };
+        if given == 0 && refused.len() * 2 >= usable.len() {
+            return (heights, usable.iter().map(|(index, _)| *index).collect());
         }
         let certain = self.certain(&labels, &seen, count);
         let chosen = self.likely(&labels, &seen, count);

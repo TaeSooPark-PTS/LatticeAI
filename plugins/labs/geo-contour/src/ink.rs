@@ -118,7 +118,8 @@ fn split(values: &[u8]) -> u8 {
 
 /// Mixes every pixel with its neighbours, so that the grain of a scan does not look like ink.
 fn soften(values: &mut [u8], width: usize) {
-    let mix = |a: u8, b: u8, c: u8| ((u16::from(a) + 2 * u16::from(b) + u16::from(c) + 2) / 4) as u8;
+    let mix =
+        |a: u8, b: u8, c: u8| ((u16::from(a) + 2 * u16::from(b) + u16::from(c) + 2) / 4) as u8;
     for row in values.chunks_exact_mut(width) {
         let mut before = row[0];
         for x in 0..width {
@@ -140,8 +141,30 @@ fn soften(values: &mut [u8], width: usize) {
     }
 }
 
+/// The value that half of the pixels do not exceed.
+fn middle(values: &[u8]) -> u8 {
+    let mut counts = [0_usize; 256];
+    for value in values {
+        counts[usize::from(*value)] += 1;
+    }
+    let mut below = 0;
+    let found = counts.iter().position(|count| {
+        below += count;
+        below * 2 >= values.len()
+    });
+    found.unwrap_or(0) as u8
+}
+
+/// The ink of a map.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scan {
+    pub ink: Mask,
+    /// Also holds fainter pixels, because the thin strokes of numbers often are.
+    pub faint: Mask,
+}
+
 /// Reads a PNG picture and keeps the pixels that belong to the ink.
-pub fn read(png: &[u8], ink: Ink, area: Option<Area>) -> Result<Mask, String> {
+pub fn read(png: &[u8], ink: Ink, area: Option<Area>) -> Result<Scan, String> {
     let mut decoder = png::Decoder::new_with_limits(
         std::io::Cursor::new(png),
         png::Limits {
@@ -229,13 +252,23 @@ pub fn read(png: &[u8], ink: Ink, area: Option<Area>) -> Result<Mask, String> {
         Ink::Colour(_) => split(&chosen).max(150),
         _ => split(&chosen).max(24),
     };
+    let paper = middle(&chosen);
+    let fainter = paper.saturating_add((f64::from(limit.saturating_sub(paper)) * 0.62) as u8);
+    let faint = chosen
+        .iter()
+        .map(|value| u8::from(*value > fainter))
+        .collect();
     for value in &mut chosen {
         *value = u8::from(*value > limit);
     }
-    Ok(Mask {
+    let mask = |on| Mask {
         width: area.width,
         height: area.height,
-        on: chosen,
+        on,
+    };
+    Ok(Scan {
+        ink: mask(chosen),
+        faint: mask(faint),
     })
 }
 

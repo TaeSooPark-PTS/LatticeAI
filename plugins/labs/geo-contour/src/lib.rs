@@ -4,6 +4,8 @@ pub mod digits;
 pub mod ground;
 pub mod heights;
 pub mod ink;
+#[cfg(test)]
+mod tests;
 pub mod tidy;
 pub mod trace;
 mod write;
@@ -122,7 +124,7 @@ impl Map {
     /// Height of a line in the unit of the map.
     pub fn height_of(&self, line: usize) -> Option<f64> {
         let height = self.heights[line];
-        (height.basis != Basis::Undecided).then(|| self.base + height.step as f64 * self.interval)
+        (height.basis != Basis::Undecided).then_some(self.base + height.step as f64 * self.interval)
     }
 
     pub fn count(&self, basis: Basis) -> usize {
@@ -162,6 +164,21 @@ struct Labelled {
     base: f64,
 }
 
+/// The open line that ends closest to a place. A number often stands where a line stops.
+fn closest_end(lines: &[Line], at: (f64, f64), reach: f64) -> Option<(usize, f64)> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !line.closed)
+        .flat_map(|(index, line)| [line.places.first(), line.places.last()].map(|end| (index, end)))
+        .filter_map(|(index, end)| {
+            let (x, y) = end?;
+            let far = (*x as f64 / PARTS as f64 - at.0).hypot(*y as f64 / PARTS as f64 - at.1);
+            (far <= reach).then_some((index, far))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 fn place_labels(ask: &Ask, lines: &[Line], numbers: &[Number], stroke: f64) -> Labelled {
     let mut read: Vec<&Number> = numbers.iter().collect();
     read.sort_by(|a, b| b.clear.total_cmp(&a.clear));
@@ -179,30 +196,46 @@ fn place_labels(ask: &Ask, lines: &[Line], numbers: &[Number], stroke: f64) -> L
         from: Vec::new(),
         base: 0.0,
     };
-    let mut base: Option<f64> = None;
+    let rest = |height: f64| height.rem_euclid(ask.interval);
+    let common = |height: &f64| {
+        let same = |other: &&&Number| other.value.is_some_and(|v| rest(v.into()) == rest(*height));
+        read.iter().filter(same).count()
+    };
+    let base = match ask.labels.first() {
+        Some(label) => Some(rest(label.height)),
+        None => read
+            .iter()
+            .filter_map(|number| number.value.map(f64::from))
+            .min_by_key(|height| (std::cmp::Reverse(common(height)), rest(*height) as u64))
+            .map(rest),
+    };
     for ((x, y), height, source, reach) in given.chain(found) {
         let mut state = State::Used;
         match height {
             None => state = State::Unread,
             Some(height) => {
-                let zero = *base.get_or_insert_with(|| height.rem_euclid(ask.interval));
-                let steps = (height - zero) / ask.interval;
-                match closest(lines, (x, y)) {
+                let steps = (height - base.unwrap_or(0.0)) / ask.interval;
+                let line = closest(lines, (x, y))
+                    .filter(|(_, far)| *far <= reach)
+                    .or_else(|| closest_end(lines, (x, y), reach * 2.4));
+                match line {
                     _ if (steps - steps.round()).abs() > 0.01 => state = State::OffInterval,
-                    Some((line, far)) if far <= reach => {
+                    Some((line, _)) => {
                         result.known.push(Known {
                             line,
                             step: steps.round() as i64,
+                            given: source == Source::Given,
                         });
                         result.from.push(result.placed.len());
                     }
-                    _ => state = State::FarFromLines,
+                    None => state = State::FarFromLines,
                 }
             }
         }
+        let tenth = |value: f64| (value * 10.0).round() / 10.0;
         result.placed.push(Placed {
-            x,
-            y,
+            x: tenth(x),
+            y: tenth(y),
             height,
             source,
             state,
@@ -225,7 +258,10 @@ pub fn read(png: &[u8], ask: &Ask, step: &mut dyn FnMut(u32, &str) -> bool) -> R
         }
     };
     go(50, "Reading the picture")?;
-    let mut mask = ink::read(png, ask.ink, ask.area)?;
+    let ink::Scan {
+        ink: mut mask,
+        faint,
+    } = ink::read(png, ask.ink, ask.area)?;
     let stroke = ink::stroke(&mask);
     let share =
         mask.on.iter().map(|on| usize::from(*on)).sum::<usize>() as f64 / mask.on.len() as f64;
@@ -234,14 +270,16 @@ pub fn read(png: &[u8], ask: &Ask, step: &mut dyn FnMut(u32, &str) -> bool) -> R
     }
     go(200, "Reading the numbers")?;
     let longest = (stroke * 24.0 + 24.0).min(160.0) as i32;
-    let pieces = ink::small_pieces(&mask, longest);
-    let numbers: Vec<Number> = digits::numbers(&mask, &pieces, stroke)
+    let written = ink::small_pieces(&faint, longest);
+    let numbers: Vec<Number> = digits::numbers(&faint, &written, stroke)
         .into_iter()
         .filter(Number::is_writing)
         .collect();
     for number in &numbers {
-        number.erase(&mut mask, &pieces);
+        number.erase(&mut mask, &written);
     }
+    drop((faint, written));
+    let pieces = ink::small_pieces(&mask, longest);
     let speck = (stroke * stroke * 2.0).max(6.0);
     for piece in &pieces {
         if (piece.pixels.len() as f64) < speck {

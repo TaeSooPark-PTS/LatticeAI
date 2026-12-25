@@ -1944,6 +1944,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "geo-contour"
+version = "1.0.0"
+dependencies = [
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "geo-contour-pack"
+version = "1.0.0"
+dependencies = [
+ "geo-contour",
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "geo-types"
 version = "0.7.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"

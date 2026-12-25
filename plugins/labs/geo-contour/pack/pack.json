@@ -1,0 +1,302 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "geo-contour",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Contours from scanned maps",
+    "ko": "스캔 지도 등고선"
+  },
+  "description": {
+    "en": "Turns the contours of a scanned map into lines that never cross, reads the heights written on them and rebuilds the ground. Every height says whether it was read, follows from others or is only assumed.",
+    "ko": "스캔한 지도의 등고선을 서로 교차하지 않는 선으로 바꾸고, 적힌 높이를 읽어 지형을 다시 만듭니다. 높이마다 읽은 값인지, 다른 값에서 정해진 것인지, 가정한 것인지 표시합니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 256,
+    "timeout_ms": 60000,
+    "output_mib": 128
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "trace",
+      "title": {
+        "en": "Trace the contours",
+        "ko": "등고선 추출"
+      },
+      "description": {
+        "en": "Reads a PNG scan and writes contours.geojson, contours.svg and, when a height is known, elevation.asc.",
+        "ko": "PNG 스캔을 읽어 contours.geojson, contours.svg를 만들고, 높이를 하나라도 알면 elevation.asc도 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "interval": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "description": "Height between two contours. / 등고선 간격"
+          },
+          "ink": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "dark",
+              "colour"
+            ],
+            "description": "Which lines are contours. With colour, name it. / 등고선의 색. colour이면 색을 함께 지정합니다."
+          },
+          "colour": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Red, green and blue of the contours. / 등고선의 빨강, 초록, 파랑 값"
+          },
+          "area": {
+            "type": "object",
+            "properties": {
+              "left": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "top": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "left",
+              "top",
+              "width",
+              "height"
+            ],
+            "additionalProperties": false,
+            "description": "Part of the picture, in pixels. / 읽을 부분(픽셀)"
+          },
+          "labels": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number",
+                  "minimum": -20000,
+                  "maximum": 100000
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "height"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Heights that you know, at pixels of the area. They win over numbers that were read. / 알고 있는 높이와 그 위치(읽는 부분 안의 픽셀). 읽은 숫자보다 우선합니다."
+          },
+          "gap": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500,
+            "description": "Widest gap in a line that is closed, in pixels. / 이어 줄 끊김의 최대 길이(픽셀)"
+          },
+          "detail": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 4,
+            "description": "How far a line may lie from the ink, in pixels. / 선이 잉크에서 벗어나도 되는 거리(픽셀)"
+          },
+          "cell": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 1000,
+            "description": "Pixels for one cell of the grid. / 지형 격자 한 칸의 픽셀 수"
+          },
+          "frame": {
+            "type": "object",
+            "properties": {
+              "left": {
+                "type": "number"
+              },
+              "top": {
+                "type": "number"
+              },
+              "pixel": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "left",
+              "top",
+              "pixel"
+            ],
+            "additionalProperties": false,
+            "description": "Place of the upper left corner in the world, and size of a pixel. / 왼쪽 위 모서리의 실제 좌표와 픽셀 하나의 크기"
+          }
+        },
+        "required": [
+          "interval"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "map",
+          "media_types": [
+            "image/png"
+          ],
+          "required": true
+        }
+      ],
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "integer"
+          },
+          "closed_lines": {
+            "type": "integer"
+          },
+          "unfinished_lines": {
+            "type": "integer"
+          },
+          "crossings_found": {
+            "type": "integer"
+          },
+          "crossings_left": {
+            "type": "integer"
+          },
+          "lines_dropped": {
+            "type": "integer"
+          },
+          "heights": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "integer"
+              },
+              "certain": {
+                "type": "integer"
+              },
+              "assumed": {
+                "type": "integer"
+              },
+              "undecided": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "label",
+              "certain",
+              "assumed",
+              "undecided"
+            ],
+            "additionalProperties": false
+          },
+          "lowest": {
+            "type": "number"
+          },
+          "highest": {
+            "type": "number"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "source",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "grid": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "columns",
+              "rows"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "lines",
+          "closed_lines",
+          "unfinished_lines",
+          "crossings_found",
+          "crossings_left",
+          "lines_dropped",
+          "heights",
+          "labels"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

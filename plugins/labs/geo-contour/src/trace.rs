@@ -240,9 +240,9 @@ impl Net {
         });
         let mut meeting = vec![Vec::new(); knots];
         for (index, arm) in arms.iter().enumerate() {
-            for end in 0..2 {
-                if let End::Knot(id) = arm.ends[end] {
-                    meeting[top(&mut root, id)].push((index, end));
+            for (end, there) in arm.ends.iter().enumerate() {
+                if let End::Knot(id) = there {
+                    meeting[top(&mut root, *id)].push((index, end));
                 }
             }
         }
@@ -516,7 +516,7 @@ pub fn lines(mask: &Mask, rules: Rules) -> Vec<Path> {
             owner.insert(*place, index);
         }
     }
-    for (a, b) in gaps {
+    for (a, b) in gaps.into_iter().filter(|(a, b)| distance(*a, *b) > 2.5) {
         if let Some(index) = owner.get(&a).or(owner.get(&b)) {
             found[*index].gaps.push(((a.0 + b.0) / 2, (a.1 + b.1) / 2));
         }
