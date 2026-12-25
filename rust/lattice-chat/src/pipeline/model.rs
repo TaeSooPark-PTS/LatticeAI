@@ -30,7 +30,9 @@ use super::publish::{
     revoked_answer, revoked_response, revoked_trace, NumericEvidence, Publisher, Stopped,
     TurnAccess, TurnBarrier,
 };
-use super::retrieval::{prior_user_messages, retrieve_gated, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER};
+use super::retrieval::{
+    prior_user_messages, retrieve_gated, without_echoes, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER,
+};
 use super::reuse::{self, Reader, Reuse};
 use super::{file_path_count, now_secs, recent_context, recent_messages};
 
@@ -92,6 +94,7 @@ pub(crate) async fn run_model_turn(
     let question_vector = reuse::meaning(&query_embed);
     let mut deps = ContextDeps::new(allowed.clone());
     let mut context_trace = None;
+    let mut knowledge = String::new();
     let context_budget = lattice_search::context_budget::ContextBudget::from_env(req.max_tokens);
     let mut context_request = lattice_search::ContextRequest {
         query: query_plan.standalone.clone(),
@@ -109,6 +112,10 @@ pub(crate) async fn run_model_turn(
         query_embedding: query_embed.query_vector.clone(),
         semantic_degraded: query_embed.degraded_reason.clone(),
         temporal: Some(temporal_ranking),
+        leave_out: fence.and_then(|_| {
+            let (reader, workspace) = (effective_email.as_deref(), workspace_id.as_deref());
+            without_echoes(&state, reader, workspace, &req.message)
+        }),
         ..Default::default()
     };
     let gated = retrieve_gated(&state, &query_plan, &context_request, grounding_required).await;
@@ -127,7 +134,7 @@ pub(crate) async fn run_model_turn(
                     .unwrap_or_default();
             }
         }
-        deps.track_all(&found.payload);
+        deps.track_slot("knowledge", &found.payload);
         diversity = found.diversity;
         context_request.knowledge_limit = found
             .payload
@@ -157,6 +164,7 @@ pub(crate) async fn run_model_turn(
                 if !text.is_empty() {
                     prompt_context.push_str("\n\n");
                     prompt_context.push_str(text);
+                    knowledge = text.to_string();
                 }
             }
         }
@@ -182,7 +190,7 @@ pub(crate) async fn run_model_turn(
         )
     };
     if let Some(retrieval) = prepared.retrieval.as_ref() {
-        deps.track_all(retrieval);
+        deps.track_slot("documents", retrieval);
     }
     prompt_context = prepared.context.clone();
     if let Some(image) = req.image_data.as_deref() {
@@ -227,7 +235,7 @@ pub(crate) async fn run_model_turn(
         allowed.as_ref(),
     );
     for key in ["graph_nodes", "source_files"] {
-        deps.track_all(&trace_seed[key]);
+        deps.track_slot("trace", &trace_seed[key]);
     }
     if let Some(trace) = context_trace {
         if let Some(object) = trace_seed.as_object_mut() {
@@ -428,7 +436,7 @@ pub(crate) async fn run_model_turn(
 
     let reuse = Reuse::new(
         &state,
-        fence.filter(|_| grounding_required),
+        fence.filter(|_| req.image_data.is_none()),
         &req,
         &Reader {
             workspace: workspace_id.as_deref(),
@@ -436,9 +444,11 @@ pub(crate) async fn run_model_turn(
             allowed: allowed.as_ref(),
         },
         question_vector,
-        &reuse::Prompt {
+        reuse::Prompt {
             model_id: &model_id,
             context: &stream_context,
+            knowledge: &knowledge,
+            slots: barrier.slots(),
             history: history.as_deref(),
         },
     );

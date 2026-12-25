@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::response::Response;
+use lattice_store_api::answers::AnswerSlot;
 use lattice_text::numeric::canonical_numbers;
 use lattice_text::units::{AnswerChecker, CheckSummary};
 use serde_json::{json, Value};
@@ -73,6 +74,11 @@ impl TurnBarrier {
         };
         barrier.check()?;
         Ok(barrier)
+    }
+
+    /// The parts of the prompt with the nodes each was filled from.
+    pub(crate) fn slots(&self) -> Vec<AnswerSlot> {
+        self.deps.slots()
     }
 
     pub(crate) fn check(&mut self) -> Result<(), Revoked> {

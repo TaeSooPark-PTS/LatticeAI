@@ -12,6 +12,10 @@ pub struct GraphTouch {
     /// from the scope before this commit must not be used again.
     #[serde(default)]
     pub visibility_changed: bool,
+    /// Marks of the nodes the withdrawn records belong to, never their names. Empty for a withdrawal means that the change
+    /// could not be attributed, so it concerns everything in the scope.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<String>,
 }
 
 impl GraphTouch {

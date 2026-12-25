@@ -1,19 +1,22 @@
 //! `cag.sqlite`: answers that may be given again, and the withdrawals that ended some of them.
 //!
-//! Every answer depends on `(workspace, commit)`. The store keeps the newest withdrawal of each
-//! workspace, so whether an answer still holds is one comparison, however many are kept. The file
-//! holds only derived data: it is never backed up and is started anew when it cannot be read.
+//! Every answer depends on the slots of the prompt it was written from: the passages found, the
+//! documents, the notes shown beside it. A slot names the graph nodes it was filled from, or the
+//! whole workspace when it cannot name them. A withdrawal writes one mark per node it names, so
+//! its cost does not grow with the answers kept, and it ends only the answers with a slot that
+//! holds that node. The file holds only derived data: it is never backed up and is started anew
+//! when it cannot be read or was written by another version of this layout.
 
 use std::path::Path;
 use std::sync::Mutex;
 
 use lattice_base::runtime::{epoch, hex_lower, lock};
 use lattice_base::store::{open_with_role, Access, CoreError, SqliteRole, SqliteTuneOptions};
-use lattice_store_api::answers::AnswerFence;
+use lattice_store_api::answers::{AnswerFence, AnswerSlot};
 use lattice_store_api::epoch::{GraphEpoch, GLOBAL_SCOPE};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
-use crate::withdrawals::{withdrawn_since, Withdrawn};
+use crate::withdrawals::{record_mark, withdrawn_since, Withdrawals, Withdrawn};
 
 /// How long an answer may be given again.
 pub const ANSWER_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
@@ -22,25 +25,54 @@ pub const ANSWER_CAPACITY: i64 = 512;
 /// The longest answer worth keeping, in bytes.
 pub const ANSWER_MAX_BYTES: usize = 32 * 1024;
 
+/// The most withdrawn nodes remembered one by one. When there are more, the oldest marks are
+/// folded into one that ends every answer written before them.
+pub const REMEMBERED_RECORDS: i64 = 4_096;
+
 /// The scope of a reader who named no workspace, and so depends on all of them.
 const ANY_WORKSPACE: &str = "";
+
+/// The layout of the file, in `user_version`.
+const LAYOUT: i64 = 2;
+
+const DROP_SCHEMA: &str = "
+    DROP TABLE IF EXISTS cag_slots; DROP TABLE IF EXISTS cag_records;
+    DROP TABLE IF EXISTS cag_answers; DROP TABLE IF EXISTS cag_scopes;
+    DROP TABLE IF EXISTS cag_followed;
+";
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS cag_followed(
       one INTEGER PRIMARY KEY CHECK (one = 1), lineage TEXT NOT NULL, seq INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS cag_scopes(
-      scope TEXT PRIMARY KEY, withdrawn_seq INTEGER NOT NULL) WITHOUT ROWID;
+      scope TEXT NOT NULL, whole INTEGER NOT NULL, withdrawn_seq INTEGER NOT NULL,
+      PRIMARY KEY(scope, whole)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS cag_records(
+      record TEXT PRIMARY KEY, withdrawn_seq INTEGER NOT NULL) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_cag_records_seq ON cag_records(withdrawn_seq);
     CREATE TABLE IF NOT EXISTS cag_answers(
       id INTEGER PRIMARY KEY, bucket TEXT NOT NULL, workspace TEXT NOT NULL,
       reader TEXT NOT NULL, min_seq INTEGER NOT NULL, question TEXT NOT NULL,
       answer TEXT NOT NULL, model_id TEXT NOT NULL, vector BLOB NOT NULL,
       kept_at_ms INTEGER NOT NULL, used_at_ms INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS cag_slots(
+      answer INTEGER NOT NULL REFERENCES cag_answers(id) ON DELETE CASCADE,
+      slot TEXT NOT NULL, record TEXT NOT NULL,
+      PRIMARY KEY(answer, slot, record)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS idx_cag_answers_bucket ON cag_answers(bucket);
     CREATE INDEX IF NOT EXISTS idx_cag_answers_used ON cag_answers(used_at_ms);
 ";
 
+/// The record of a slot that depends on everything in the workspace. No node has an empty id.
+const WHOLE_WORKSPACE: &str = "";
+
 const HOLDS: &str = "min_seq >= COALESCE((SELECT MAX(withdrawn_seq) FROM cag_scopes \
-     WHERE scope = cag_answers.workspace OR scope = '*'), 0)";
+       WHERE scope IN (cag_answers.workspace, '*') AND whole = 1), 0) \
+     AND NOT EXISTS (SELECT 1 FROM cag_slots JOIN cag_records USING (record) \
+       WHERE answer = cag_answers.id AND withdrawn_seq > min_seq) \
+     AND NOT EXISTS (SELECT 1 FROM cag_slots, cag_scopes \
+       WHERE answer = cag_answers.id AND record = '' \
+       AND scope IN (cag_answers.workspace, '*') AND withdrawn_seq > min_seq)";
 
 /// One kept answer.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +93,8 @@ pub struct NewAnswer<'a> {
     pub workspace: Option<&'a str>,
     /// The person the answer is for.
     pub reader: Option<&'a str>,
+    /// The slots of the prompt that were filled from records.
+    pub slots: &'a [AnswerSlot],
     pub question: &'a str,
     pub answer: &'a str,
     pub model_id: &'a str,
@@ -89,8 +123,14 @@ fn open_file(path: &Path) -> Result<Connection, CoreError> {
         Access::Write,
         SqliteTuneOptions::for_role(SqliteRole::DerivedIndex),
     )?;
-    conn.execute_batch("PRAGMA secure_delete=ON;")?;
-    conn.execute_batch(SCHEMA)?;
+    conn.execute_batch("PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON;")?;
+    let layout: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if layout != LAYOUT {
+        conn.execute_batch(&format!(
+            "BEGIN IMMEDIATE; {DROP_SCHEMA} {SCHEMA} PRAGMA user_version={LAYOUT}; COMMIT;"
+        ))?;
+        erase(&conn, 1)?;
+    }
     Ok(conn)
 }
 
@@ -133,7 +173,79 @@ fn followed(conn: &Connection) -> Result<Option<GraphEpoch>, CoreError> {
 }
 
 fn drop_everything(txn: &Transaction<'_>) -> Result<(), CoreError> {
-    txn.execute_batch("DELETE FROM cag_answers; DELETE FROM cag_scopes;")?;
+    txn.execute_batch("DELETE FROM cag_answers; DELETE FROM cag_scopes; DELETE FROM cag_records;")?;
+    Ok(())
+}
+
+fn mark_scopes<'a>(
+    txn: &Transaction<'_>,
+    scopes: impl Iterator<Item = (&'a String, &'a u64)>,
+    whole: bool,
+) -> Result<(), CoreError> {
+    let mut mark = txn.prepare_cached(
+        "INSERT INTO cag_scopes(scope, whole, withdrawn_seq) VALUES (?1, ?2, ?3) \
+         ON CONFLICT(scope, whole) DO UPDATE SET \
+         withdrawn_seq = MAX(withdrawn_seq, excluded.withdrawn_seq)",
+    )?;
+    for (scope, seq) in scopes {
+        for scope in [scope.as_str(), ANY_WORKSPACE] {
+            mark.execute(params![scope, whole, signed(*seq)])?;
+        }
+    }
+    Ok(())
+}
+
+fn mark(txn: &Transaction<'_>, found: &Withdrawals) -> Result<(), CoreError> {
+    mark_scopes(txn, found.scopes.iter(), false)?;
+    mark_scopes(txn, found.whole_scopes.iter(), true)?;
+    let mut mark = txn.prepare_cached(
+        "INSERT INTO cag_records(record, withdrawn_seq) VALUES (?1, ?2) \
+         ON CONFLICT(record) DO UPDATE SET \
+         withdrawn_seq = MAX(withdrawn_seq, excluded.withdrawn_seq)",
+    )?;
+    for (record, seq) in &found.records {
+        mark.execute(params![record, signed(*seq)])?;
+    }
+    if found.records.is_empty() {
+        return Ok(());
+    }
+    let folded: Option<i64> = txn
+        .query_row(
+            "SELECT withdrawn_seq FROM cag_records ORDER BY withdrawn_seq DESC LIMIT 1 OFFSET ?1",
+            [REMEMBERED_RECORDS],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(folded) = folded.and_then(|seq| u64::try_from(seq).ok()) {
+        mark_scopes(
+            txn,
+            [(&GLOBAL_SCOPE.to_string(), &folded)].into_iter(),
+            true,
+        )?;
+        txn.execute(
+            "DELETE FROM cag_records WHERE withdrawn_seq <= ?1",
+            [signed(folded)],
+        )?;
+    }
+    Ok(())
+}
+
+fn fill_slots(txn: &Transaction<'_>, id: i64, slots: &[AnswerSlot]) -> Result<(), CoreError> {
+    let mut fill = txn.prepare_cached(
+        "INSERT OR IGNORE INTO cag_slots(answer, slot, record) VALUES (?1, ?2, ?3)",
+    )?;
+    for slot in slots {
+        match slot.records.as_ref() {
+            None => {
+                fill.execute(params![id, slot.name, WHOLE_WORKSPACE])?;
+            }
+            Some(records) => {
+                for record in records {
+                    fill.execute(params![id, slot.name, record_mark(record)])?;
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -172,17 +284,7 @@ impl CagStore {
                 .conn
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
             match withdrawn {
-                Withdrawn::Scopes(scopes) if !changed => {
-                    let mut mark = txn.prepare_cached(
-                        "INSERT INTO cag_scopes(scope, withdrawn_seq) VALUES (?1, ?2) \
-                         ON CONFLICT(scope) DO UPDATE SET \
-                         withdrawn_seq = MAX(withdrawn_seq, excluded.withdrawn_seq)",
-                    )?;
-                    for (scope, seq) in &scopes {
-                        mark.execute(params![scope, signed(*seq)])?;
-                        mark.execute(params![ANY_WORKSPACE, signed(*seq)])?;
-                    }
-                }
+                Withdrawn::Records(found) if !changed => mark(&txn, &found)?,
                 _ => drop_everything(&txn)?,
             }
             txn.execute(
@@ -198,6 +300,24 @@ impl CagStore {
             seq: now.seq,
             policy,
         }))
+    }
+
+    /// Every kept question of `reader` in `workspace` with its answer.
+    pub fn exchanges(
+        &self,
+        reader: Option<&str>,
+        workspace: Option<&str>,
+    ) -> Result<Vec<(String, String)>, CoreError> {
+        let inner = lock(&self.inner);
+        let mut statement = inner.conn.prepare_cached(
+            "SELECT question, answer FROM cag_answers WHERE reader = ?1 AND workspace = ?2",
+        )?;
+        let reader = reader.map(normal_reader).unwrap_or_default();
+        let workspace = workspace.unwrap_or(ANY_WORKSPACE);
+        let rows = statement.query_map(params![reader, workspace], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// The answers in `bucket` that nothing has ended yet, newest first.
@@ -256,13 +376,7 @@ impl CagStore {
         }
         let mut inner = lock(&self.inner);
         let workspace = answer.workspace.unwrap_or(ANY_WORKSPACE);
-        let withdrawn: Option<i64> = inner.conn.query_row(
-            "SELECT MAX(withdrawn_seq) FROM cag_scopes WHERE scope = ?1 OR scope = '*'",
-            [workspace],
-            |row| row.get(0),
-        )?;
-        if withdrawn.is_some_and(|at| at > signed(fence.seq)) || !Self::is_followed(&inner, fence)?
-        {
+        if !Self::is_followed(&inner, fence)? {
             return Ok(false);
         }
         let vector: Vec<u8> = answer
@@ -292,6 +406,16 @@ impl CagStore {
                 now_ms,
             ],
         )?;
+        let id = txn.last_insert_rowid();
+        fill_slots(&txn, id, answer.slots)?;
+        let holds: bool = txn.query_row(
+            &format!("SELECT {HOLDS} FROM cag_answers WHERE id = ?1"),
+            [id],
+            |row| row.get(0),
+        )?;
+        if !holds {
+            return Ok(false);
+        }
         txn.execute(
             "DELETE FROM cag_answers WHERE id IN (SELECT id FROM cag_answers \
              ORDER BY used_at_ms DESC, id DESC LIMIT -1 OFFSET ?1)",

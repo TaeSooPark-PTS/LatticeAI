@@ -24,9 +24,11 @@ pub mod history;
 pub mod hnsw;
 pub mod hybrid;
 pub mod keyword;
+mod linked;
 pub mod mmr;
 pub mod native_hnsw;
 pub mod neighborhood_synthesis;
+mod neighbours;
 pub mod policy;
 pub mod query_embed;
 pub mod query_plan;
@@ -67,7 +69,7 @@ pub use keyword::search;
 pub use policy::{class_weights, classify_query, resolve_policy, rewrite_query, Policy};
 pub use self_model::summary_for_prompt;
 pub use service::{graph_search, vector_search_aligned_service, GraphSearchOptions};
-pub use service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+pub use service_hybrid::{service_hybrid_search, LeaveOut, ServiceHybridOptions};
 pub use vector::{
     vector_search, vector_search_aligned, StoredEmbeddingSummary, VectorProviderStatus,
     VectorQueryInput, VectorSearchOptions,

@@ -54,6 +54,8 @@ pub struct ContextRequest {
     pub as_of: Option<String>,
     pub sub_queries: Vec<String>,
     pub annotate_temporal: bool,
+    /// Records that count as if they were not there.
+    pub leave_out: Option<crate::LeaveOut>,
 }
 
 pub const SUB_QUERY_WEIGHT: f64 = 0.9;

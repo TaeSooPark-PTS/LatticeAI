@@ -2,6 +2,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use lattice_agent::tools::authorize::check_organization;
+use lattice_agent::tools::CallScope;
 use lattice_base::runtime::now_ms;
 use lattice_harness_api::computer::{ComputerStep, ComputerStepReport, InputEvent, PostCondition};
 use lattice_harness_api::security::{AutonomyMode, ProcessRole, RiskLevel};
@@ -77,6 +79,8 @@ pub struct RoleTool {
     client: Arc<IpcClient>,
     workspace_root: String,
     autonomy: AutonomyMode,
+    scope: CallScope,
+    role: String,
     steps: AtomicU32,
 }
 
@@ -92,8 +96,19 @@ impl RoleTool {
             client,
             workspace_root: workspace_root.into(),
             autonomy,
+            scope: CallScope::default(),
+            role: "user".into(),
             steps: AtomicU32::new(0),
         }
+    }
+
+    /// Names the person for whom this tool works.
+    pub fn on_behalf_of(mut self, scope: CallScope, role: Option<String>) -> Self {
+        self.scope = scope;
+        if let Some(role) = role {
+            self.role = role;
+        }
+        self
     }
 
     pub fn name(kind: RoleToolKind) -> &'static str {
@@ -308,6 +323,10 @@ impl Tool for RoleTool {
         invocation: ToolInvocation,
     ) -> BoxFuture<'a, HarnessResult<ToolOutput>> {
         Box::pin(async move {
+            let name = Self::name(self.kind);
+            check_organization(name, &self.scope, &self.role)
+                .await
+                .map_err(|error| HarnessError::denied(name, error.message))?;
             let (method, fallback, payload) = self.request(&invocation)?;
             let reply = self
                 .client

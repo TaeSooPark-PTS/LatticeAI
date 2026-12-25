@@ -308,8 +308,15 @@ pip install --upgrade ltcai
   `--apply` it copies the store aside and rebuilds them from the records. It
   never edits records and refuses to run while the host is up.
 - `LATTICEAI_ANSWER_CACHE=0` turns off the reuse of answers. Reuse is limited
-  to grounded record questions from the same person, workspace, permissions,
-  model, and context, for at most seven days.
+  to the same person, workspace, permissions, model and context, for at most
+  seven days. A question in other words counts as the same only when the two
+  differ in polite endings, particles and fillers, never in a name, a number, a
+  negation or a condition. Requests for new writing are always answered anew.
+  An answer ends when a record that was in its prompt is changed, deleted or
+  no longer readable. Questions about stored records are reused as long as
+  those records stay the same. A general question is reused only when the search
+  finds exactly the same knowledge again. Earlier chats that only repeat the
+  question or its answer are left out of that search.
 - Plain HTTP to Internet hosts is refused for model providers, MCP servers,
   and the worker. Use HTTPS; loopback and private-network addresses still work
   where the setting allows them.
@@ -391,6 +398,8 @@ and leaves the rest open:
 - `hours` are minutes after midnight. This rule holds from 18:00 to 09:00 in Seoul.
 - A rule goes by the account behind the session. Headers and workspace choices of a
   request change nothing. A refusal is answered with `403` and written to the audit log.
+  Tools of agents, the tool page, MCP and workflows follow the same rules, and a refused
+  tool does not run.
 - After `expires_at` the limits stay in force and the state says so.
 - A policy with `"release": true` ends the organization's hold on the machine.
 - When the policy file is damaged, or a machine with a pinned key has none, no model
@@ -403,8 +412,9 @@ the application is stopped can also remove the policy. Put the output of `keygen
 `%ProgramData%\LatticeAI` on Windows. `LATTICEAI_ORG_KEY=acme:<public key>` does the
 same for a managed service.
 
-**Limits.** Rules cover the HTTP API, not single tools that an agent run uses. Models
-are allowed by name, not by the content of their files, and only language models are
+**Limits.** A tool is judged as the HTTP request that does the same. A tool that does
+nothing a listed path does follows only the rules for the agent paths. Models are
+allowed by name, not by the content of their files, and only language models are
 checked. There is no screen for this yet, only the commands and `/admin/org-policy`.
 
 **Sovereign profile.** An empty file named `sovereign` in that same folder, or

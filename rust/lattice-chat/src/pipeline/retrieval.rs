@@ -7,9 +7,10 @@ use lattice_search::query_embed::{
     resolve_query_embedding_in, QueryEmbedResolution, SemanticIndex,
 };
 use lattice_search::query_plan::QueryPlan;
-use lattice_search::self_rag::{assess, is_evidence, Sufficiency};
+use lattice_search::self_rag::{assess, is_evidence, owner_of, Sufficiency};
 use lattice_search::service::Scope;
-use lattice_search::ContextRequest;
+use lattice_search::{ContextRequest, LeaveOut};
+use lattice_store_api::answers::ChatText;
 use serde_json::{json, Value};
 
 use crate::boundary::strip_cloud_prefix;
@@ -94,6 +95,32 @@ impl Retrieved {
             .map(Vec::as_slice)
             .unwrap_or_default()
     }
+}
+
+/// Leaves the records of earlier times that this same question was asked and answered out of a
+/// search.
+pub(crate) fn without_echoes(
+    state: &ChatState,
+    reader: Option<&str>,
+    workspace: Option<&str>,
+    question: &str,
+) -> Option<LeaveOut> {
+    let echoes = state.answers.as_ref()?.echoes(reader, workspace, question);
+    Some(LeaveOut::new(move |item| {
+        chat_text(item).is_some_and(|text| echoes(&text))
+    }))
+}
+
+fn chat_text(item: &Value) -> Option<ChatText<'_>> {
+    let by_person = match owner_of(item).split_once(':')?.0 {
+        "message" => true,
+        "airesponse" | "conversation" => false,
+        _ => return None,
+    };
+    Some(ChatText {
+        text: item.get("summary").and_then(Value::as_str)?,
+        by_person,
+    })
 }
 
 pub(crate) async fn retrieve(
@@ -200,12 +227,26 @@ fn unavailable(plan: &QueryPlan) -> Sufficiency {
     assess(&plan.standalone, &[], &BTreeMap::new(), false, false)
 }
 
+/// `request` with what is no evidence left out before anything is ranked, so that chats about a
+/// record neither push it down nor change which records are found.
+fn evidence_only(request: &ContextRequest) -> ContextRequest {
+    let echoes = request.leave_out.clone();
+    ContextRequest {
+        leave_out: Some(LeaveOut::new(move |item| {
+            !is_evidence(item) || echoes.as_ref().is_some_and(|echoes| echoes.picks(item))
+        })),
+        ..request.clone()
+    }
+}
+
 pub(crate) async fn retrieve_gated(
     state: &ChatState,
     plan: &QueryPlan,
     request: &ContextRequest,
     required: bool,
 ) -> Gated {
+    let evidence = required.then(|| evidence_only(request));
+    let request = evidence.as_ref().unwrap_or(request);
     let ungated = |found| Gated {
         found,
         abstention: None,

@@ -17,8 +17,12 @@ fn is_same_document_index(name: &str) -> bool {
     SAME_DOCUMENT_INDEXES.contains(&name)
 }
 
-/// Lists the newest nodes without sorting them all.
-const RECENT_NODES_INDEX: &str = "idx_nodes_v2_recent";
+/// List the newest nodes, the strongest edges and the edges with details without reading them all.
+const READING_INDEXES: [&str; 3] = [
+    "idx_nodes_v2_recent",
+    "idx_edges_v2_strong",
+    "idx_edges_v2_details",
+];
 
 fn spatial_object(name: &str) -> bool {
     matches!(
@@ -62,7 +66,7 @@ fn without_additive_objects(schema: &Value) -> Value {
                 && !seal_object(name)
                 && !word_index_object(name)
                 && !is_same_document_index(name)
-                && name != RECENT_NODES_INDEX
+                && !READING_INDEXES.contains(&name)
                 && !lattice_base::store::schema_v15::is_v15_object(name)
         });
     }
@@ -153,7 +157,7 @@ fn a_fresh_rust_install_creates_the_schema_python_emits() {
             || word_index_object(name)
             || is_platform_conversation_object(name)
             || is_same_document_index(name)
-            || name == RECENT_NODES_INDEX
+            || READING_INDEXES.contains(&name)
             || lattice_base::store::schema_v15::is_v15_object(name)
         {
             continue;

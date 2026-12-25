@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -8,6 +8,7 @@ use rusqlite::functions::{Context, FunctionFlags};
 use rusqlite::{Connection, OptionalExtension};
 
 use super::outbox::encode_effects;
+use crate::withdrawals::record_mark;
 use lattice_store_api::epoch::{GraphTouch, GLOBAL_SCOPE};
 
 pub const TRACKED_TABLES: [&str; 8] = [
@@ -26,8 +27,13 @@ pub const EMBEDDINGS_TABLE: &str = "vector_embeddings";
 
 pub const TOUCH_TRIGGER_PREFIX: &str = "lattice_touch_";
 
-const FUNCTIONS: [(&str, i32); 6] = [
+/// A commit that withdraws more records of one table and scope than this names none of them, so
+/// that one row of the log stays small. It then concerns the whole scope.
+pub const NAMED_RECORDS: usize = 64;
+
+const FUNCTIONS: [(&str, i32); 7] = [
     ("lattice_touch", 4),
+    ("lattice_touch", 6),
     ("lattice_outbox_current", 0),
     ("lattice_outbox_bind", 1),
     ("lattice_outbox_effects", 0),
@@ -45,10 +51,33 @@ const APPEND_SQL: &str = "INSERT INTO graph_outbox(seq, at_ms, effects) \
 const WIDEN_SQL: &str = "UPDATE graph_outbox SET effects = lattice_outbox_effects() \
      WHERE seq = lattice_outbox_current() AND effects IS NOT lattice_outbox_effects()";
 
+/// What one commit did to one table within one scope.
+#[derive(Default)]
+struct Change {
+    withdrawn: bool,
+    unattributed: bool,
+    records: BTreeSet<String>,
+}
+
+impl Change {
+    fn withdraw(&mut self, records: &[String]) {
+        self.withdrawn = true;
+        self.unattributed |= records.is_empty();
+        if !self.unattributed {
+            self.records
+                .extend(records.iter().map(|record| record_mark(record)));
+        }
+        if self.unattributed || self.records.len() > NAMED_RECORDS {
+            self.unattributed = true;
+            self.records.clear();
+        }
+    }
+}
+
 #[derive(Default)]
 struct TouchState {
     seq: Option<i64>,
-    touches: BTreeMap<(String, String), bool>,
+    touches: BTreeMap<(String, String), Change>,
 }
 
 impl TouchState {
@@ -83,21 +112,29 @@ fn scope_of(ctx: &Context<'_>, index: usize) -> rusqlite::Result<String> {
 
 fn install_functions(conn: &Connection, state: &SharedState, mode: i64) -> Result<(), CoreError> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_INNOCUOUS;
-    let touched = Arc::clone(state);
-    conn.create_scalar_function("lattice_touch", 4, flags, move |ctx| {
-        let kind = ctx.get::<String>(0)?;
-        let scopes = [scope_of(ctx, 1)?, scope_of(ctx, 2)?];
-        let visibility_changed = ctx.get::<Option<bool>>(3)?.unwrap_or(false);
-        let mut state = lock(&touched);
-        if mode == MODE_ROW_PER_TOUCH {
-            state.clear();
-        }
-        for scope in scopes {
-            let changed = state.touches.entry((kind.clone(), scope)).or_default();
-            *changed |= visibility_changed;
-        }
-        Ok(1i64)
-    })?;
+    for arguments in [4, 6] {
+        let touched = Arc::clone(state);
+        conn.create_scalar_function("lattice_touch", arguments, flags, move |ctx| {
+            let kind = ctx.get::<String>(0)?;
+            let scopes = [scope_of(ctx, 1)?, scope_of(ctx, 2)?];
+            let withdrawn = ctx.get::<Option<bool>>(3)?.unwrap_or(false);
+            let mut records = Vec::new();
+            for index in 4..ctx.len() {
+                records.extend(ctx.get::<Option<String>>(index)?);
+            }
+            let mut state = lock(&touched);
+            if mode == MODE_ROW_PER_TOUCH {
+                state.clear();
+            }
+            for scope in scopes {
+                let change = state.touches.entry((kind.clone(), scope)).or_default();
+                if withdrawn {
+                    change.withdraw(&records);
+                }
+            }
+            Ok(1i64)
+        })?;
+    }
     let current = Arc::clone(state);
     conn.create_scalar_function("lattice_outbox_current", 0, flags, move |_| {
         Ok(lock(&current).seq)
@@ -113,10 +150,11 @@ fn install_functions(conn: &Connection, state: &SharedState, mode: i64) -> Resul
         let touches: Vec<GraphTouch> = lock(&effects)
             .touches
             .iter()
-            .map(|((kind, scope), changed)| GraphTouch {
+            .map(|((kind, scope), change)| GraphTouch {
                 kind: kind.clone(),
                 scope: scope.clone(),
-                visibility_changed: *changed,
+                visibility_changed: change.withdrawn,
+                records: change.records.iter().cloned().collect(),
             })
             .collect();
         encode_effects(&touches)
@@ -201,13 +239,33 @@ pub fn touch_graph(
     scope: Option<&str>,
     visibility_changed: bool,
 ) -> Result<(), CoreError> {
+    touch(conn, kind, scope, visibility_changed, None)
+}
+
+/// The same for a change that hides or shows one record and nothing else.
+pub fn touch_record(
+    conn: &Connection,
+    kind: &str,
+    scope: Option<&str>,
+    record: &str,
+) -> Result<(), CoreError> {
+    touch(conn, kind, scope, true, Some(record))
+}
+
+fn touch(
+    conn: &Connection,
+    kind: &str,
+    scope: Option<&str>,
+    visibility_changed: bool,
+    record: Option<&str>,
+) -> Result<(), CoreError> {
     if !outbox_exists(conn)? {
         return Ok(());
     }
     with_writer_functions(conn, |conn| {
         conn.query_row(
-            "SELECT lattice_touch(?1, ?2, ?2, ?3)",
-            rusqlite::params![kind, scope, visibility_changed],
+            "SELECT lattice_touch(?1, ?2, ?2, ?3, ?4, NULL)",
+            rusqlite::params![kind, scope, visibility_changed, record],
             |_| Ok(()),
         )?;
         conn.execute(APPEND_SQL, [])?;
@@ -238,6 +296,7 @@ fn scope_expression(table: &str, row: &str) -> String {
 /// Deleting a node, or an edge or passage whose node stays, is a withdrawal. So is an update of
 /// who may see a node. An edge or passage that goes with its node needs no mark of its own: the
 /// node's row names the workspace, which can no longer be looked up from the others.
+/// A withdrawal also names the nodes it concerns: for an edge, both of its ends.
 fn trigger_definitions(table: &str) -> [(String, String); 3] {
     let old = scope_expression(table, "OLD");
     let new = scope_expression(table, "NEW");
@@ -253,6 +312,12 @@ fn trigger_definitions(table: &str) -> [(String, String); 3] {
         "chunks" => "EXISTS(SELECT 1 FROM nodes_v2 WHERE id = OLD.source_node)",
         _ => "0",
     };
+    let records = match table {
+        "nodes_v2" => ", OLD.id, NULL",
+        "edges_v2" => ", OLD.source, OLD.target",
+        "chunks" => ", OLD.source_node, NULL",
+        _ => "",
+    };
     [
         ("ai", "INSERT", new.clone(), new.clone(), "0"),
         ("au", "UPDATE", old.clone(), new, visibility),
@@ -260,9 +325,10 @@ fn trigger_definitions(table: &str) -> [(String, String); 3] {
     ]
     .map(|(suffix, operation, before, after, changed)| {
         let name = format!("{TOUCH_TRIGGER_PREFIX}{table}_{suffix}");
+        let records = if changed == "0" { "" } else { records };
         let sql = format!(
             "CREATE TRIGGER {name} AFTER {operation} ON {table} BEGIN \
-             SELECT lattice_touch('{table}', {before}, {after}, {changed}); \
+             SELECT lattice_touch('{table}', {before}, {after}, {changed}{records}); \
              {APPEND_SQL}; {WIDEN_SQL}; END"
         );
         (name, sql)

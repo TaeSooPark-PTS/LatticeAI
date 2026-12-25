@@ -2,8 +2,8 @@
 
 use std::thread::{Scope, ScopedJoinHandle};
 
-use lattice_base::store::{open_with_role, Access, CoreError, SqliteRole, SqliteTuneOptions};
-use rusqlite::{Connection, MAIN_DB};
+use lattice_base::store::{spare_reader, CoreError, SpareReader};
+use rusqlite::Connection;
 use serde_json::Value;
 
 /// One retrieval channel: reads the store and returns its ranked matches.
@@ -16,22 +16,6 @@ pub struct ChannelResults {
     pub graph: Value,
 }
 
-/// A second reader on the store behind `conn`.
-///
-/// There is none for a store that lives in memory, or while `conn` is inside a transaction,
-/// because another connection would then read a different state.
-fn sibling(conn: &Connection) -> Option<Connection> {
-    if !conn.is_autocommit() {
-        return None;
-    }
-    let path = conn.path().filter(|path| !path.is_empty())?;
-    if conn.is_readonly(MAIN_DB).ok()? {
-        let options = SqliteTuneOptions::for_role(SqliteRole::KnowledgeGraphRead);
-        return open_with_role(std::path::Path::new(path), Access::Read, options).ok();
-    }
-    None
-}
-
 /// Runs each channel, two of them on readers of their own when the store allows it.
 ///
 /// A channel that cannot get a reader or a thread runs on `conn`, so the results are the same
@@ -42,8 +26,8 @@ pub fn run(
     vector: Channel<'_>,
     graph: Channel<'_>,
 ) -> Result<ChannelResults, CoreError> {
-    let keyword_reader = sibling(conn);
-    let graph_reader = keyword_reader.as_ref().and_then(|_| sibling(conn));
+    let keyword_reader = spare_reader(conn);
+    let graph_reader = keyword_reader.as_ref().and_then(|_| spare_reader(conn));
     std::thread::scope(|threads| {
         let keyword_thread = start(threads, "lattice-search.keyword", keyword_reader, keyword);
         let graph_thread = start(threads, "lattice-search.graph", graph_reader, graph);
@@ -63,7 +47,7 @@ type Answer = Result<Value, CoreError>;
 fn start<'scope, 'env>(
     threads: &'scope Scope<'scope, 'env>,
     name: &str,
-    reader: Option<Connection>,
+    reader: Option<SpareReader>,
     channel: Channel<'env>,
 ) -> Option<ScopedJoinHandle<'scope, Answer>> {
     let reader = reader?;

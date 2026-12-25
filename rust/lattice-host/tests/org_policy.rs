@@ -13,12 +13,28 @@ use axum::http::Method;
 use axum::routing::post;
 use axum::{Json, Router};
 use base64::Engine as _;
+use lattice_agent::kernel::policy::PolicyTable;
+use lattice_agent::seam::worker::WorkerClient;
+use lattice_agent::tools::catalog::ToolCatalog;
+use lattice_agent::tools::native_readonly::READONLY_TOOLS;
+use lattice_agent::tools::pointer::POINTER_TOOLS;
+use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent::tools::{
+    is_native, CallScope, NativeCall, NativeTools, ToolConfig, ToolHost, MUTATING_TOOLS,
+    RENDER_TOOLS, WEB_AND_INSPECT_TOOLS,
+};
 use lattice_auth::audit_sqlite::{query_recent_events, record_event, verify_audit_chain};
 use lattice_auth::org::{OrgKey, OrgPolicy, SignedPolicy};
 use lattice_base::runtime::org_limits;
+use lattice_harness_api::ids::{RunId, ToolCallId};
+use lattice_harness_api::security::{AutonomyMode, ProcessRole};
+use lattice_harness_api::tool::{Tool, ToolInvocation};
+use lattice_host::gateway::agent_catalog::PlatformCatalog;
 use lattice_host::gateway::org_duty::OrgDuty;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::{build_router, GatewayState};
+use lattice_host::harness_support::role_tools::{RoleTool, RoleToolKind};
+use lattice_ipc::IpcClient;
 use lattice_plugin_api::signature::Ed25519Signer;
 use product_controls::{product, request};
 use serde_json::{json, Value};
@@ -231,6 +247,279 @@ async fn a_lower_role_finds_no_way_around_the_signed_rules() {
     let last = signed(1, 2, json!({"release": true}));
     assert_eq!(company.enforce(&company.admin, last).await.0, 200);
     assert_eq!(company.status(&company.user, "GET", search, &[]).await, 200);
+}
+
+const SECRET: &str = "the merger closes in May";
+
+/// Asks for a tool the way an agent run of this person does.
+async fn agent_asks(root: &Path, email: &str, role: &str, tool: &str, args: &Value) -> String {
+    let config = ToolConfig {
+        brain_dir: root.join("brain"),
+        role: role.into(),
+        ..ToolConfig::default()
+    };
+    let tools = NativeTools::new(
+        Workspace::new(root).expect("workspace"),
+        config,
+        WorkerClient::new("http://127.0.0.1:1"),
+    );
+    let policy = PolicyTable::default().get(tool).clone();
+    let scope = CallScope {
+        user_email: Some(email.into()),
+        workspace_id: None,
+    };
+    let call = NativeCall {
+        tool,
+        args: args.as_object().expect("arguments"),
+        policy: &policy,
+        scope: &scope,
+        origin: lattice_auth::TrustLabel::UserDirect,
+    };
+    format!("{:?}", tools.execute(call).await)
+}
+
+/// How many tools the audit log says were refused.
+fn refusals(folder: &Path) -> usize {
+    let events = query_recent_events(folder, 2_000, None).expect("events");
+    let refused =
+        |event: &&Value| event["event_type"] == "org_policy_denied" && event["tool"].is_string();
+    events.iter().filter(refused).count()
+}
+
+fn refused(answer: &str, rule: &str) -> bool {
+    answer.contains("organization's policy") && answer.contains(rule) && !answer.contains(SECRET)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lower_role_finds_no_way_around_the_signed_rules_through_tools() {
+    let folder = tempfile::tempdir().expect("folder");
+    let company = company(folder.path()).await;
+    let root = folder.path().join("shared");
+    std::fs::create_dir_all(&root).expect("root");
+    std::fs::write(root.join("plan.md"), SECRET).expect("plan");
+    let deny = |sequence: u64, id: &str, paths: Value| {
+        signed(
+            1,
+            sequence,
+            json!({"deny": [{"id": id, "paths": paths, "except_roles": ["owner", "admin"]}]}),
+        )
+    };
+    let read = json!({"path": "plan.md"});
+    let quote = json!({
+        "path": "copy.docx",
+        "title": "Copy",
+        "body": [{"text": "It closes in May.", "sources": ["plan.md"]}],
+        "sources": ["plan.md"],
+    });
+    let open = agent_asks(&root, USER, "user", "read_file", &read).await;
+    assert!(open.contains(SECRET), "{open}");
+
+    let documents = json!([
+        "/tools/read_file",
+        "/local/*",
+        "/api/search/*",
+        "/knowledge-graph/*"
+    ]);
+    let (taken, view) = company
+        .enforce(&company.admin, deny(1, "no-documents", documents))
+        .await;
+    assert_eq!(taken, 200, "{view}");
+    let mut tried = 0;
+    let searched = json!({"query": "merger"});
+    let ways = [
+        ("read_file", &read),
+        ("read_document", &read),
+        ("local_read", &read),
+        ("local_list", &read),
+        ("local_write", &read),
+        ("knowledge_search", &searched),
+    ];
+    for (tool, args) in ways {
+        for claimed in ["user", "viewer", "admin", "owner", ""] {
+            let answer = agent_asks(&root, USER, claimed, tool, args).await;
+            assert!(
+                refused(&answer, "no-documents"),
+                "{tool} as {claimed}: {answer}"
+            );
+            tried += 1;
+        }
+    }
+    let deck = json!({
+        "path": "copy.pptx",
+        "title": "Copy",
+        "slides": [{"title": "May", "bullets": ["It closes in May."], "sources": ["plan.md"]}],
+        "sources": ["plan.md"],
+    });
+    for (tool, args) in [("create_docx", &quote), ("create_pptx", &deck)] {
+        let answer = agent_asks(&root, USER, "user", tool, args).await;
+        assert!(refused(&answer, "no-documents"), "{tool}: {answer}");
+        tried += 1;
+    }
+    let answer = agent_asks(&root, ADMIN, "user", "read_file", &read).await;
+    assert!(answer.contains(SECRET), "{answer}");
+    let answer = agent_asks(
+        &root,
+        USER,
+        "user",
+        "write_file",
+        &json!({"path": "a.txt", "content": "a"}),
+    )
+    .await;
+    assert!(!answer.contains("organization's policy"), "{answer}");
+
+    let catalog = PlatformCatalog::new(folder.path().join("skills"));
+    let someone = CallScope {
+        user_email: Some(USER.into()),
+        workspace_id: None,
+    };
+    for (tool, args) in [
+        ("mcp.read_file", &read),
+        ("mcp.knowledge_search", &searched),
+    ] {
+        let args = args.as_object().expect("arguments");
+        let answer = format!("{:?}", catalog.execute(tool, args, &someone).await);
+        assert!(refused(&answer, "no-documents"), "{tool}: {answer}");
+        tried += 1;
+    }
+    let calls = [
+        (
+            "/mcp/call",
+            json!({"action": "read_file", "args": {"path": "plan.md"}}),
+        ),
+        (
+            "/mcp",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "read_file", "arguments": {"path": "plan.md"}}}),
+        ),
+        ("/tools/read_file", read.clone()),
+        ("/local/read", read.clone()),
+    ];
+    for (path, body) in calls {
+        let (status, answer) = company
+            .ask(&company.user, Method::POST, path, body.clone())
+            .await;
+        let answer = answer.to_string();
+        assert!(
+            status >= 400 || refused(&answer, "no-documents"),
+            "{path}: {status} {answer}"
+        );
+        tried += 1;
+        if path == "/mcp/call" {
+            let (_, answer) = company.ask(&company.admin, Method::POST, path, body).await;
+            assert!(!answer.to_string().contains("organization's policy"));
+        }
+    }
+    for step in [
+        json!({"type": "tool",
+            "config": {"tool": "read_file", "args": {"path": "plan.md"}, "max_retries": 0}}),
+        json!({"type": "tool",
+            "config": {"tool": "knowledge_search", "args": {"query": "a"}, "max_retries": 0}}),
+    ] {
+        let mut step = step;
+        step["id"] = json!("step");
+        let workflow = json!({"name": "Steps", "nodes": [
+            {"id": "start", "type": "trigger", "config": {"trigger": "manual"}, "next": "step"},
+            step,
+        ]});
+        let definitions = "/workflows/api/definitions";
+        let (status, made) = company
+            .ask(&company.user, Method::POST, definitions, workflow)
+            .await;
+        assert_eq!(status, 200, "{made}");
+        let made = made["workflow"]["id"].as_str().expect("workflow");
+        let run = format!("{definitions}/{made}/run");
+        let before = refusals(folder.path());
+        let (_, ran) = company
+            .ask(&company.user, Method::POST, &run, json!({}))
+            .await;
+        let id = ran["run"]["id"].as_str().expect("run");
+        let replay = format!("/workflows/api/runs/{id}/trace");
+        let mut ran = Value::Null;
+        for _ in 0..200 {
+            ran = company
+                .ask(&company.user, Method::GET, &replay, json!({}))
+                .await
+                .1;
+            if ran["status"] == "failed" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(ran["status"], "failed", "{ran}");
+        assert_eq!(refusals(folder.path()), before + 1, "{ran}");
+        tried += 1;
+    }
+
+    let (taken, view) = company
+        .enforce(
+            &company.admin,
+            deny(2, "no-tools", json!(["/tools/*", "/cu/*"])),
+        )
+        .await;
+    assert_eq!(taken, 200, "{view}");
+    let every = MUTATING_TOOLS
+        .iter()
+        .chain(&RENDER_TOOLS)
+        .chain(&WEB_AND_INSPECT_TOOLS)
+        .chain(&READONLY_TOOLS)
+        .chain(&POINTER_TOOLS);
+    for tool in every {
+        let answer = agent_asks(&root, USER, "admin", tool, &json!({})).await;
+        assert!(refused(&answer, "no-tools"), "{tool}: {answer}");
+        tried += 1;
+    }
+    for kind in [
+        RoleToolKind::SandboxExec,
+        RoleToolKind::ApplyPatch,
+        RoleToolKind::ComputerStep,
+    ] {
+        let client = IpcClient::at_path(
+            folder.path().join("nobody.sock"),
+            ProcessRole::Orchestrator,
+            ProcessRole::CodeSandboxWorker,
+        );
+        let tool = RoleTool::new(kind, Arc::new(client), "/", AutonomyMode::Bypass)
+            .on_behalf_of(someone.clone(), Some("owner".into()));
+        let asked = ToolInvocation {
+            call_id: ToolCallId::from("call"),
+            tool: RoleTool::name(kind).into(),
+            arguments: json!({}),
+            run_id: RunId::from("run"),
+            node_id: None,
+            workspace_root: None,
+            deadline_ms: 0,
+            attempt: 1,
+        };
+        let answer = format!("{:?}", tool.invoke(asked).await);
+        assert!(refused(&answer, "no-tools"), "{kind:?}: {answer}");
+        tried += 1;
+    }
+    let rule = json!({"id": "no-get", "paths": ["/tools/*"], "methods": ["GET"],
+        "except_roles": ["admin"]});
+    let (taken, view) = company
+        .enforce(&company.admin, signed(1, 3, json!({"deny": [rule]})))
+        .await;
+    assert_eq!(taken, 200, "{view}");
+    for (method, path) in lattice_platform_agent::toolsurface::tools::MOUNTED {
+        let tool = path.strip_prefix("/tools/").unwrap_or_default();
+        if is_native(tool) {
+            let answer = agent_asks(&root, USER, "user", tool, &json!({})).await;
+            assert_eq!(
+                refused(&answer, "no-get"),
+                *method == "GET",
+                "{tool}: {answer}"
+            );
+            tried += usize::from(*method == "GET");
+        }
+    }
+    println!("{tried} attempts through tools, 0 went past the policy");
+    let recorded = refusals(folder.path());
+    assert!(recorded >= tried - 5, "{recorded} of {tried}");
+
+    let last = signed(1, 4, json!({"release": true}));
+    assert_eq!(company.enforce(&company.admin, last).await.0, 200);
+    let answer = agent_asks(&root, USER, "user", "read_file", &read).await;
+    assert!(answer.contains(SECRET), "{answer}");
 }
 
 type Received = Arc<Mutex<Vec<Value>>>;

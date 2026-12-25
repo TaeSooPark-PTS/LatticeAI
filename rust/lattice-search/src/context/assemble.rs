@@ -31,6 +31,7 @@ pub(super) fn knowledge_options(request: &ContextRequest, limit: i64) -> Service
         } else {
             crate::keyword::KeywordRanking::Legacy
         },
+        leave_out: request.leave_out.clone(),
         ..ServiceHybridOptions::default()
     }
 }

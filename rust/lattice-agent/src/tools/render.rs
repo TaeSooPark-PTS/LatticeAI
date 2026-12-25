@@ -241,6 +241,7 @@ mod tests {
             formats: None,
             book: None,
             scope: &CallScope::default(),
+            role: "user",
         };
         super::create_document(lender, tool, arguments)
     }

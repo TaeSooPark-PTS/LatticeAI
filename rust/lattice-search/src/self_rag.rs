@@ -169,6 +169,17 @@ const LABEL_TYPES: [&str; 6] = ["Concept", "Feature", "Topic", "Code", "Error", 
 const NON_EVIDENCE_PREFIXES: [&str; 4] = ["airesponse:", "cloud_turn:", "conversation:", "source:"];
 const MESSAGE_PREFIX: &str = "message:";
 
+/// The record that a match is, or that it is a part of.
+pub fn owner_of(item: &Value) -> &str {
+    let at = |path: &str| item.pointer(path).and_then(Value::as_str);
+    let owner = if at("/type") == Some("Chunk") {
+        at("/metadata/source_node").or_else(|| at("/metadata/parent_node_id"))
+    } else {
+        at("/id")
+    };
+    owner.map(str::trim).unwrap_or_default()
+}
+
 pub fn is_evidence(item: &Value) -> bool {
     let text = |key: &str| {
         item.get(key)
@@ -183,11 +194,7 @@ pub fn is_evidence(item: &Value) -> bool {
             .unwrap_or_default()
     };
     let kind = text("type");
-    let owner = if kind == "Chunk" {
-        meta("source_node")
-    } else {
-        text("id")
-    };
+    let owner = owner_of(item);
     if kind == "Conversation"
         || kind == "Source"
         || kind == "AIResponse"

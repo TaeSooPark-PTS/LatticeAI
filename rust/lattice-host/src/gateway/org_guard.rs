@@ -11,15 +11,13 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use lattice_auth::audit::record_in_chain;
-use lattice_auth::org::{Caller, Standing};
+use lattice_auth::org::{Caller, Standing, UNREADABLE};
 use lattice_auth::{AuditRisk, AuthState, Identity, AUTH_PATHS};
 use serde_json::json;
 
 /// Stays open to administrators, so that a policy can always be replaced by the next one.
 const POLICY_PATH: &str = "/admin/org-policy";
 const ANONYMOUS: &str = "anonymous";
-/// The rule named when the policy of a managed machine cannot be read.
-const UNREADABLE: &str = "policy-unreadable";
 
 pub async fn enforce_org_policy(
     State(auth): State<Arc<AuthState>>,

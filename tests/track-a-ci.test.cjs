@@ -111,3 +111,16 @@ test("Chromium setup skips installed libraries and reserves desktop dependencies
   assert.deepEqual(missingLibraries(cache, false).map(group => group.requiredBy), ["tauri", "tauri"]);
   assert.deepEqual(checkWorkflows().errors, []);
 });
+
+test("every job that builds packs has the C++ tools that Z3 needs", () => {
+  const jobs = ["ci", "release"].flatMap(name => workflow(name).split(/^(?=  [a-z][a-z0-9-]*:$)/m)
+    .filter(job => /working-directory: plugins|build_native\.mjs host|desktop:tauri:build/.test(job) && !/runs-on: windows/.test(job)));
+  assert.equal(jobs.length, 3);
+  for (const job of jobs) {
+    const tools = job.indexOf("uses: ./.github/actions/setup-cpp");
+    const build = job.search(/run: (?:cargo (?:clippy|test|pack)|node scripts\/build_native|npm run desktop:tauri:build)/);
+    assert.ok(tools > 0 && tools < build, job.split("\n")[0]);
+  }
+  const action = fs.readFileSync(".github/actions/setup-cpp/action.yml", "utf8");
+  assert.match(action, /cmake g\+\+ make python3/);
+});

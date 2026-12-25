@@ -57,6 +57,11 @@ fn covers(conn: &Connection, nodes_table: &str) -> bool {
             .unwrap_or(false)
 }
 
+/// Whether the index names every node that holds `text`, so that no match means no such node.
+pub(crate) fn answers(conn: &Connection, nodes_table: &str, text: &str) -> bool {
+    expression([text]).is_some() && covers(conn, nodes_table)
+}
+
 /// Looks up which nodes can hold one of `texts` in their title, summary or metadata.
 pub(crate) fn candidates<'a>(
     conn: &Connection,

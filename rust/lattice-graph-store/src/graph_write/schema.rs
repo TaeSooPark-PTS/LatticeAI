@@ -251,6 +251,8 @@ CREATE INDEX IF NOT EXISTS idx_edges_v2_source   ON edges_v2(source);
 CREATE INDEX IF NOT EXISTS idx_edges_v2_target   ON edges_v2(target);
 CREATE INDEX IF NOT EXISTS idx_edges_v2_type     ON edges_v2(type);
 CREATE INDEX IF NOT EXISTS idx_edges_v2_legacy   ON edges_v2(legacy_type);
+CREATE INDEX IF NOT EXISTS idx_edges_v2_details  ON edges_v2(metadata, id) WHERE metadata <> '{}';
+CREATE INDEX IF NOT EXISTS idx_edges_v2_strong   ON edges_v2(weight DESC, created_at DESC, id);
 "#;
 
 const V2_VIEWS_SQL: &str = r#"

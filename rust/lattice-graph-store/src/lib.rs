@@ -35,4 +35,4 @@ pub use read::{
     workspace_membership_sql, workspaces_of, NodeRow, VectorRow, DEFAULT_WORKSPACE_ID,
 };
 pub use viewer_scope::{scope_viewer, with_viewer, workspace_scope};
-pub use withdrawals::retire_withdrawn;
+pub use withdrawals::{record_mark, retire_withdrawn};

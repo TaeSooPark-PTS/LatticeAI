@@ -221,7 +221,7 @@ flowchart TB
 - **수정 시 검증**: `cargo test -p lattice-knowledge -p lattice-platform -p lattice-retrieval -p lattice-host` (이식성 아카이브 복원 테스트 필수 확인).
 
 #### `lattice-graph-store`
-- **역할**: 그래프 SQL의 유일한 소유자입니다. 단일 라이터 `GraphWriter`, 검증한 사본을 먼저 만드는 스키마 업그레이드, 커밋 로그와 계보, 워크스페이스·열람자 범위 읽기, 이원 시간 이력, 한국어 용어 인덱스, 무결성 검사와 복구, 재사용 답변을 담는 별도 `cag.sqlite`를 맡습니다.
+- **역할**: 그래프 SQL의 유일한 소유자입니다. 단일 라이터 `GraphWriter`, 검증한 사본을 먼저 만드는 스키마 업그레이드, 커밋 로그와 계보, 워크스페이스·열람자 범위 읽기, 이원 시간 이력, 한국어 용어 인덱스, 무결성 검사와 복구, 재사용 답변과 프롬프트 부분별로 들어간 기록을 담는 별도 `cag.sqlite`를 맡습니다.
 - **직접 의존**: `lattice-base`, `lattice-store-api`, `lattice-text` (dev-dep: `lattice-knowledge`).
 - **직접 참조자 (10개)**: `lattice-bench`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-search`.
 - **전이 파급 반경 (10개 크레이트)**: 직접 참조자와 같습니다.

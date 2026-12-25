@@ -4,11 +4,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::runtime::epoch::{self, ScopedKey};
 use lattice_base::store::{open_read_only, Store};
-use lattice_graph_store::cag::{CagStore, NewAnswer, ANSWER_CAPACITY, ANSWER_TTL_MS};
+use lattice_graph_store::cag::{
+    CagStore, NewAnswer, ANSWER_CAPACITY, ANSWER_TTL_MS, REMEMBERED_RECORDS,
+};
+use lattice_graph_store::graph_write::seal::NAMED_RECORDS;
 use lattice_graph_store::graph_write::{serve_lineage, GraphWriter, SystemClock};
 use lattice_graph_store::withdrawals::{follow, holds};
 use lattice_graph_store::{prune_outbox, regenerate_lineage, retire_withdrawn};
-use lattice_store_api::answers::AnswerFence;
+use lattice_store_api::answers::{AnswerFence, AnswerSlot};
 use lattice_store_api::graph::NodeSpec;
 use rusqlite::Connection;
 
@@ -18,6 +21,13 @@ static TURN: Mutex<()> = Mutex::new(());
 
 fn turn() -> MutexGuard<'static, ()> {
     TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn slot(name: &'static str, records: Option<&[&str]>) -> AnswerSlot {
+    AnswerSlot {
+        name,
+        records: records.map(|ids| ids.iter().map(|id| (*id).to_string()).collect()),
+    }
 }
 
 struct Rig {
@@ -68,10 +78,22 @@ impl Rig {
     }
 
     fn keep(&self, fence: &AnswerFence, bucket: &str, workspace: Option<&str>, at: i64) -> bool {
+        self.keep_from(fence, bucket, workspace, &[slot("knowledge", None)], at)
+    }
+
+    fn keep_from(
+        &self,
+        fence: &AnswerFence,
+        bucket: &str,
+        workspace: Option<&str>,
+        slots: &[AnswerSlot],
+        at: i64,
+    ) -> bool {
         let answer = NewAnswer {
             bucket,
             workspace,
             reader: Some("ann"),
+            slots,
             question: "예산은?",
             answer: "120만 원",
             model_id: "m",
@@ -130,6 +152,180 @@ fn deleting_a_document_ends_the_answers_of_its_workspace_only() {
     assert_eq!(rig.held(), [false, true, false]);
     rig.keep_all();
     assert_eq!(rig.held(), [true, true, true]);
+}
+
+#[test]
+fn a_withdrawal_ends_only_the_answers_with_a_slot_that_held_the_record() {
+    let _turn = turn();
+    let rig = Rig::new();
+    for id in ["c", "d", "e"] {
+        rig.add(id, "w1");
+    }
+    let fence = rig.follow();
+    let kept: [(&str, Option<&str>, Vec<AnswerSlot>); 5] = [
+        ("from a", Some("w1"), vec![slot("knowledge", Some(&["a"]))]),
+        (
+            "from c and d",
+            Some("w1"),
+            vec![slot("knowledge", Some(&["c"])), slot("trace", Some(&["d"]))],
+        ),
+        ("from none", Some("w1"), Vec::new()),
+        ("unknown", Some("w1"), vec![slot("knowledge", None)]),
+        ("anywhere", None, vec![slot("knowledge", Some(&["b"]))]),
+    ];
+    for (bucket, workspace, slots) in &kept {
+        assert!(rig.keep_from(&fence, bucket, *workspace, slots, NOW));
+    }
+    let held = || kept.each_ref().map(|(bucket, ..)| rig.holds(bucket));
+    assert!(rig.writer.delete_node("e").unwrap());
+    assert_eq!(held(), [true, true, true, false, true]);
+    assert!(rig.writer.delete_node("d").unwrap());
+    assert_eq!(held(), [true, false, true, false, true]);
+    rig.writer.set_node_sensitivity("a", true, None).unwrap();
+    assert_eq!(held(), [false, false, true, false, true]);
+    assert!(rig.writer.delete_node("b").unwrap());
+    assert_eq!(held(), [false, false, true, false, false]);
+    assert!(!rig.keep_from(&fence, "late", Some("w1"), &kept[0].2, NOW));
+    assert!(rig.keep_from(
+        &fence,
+        "c stays",
+        Some("w1"),
+        &[slot("knowledge", Some(&["c"]))],
+        NOW
+    ));
+}
+
+#[test]
+fn a_withdrawal_that_names_too_many_records_ends_the_whole_workspace() {
+    let _turn = turn();
+    let rig = Rig::new();
+    let many: Vec<String> = (0..=NAMED_RECORDS).map(|n| format!("n{n}")).collect();
+    for id in &many {
+        rig.add(id, "w1");
+    }
+    let fence = rig.follow();
+    for (bucket, workspace, record) in [("one", "w1", "a"), ("two", "w2", "b")] {
+        let slots = [slot("knowledge", Some(&[record]))];
+        assert!(rig.keep_from(&fence, bucket, Some(workspace), &slots, NOW));
+    }
+    rig.writer
+        .write_txn(|txn| Ok(txn.execute_batch("DELETE FROM nodes_v2 WHERE id LIKE 'n%'")?))
+        .unwrap();
+    assert!(!rig.holds("one"));
+    assert!(rig.holds("two"));
+}
+
+#[test]
+fn forgetting_which_records_were_withdrawn_ends_the_answers_written_before() {
+    let _turn = turn();
+    let rig = Rig::new();
+    let fence = rig.follow();
+    let from_a = [slot("knowledge", Some(&["a"]))];
+    assert!(rig.keep_from(&fence, "early", Some("w1"), &from_a, NOW));
+    let batches = REMEMBERED_RECORDS / 50 + 1;
+    for batch in 0..batches {
+        let sql = format!(
+            "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 49) \
+             INSERT INTO nodes_v2(id, type, label, workspace_id, created_at, updated_at) \
+             SELECT 'x{batch}-' || i, 'Document', 'x', 'w1', '2026', '2026' FROM n; \
+             DELETE FROM nodes_v2 WHERE id LIKE 'x{batch}-%';"
+        );
+        rig.writer
+            .write_txn(|txn| Ok(txn.execute_batch(&sql)?))
+            .unwrap();
+    }
+    assert!(!rig.holds("early"));
+    let fence = rig.follow();
+    assert!(rig.keep_from(&fence, "later", Some("w1"), &from_a, NOW));
+    assert!(rig.holds("later"));
+    assert!(rig.writer.delete_node("a").unwrap());
+    assert!(!rig.holds("later"));
+}
+
+/// Random changes of 40 records in two workspaces, with answers kept in between. An answer may be
+/// given only while every record behind it is unchanged, and should be given whenever it is.
+#[test]
+fn no_stale_answer_is_given_whatever_changes_and_no_other_is_lost() {
+    let _turn = turn();
+    let rig = Rig::new();
+    let mut seed = 0x9e37_79b9_u64;
+    let mut roll = |bound: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % 1_000_003).unwrap() % bound
+    };
+    let workspace = |record: usize| if record.is_multiple_of(2) { "w1" } else { "w2" };
+    let mut version = [0_usize; 40];
+    for record in 0..version.len() {
+        rig.add(&format!("r{record}"), workspace(record));
+    }
+    let mut kept: Vec<(String, Vec<(usize, usize)>)> = Vec::new();
+    let (mut stale, mut given, mut lost) = (0, 0, 0);
+    for step in 0..300 {
+        let changed = roll(version.len());
+        let id = format!("r{changed}");
+        match roll(4) {
+            0 => {
+                rig.writer.delete_node(&id).unwrap();
+                rig.add(&id, workspace(changed));
+                version[changed] += 1;
+            }
+            1 => {
+                rig.writer
+                    .write_txn(|txn| {
+                        txn.execute(
+                            "UPDATE nodes_v2 SET visibility = 'v' || ?2 WHERE id = ?1",
+                            (&id, step),
+                        )?;
+                        Ok(())
+                    })
+                    .unwrap();
+                version[changed] += 1;
+            }
+            _ => {
+                let records: Vec<usize> = (0..1 + roll(4)).map(|_| roll(version.len())).collect();
+                let ids: Vec<String> = records.iter().map(|record| format!("r{record}")).collect();
+                let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+                let bucket = format!("b{step}");
+                let workspace = (roll(2) == 0).then_some("w1");
+                let slots = [slot("knowledge", Some(&ids))];
+                assert!(rig.keep_from(&rig.follow(), &bucket, workspace, &slots, NOW));
+                let behind = records.iter().map(|record| (*record, version[*record]));
+                kept.push((bucket, behind.collect()));
+            }
+        }
+        for (bucket, behind) in &kept {
+            let current = behind.iter().all(|(record, at)| version[*record] == *at);
+            match (rig.holds(bucket), current) {
+                (true, true) => given += 1,
+                (true, false) => stale += 1,
+                (false, true) => lost += 1,
+                (false, false) => {}
+            }
+        }
+    }
+    println!("{given} answers given, {stale} of them stale, {lost} lost without need");
+    assert_eq!((stale, lost), (0, 0));
+    assert!(given > 1_000, "{given}");
+}
+
+#[test]
+fn a_file_of_the_layout_before_is_started_anew() {
+    let _turn = turn();
+    let rig = Rig::new();
+    let path = rig.dir.path().join("before.sqlite");
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE cag_scopes(scope TEXT PRIMARY KEY, withdrawn_seq INTEGER NOT NULL); \
+             CREATE TABLE cag_answers(id INTEGER PRIMARY KEY, answer TEXT);",
+        )
+        .unwrap();
+    let mut rig = rig;
+    rig.cag = CagStore::open(&path).unwrap();
+    rig.keep_all();
+    assert_eq!(rig.held(), [true; 3]);
 }
 
 #[test]

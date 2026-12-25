@@ -8,6 +8,7 @@ use lattice_graph_store::graph_write::seal::{
     TRACKED_TABLES,
 };
 use lattice_graph_store::graph_write::{GraphWriter, SystemClock};
+use lattice_graph_store::record_mark;
 use lattice_graph_store::{
     capture_fence, graph_revision, prune_expired_outbox, prune_outbox, read_epoch, read_outbox,
     regenerate_lineage,
@@ -141,19 +142,26 @@ fn a_deletion_names_the_workspace_it_withdrew_from() {
             .into_iter()
             .flat_map(|entry| entry.effects)
             .filter(|touch| touch.visibility_changed)
-            .map(|touch| (touch.kind, touch.scope))
+            .map(|touch| (touch.kind, touch.scope, touch.records))
             .collect::<Vec<_>>()
     };
-    let named = |table: &str| vec![(table.to_string(), "w1".to_string())];
+    let named = |table: &str, records: &[&str]| {
+        let mut records: Vec<String> = records.iter().map(|id| record_mark(id)).collect();
+        records.sort();
+        vec![(table.to_string(), "w1".to_string(), records)]
+    };
     assert_eq!(
         withdrawn_by("DELETE FROM vector_embeddings; DELETE FROM ingestion_provenance"),
         []
     );
-    assert_eq!(withdrawn_by("DELETE FROM chunks"), named("chunks"));
-    assert_eq!(withdrawn_by("DELETE FROM edges_v2"), named("edges_v2"));
+    assert_eq!(withdrawn_by("DELETE FROM chunks"), named("chunks", &["n"]));
+    assert_eq!(
+        withdrawn_by("DELETE FROM edges_v2"),
+        named("edges_v2", &["n"])
+    );
     assert_eq!(
         withdrawn_by("DELETE FROM nodes_v2 WHERE id='n'"),
-        named("nodes_v2")
+        named("nodes_v2", &["n"])
     );
 }
 

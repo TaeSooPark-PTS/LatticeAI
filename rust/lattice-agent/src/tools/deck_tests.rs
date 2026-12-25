@@ -47,6 +47,7 @@ fn made(title: &str, slides: &Value, whole: &Value) -> Result<Composed, ToolErro
         formats: None,
         book: Some(&book),
         scope: &scope,
+        role: "user",
     });
     compose(
         title,
