@@ -345,6 +345,145 @@ archive. Do not copy them to another computer. After a restore on new hardware,
 revoke the old device and pair again. Synced knowledge is in the Brain store and
 is backed up with it.
 
+### 6.11 Organization Policy, Offline Machines and Fair Shares (Unreleased)
+
+**Signed policy.** The organization keeps a key, signs its policy with it and installs
+the signed file on each machine. From then on every account of that machine is bound
+by it, administrators included.
+
+```bash
+ltcai org keygen acme acme.key > acme.pub.json
+ltcai org sign policy.json --key acme.key > policy.signed.json
+ltcai org install policy.signed.json --public-key acme.pub.json
+ltcai org status
+```
+
+Keep `acme.key` away from the machines that it governs. A policy names what it limits
+and leaves the rest open:
+
+```json
+{
+  "format": 1,
+  "organization_id": "acme",
+  "sequence": 1,
+  "issued_at": 1798156800,
+  "cloud_models": false,
+  "outside_network": true,
+  "outside_hosts": ["huggingface.co"],
+  "models": ["mlx-community/Qwen3-4B-4bit"],
+  "audit_retention_days": 365,
+  "audit_forward": {"url": "https://siem.example.com/events"},
+  "deny": [
+    {"id": "no-exports", "paths": ["/api/knowledge-graph/export*"], "except_roles": ["owner"]},
+    {"id": "office-hours", "paths": ["/agent*"], "roles": ["viewer"],
+     "hours": {"from": 1080, "to": 540, "utc_offset": 540}}
+  ],
+  "tenants": {
+    "research": {"requests": 4, "memory_mb": 8192, "weight": 2},
+    "sales": {"requests": 2}
+  }
+}
+```
+
+- `sequence` must grow with every policy, so an older one cannot come back.
+- `hours` are minutes after midnight. This rule holds from 18:00 to 09:00 in Seoul.
+- A rule goes by the account behind the session. Headers and workspace choices of a
+  request change nothing. A refusal is answered with `403` and written to the audit log.
+- After `expires_at` the limits stay in force and the state says so.
+- A policy with `"release": true` ends the organization's hold on the machine.
+- When the policy file is damaged, or a machine with a pinned key has none, no model
+  runs and nothing outside is reached until an administrator installs a good one.
+
+**Pin the key.** Without a pin, somebody who can delete files of the data folder while
+the application is stopped can also remove the policy. Put the output of `keygen` as
+`org-key.json` into the folder that only the administrator of the computer can write:
+`/etc/latticeai` on Linux, `/Library/Application Support/LatticeAI` on macOS,
+`%ProgramData%\LatticeAI` on Windows. `LATTICEAI_ORG_KEY=acme:<public key>` does the
+same for a managed service.
+
+**Limits.** Rules cover the HTTP API, not single tools that an agent run uses. Models
+are allowed by name, not by the content of their files, and only language models are
+checked. There is no screen for this yet, only the commands and `/admin/org-policy`.
+
+**Sovereign profile.** An empty file named `sovereign` in that same folder, or
+`LATTICEAI_NETWORK_MODE=sovereign`, keeps the application from reaching any other
+machine: no provider, no download, no update check, no name lookup. It is read once at
+the start, and no setting or policy turns it off. To check a build on Linux as root:
+
+```bash
+python3 scripts/check_sovereign_packets.py rust/target/release/lattice-host
+```
+
+The script counts the packets that leave the host for a set of requests, first in the
+ordinary mode, where it must see some, then in the profile, where it must see none.
+On Linux and Windows the operating system does not confine programs that Lattice AI
+starts, such as MCP servers. On an appliance let systemd do it:
+
+```ini
+[Service]
+Environment=LATTICEAI_NETWORK_MODE=sovereign
+IPAddressDeny=any
+IPAddressAllow=localhost
+```
+
+**Offline bundles.** Models, packs and data come to such a machine in a signed folder:
+
+```bash
+ltcai bundle create contents.json ./bundle-1 --key acme.key
+ltcai bundle verify ./bundle-1 --public-key acme.pub.json
+ltcai bundle install ./bundle-1 --public-key acme.pub.json
+```
+
+```json
+{
+  "name": "January",
+  "models": [{
+    "repo": "mlx-community/Qwen3-4B-4bit",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "folder": "./qwen"
+  }],
+  "packs": ["./finance.latticepack"],
+  "data": [{"path": "./reranker.onnx", "to": "models/onnx/reranker.onnx"}],
+  "other": ["./LatticeAI-installer.pkg"]
+}
+```
+
+`revision` is the commit of the model that the folder holds. Data goes below
+`engines/whisper`, `models/onnx`, `pdfium` or `speech` in the data folder. Files under
+`other` are only handed over, not installed.
+
+Every file is compared with its checksum before anything is put in place. The bundles
+of one key form a log that the machine remembers, so a changed, older or forked one is
+refused. Keep the key file and the `.log.json` that `create` writes beside it for the next bundle.
+
+**Fair shares.** With `tenants` in the policy, answers of the models are started in turn
+between tenants, and the one that holds the smallest part of the machine goes first. A
+tenant above its own limits waits. A stored answer is reused only inside its tenant.
+Work without a tenant counts as one group of its own. Reading files and searching are not
+shared out, a running answer is not interrupted, and the weights of a model serve
+everybody. A reader that takes nothing for 60 seconds loses its answer.
+
+### 6.12 What Stays Compatible (Unreleased)
+
+- Backups of 16.0.0 and later restore into every later version of the same archive
+  format without losing a row or a file. The tests restore one that 16.0.0 wrote.
+- A backup of a newer version is refused before anything changes, and the message says
+  to update. The same holds for a newer archive format.
+- Packs of protocol 3.x install and run in every build of protocol 3. New versions of
+  the pack manifest and of the WIT interface may only add.
+- Processes of one installation accept each other when the major version of their
+  protocol is the same.
+- Files of earlier releases are kept in `rust/fixtures/compat` and are never made again.
+
+Before a release, run the soak check for eight hours against the release build:
+
+```bash
+python3 scripts/soak_host.py rust/target/release/lattice-host 480
+```
+
+It adds and finds notes, makes and restores encrypted backups, restarts the host, and
+fails when a note is lost, a request fails, or memory, open files or threads keep growing.
+
 ## 7. Public Server Checklist
 
 Verify every item before exposing an instance to the public internet:

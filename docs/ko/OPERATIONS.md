@@ -235,6 +235,113 @@ pip install --upgrade ltcai
 
 **백업.** `device_sync.sqlite`, `device_sync.key`, `device_sync.json`, `device_files/`는 한 컴퓨터에만 속하며 `.latticebrain` 아카이브에 들어가지 않습니다. 다른 컴퓨터로 복사하지 마세요. 새 장비에 복구했다면 이전 기기를 해제하고 다시 연결하세요. 동기화한 지식은 Brain 저장소에 있으므로 함께 백업됩니다.
 
+### 6.11 조직 정책, 오프라인 컴퓨터, 공평한 분배 (미배포)
+
+**서명된 정책.** 조직이 키를 보관하고, 그 키로 정책에 서명한 뒤 서명된 파일을 각 컴퓨터에 설치합니다. 그때부터 관리자를 포함해 그 컴퓨터의 모든 계정이 정책을 따릅니다.
+
+```bash
+ltcai org keygen acme acme.key > acme.pub.json
+ltcai org sign policy.json --key acme.key > policy.signed.json
+ltcai org install policy.signed.json --public-key acme.pub.json
+ltcai org status
+```
+
+`acme.key`는 정책을 적용할 컴퓨터에 두지 마세요. 정책에는 제한할 것만 적고, 적지 않은 것은 열려 있습니다.
+
+```json
+{
+  "format": 1,
+  "organization_id": "acme",
+  "sequence": 1,
+  "issued_at": 1798156800,
+  "cloud_models": false,
+  "outside_network": true,
+  "outside_hosts": ["huggingface.co"],
+  "models": ["mlx-community/Qwen3-4B-4bit"],
+  "audit_retention_days": 365,
+  "audit_forward": {"url": "https://siem.example.com/events"},
+  "deny": [
+    {"id": "no-exports", "paths": ["/api/knowledge-graph/export*"], "except_roles": ["owner"]},
+    {"id": "office-hours", "paths": ["/agent*"], "roles": ["viewer"],
+     "hours": {"from": 1080, "to": 540, "utc_offset": 540}}
+  ],
+  "tenants": {
+    "research": {"requests": 4, "memory_mb": 8192, "weight": 2},
+    "sales": {"requests": 2}
+  }
+}
+```
+
+- `sequence`는 정책마다 커져야 합니다. 그래서 예전 정책으로 되돌릴 수 없습니다.
+- `hours`는 자정부터 센 분입니다. 위 규칙은 서울 시각 18:00부터 09:00까지 적용됩니다.
+- 규칙은 세션 뒤의 계정을 기준으로 판단합니다. 요청의 헤더나 작업 공간 선택으로 바뀌지 않습니다. 거절은 `403`으로 답하고 감사 로그에 남깁니다.
+- `expires_at`이 지나도 제한은 그대로이고 상태에 만료로 표시됩니다.
+- `"release": true`인 정책은 조직의 관리를 끝냅니다.
+- 정책 파일이 손상됐거나 키를 고정한 컴퓨터에 정책이 없을 때는 관리자가 올바른 정책을 설치할 때까지 모델이 돌지 않고 외부에 연결하지 않습니다.
+
+**키 고정.** 고정하지 않으면 앱이 꺼져 있을 때 데이터 폴더의 파일을 지울 수 있는 사람이 정책도 없앨 수 있습니다. `keygen`의 출력을 `org-key.json`이라는 이름으로 컴퓨터 관리자만 쓸 수 있는 폴더에 두세요. Linux는 `/etc/latticeai`, macOS는 `/Library/Application Support/LatticeAI`, Windows는 `%ProgramData%\LatticeAI`입니다. 관리되는 서비스라면 `LATTICEAI_ORG_KEY=acme:<공개 키>`도 같은 역할을 합니다.
+
+**한계.** 규칙은 HTTP API에 적용되며 에이전트 실행이 쓰는 개별 도구에는 적용되지 않습니다. 모델은 파일 내용이 아니라 이름으로 허용하고, 언어 모델만 확인합니다. 아직 화면은 없고 명령과 `/admin/org-policy`만 있습니다.
+
+**소버린 프로필.** 같은 폴더에 `sovereign`이라는 빈 파일을 두거나 `LATTICEAI_NETWORK_MODE=sovereign`을 설정하면 앱이 다른 컴퓨터에 연결하지 않습니다. 공급자, 다운로드, 업데이트 확인, 이름 조회가 모두 없습니다. 시작할 때 한 번 읽고, 어떤 설정이나 정책으로도 끌 수 없습니다. Linux에서 root로 빌드를 확인하려면 다음을 실행합니다.
+
+```bash
+python3 scripts/check_sovereign_packets.py rust/target/release/lattice-host
+```
+
+이 스크립트는 정해진 요청을 보내는 동안 호스트에서 나가는 패킷을 셉니다. 먼저 일반 모드에서 패킷이 보여야 하고, 다음으로 프로필에서는 하나도 없어야 합니다. Linux와 Windows에서는 MCP 서버처럼 Lattice AI가 시작한 프로그램을 운영체제가 막지 않습니다. 전용 장비에서는 systemd로 막으세요.
+
+```ini
+[Service]
+Environment=LATTICEAI_NETWORK_MODE=sovereign
+IPAddressDeny=any
+IPAddressAllow=localhost
+```
+
+**오프라인 번들.** 이런 컴퓨터에는 모델, 팩, 데이터를 서명된 폴더로 가져옵니다.
+
+```bash
+ltcai bundle create contents.json ./bundle-1 --key acme.key
+ltcai bundle verify ./bundle-1 --public-key acme.pub.json
+ltcai bundle install ./bundle-1 --public-key acme.pub.json
+```
+
+```json
+{
+  "name": "January",
+  "models": [{
+    "repo": "mlx-community/Qwen3-4B-4bit",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "folder": "./qwen"
+  }],
+  "packs": ["./finance.latticepack"],
+  "data": [{"path": "./reranker.onnx", "to": "models/onnx/reranker.onnx"}],
+  "other": ["./LatticeAI-installer.pkg"]
+}
+```
+
+`revision`은 폴더에 든 모델의 커밋입니다. 데이터는 데이터 폴더의 `engines/whisper`, `models/onnx`, `pdfium`, `speech` 아래에만 놓습니다. `other`의 파일은 전달만 하고 설치하지 않습니다.
+
+모든 파일을 체크섬과 비교한 뒤에야 제자리에 놓습니다. 한 키의 번들은 컴퓨터가 기억하는 기록으로 이어지므로, 바뀌었거나 더 오래됐거나 갈라진 번들은 거절합니다. 다음 번들을 위해 키 파일과 `create`가 그 옆에 쓴 `.log.json` 파일을 함께 보관하세요.
+
+**공평한 분배.** 정책에 `tenants`가 있으면 테넌트끼리 번갈아 모델 답변을 시작하고, 컴퓨터를 가장 적게 차지한 쪽이 먼저입니다. 자기 한도를 넘은 테넌트는 기다립니다. 저장된 답변은 같은 테넌트 안에서만 다시 씁니다. 테넌트가 없는 작업은 별도의 한 묶음으로 셉니다. 파일 읽기와 검색은 나누지 않고, 진행 중인 답변은 끊지 않으며, 모델 가중치는 모두가 함께 씁니다. 60초 동안 아무것도 받지 않는 쪽은 답변을 잃습니다.
+
+### 6.12 호환성을 지키는 범위 (미배포)
+
+- 16.0.0 이후의 백업은 같은 아카이브 포맷을 쓰는 이후 버전에서 행이나 파일을 잃지 않고 복원됩니다. 테스트는 16.0.0이 만든 백업을 복원합니다.
+- 더 새 버전의 백업은 아무것도 바꾸지 않고 거절하며, 업데이트하라고 알려 줍니다. 더 새 아카이브 포맷도 같습니다.
+- 프로토콜 3.x 팩은 프로토콜 3을 쓰는 모든 빌드에서 설치되고 실행됩니다. 팩 매니페스트와 WIT 인터페이스의 새 버전은 추가만 할 수 있습니다.
+- 한 설치의 프로세스는 프로토콜의 메이저 버전이 같으면 서로 받아들입니다.
+- 이전 릴리스의 파일은 `rust/fixtures/compat`에 보관하며 다시 만들지 않습니다.
+
+릴리스 전에 릴리스 빌드로 8시간 연속 시험을 실행하세요.
+
+```bash
+python3 scripts/soak_host.py rust/target/release/lattice-host 480
+```
+
+노트를 추가하고 찾고, 암호화 백업을 만들어 복원하고, 호스트를 다시 시작합니다. 노트가 없어지거나 요청이 실패하거나 메모리, 열린 파일, 스레드가 계속 늘면 실패합니다.
+
 ## 7. 공개 서버 체크리스트
 
 공개 인터넷에 노출할 경우 반드시 확인:
