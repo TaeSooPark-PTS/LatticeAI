@@ -142,5 +142,64 @@
         }
       ]
     }
+  },
+  "expect": {
+    "output": {
+      "editable": true,
+      "facts": {
+        "bodies": [
+          {
+            "corners": 18,
+            "edges": 30,
+            "faces": 14,
+            "filled": true,
+            "hollows": 0,
+            "name": "top",
+            "through": 1
+          },
+          {
+            "corners": 8,
+            "edges": 12,
+            "faces": 6,
+            "filled": true,
+            "hollows": 0,
+            "name": "leg",
+            "through": 0
+          }
+        ],
+        "checks": {
+          "corners_beside": 0,
+          "farthest": 9.792953768257809e-14,
+          "loose_edges": 0,
+          "open_outlines": 0,
+          "turned_edges": 0
+        },
+        "copies": 5,
+        "count": 2,
+        "highest": [
+          120.0,
+          60.0,
+          74.0
+        ],
+        "idle": [],
+        "left_out": {},
+        "lowest": [
+          0.0,
+          -2.22044604925e-16,
+          0.0
+        ],
+        "sound": true,
+        "unit": "mm",
+        "volumes": [
+          28605.683149712007,
+          1120.0,
+          1120.0,
+          1120.0,
+          1120.0
+        ]
+      },
+      "id": "design-1",
+      "name": "Table"
+    }
   }
 }
