@@ -4,6 +4,7 @@ import { X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { startApp } from "./lib/packed_app.mjs";
 
@@ -32,7 +33,7 @@ async function dataset(app) {
   await app.install(pack);
   const sentences = Array.from({ length: 40 }, (_, at) => `Row ${at} of the orchard was planted in ${1900 + at} and gives ${at * 7 + 3} baskets.`);
   await app.upload("orchard.md", `# Orchard\n\n${sentences.join("\n\n")}\n`);
-  const { nodes } = await app.call("GET", "/knowledge-graph");
+  const { nodes } = await app.call("GET", "/knowledge-graph/graph");
   const { id } = nodes.find(node => `${node.title ?? node.label}`.includes("orchard"));
   await app.run(pack, "approve", { id, rights: { basis: "own_work", holder: "The orchard" } });
   const taken = await app.run(pack, "snapshot", { name: "orchard" });
@@ -53,9 +54,9 @@ async function federated(app, other) {
   await other.run(pack, "pair", { name: "This side", key: own, limit: 250 });
   await other.run(pack, "publish", { table: "staff", limit: 500, totals: [{ id: "people", title: "People", person: "who", measure: { kind: "count" } }] }, [await other.give("table", "staff.csv", table, "text/csv")]);
   const pass = async (from, result, to, slot) => [await to.give(slot, `${slot}.json`, await from.file(result.run, 0), "application/json")];
-  const asked = await app.run(pack, "ask", { to: theirs, total: "staff/people", cost: 200 }).catch(() => app.run(pack, "ask", { to: theirs, total: "people", cost: 200 }));
+  const asked = await app.run(pack, "ask", { to: theirs, total: "staff/people", cost: 200 });
   const review = await other.run(pack, "review", {}, await pass(app, asked, other, "question"));
-  assert.equal(review.output.within, true);
+  assert.equal(review.output.problem, null);
   const answered = await other.run(pack, "answer", {}, await pass(app, asked, other, "question"));
   const read = await app.run(pack, "read", {}, await pass(other, answered, app, "answer"));
   assert.equal(read.output.figures.length, 1);
@@ -93,23 +94,27 @@ async function speculative(app) {
   const tried = (await app.run(pack, "try", { most: 64 }, [...files, await app.give("questions", "questions.jsonl", questions, "application/jsonl")])).output;
   assert.equal(tried.same, true);
   const { way } = (await app.run(pack, "ask", { prompt: "The people of the ", most: 32 }, files)).output;
-  return `tree ${tried.tree_over_line} times the line, ${tried.tree_over_plain} times plain, the same words, then answered by ${way}`;
+  return `three ways with the same words, then answered by ${way}`;
 }
 
 async function sharding(app, other) {
   const pack = "layer-sharding";
   for (const side of [app, other]) await side.install(pack);
-  await app.call("POST", "/api/packs/nearby/on", { pack, minutes: 5 });
+  const { on } = await app.call("POST", "/api/packs/nearby/on", { pack, minutes: 5 });
+  const { hostname } = new URL(on.numeric);
+  for (const side of [app, other]) await side.call("POST", `/api/packs/installed/${pack}/hosts`, { hosts: [hostname] });
   const authority = new X509Certificate(readFileSync(path.join(app.data, readdirSync(app.data, { recursive: true }).find(file => file.endsWith("authority.crt")))));
-  writeFileSync(trusted, authority.toString());
+  writeFileSync(trusted, [...tls.rootCertificates, authority.toString()].join("\n"));
   const { nearby } = (await app.run(pack, "open")).output;
-  const { url } = await app.call("POST", "/api/packs/nearby/links", nearby);
+  const link = await app.call("POST", "/api/packs/nearby/links", nearby);
+  const url = link.url.replace(on.origin, on.numeric);
   const helping = other.run(pack, "help", { address: url, minutes: 2 }, await model(other, "target"));
   const asking = app.run(pack, "ask", { address: url, prompts: Array.from({ length: 8 }, (_, at) => `Article ${at} says that `), most: 32, compare: true }, await model(app, "target"));
+  helping.catch(() => undefined);
   const { output } = await Promise.race([asking, helping.then(() => asking)]);
+  assert.equal(output.computers, 2, JSON.stringify(output));
   assert.equal(output.same, true);
   assert.equal(output.answers.length, 8);
-  await helping;
   return `${output.computers} applications on one computer, ${output.own_layers} and ${output.other_layers} layers, ${output.gain} times alone, the same words`;
 }
 
@@ -154,7 +159,7 @@ const all = {
   "layer-sharding": models && sharding, "hetero-scheduler": models && hetero, "audio-stem": stem, "video-matte": matte,
 };
 const only = process.argv.slice(2);
-writeFileSync(trusted, "");
+writeFileSync(trusted, tls.rootCertificates.join("\n"));
 const [app, other] = [await startApp(root, { SSL_CERT_FILE: trusted }), await startApp(root, { SSL_CERT_FILE: trusted })];
 try {
   for (const [id, scenario] of Object.entries(all)) {

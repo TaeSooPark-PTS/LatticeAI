@@ -567,6 +567,8 @@ impl Host for MemoryHost {
     }
 
     fn authorize(&self, effect: &EffectRequest) -> PackResult<Grant> {
+        let native = self.manifest.capabilities.native.is_some();
+        self.needs(native, "native")?;
         let declared = self.manifest.effect(&effect.kind).is_some();
         self.needs(declared, &format!("effect: {}", effect.kind))?;
         if !self.approves {

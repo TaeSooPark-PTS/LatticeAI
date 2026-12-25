@@ -25,6 +25,7 @@
     "output_mib": 16
   },
   "capabilities": {
+    "native": {},
     "store": {
       "durability": "authoritative",
       "max_mib": 256,

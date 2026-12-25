@@ -179,7 +179,7 @@ async function spatial(app) {
         await page.addInitScript({ path: process.env.LATTICE_XR });
         await page.addInitScript(() => {
           globalThis.xrDevice = new IWER.XRDevice(IWER.metaQuest3);
-          xrDevice.installRuntime();
+          xrDevice.installRuntime({ forceInstall: true });
         });
       }
       await page.goto(url);

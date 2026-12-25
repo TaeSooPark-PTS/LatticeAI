@@ -22,7 +22,7 @@
   "limits": {
     "memory_mib": 8192,
     "timeout_ms": 3600000,
-    "output_mib": 8
+    "output_mib": 1024
   },
   "capabilities": {
     "native": {
