@@ -237,7 +237,7 @@ async fn a_build_runs_but_reaches_no_other_machine_and_no_other_folder() {
     std::fs::write(&outside, "비밀").unwrap();
     let script = if cfg!(windows) {
         format!(
-            "(curl -sS -m 3 https://example.com && echo code=0) & type {0} & (echo x> {0}) & echo built> out.txt",
+            "(%SystemRoot%\\System32\\curl.exe -sS -m 3 https://example.com && echo code^=0) & type {0} & (echo x> {0}) & echo built> out.txt",
             outside.display()
         )
     } else {
@@ -264,6 +264,8 @@ async fn a_build_runs_but_reaches_no_other_machine_and_no_other_folder() {
         !said.contains("code=0") && !said.contains("비밀"),
         "{built}"
     );
+    let complained = built["stderr"].as_str().unwrap();
+    assert!(complained.contains("curl: ("), "curl never ran: {built}");
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "비밀");
     let made = place.workspace.root().join("out.txt");
     assert_eq!(std::fs::read_to_string(made).unwrap().trim_end(), "built");

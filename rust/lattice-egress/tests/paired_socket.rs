@@ -169,7 +169,7 @@ fn far_address() -> std::net::IpAddr {
 #[tokio::test]
 async fn a_relay_stream_is_recorded_and_ends_when_permits_are_withdrawn() {
     let (proxy, journal) = rig();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+    let listener = tokio::net::TcpListener::bind((far_address(), 0))
         .await
         .expect("bind");
     let port = listener.local_addr().expect("address").port();

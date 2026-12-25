@@ -7,8 +7,12 @@ use std::time::Duration;
 /// The kernel uses the slack to wake the processor once for several timers. Call it from a thread
 /// of its own, because the slack stays with the thread on Linux.
 pub fn sleep_with_slack(duration: Duration, slack: Duration) {
-    if !timer_sleep(duration, slack) {
-        std::thread::sleep(duration);
+    let started = std::time::Instant::now();
+    let is_done = timer_sleep(duration, slack);
+    // WHY: a timer of Windows counts in steps of the system clock and can end a little early.
+    let left = duration.saturating_sub(started.elapsed());
+    if !is_done || !left.is_zero() {
+        std::thread::sleep(left);
     }
 }
 
