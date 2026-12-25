@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{
+use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InMemoryTraceSink, Ports, Principal,
     Priority, RunScope, WorkspaceScope,
 };
-use crate::ids::RunId;
+use lattice_harness_api::ids::RunId;
 
 fn request(deadline: Option<Instant>) -> ExecContext {
     ExecContext::new(ExecContextInit {

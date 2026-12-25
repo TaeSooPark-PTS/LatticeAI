@@ -97,6 +97,24 @@ fn program_folders(names: &[String]) -> Vec<PathBuf> {
     folders
 }
 
+/// Checks that the program that answered is the pack that its signed manifest describes.
+fn recognize(hello: &Hello, manifest: &Manifest) -> PackResult<()> {
+    if hello.id != manifest.id || hello.version != manifest.version {
+        return Err(failure(format!(
+            "says it is {} {}",
+            hello.id, hello.version
+        )));
+    }
+    let declared = &manifest.protocol;
+    if hello.major != declared.major || hello.minor < declared.minor {
+        return Err(failure(format!(
+            "speaks protocol {}.{}, not the {}.{} it declares",
+            hello.major, hello.minor, declared.major, declared.minor
+        )));
+    }
+    Ok(())
+}
+
 impl Worker {
     /// Starts the program. `folder` is new and belongs to this process alone.
     pub fn start(
@@ -187,13 +205,7 @@ impl Worker {
         };
         let hello = self.call(call, None, START_LIMIT)?;
         let hello: Hello = serde_json::from_value(hello).map_err(failure)?;
-        if hello.id != manifest.id || hello.version != manifest.version {
-            return Err(failure(format!(
-                "says it is {} {}",
-                hello.id, hello.version
-            )));
-        }
-        Ok(())
+        recognize(&hello, manifest)
     }
 
     pub fn inputs(&self) -> PathBuf {
@@ -323,6 +335,45 @@ impl Drop for Worker {
         drop(self.child.wait());
         if let Err(error) = std::fs::remove_dir_all(&self.folder) {
             tracing::warn!("a pack left {}: {error}", self.folder.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_must_be_the_pack_and_speak_the_protocol_of_its_manifest() {
+        let text = serde_json::json!({"en": "Quiet", "ko": "조용"});
+        let manifest = serde_json::json!({
+            "schema": "lattice.pack.v1", "id": "quiet", "version": "1.0.0", "kind": "native",
+            "pool": "data", "protocol": {"major": 3, "minor": 0}, "name": text,
+            "description": text, "license": "MIT",
+            "capabilities": {"native": {}},
+            "limits": {"memory_mib": 64, "timeout_ms": 1000, "output_mib": 1},
+            "actions": [{
+                "name": "run", "title": text, "description": text,
+                "input": {"type": "object", "additionalProperties": false, "properties": {}},
+                "output": {"type": "object", "additionalProperties": false, "properties": {}}
+            }]
+        });
+        let manifest = Manifest::parse(manifest.to_string().as_bytes()).expect("manifest");
+        let answer = |id: &str, major, minor| {
+            let hello = Hello {
+                id: id.into(),
+                version: "1.0.0".into(),
+                major,
+                minor,
+            };
+            recognize(&hello, &manifest).map_err(|error| error.message)
+        };
+        assert_eq!(answer("quiet", 3, 0), Ok(()));
+        assert_eq!(answer("quiet", 3, 4), Ok(()));
+        assert!(answer("other", 3, 0).unwrap_err().contains("says it is"));
+        for major in [2, 4] {
+            let refused = answer("quiet", major, 0).unwrap_err();
+            assert!(refused.contains("speaks protocol"), "{refused}");
         }
     }
 }

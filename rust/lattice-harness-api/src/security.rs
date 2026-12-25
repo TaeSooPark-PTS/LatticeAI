@@ -328,6 +328,8 @@ pub struct IpcPeer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IpcEnvelope {
     pub version: u32,
+    #[serde(default)]
+    pub minor: u32,
     pub sequence: u64,
     pub sender: ProcessRole,
     pub target: ProcessRole,

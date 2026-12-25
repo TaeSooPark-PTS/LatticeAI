@@ -2,6 +2,7 @@ use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::PathBuf;
 
+use lattice_graph_store::graph_write::schema::KG_DB_FORMAT_VERSION;
 use lattice_knowledge::archive_limits::{check_size, MAX_ENTRY_BYTES, MAX_PAYLOAD_BYTES};
 use serde_json::{json, Value};
 
@@ -15,6 +16,17 @@ use super::archive_tables::{
 use super::bounded_io::{copy_entry, read_entry};
 use super::graph::{blobs_dir, sha256_file, snapshot_live_db, write_backup_snapshot};
 use super::PortabilityState;
+
+/// Refuses a graph that a newer build wrote, before anything of this installation is replaced.
+pub(super) fn refuse_newer_graph(format: i64) -> Result<(), String> {
+    if format > KG_DB_FORMAT_VERSION {
+        return Err(format!(
+            "This backup holds knowledge graph format {format}, newer than this build reads \
+             ({KG_DB_FORMAT_VERSION}). Nothing was changed. Update Lattice AI, then restore it."
+        ));
+    }
+    Ok(())
+}
 
 pub(super) struct PreparedRestore {
     stage: tempfile::TempDir,
@@ -50,6 +62,10 @@ impl PreparedRestore {
             copy_entry(entry, file, MAX_ENTRY_BYTES)?;
             check_sqlite_integrity(&path)?;
             let conn = lattice_base::store::open_read_only(&path).map_err(|err| err.to_string())?;
+            refuse_newer_graph(
+                conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+                    .map_err(|err| err.to_string())?,
+            )?;
             for table in ["nodes", "edges", "chunks"] {
                 conn.prepare(&format!("SELECT id FROM {table} LIMIT 0"))
                     .map_err(|_| format!("Archive snapshot is missing a valid {table} table."))?;

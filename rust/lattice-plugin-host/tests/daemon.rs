@@ -3,6 +3,7 @@
 mod common;
 
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -152,6 +153,31 @@ fn cancelling_stops_a_pack_that_does_not_listen() -> Checked {
     Ok(())
 }
 
+fn signer() -> Ed25519Signer {
+    Ed25519Signer::from_seed(&[1; 32])
+}
+
+fn trusted() -> StaticKeys {
+    StaticKeys {
+        keys: vec![TrustedKey {
+            public_key: signer().public_key(),
+            publisher: "Tests".into(),
+            kinds: vec![BundleKind::Pack],
+            revoked: false,
+            needs_log: false,
+        }],
+        ..StaticKeys::default()
+    }
+}
+
+fn place(folder: &Path) -> Place {
+    Place {
+        root: folder.join("store"),
+        key: KEY,
+        target: "x86_64-unknown-linux-gnu".into(),
+    }
+}
+
 /// From a signed bundle through the store to a result.
 #[test]
 fn an_installed_pack_runs() -> Checked {
@@ -160,25 +186,11 @@ fn an_installed_pack_runs() -> Checked {
     std::fs::create_dir(&source)?;
     std::fs::copy(fixture("rogue.json"), source.join("pack.json"))?;
     std::fs::copy(fixture("rogue.wasm"), source.join("pack.wasm"))?;
-    let signer = Ed25519Signer::from_seed(&[1; 32]);
+    let signer = signer();
     let bundle = folder.path().join("rogue.bundle");
     Draft::pack(&source)?.write(&[&signer], None, std::fs::File::create(&bundle)?)?;
-    let keys = StaticKeys {
-        keys: vec![TrustedKey {
-            public_key: signer.public_key(),
-            publisher: "Tests".into(),
-            kinds: vec![BundleKind::Pack],
-            revoked: false,
-            needs_log: false,
-        }],
-        ..StaticKeys::default()
-    };
-    let place = Place {
-        root: folder.path().join("store"),
-        key: KEY,
-        target: "x86_64-unknown-linux-gnu".into(),
-    };
-    let mut store = PackStore::open(place, &keys)?;
+    let keys = trusted();
+    let mut store = PackStore::open(place(folder.path()), &keys)?;
     store.install(&bundle, &keys, false)?;
     let pack = store.registry().get("rogue").ok_or("not installed")?;
     let (manifest, component) = (pack.manifest()?, store.component(&pack));
@@ -196,6 +208,25 @@ fn an_installed_pack_runs() -> Checked {
     std::fs::copy(fixture("rogue.json"), &component.path)?;
     std::fs::remove_dir_all(folder.path().join("compiled"))?;
     assert_eq!(code(run()), Some(ErrorCode::Denied));
+    Ok(())
+}
+
+/// A pack file made when protocol 3.0 was current, as it lies on the disk of its publisher.
+#[test]
+fn a_pack_released_for_protocol_3_0_installs_and_runs() -> Checked {
+    let folder = tempfile::tempdir()?;
+    let released =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/compat/pack-3.0.latticepack");
+    let mut store = PackStore::open(place(folder.path()), &trusted())?;
+    store.install(&released, &trusted(), false)?;
+    let pack = store.registry().get("rogue").ok_or("not installed")?;
+    let result = host(folder.path()).invoke(
+        &pack.manifest()?,
+        &store.component(&pack),
+        &request("behave"),
+        &Application::default(),
+    );
+    assert_eq!(code(result), None);
     Ok(())
 }
 
