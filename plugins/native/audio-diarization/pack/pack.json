@@ -59,7 +59,7 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1,
-            "default": 0.45,
+            "default": 0.25,
             "description": "How alike pieces of one voice have to be. / 같은 목소리로 볼 유사도"
           },
           "recognize": {

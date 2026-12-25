@@ -35,6 +35,8 @@ const SHIFT: usize = 75;
 /// Shortest piece that says something about a voice.
 const LEAST: usize = 40;
 const LEAST_PRINT: usize = 300;
+/// How alike a voice has to be to a kept one to get its name.
+const KNOWN: f32 = 0.45;
 
 /// The pack.
 #[derive(Debug, Default)]
@@ -51,7 +53,7 @@ struct DiarizeInput {
 }
 
 fn usual_likeness() -> f32 {
-    0.45
+    0.25
 }
 
 #[derive(Deserialize)]
@@ -277,7 +279,7 @@ fn diarize(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
             .filter(|voice| voice.vector.len() == mean.len());
         let alike = alike.map(|voice| (dot(&voice.vector, &mean), voice.name.clone()));
         let best = alike.max_by(|a, b| a.0.total_cmp(&b.0));
-        names.push(best.filter(|(value, _)| *value >= input.likeness));
+        names.push(best.filter(|(value, _)| *value >= KNOWN));
     }
     let speakers: Vec<Speaker> = (0..count)
         .map(|voice| {
