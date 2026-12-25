@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f3a5f">
+  <title>Memos</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="phone.css">
+  <script src="seal.js" defer></script>
+  <script src="phone.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1 data-text="title"></h1>
+    <p id="state" role="status"></p>
+    <p id="problem" role="alert"></p>
+    <section id="pairing" hidden>
+      <p data-text="pairHint"></p>
+      <label for="code" data-text="code"></label>
+      <input id="code" type="url" autocomplete="off">
+      <button type="button" id="pair" data-text="pair"></button>
+    </section>
+    <section id="making" hidden>
+      <label for="note" data-text="note"></label>
+      <textarea id="note" rows="5"></textarea>
+      <div class="row">
+        <button type="button" id="keep" data-text="keep"></button>
+        <button type="button" id="speak" aria-pressed="false"></button>
+        <label class="button" for="photo" data-text="photo"></label>
+        <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+      </div>
+      <h2 id="count"></h2>
+      <p data-text="closed" class="hint"></p>
+      <ul id="waiting"></ul>
+      <button type="button" id="send"></button>
+    </section>
+  </main>
+</body>
+</html>

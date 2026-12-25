@@ -1,0 +1,9 @@
+{
+  "action": "phones",
+  "input": {},
+  "expect": {
+    "output": {
+      "phones": []
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "action": "revoke",
+  "input": {
+    "device": "0123456789abcdef"
+  },
+  "expect": {
+    "error": "not_found"
+  }
+}
