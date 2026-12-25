@@ -383,6 +383,7 @@ jobs:
         run: cargo test --workspace --locked --no-fail-fast
 
       - name: Build every pack and run its cases
+        if: ${{ !cancelled() }}
         working-directory: plugins
         run: cargo pack check
 
