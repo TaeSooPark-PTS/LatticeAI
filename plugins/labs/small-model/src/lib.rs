@@ -4,6 +4,7 @@
 //! drafts, runs any range of its layers, and trains itself or an adapter on it.
 
 pub mod adapter;
+pub mod base;
 pub mod config;
 pub mod files;
 pub mod linear;

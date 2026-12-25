@@ -106,7 +106,7 @@ pub fn chosen(host: &dyn Host, request: &Request) -> PackResult<Option<Chosen>> 
 
 impl Chosen {
     /// Puts the adapter on the model it belongs to.
-    pub fn on(&self, base: &mut crate::base::Base) -> PackResult<()> {
+    pub fn on(&self, base: &mut small_model::base::Base) -> PackResult<()> {
         if self.entry.card.base != base.sha256 {
             return Err(
                 PackError::invalid("this adapter belongs to another model").at("/inputs/model")

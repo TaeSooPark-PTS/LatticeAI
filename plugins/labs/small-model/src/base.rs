@@ -1,9 +1,10 @@
-//! The model that an adapter belongs to, from the files that somebody chose.
+//! A model from the files that somebody chose.
 
 use lattice_pack_sdk::{read_all, ErrorCode, Host, PackError, PackResult, Request};
-use small_model::files::Tensors;
-use small_model::{Config, Model, Words};
-use training_dataset::sha256;
+use sha2::{Digest, Sha256};
+
+use crate::files::Tensors;
+use crate::{Config, Model, Words};
 
 /// Numbers that fit into the memory of this pack beside the work on them.
 const MOST_NUMBERS: usize = 1_400_000_000;
@@ -17,17 +18,15 @@ pub struct Base {
     pub sha256: String,
 }
 
-fn wrong(text: &str) -> PackError {
-    PackError::invalid(text).at("/inputs/model")
-}
-
 /// Reads `config.json`, the safetensors files and, when there is one, `tokenizer.json`.
-pub fn base(host: &dyn Host, request: &Request) -> PackResult<Base> {
+pub fn base(host: &dyn Host, request: &Request, slot: &str) -> PackResult<Base> {
+    let place = format!("/inputs/{slot}");
+    let wrong = |text: &str| PackError::invalid(text).at(&place);
     let mut config = None;
     let mut words = Words::Bytes;
     let mut weights = Vec::new();
     let mut sums = Vec::new();
-    for blob in request.blobs.iter().filter(|blob| blob.slot == "model") {
+    for blob in request.blobs.iter().filter(|blob| blob.slot == slot) {
         let name = blob.name.rsplit(['/', '\\']).next().unwrap_or_default();
         let bytes = || read_all(host, blob, MOST_FILE);
         match name {
@@ -44,7 +43,7 @@ pub fn base(host: &dyn Host, request: &Request) -> PackResult<Base> {
     }
     if config.numbers() > MOST_NUMBERS {
         let text = "this model is too large to learn on this computer";
-        return Err(PackError::new(ErrorCode::LimitExceeded, text).at("/inputs/model"));
+        return Err(PackError::new(ErrorCode::LimitExceeded, text).at(&place));
     }
     if !words.fits(config.vocab) {
         return Err(wrong("the tokenizer belongs to another model"));
@@ -54,6 +53,9 @@ pub fn base(host: &dyn Host, request: &Request) -> PackResult<Base> {
     Ok(Base {
         model: Model::read(config, &Tensors::read(&parts)?)?,
         words,
-        sha256: sha256(sums.concat().as_bytes()),
+        sha256: Sha256::digest(sums.concat())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
     })
 }

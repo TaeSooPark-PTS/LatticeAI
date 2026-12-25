@@ -38,8 +38,8 @@ pub struct Model {
     pub out: Option<Vec<f32>>,
 }
 
-/// Where a word stands: its place in the text, and the word of the same call that it follows.
-/// Without one it follows everything that the cache keeps.
+/// Where a word stands: its place in the text, and the word that it follows, counted from the
+/// first one after those that the cache keeps. Without one it follows only the kept ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
     pub position: usize,
@@ -62,6 +62,8 @@ pub struct Cache {
     layers: BTreeMap<usize, Vec<[Vec<f32>; 2]>>,
     /// Words that count for all that follow.
     kept: usize,
+    /// Words after those, which count only for the ones that follow them.
+    loose: Vec<Step>,
 }
 
 impl Cache {
@@ -73,7 +75,12 @@ impl Cache {
         self.kept == 0
     }
 
-    /// After a call: keeps these of its words, in this order, and forgets the others.
+    /// Words since the last time that it kept some.
+    pub fn loose(&self) -> usize {
+        self.loose.len()
+    }
+
+    /// Keeps these of the words since the last time, in this order, and forgets the others.
     pub fn keep(&mut self, chosen: &[usize], head: usize) {
         for groups in self.layers.values_mut() {
             for side in groups.iter_mut().flatten() {
@@ -85,6 +92,7 @@ impl Cache {
             }
         }
         self.kept += chosen.len();
+        self.loose.clear();
     }
 
     /// Goes back to the first words.
@@ -93,6 +101,7 @@ impl Cache {
             side.truncate(count * head);
         }
         self.kept = self.kept.min(count);
+        self.loose.clear();
     }
 }
 
@@ -297,8 +306,8 @@ impl Model {
         y
     }
 
-    /// Runs some of the layers and adds the words to the cache. The caller says with
-    /// [`Cache::keep`] which of them stay.
+    /// Runs some of the layers and adds the words to the cache, which belongs to these layers.
+    /// The caller says with [`Cache::keep`] which of them stay.
     pub fn run(
         &self,
         layers: Range<usize>,
@@ -307,10 +316,12 @@ impl Model {
         cache: &mut Cache,
     ) -> Vec<f32> {
         let rope = Rope::new(self.config.head, self.config.theta);
+        cache.loose.extend(steps);
+        let seen = visible(&cache.loose, steps.len());
         for at in layers {
             let layer = &self.layers[at];
             let quiet = scaled(&x, &layer.before, self.config.eps);
-            x = sum(x, &self.attend(at, &quiet, steps, cache, &rope));
+            x = sum(x, &self.attend(at, &quiet, (steps, &seen), cache, &rope));
             let quiet = scaled(&x, &layer.between, self.config.eps);
             x = sum(x, &feed(layer, &quiet));
         }
@@ -321,7 +332,7 @@ impl Model {
         &self,
         at: usize,
         x: &[f32],
-        steps: &[Step],
+        (steps, seen): (&[Step], &[Vec<bool>]),
         cache: &mut Cache,
         rope: &Rope,
     ) -> Vec<f32> {
@@ -351,8 +362,7 @@ impl Model {
             values.extend(head_of(&value, groups, head, group));
         }
         let mut all = vec![0.0; steps.len() * heads * head];
-        let count = kept + steps.len();
-        let seen = visible(steps);
+        let count = kept + cache.loose.len();
         for one in 0..heads {
             let [keys, values] = &known[one * groups / heads];
             let own = head_of(&query, heads, head, one);
@@ -365,7 +375,7 @@ impl Model {
                 0.0,
                 &mut scores,
             );
-            for (row, seen) in scores.chunks_mut(count).zip(&seen) {
+            for (row, seen) in scores.chunks_mut(count).zip(seen) {
                 for (score, seen) in row[kept..].iter_mut().zip(seen) {
                     if !seen {
                         *score = f32::NEG_INFINITY;
@@ -395,8 +405,8 @@ impl Model {
     }
 }
 
-/// Which words of a call each of them may look at: itself and those it follows.
-fn visible(steps: &[Step]) -> Vec<Vec<bool>> {
+/// Which of these words the last `count` may look at: each at itself and those it follows.
+fn visible(steps: &[Step], count: usize) -> Vec<Vec<bool>> {
     let mut all: Vec<Vec<bool>> = Vec::with_capacity(steps.len());
     for (at, step) in steps.iter().enumerate() {
         let mut row = match step.after {
@@ -406,5 +416,5 @@ fn visible(steps: &[Step]) -> Vec<Vec<bool>> {
         row[at] = true;
         all.push(row);
     }
-    all
+    all.split_off(steps.len() - count)
 }

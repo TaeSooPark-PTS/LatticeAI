@@ -1,7 +1,6 @@
 //! Teaches small adapters for a language model on this computer, from samples whose origin is
 //! known, and lets none be used that failed its trial.
 
-pub mod base;
 pub mod card;
 pub mod judge;
 pub mod learn;
@@ -14,12 +13,12 @@ use lattice_pack_sdk::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use small_model::base::base;
 use small_model::math::Dice;
 use small_model::talk::Pick;
 use small_model::{Adapter, Method};
 use training_dataset::{may_learn, sha256, verify, Record, Sample};
 
-use crate::base::base;
 use crate::card::{all, chosen, file, forget, keep, Card, Chosen, Entry};
 use crate::judge::{questions, unseen, Case};
 use crate::learn::{learn, parts, Lessons};
@@ -171,7 +170,7 @@ fn teach(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         return Err(PackError::new(ErrorCode::Unavailable, text));
     }
     let earlier = chosen(host, request)?;
-    let mut base = base(host, request)?;
+    let mut base = base(host, request, "model")?;
     let texts: Vec<Vec<u32>> = samples
         .iter()
         .map(|sample| base.words.numbers(&format!("{}\n", sample.text)))
@@ -282,7 +281,7 @@ fn judge(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         let text = "the adapter learned from another version";
         return Err(PackError::invalid(text).at("/inputs/record"));
     }
-    let mut base = base(host, request)?;
+    let mut base = base(host, request, "model")?;
     let before = base.model.clone();
     if chosen.entry.card.four_bits {
         base.model.shrink();
@@ -313,7 +312,7 @@ fn ask(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         let text = "this adapter has not passed its trial, so it is not used";
         return Err(PackError::denied(text).at("/inputs/adapter"));
     }
-    let mut base = base(host, request)?;
+    let mut base = base(host, request, "model")?;
     if chosen.entry.card.four_bits {
         base.model.shrink();
     }

@@ -4896,6 +4896,7 @@ dependencies = [
  "matrixmultiply",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tokenizers",
 ]
 
@@ -4926,6 +4927,16 @@ name = "snap"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "199905e6153d6405f9728fe44daace35f8f837bbf830bb6e85fbd5828709a886"
+
+[[package]]
+name = "speculative-next-pack"
+version = "1.0.0"
+dependencies = [
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+ "small-model",
+]
 
 [[package]]
 name = "spirv"
