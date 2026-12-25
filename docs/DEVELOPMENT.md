@@ -133,7 +133,7 @@ fix the parser.
 
 ### Proofs and models
 
-Three checks cover the code that decides whether the assistant may act and whether an answer
+Four checks cover the code that decides whether the assistant may act and whether an answer
 may still be shown:
 
 - **Models:** Loom runs two or three threads in every order on the real lease, ledger and
@@ -142,6 +142,9 @@ may still be shown:
   real database. It is part of `cargo test` too.
 - **Proofs:** [Kani](https://model-checking.github.io/kani/) checks every value instead of
   examples. The proofs are in the `proofs.rs` files and are only compiled by Kani.
+- **State machines:** `rust/formal/` describes the lease, the publication gate, held inputs and
+  a durable workflow run in TLA+. TLC visits every state of small versions of them. Each model
+  is also run without the rule that it depends on, and that run has to fail.
 
 Run the proofs after a change to one of those files. It takes a few minutes and a few GB of memory:
 
@@ -162,6 +165,16 @@ cd rust
 | Held inputs | Worker and guard never both let go, and the guard leaves alone what a person holds | All eight slots. The guard's whole run is proved for one fixed mix of slot states |
 | Publication gate | No permit survives a revocation, a closure or a reopening | Three scopes, the most one answer uses |
 | Workflow approval | It is used up once, in time, and never reaches a cancelled run | One step. The token comparison may answer anything |
+
+The state machines need Java and the
+[TLA+ tools](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). They are written by hand, so
+they show that the design is right and not that the code follows it. The workflow model assumes one
+runner for each run at a time. With two, a step can run twice. A manual CI run checks the proofs
+and the state machines:
+
+```bash
+node scripts/check_formal_models.mjs path/to/tla2tools.jar
+```
 
 Kani looks at one thread at a time. That threads see each other in time is checked by the
 models only, and the database statement that keeps two writers apart by the tests only.

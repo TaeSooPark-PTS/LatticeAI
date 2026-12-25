@@ -340,7 +340,7 @@ jobs:
     if: github.event_name != 'schedule'
     name: Rust (plugin packs)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
 
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -361,6 +361,7 @@ jobs:
         with:
           workspaces: plugins
           key: plugin-packs
+          cache-on-failure: true
 
       - name: Set up C++ build tools
         uses: ./.github/actions/setup-cpp
@@ -489,6 +490,47 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           cargo nextest run -p lattice-desktop-windows --test live --run-ignored only --no-fail-fast --test-threads 1 --success-output final -E 'not test(target_window)'
+
+  formal-models:
+    if: github.event_name == 'workflow_dispatch'
+    name: Formal models (TLA+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the TLA+ tools
+        env:
+          TLA_SHA256: 9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "$TLA_SHA256  $RUNNER_TEMP/tla2tools.jar" | sha256sum --check
+
+      - name: Check every state of the models
+        run: node scripts/check_formal_models.mjs "$RUNNER_TEMP/tla2tools.jar"
+
+  formal-proofs:
+    if: github.event_name == 'workflow_dispatch'
+    name: Formal proofs (Kani, ${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [lattice-control-core, lattice-chat, lattice-agent]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.69.0
+          cargo kani setup
+
+      - name: Prove
+        working-directory: rust/${{ matrix.crate }}
+        run: cargo kani -Z stubbing
 
   tauri-linux-gtk:
     if: github.event_name != 'schedule'

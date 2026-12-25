@@ -167,6 +167,8 @@ async fn a_program_with_private_data_and_a_web_page_gets_no_tunnel() {
     assert_eq!(world.sent(), [EgressAction::Refused]);
 }
 
+const CURL_COULD_NOT_CONNECT: i32 = 7;
+
 async fn run(program: &str, args: &[&str], reach: ChildReach<'_>) -> Output {
     let command = confine(program, args, reach);
     tokio::process::Command::from(command)
@@ -184,10 +186,7 @@ async fn a_real_program_reaches_only_what_it_was_given() {
     let gateway = world.gateway().await;
     let direct = format!("telnet://127.0.0.1:{}", world.port);
     let ask = ["--noproxy", "*", "-sS", "-m", "2", direct.as_str()];
-    let connects = |output: &Output| {
-        let told = String::from_utf8_lossy(&output.stderr);
-        !told.contains("Failed to connect") && !told.contains("Could not connect")
-    };
+    let connects = |output: &Output| output.status.code() != Some(CURL_COULD_NOT_CONNECT);
     let machine = run("/usr/bin/curl", &ask, ChildReach::ThisMachine).await;
     assert!(connects(&machine), "{machine:?}");
     for reach in [ChildReach::Nothing, ChildReach::Through(&gateway)] {
