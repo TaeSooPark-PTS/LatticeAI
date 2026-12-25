@@ -48,6 +48,7 @@ A `NetworkPolicy::Allowlist` cannot be enforced by bubblewrap or AppContainer. T
 - `AssignProcessToJobObject` is checked. If it fails, the suspended child is terminated with `TerminateProcess` and the run returns `HarnessError::Internal`. `ResumeThread` runs only after a successful assignment, so no child code runs outside the job. A suspended child that is never resumed is terminated on drop.
 - AppContainer profiles are named `lattice.sandbox.<run id>`: unsafe characters are replaced, and names are cut to 64 characters with a hash suffix. A profile is created for each run (or derived if one exists already) and deleted afterwards. ACL edits are serialized per executor.
 - The program itself must be readable by `ALL APPLICATION PACKAGES` (system binaries and `Program Files` are), or must sit inside a granted root.
+- A sandboxed program may not read the top folder of a disk, from which Node follows links. Builds therefore run with `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main` on Windows. A project whose packages are linked together, as pnpm does it, may load a package twice.
 
 ## Output spooling
 

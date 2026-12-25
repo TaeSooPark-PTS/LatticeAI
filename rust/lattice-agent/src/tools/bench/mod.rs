@@ -112,6 +112,13 @@ impl CodeBench {
             // WHY: some builds of Node stop when they may not read the settings of OpenSSL.
             env.insert("OPENSSL_CONF".into(), "/dev/null".into());
         }
+        if cfg!(windows) && job.build {
+            // WHY: Node follows links from the top of the disk, which a sandboxed program may not read.
+            env.insert(
+                "NODE_OPTIONS".into(),
+                "--preserve-symlinks --preserve-symlinks-main".into(),
+            );
+        }
         for name in ["HOME", "TMPDIR", "TEMP", "TMP", "npm_config_cache"] {
             env.insert(name.into(), home.clone());
         }

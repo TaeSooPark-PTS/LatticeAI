@@ -120,7 +120,11 @@ fn copy(source: &Path, destination: &Path, sound: bool) -> Result<(), CoreError>
         }
         let _: String = to.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))?;
         drop(to);
-        std::fs::File::open(&partial)
+        // WHY: Windows flushes a file only through a handle that may write to it.
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&partial)
             .and_then(|file| file.sync_all())
             .map_err(io("flush", &partial))?;
         std::fs::rename(&partial, destination).map_err(io("keep", destination))

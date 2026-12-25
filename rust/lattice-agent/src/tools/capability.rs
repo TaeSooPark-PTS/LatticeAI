@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lattice_auth::capability::{
-    process, Authority, Budget, Caller, CapabilityToken, Cost, Delegation, Grant, Refusal, Request,
-    Scope, Touch, Verified, MAX_TTL,
+    process, Authority, Budget, Caller, CapabilityToken, Cost, Delegation, Grant, PathRoot,
+    Refusal, Request, Scope, Touch, Verified, MAX_TTL,
 };
 use lattice_auth::TrustLabel;
 use lattice_base::runtime::lock;
@@ -172,6 +172,8 @@ impl Places<'_> {
 }
 
 /// The folders at the top of every disk, since a token never covers a whole disk by itself.
+///
+/// One that the system keeps to itself, such as `System Volume Information`, is left out.
 fn top_folders() -> Vec<PathBuf> {
     let disks: Vec<PathBuf> = if cfg!(windows) {
         ('A'..='Z')
@@ -184,7 +186,7 @@ fn top_folders() -> Vec<PathBuf> {
         .iter()
         .filter_map(|disk| std::fs::read_dir(disk).ok())
         .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
-        .filter(|path| path.is_dir())
+        .filter(|path| path.is_dir() && PathRoot::new(path).is_ok())
         .collect()
 }
 

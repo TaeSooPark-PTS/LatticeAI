@@ -48,6 +48,7 @@
 - `AssignProcessToJobObject`의 결과를 확인합니다. 실패하면 일시 중지된 자식을 `TerminateProcess`로 종료하고 `HarnessError::Internal`을 반환합니다. `ResumeThread`는 할당에 성공한 뒤에만 호출하므로 작업 밖에서 자식 코드가 실행되는 일은 없습니다. 재개되지 않은 일시 중지 자식은 해제될 때 종료됩니다.
 - AppContainer 프로필 이름은 `lattice.sandbox.<실행 ID>`입니다. 안전하지 않은 문자는 바꾸고, 64자를 넘으면 해시 접미사를 붙여 줄입니다. 프로필은 실행마다 만들거나(이미 있으면 SID를 유도) 실행 후 삭제합니다. ACL 변경은 실행기 단위로 직렬화합니다.
 - 실행 파일은 `ALL APPLICATION PACKAGES`가 읽을 수 있거나(시스템 바이너리와 `Program Files`는 가능) 권한이 부여된 루트 안에 있어야 합니다.
+- 샌드박스 안의 프로그램은 디스크의 최상위 폴더를 읽을 수 없는데, Node는 링크를 거기서부터 따라갑니다. 그래서 Windows의 빌드는 `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main`으로 실행합니다. pnpm처럼 패키지를 링크로 잇는 프로젝트는 같은 패키지를 두 번 불러올 수 있습니다.
 
 ## 출력 스풀링
 

@@ -1,7 +1,7 @@
 //! The rows behind the journal, in the database of the durable workflows.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use lattice_agent::tools::journal::{RunIdentity, UndoReason, UndoReport};
 use lattice_base::redact::redact_pii_and_secrets;
@@ -573,10 +573,17 @@ fn new_dir(changes: &[Change]) -> Option<&Path> {
 
 /// The name a person knows a file by: inside the folder of the run, or else its last two parts.
 pub(super) fn shown(root: &Path, path: &Path) -> String {
-    if let Ok(inside) = path.strip_prefix(root) {
-        return inside.display().to_string();
-    }
-    let mut parts: Vec<_> = path.components().rev().take(2).collect();
-    parts.reverse();
-    parts.iter().collect::<PathBuf>().display().to_string()
+    let inside = path.strip_prefix(root).ok();
+    let names: Vec<_> = inside
+        .unwrap_or(path)
+        .components()
+        .filter(|part| matches!(part, Component::Normal(_)))
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    let first = if inside.is_some() {
+        0
+    } else {
+        names.len().saturating_sub(2)
+    };
+    names[first..].join("/")
 }

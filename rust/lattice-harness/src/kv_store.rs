@@ -193,7 +193,8 @@ impl KvSessionStore {
         plain: &mut impl Write,
     ) -> io::Result<bool> {
         let path = self.slot_path(key);
-        let Ok(file) = fs::File::open(&path) else {
+        // WHY: Windows changes the time of a file only through a handle that may write to it.
+        let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(&path) else {
             return Ok(false);
         };
         let done = open_slot(vault, &Name::from(key), &file, usable).and_then(|sealed| {
