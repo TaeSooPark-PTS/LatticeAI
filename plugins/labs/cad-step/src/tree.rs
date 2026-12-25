@@ -2,9 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::assembly;
+use crate::carve::{Kernel, NoKernel, Rounding, Worked};
 use crate::formula::{Parameter, Scalar, Sizes};
 use crate::plane::{distance, Curve, Place, MOST_CURVES, NEAR};
-use crate::solid::{Model, Units};
+use crate::solid::{Model, Product, Units, Use};
 use crate::stacked::Region;
 use crate::{stacked, turned};
 
@@ -40,6 +42,23 @@ pub struct Design {
     #[serde(default)]
     pub parameters: Vec<Parameter>,
     pub parts: Vec<Part>,
+    /// Copies of the parts, put together. Without any, each part lies where it was drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<Position>,
+}
+
+/// One copy of a part.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Position {
+    pub part: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub at: [Scalar; 3],
+    /// Degrees around the first, then the second, then the third axis, before the move.
+    #[serde(default)]
+    pub turn: [Scalar; 3],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -73,6 +92,15 @@ pub struct Part {
     #[serde(default)]
     pub facing: Facing,
     pub features: Vec<Feature>,
+    /// Names of parts whose bodies are taken away from this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub minus: Vec<String>,
+    /// Edges that are rounded or cut off at the end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rounds: Vec<Rounding>,
+    /// Only takes away from other parts and is not shown itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tool: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -535,62 +563,216 @@ fn moved(curve: &Curve, place: &dyn Fn(Place) -> Place) -> Curve {
 }
 
 impl Design {
+    /// Builds a design that needs no solid kernel.
     pub fn build(&self) -> Result<Built, String> {
-        let maker = Maker {
-            sizes: Sizes::new(&self.parameters)?,
+        self.build_with(&NoKernel)
+    }
+
+    pub fn build_with(&self, kernel: &dyn Kernel) -> Result<Built, String> {
+        let mut bench = Bench {
+            design: self,
+            maker: Maker {
+                sizes: Sizes::new(&self.parameters)?,
+            },
+            kernel,
+            done: vec![None; self.parts.len()],
+            idle: vec![Vec::new(); self.parts.len()],
         };
         let mut built = Built {
             model: Model {
                 name: self.name.clone(),
-                units: Units {
-                    length: self.unit.millimetres(),
-                    ..Units::default()
-                },
+                units: self.units(),
                 ..Model::default()
             },
             volumes: Vec::new(),
             idle: Vec::new(),
         };
-        for part in &self.parts {
-            let inside = |error: String| format!("{}: {error}", part.name);
-            let mut regions = Vec::new();
-            for (index, feature) in part.features.iter().enumerate() {
-                if !feature.off {
-                    let own = maker.regions(part, index);
-                    regions
-                        .extend(own.map_err(|error| inside(format!("{}: {error}", feature.name)))?);
-                }
-            }
-            let names: Vec<String> = part.features.iter().map(|own| own.name.clone()).collect();
-            let (mut mesh, useful) = match part.kind {
-                Kind::Stacked => stacked::build(&regions, &names),
-                Kind::Turned => turned::build(&regions, &names),
-            }
-            .map_err(inside)?;
-            if mesh.patches.is_empty() {
-                return Err(inside("nothing is left of the part".to_owned()));
-            }
-            mesh.bodies.fill(part.name.clone());
-            let mut at = [0.0; 3];
-            for (at, own) in at.iter_mut().zip(&part.at) {
-                *at = maker.sizes.value(own).map_err(inside)?;
-            }
-            let turn = match part.facing {
-                Facing::Up => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-                Facing::Front => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-                Facing::Right => [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
-            };
-            mesh.place(turn, at);
-            built
-                .volumes
-                .push(mesh.weld(&mut built.model).map_err(inside)?);
-            for (feature, useful) in part.features.iter().zip(useful) {
-                if !useful && !feature.off {
-                    built.idle.push((part.name.clone(), feature.name.clone()));
-                }
-            }
+        let mut held = vec![None; self.parts.len()];
+        for index in self.shown()? {
+            let own = bench.part(index, &mut Vec::new())?;
+            let first = built.model.bodies.len();
+            built.model.absorb(own.model);
+            held[index] = Some((first..built.model.bodies.len()).collect::<Vec<_>>());
+            built.volumes.push(own.volumes);
         }
+        if !self.places.is_empty() {
+            built.model.products = bench.products(&held)?;
+        }
+        let parts = self.parts.iter().zip(bench.idle);
+        built.idle = parts
+            .flat_map(|(part, idle)| idle.into_iter().map(|own| (part.name.clone(), own)))
+            .collect();
         built.model.tidy();
         Ok(built)
+    }
+
+    fn units(&self) -> Units {
+        Units {
+            length: self.unit.millimetres(),
+            ..Units::default()
+        }
+    }
+
+    fn find(&self, name: &str) -> Result<usize, String> {
+        let own = self.parts.iter().position(|part| part.name == name);
+        own.ok_or_else(|| format!("there is no part “{name}”"))
+    }
+
+    /// Parts whose bodies the result holds.
+    fn shown(&self) -> Result<Vec<usize>, String> {
+        if self.places.is_empty() {
+            let all = 0..self.parts.len();
+            return Ok(all.filter(|index| !self.parts[*index].tool).collect());
+        }
+        let mut shown = Vec::new();
+        for place in &self.places {
+            shown.push(self.find(&place.part)?);
+        }
+        shown.sort_unstable();
+        shown.dedup();
+        Ok(shown)
+    }
+}
+
+/// Builds each part once, also when several others need it.
+struct Bench<'a> {
+    design: &'a Design,
+    maker: Maker<'a>,
+    kernel: &'a dyn Kernel,
+    done: Vec<Option<Worked>>,
+    idle: Vec<Vec<String>>,
+}
+
+impl Bench<'_> {
+    fn part(&mut self, index: usize, open: &mut Vec<usize>) -> Result<Worked, String> {
+        if let Some(own) = &self.done[index] {
+            return Ok(own.clone());
+        }
+        let part = &self.design.parts[index];
+        let inside = |error: String| format!("{}: {error}", part.name);
+        if open.contains(&index) {
+            return Err(inside("the part is taken away from itself".to_owned()));
+        }
+        open.push(index);
+        let mut own = self.drawn(index).map_err(inside)?;
+        for name in &part.minus {
+            let other = self.design.find(name).map_err(inside)?;
+            let mut tool = self.part(other, open)?;
+            for face in tool.model.faces_mut() {
+                face.name = format!("{name}: {}", face.name);
+            }
+            let less = self.kernel.carve(&own.model, &tool.model).map_err(inside)?;
+            if less.volumes.is_empty() {
+                return Err(inside(format!(
+                    "nothing is left of the part after “{name}”"
+                )));
+            }
+            let sum = |own: &Worked| own.volumes.iter().sum::<f64>();
+            if sum(&own) - sum(&less) <= 1e-9 * sum(&own) {
+                self.idle[index].push(name.clone());
+            }
+            own = less;
+        }
+        for round in part.rounds.iter().filter(|round| !round.off) {
+            let inside = |error: String| inside(format!("{}: {error}", round.name));
+            let radius = self
+                .maker
+                .positive(&round.radius, "radius")
+                .map_err(inside)?;
+            let value = |own: &Scalar| self.maker.sizes.value(own);
+            let edges = round.edges.find(&own.model, turn(part.facing)[2], &value);
+            let edges = edges.map_err(inside)?;
+            own = self
+                .kernel
+                .round(&own.model, &edges, radius, round.kind, &round.name)
+                .map_err(inside)?;
+        }
+        for body in &mut own.model.bodies {
+            body.name.clone_from(&part.name);
+        }
+        open.pop();
+        self.done[index] = Some(own.clone());
+        Ok(own)
+    }
+
+    /// The bodies that the features of a part give.
+    fn drawn(&mut self, index: usize) -> Result<Worked, String> {
+        let part = &self.design.parts[index];
+        let mut regions = Vec::new();
+        for (index, feature) in part.features.iter().enumerate() {
+            if !feature.off {
+                let own = self.maker.regions(part, index);
+                regions.extend(own.map_err(|error| format!("{}: {error}", feature.name))?);
+            }
+        }
+        let names: Vec<String> = part.features.iter().map(|own| own.name.clone()).collect();
+        let (mut mesh, useful) = match part.kind {
+            Kind::Stacked => stacked::build(&regions, &names),
+            Kind::Turned => turned::build(&regions, &names),
+        }?;
+        if mesh.patches.is_empty() {
+            return Err("nothing is left of the part".to_owned());
+        }
+        mesh.bodies.fill(part.name.clone());
+        let mut at = [0.0; 3];
+        for (at, own) in at.iter_mut().zip(&part.at) {
+            *at = self.maker.sizes.value(own)?;
+        }
+        mesh.place(turn(part.facing), at);
+        let mut model = Model {
+            name: part.name.clone(),
+            units: self.design.units(),
+            ..Model::default()
+        };
+        let volumes = mesh.weld(&mut model)?;
+        for (feature, useful) in part.features.iter().zip(useful) {
+            if !useful && !feature.off {
+                self.idle[index].push(feature.name.clone());
+            }
+        }
+        Ok(Worked { model, volumes })
+    }
+
+    /// The whole with its copies first, then the parts.
+    fn products(&self, held: &[Option<Vec<usize>>]) -> Result<Vec<Product>, String> {
+        let mut products = vec![Product {
+            name: self.design.name.clone(),
+            ..Product::default()
+        }];
+        let mut numbers = vec![0; held.len()];
+        for (index, bodies) in held.iter().enumerate() {
+            let Some(bodies) = bodies else { continue };
+            numbers[index] = products.len();
+            products.push(Product {
+                name: self.design.parts[index].name.clone(),
+                bodies: bodies.clone(),
+                uses: Vec::new(),
+            });
+        }
+        for place in &self.design.places {
+            let own = |values: &[Scalar; 3]| -> Result<[f64; 3], String> {
+                let mut out = [0.0; 3];
+                for (out, own) in out.iter_mut().zip(values) {
+                    *out = self.maker.sizes.value(own)?;
+                }
+                Ok(out)
+            };
+            products[0].uses.push(Use {
+                name: place.name.clone().unwrap_or_else(|| place.part.clone()),
+                product: numbers[self.design.find(&place.part)?],
+                inside: assembly::frame([0.0; 3], [0.0; 3]),
+                outside: assembly::frame(own(&place.turn)?, own(&place.at)?),
+            });
+        }
+        Ok(products)
+    }
+}
+
+/// Where the axes of a drawing point in the part.
+fn turn(facing: Facing) -> [[f64; 3]; 3] {
+    match facing {
+        Facing::Up => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        Facing::Front => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        Facing::Right => [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
     }
 }

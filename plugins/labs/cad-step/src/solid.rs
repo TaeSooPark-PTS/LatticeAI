@@ -219,6 +219,24 @@ impl Default for Units {
     }
 }
 
+/// One copy of a product inside another. The frame `inside` of the product comes to lie on the
+/// frame `outside` of the other one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Use {
+    pub name: String,
+    pub product: usize,
+    pub inside: Frame,
+    pub outside: Frame,
+}
+
+/// A part or a group of parts, with its own bodies and with copies of other products.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Product {
+    pub name: String,
+    pub bodies: Vec<usize>,
+    pub uses: Vec<Use>,
+}
+
 /// Everything that a file says about shape.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Model {
@@ -228,6 +246,8 @@ pub struct Model {
     pub surfaces: Vec<Surface>,
     pub edges: Vec<Edge>,
     pub bodies: Vec<Body>,
+    /// How parts are put together. Empty when every body lies where it was drawn.
+    pub products: Vec<Product>,
 }
 
 impl Curve {
@@ -342,6 +362,11 @@ impl Model {
         }
         places.push(to);
         places
+    }
+
+    pub fn faces_mut(&mut self) -> impl Iterator<Item = &mut Face> {
+        let shells = self.bodies.iter_mut().flat_map(|body| &mut body.shells);
+        shells.flat_map(|shell| &mut shell.faces)
     }
 
     pub fn faces(&self) -> impl Iterator<Item = &Face> {

@@ -10,6 +10,7 @@ const words = {
     body: "{name}: {faces} faces, {edges} edges, {corners} corners", through: "{count} holes through it", hollows: "{count} hollows inside",
     sound: "Every body closes: each edge has a face on both sides.",
     unsound: "Not closed: {loose_edges} loose edges, {turned_edges} edges with turned faces, {open_outlines} open outlines, {corners_beside} corners beside their surface.",
+    copies: "{count} parts put together", places: "Put together",
     idle: "Without effect: {names}", left: "Left out of the file: {names}", more: "and {count} more bodies",
     kinds: { colours: "colours", placements: "placements", measures: "measures", meshes: "meshes", wires: "wires" },
   },
@@ -24,6 +25,7 @@ const words = {
     body: "{name}: 면 {faces}개, 모서리 {edges}개, 꼭짓점 {corners}개", through: "관통 구멍 {count}개", hollows: "안쪽 빈 공간 {count}개",
     sound: "모든 몸체가 닫혀 있습니다. 모서리마다 양쪽에 면이 있습니다.",
     unsound: "닫히지 않았습니다: 한쪽이 빈 모서리 {loose_edges}개, 면 방향이 어긋난 모서리 {turned_edges}개, 끊긴 윤곽 {open_outlines}개, 면에서 벗어난 꼭짓점 {corners_beside}개",
+    copies: "부품 {count}개를 배치했습니다.", places: "배치",
     idle: "효과가 없는 피처: {names}", left: "파일에서 제외한 것: {names}", more: "그 밖에 몸체 {count}개",
     kinds: { colours: "색", placements: "배치", measures: "치수", meshes: "메시", wires: "와이어" },
   },
@@ -39,7 +41,8 @@ let shown = null;
 let eye = { yaw: CadView.looks.slanted[0], pitch: CadView.looks.slanted[1], scale: 1, shift: [0, 0] };
 let planned = false;
 let turn = 0;
-let changes = { sizes: {}, off: [] };
+const unchanged = () => ({ sizes: {}, off: [], rounds: [] });
+let changes = unchanged();
 let note = "";
 
 function ask(method, params) {
@@ -72,6 +75,7 @@ function speak(context) {
   find("model-name").textContent = copy.model;
   find("sizes-title").textContent = copy.sizes;
   find("features-title").textContent = copy.features;
+  find("places-title").textContent = copy.places;
   find("save").textContent = copy.save;
   find("hint").textContent = copy.hint;
   find("views").replaceChildren(...Object.keys(CadView.looks).map((name) => {
@@ -130,6 +134,7 @@ function describe() {
     if (body.hollows) parts.push(filled(copy.hollows, { count: body.hollows }));
     lines.push(parts.join(", "));
   }
+  if (facts.copies > 1) lines.push(filled(copy.copies, { count: facts.copies }));
   if (facts.count > 20) lines.push(filled(copy.more, { count: facts.count - 20 }));
   lines.push(facts.sound ? copy.sound : filled(copy.unsound, facts.checks));
   if (facts.idle.length > 0) lines.push(filled(copy.idle, { names: facts.idle.map(({ feature }) => feature).join(", ") }));
@@ -139,7 +144,7 @@ function describe() {
   find("facts").replaceChildren(...lines.map((line) => element("li", line)));
 }
 
-const changed = () => Object.keys(changes.sizes).length + changes.off.length > 0;
+const changed = () => Object.keys(changes.sizes).length + changes.off.length + changes.rounds.length > 0;
 
 function showTree(tree) {
   find("tree").hidden = !tree;
@@ -161,18 +166,28 @@ function showTree(tree) {
     }
     return label;
   }));
-  find("features").replaceChildren(...tree.parts.flatMap(({ name, features }, part) => features.map((feature, index) => {
+  const many = tree.parts.length > 1;
+  const line = (list, part, index, own, sign, title) => {
     const box = element("input");
     box.type = "checkbox";
-    box.checked = !feature.off;
+    box.checked = !own.off;
     box.addEventListener("change", () => {
-      changes.off = changes.off.filter((own) => own[0] !== part || own[1] !== index);
-      changes.off.push([part, index, !box.checked]);
+      changes[list] = changes[list].filter((other) => other[0] !== part || other[1] !== index);
+      changes[list].push([part, index, !box.checked]);
       void redraw();
     });
-    const sign = feature.work === "cut" ? "−" : "+";
-    return element("label", "", box, element("span", `${sign} ${tree.parts.length > 1 ? `${name}: ` : ""}${feature.name}`));
-  })));
+    return element("label", "", box, element("span", `${sign} ${title}${own.name}`));
+  };
+  find("features").replaceChildren(...tree.parts.flatMap(({ name, features, minus, rounds }, part) => {
+    const title = many ? `${name}: ` : "";
+    return [
+      ...features.map((own, index) => line("off", part, index, own, own.work === "cut" ? "−" : "+", title)),
+      ...minus.map((other) => element("p", `− ${title}${other}`)),
+      ...rounds.map((own, index) => line("rounds", part, index, own, own.kind === "bevel" ? "◺" : "◜", title)),
+    ];
+  }));
+  find("places-title").hidden = tree.places.length === 0;
+  find("places").replaceChildren(...tree.places.map((name) => element("li", name)));
 }
 
 async function redraw(first = false) {
@@ -202,7 +217,7 @@ async function redraw(first = false) {
 }
 
 function choose() {
-  changes = { sizes: {}, off: [] };
+  changes = unchanged();
   shown = null;
   surface.clearRect(0, 0, canvas.width, canvas.height);
   find("facts").replaceChildren();
@@ -216,7 +231,7 @@ find("save").addEventListener("click", async () => {
   find("save").disabled = true;
   try {
     await run("change", { id: find("models").value, changes });
-    changes = { sizes: {}, off: [] };
+    changes = unchanged();
     note = copy.saved;
     await redraw();
   } catch {

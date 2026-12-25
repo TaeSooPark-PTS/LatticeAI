@@ -3,7 +3,8 @@
   "schema": "lattice.pack.v1",
   "id": "cad-step",
   "version": "1.0.0",
-  "kind": "wasm",
+  "kind": "native",
+  "pool": "data",
   "protocol": {
     "major": 3,
     "minor": 0
@@ -13,14 +14,14 @@
     "ko": "CAD 부품과 STEP"
   },
   "description": {
-    "en": "Builds solid parts from named sizes and features, reads STEP files, checks that their bodies close, and writes STEP files whose shape is exactly the same.",
-    "ko": "이름 붙은 치수와 피처로 입체 부품을 만들고, STEP 파일을 읽어 몸체가 닫혔는지 확인하며, 형상이 그대로인 STEP 파일을 내보냅니다."
+    "en": "Builds solid parts from named sizes and features, rounds their edges, takes parts away from each other and puts them together, reads STEP files, checks that their bodies close, and writes STEP files whose shape is exactly the same.",
+    "ko": "이름 붙은 치수와 피처로 입체 부품을 만들고, 모서리를 둥글리고, 부품끼리 빼고, 부품을 배치해 조립합니다. STEP 파일을 읽어 몸체가 닫혔는지 확인하며, 형상이 그대로인 STEP 파일을 내보냅니다."
   },
   "license": "MIT",
   "labs": true,
   "limits": {
-    "memory_mib": 256,
-    "timeout_ms": 60000,
+    "memory_mib": 2048,
+    "timeout_ms": 600000,
     "output_mib": 64
   },
   "capabilities": {
@@ -38,8 +39,8 @@
         "ko": "설계 저장"
       },
       "description": {
-        "en": "Builds a design from its features and keeps it. With an id it replaces that design.",
-        "ko": "피처로 설계를 만들어 보관합니다. id를 주면 그 설계를 바꿉니다."
+        "en": "Builds a design from its features and keeps it. Parts can round their edges, take other parts away and stand in several places. With an id it replaces that design.",
+        "ko": "피처로 설계를 만들어 보관합니다. 부품마다 모서리를 둥글리고, 다른 부품을 빼고, 여러 곳에 배치할 수 있습니다. id를 주면 그 설계를 바꿉니다."
       },
       "input": {
         "type": "object",
@@ -714,6 +715,128 @@
                       },
                       "minItems": 1,
                       "maxItems": 500
+                    },
+                    "minus": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "description": "Names of parts whose bodies are taken away from this one."
+                    },
+                    "rounds": {
+                      "type": "array",
+                      "maxItems": 200,
+                      "description": "Edges that are rounded or cut off, after the features and after minus.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "round",
+                              "bevel"
+                            ]
+                          },
+                          "radius": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1000
+                              }
+                            ]
+                          },
+                          "edges": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "all",
+                                  "top",
+                                  "bottom",
+                                  "upright"
+                                ],
+                                "description": "top and bottom are seen in the direction of the drawing; upright edges rise with it."
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "near": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 1000
+                                          }
+                                        ]
+                                      },
+                                      "minItems": 3,
+                                      "maxItems": 3
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 500
+                                  }
+                                },
+                                "required": [
+                                  "near"
+                                ],
+                                "additionalProperties": false,
+                                "description": "The edge next to each of these places."
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 400
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 2
+                                  }
+                                },
+                                "required": [
+                                  "of"
+                                ],
+                                "additionalProperties": false,
+                                "description": "Edges between faces of two features, or all edges of one. A face that another part left is named “part: feature”."
+                              }
+                            ]
+                          },
+                          "off": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "radius"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "tool": {
+                      "type": "boolean",
+                      "description": "The part only takes away from others and is not shown."
                     }
                   },
                   "required": [
@@ -724,6 +847,65 @@
                 },
                 "minItems": 1,
                 "maxItems": 200
+              },
+              "places": {
+                "type": "array",
+                "maxItems": 2000,
+                "description": "Copies of the parts, put together. Without any, each part lies where it was drawn.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "turn": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "description": "Degrees around the x, then the y, then the z axis, before the move."
+                    }
+                  },
+                  "required": [
+                    "part"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -888,12 +1070,17 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "copies": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
               "unit",
               "bodies",
               "count",
+              "copies",
               "volumes",
               "lowest",
               "highest",
@@ -1098,12 +1285,17 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "copies": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
               "unit",
               "bodies",
               "count",
+              "copies",
               "volumes",
               "lowest",
               "highest",
@@ -1347,12 +1539,17 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "copies": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
               "unit",
               "bodies",
               "count",
+              "copies",
               "volumes",
               "lowest",
               "highest",
@@ -1417,6 +1614,15 @@
                 }
               },
               "off": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "maxItems": 500
+              },
+              "rounds": {
                 "type": "array",
                 "items": {
                   "type": "array",
@@ -1585,12 +1791,17 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "copies": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
               "unit",
               "bodies",
               "count",
+              "copies",
               "volumes",
               "lowest",
               "highest",
@@ -1678,20 +1889,58 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "minus": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "rounds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "off": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind",
+                              "off"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
                         "name",
                         "kind",
-                        "features"
+                        "features",
+                        "minus",
+                        "rounds"
                       ],
                       "additionalProperties": false
+                    }
+                  },
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
                     }
                   }
                 },
                 "required": [
                   "parameters",
-                  "parts"
+                  "parts",
+                  "places"
                 ],
                 "additionalProperties": false
               },
@@ -1748,6 +1997,15 @@
                 }
               },
               "off": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "maxItems": 500
+              },
+              "rounds": {
                 "type": "array",
                 "items": {
                   "type": "array",
@@ -1917,12 +2175,17 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "copies": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
               "unit",
               "bodies",
               "count",
+              "copies",
               "volumes",
               "lowest",
               "highest",
@@ -2117,12 +2380,17 @@
                   "type": "integer",
                   "minimum": 0
                 }
+              },
+              "copies": {
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
               "unit",
               "bodies",
               "count",
+              "copies",
               "volumes",
               "lowest",
               "highest",

@@ -1,10 +1,13 @@
 //! Keeps designs and STEP models in the application, and writes STEP files that lose nothing.
+//! The program runs apart from the application, because it holds a large kernel in C++.
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
 
+use cad_kernel::Occt;
+use cad_step::assembly::Copy as Placed;
 use cad_step::check::{check, Checks, Parts};
 use cad_step::formula::{Scalar, Sizes};
 use cad_step::import::Left;
@@ -40,6 +43,15 @@ struct Changes {
     /// Part and feature, each with whether it is left out.
     #[serde(default)]
     off: Vec<(usize, usize, bool)>,
+    /// Part and rounding, each with whether it is left out.
+    #[serde(default)]
+    rounds: Vec<(usize, usize, bool)>,
+}
+
+impl Changes {
+    fn is_empty(&self) -> bool {
+        self.sizes.is_empty() && self.off.is_empty() && self.rounds.is_empty()
+    }
 }
 
 #[derive(Deserialize)]
@@ -138,11 +150,19 @@ fn changed(mut design: Design, changes: Changes) -> PackResult<Design> {
         own.ok_or_else(|| unfit("the design has no such feature".to_owned()).at("/changes/off"))?
             .off = off;
     }
+    for (part, round, off) in changes.rounds {
+        let own = design.parts.get_mut(part);
+        let own = own.and_then(|part| part.rounds.get_mut(round));
+        own.ok_or_else(|| {
+            unfit("the design has no such rounding".to_owned()).at("/changes/rounds")
+        })?
+        .off = off;
+    }
     Ok(design)
 }
 
 fn built(design: &Design) -> PackResult<Ready> {
-    let built = design.build().map_err(unfit)?;
+    let built = design.build_with(&Occt).map_err(unfit)?;
     Ok(Ready {
         model: built.model,
         volumes: built.volumes,
@@ -189,24 +209,43 @@ fn unit_name(millimetres: f64) -> String {
 }
 
 /// Smallest and largest place of the lines, as far as edges show it.
-fn extent(model: &Model) -> [[f64; 3]; 2] {
+fn extent(model: &Model, copies: &[Placed]) -> [[f64; 3]; 2] {
     let mut extent = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-    let mut meet = |place: [f64; 3]| {
+    let meet = |extent: &mut [[f64; 3]; 2], place: [f64; 3]| {
         for axis in 0..3 {
             extent[0][axis] = extent[0][axis].min(place[axis]);
             extent[1][axis] = extent[1][axis].max(place[axis]);
         }
     };
-    for edge in &model.edges {
-        model.trace(edge, 32).into_iter().for_each(&mut meet);
+    for copy in copies {
+        for edge in model.edges_of(&copy.bodies) {
+            for place in model.trace(&model.edges[edge], 32) {
+                meet(&mut extent, copy.motion.place(place));
+            }
+        }
     }
-    model.corners.iter().copied().for_each(meet);
+    if extent[0][0] > extent[1][0] {
+        for place in &model.corners {
+            meet(&mut extent, *place);
+        }
+    }
     extent
 }
 
-fn facts(ready: &Ready, checks: &Checks, bodies: &[Parts], left_out: &Value) -> Value {
+fn facts(
+    ready: &Ready,
+    copies: &[Placed],
+    (checks, bodies): (&Checks, &[Parts]),
+    left_out: &Value,
+) -> Value {
     let units = ready.model.units;
     let volumes: Vec<f64> = ready.volumes.iter().flatten().copied().collect();
+    let extent = extent(&ready.model, copies);
+    let shown: Vec<f64> = copies
+        .iter()
+        .flat_map(|copy| &copy.bodies)
+        .filter_map(|body| volumes.get(*body).copied())
+        .collect();
     let idle: Vec<Value> = ready
         .idle
         .iter()
@@ -216,9 +255,10 @@ fn facts(ready: &Ready, checks: &Checks, bodies: &[Parts], left_out: &Value) -> 
         "unit": unit_name(units.length),
         "bodies": bodies.iter().take(200).collect::<Vec<_>>(),
         "count": bodies.len(),
-        "volumes": volumes.iter().take(200).collect::<Vec<_>>(),
-        "lowest": extent(&ready.model)[0],
-        "highest": extent(&ready.model)[1],
+        "copies": copies.len(),
+        "volumes": shown.iter().take(200).collect::<Vec<_>>(),
+        "lowest": extent[0],
+        "highest": extent[1],
         "sound": checks.sound(),
         "checks": checks,
         "idle": idle,
@@ -226,13 +266,13 @@ fn facts(ready: &Ready, checks: &Checks, bodies: &[Parts], left_out: &Value) -> 
     })
 }
 
-fn told(id: &str, kept: &Kept, ready: &Ready) -> Value {
+fn told(id: &str, kept: &Kept, ready: &Ready, copies: &[Placed]) -> Value {
     let (checks, bodies) = check(&ready.model);
     json!({
         "id": id,
         "name": kept.name,
         "editable": kept.design.is_some(),
-        "facts": facts(ready, &checks, &bodies, &json!(kept.left_out)),
+        "facts": facts(ready, copies, (&checks, &bodies), &json!(kept.left_out)),
     })
 }
 
@@ -254,9 +294,13 @@ fn save(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         pieces: 0,
         left_out: BTreeMap::new(),
     };
-    let told = told(&id, &kept, &ready);
+    let told = told(&id, &kept, &ready, &copies(&ready)?);
     keep(host, &id, &kept)?;
     Ok(Outcome::json(told))
+}
+
+fn copies(ready: &Ready) -> PackResult<Vec<Placed>> {
+    ready.model.copies().map_err(unfit)
 }
 
 /// The next id for a design.
@@ -314,7 +358,7 @@ fn add(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         idle: Vec::new(),
     };
     keep(host, &id, &kept)?;
-    Ok(Outcome::json(told(&id, &kept, &ready)))
+    Ok(Outcome::json(told(&id, &kept, &ready, &copies(&ready)?)))
 }
 
 fn all(host: &dyn Host) -> PackResult<Vec<(String, Kept)>> {
@@ -345,7 +389,7 @@ fn list(host: &dyn Host) -> PackResult<Outcome> {
 fn wanted(host: &dyn Host, request: &Request) -> PackResult<(String, Kept)> {
     let ChangeInput { id, changes } = input(request)?;
     let mut kept = known(host, &id)?;
-    let changes_nothing = changes.sizes.is_empty() && changes.off.is_empty();
+    let changes_nothing = changes.is_empty();
     kept.design = match kept.design {
         Some(design) => Some(changed(design, changes)?),
         None if changes_nothing => None,
@@ -357,35 +401,46 @@ fn wanted(host: &dyn Host, request: &Request) -> PackResult<(String, Kept)> {
     Ok((id, kept))
 }
 
-/// The edges as places, 3 numbers of 4 bytes each, from the lowest corner of the model.
-fn lines(model: &Model, lowest: [f64; 3]) -> (Vec<u32>, Bytes) {
+/// The edges as places, 3 numbers of 4 bytes each, from the lowest corner of the model, and
+/// whether every edge is there.
+fn lines(model: &Model, copies: &[Placed]) -> (Vec<u32>, Bytes, bool) {
+    let lowest = extent(model, copies)[0];
+    let edges: Vec<Vec<usize>> = copies
+        .iter()
+        .map(|copy| model.edges_of(&copy.bodies))
+        .collect();
+    let all: usize = edges.iter().map(Vec::len).sum();
     let mut steps = 48;
-    loop {
+    let traces = loop {
         let traces: Vec<_> = model
             .edges
             .iter()
             .map(|edge| model.trace(edge, steps))
             .collect();
-        let places: usize = traces.iter().map(Vec::len).sum();
-        if places > MOST_PLACES && steps > 3 {
-            steps /= 2;
-            continue;
+        let places: usize = edges.iter().flatten().map(|edge| traces[*edge].len()).sum();
+        if places <= MOST_PLACES || steps <= 3 {
+            break traces;
         }
-        let (mut counts, mut bytes, mut held) = (Vec::new(), Vec::new(), 0);
-        for trace in &traces {
-            held += trace.len();
-            if held > MOST_PLACES {
-                break;
-            }
-            counts.push(trace.len() as u32);
-            for place in trace {
-                for axis in 0..3 {
-                    bytes.extend(((place[axis] - lowest[axis]) as f32).to_le_bytes());
-                }
+        steps /= 2;
+    };
+    let (mut counts, mut bytes, mut held) = (Vec::new(), Vec::new(), 0);
+    let shown = copies.iter().zip(&edges);
+    for (copy, edge) in shown.flat_map(|(copy, own)| own.iter().map(move |edge| (copy, *edge))) {
+        let trace = &traces[edge];
+        held += trace.len();
+        if held > MOST_PLACES {
+            break;
+        }
+        counts.push(trace.len() as u32);
+        for place in trace {
+            let place = copy.motion.place(*place);
+            for axis in 0..3 {
+                bytes.extend(((place[axis] - lowest[axis]) as f32).to_le_bytes());
             }
         }
-        return (counts, Bytes(bytes));
     }
+    let whole = counts.len() == all;
+    (counts, Bytes(bytes), whole)
 }
 
 /// Features of a design with the sizes that its parameters have now.
@@ -411,10 +466,25 @@ fn tree(design: &Design) -> PackResult<Value> {
                 .iter()
                 .map(|own| json!({ "name": own.name, "work": own.work, "off": own.off }))
                 .collect();
-            json!({ "name": part.name, "kind": part.kind, "features": features })
+            let rounds: Vec<Value> = part
+                .rounds
+                .iter()
+                .map(|own| json!({ "name": own.name, "kind": own.kind, "off": own.off }))
+                .collect();
+            json!({
+                "name": part.name,
+                "kind": part.kind,
+                "features": features,
+                "minus": part.minus,
+                "rounds": rounds,
+            })
         })
         .collect();
-    Ok(json!({ "parameters": parameters, "parts": parts }))
+    let places = design.places.iter();
+    let places: Vec<&String> = places
+        .map(|own| own.name.as_ref().unwrap_or(&own.part))
+        .collect();
+    Ok(json!({ "parameters": parameters, "parts": parts, "places": places }))
 }
 
 fn draw(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
@@ -426,9 +496,10 @@ fn draw(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         }
         other => other?,
     };
-    let mut answer = told(&id, &kept, &ready);
-    let (counts, places) = lines(&ready.model, extent(&ready.model)[0]);
-    answer["whole"] = json!(counts.len() == ready.model.edges.len());
+    let copies = copies(&ready)?;
+    let mut answer = told(&id, &kept, &ready, &copies);
+    let (counts, places, whole) = lines(&ready.model, &copies);
+    answer["whole"] = json!(whole);
     answer["counts"] = json!(counts);
     answer["places"] = json!(places);
     answer["tree"] = match &kept.design {
@@ -441,7 +512,7 @@ fn draw(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
 fn change(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let (id, kept) = wanted(host, request)?;
     let ready = ready(host, &id, &kept)?;
-    let told = told(&id, &kept, &ready);
+    let told = told(&id, &kept, &ready, &copies(&ready)?);
     keep(host, &id, &kept)?;
     Ok(Outcome::json(told))
 }
@@ -450,7 +521,7 @@ fn open(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let ModelInput { id } = input(request)?;
     let kept = known(host, &id)?;
     let ready = ready(host, &id, &kept)?;
-    let mut answer = told(&id, &kept, &ready);
+    let mut answer = told(&id, &kept, &ready, &copies(&ready)?);
     answer["design"] = json!(kept.design);
     Ok(Outcome::json(answer))
 }
@@ -467,7 +538,7 @@ fn write(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let ModelInput { id } = input(request)?;
     let kept = known(host, &id)?;
     let ready = ready(host, &id, &kept)?;
-    let told = told(&id, &kept, &ready);
+    let told = told(&id, &kept, &ready, &copies(&ready)?);
     if told["facts"]["sound"] != json!(true) && kept.design.is_some() {
         return Err(PackError::internal(
             "the design gave a body that is not closed",

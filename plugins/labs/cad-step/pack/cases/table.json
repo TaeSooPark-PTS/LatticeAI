@@ -1,0 +1,146 @@
+{
+  "action": "save",
+  "input": {
+    "design": {
+      "name": "Table",
+      "unit": "mm",
+      "parameters": [
+        {
+          "name": "high",
+          "value": 70
+        },
+        {
+          "name": "soft",
+          "value": 1
+        }
+      ],
+      "parts": [
+        {
+          "name": "top",
+          "features": [
+            {
+              "name": "board",
+              "shape": {
+                "rectangle": {
+                  "at": [
+                    0,
+                    0
+                  ],
+                  "size": [
+                    120,
+                    60
+                  ]
+                }
+              },
+              "from": 0,
+              "to": 4
+            }
+          ],
+          "minus": [
+            "hole"
+          ],
+          "rounds": [
+            {
+              "name": "edge",
+              "radius": "soft",
+              "edges": "top"
+            }
+          ]
+        },
+        {
+          "name": "leg",
+          "features": [
+            {
+              "name": "post",
+              "shape": {
+                "rectangle": {
+                  "at": [
+                    0,
+                    0
+                  ],
+                  "size": [
+                    4,
+                    4
+                  ]
+                }
+              },
+              "from": 0,
+              "to": "high"
+            }
+          ]
+        },
+        {
+          "name": "hole",
+          "tool": true,
+          "at": [
+            60,
+            30,
+            0
+          ],
+          "features": [
+            {
+              "name": "hole",
+              "shape": {
+                "circle": {
+                  "at": [
+                    0,
+                    0
+                  ],
+                  "radius": 3
+                }
+              },
+              "from": -1,
+              "to": 5
+            }
+          ]
+        }
+      ],
+      "places": [
+        {
+          "part": "top",
+          "at": [
+            0,
+            0,
+            "high"
+          ]
+        },
+        {
+          "part": "leg",
+          "name": "left front",
+          "at": [
+            2,
+            2,
+            0
+          ]
+        },
+        {
+          "part": "leg",
+          "name": "right front",
+          "at": [
+            114,
+            2,
+            0
+          ]
+        },
+        {
+          "part": "leg",
+          "name": "right back",
+          "at": [
+            114,
+            54,
+            0
+          ]
+        },
+        {
+          "part": "leg",
+          "name": "left back",
+          "at": [
+            2,
+            54,
+            0
+          ]
+        }
+      ]
+    }
+  }
+}
