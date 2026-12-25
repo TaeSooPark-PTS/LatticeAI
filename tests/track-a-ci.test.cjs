@@ -95,6 +95,8 @@ test("daily CI runs only visual and the release gate matches the full matrix", a
       for (const [, os, version] of job.matchAll(/- os: (\S+)\s+python-version: "([^"]+)"/g)) {
         names.push(`Test (Python ${version} on ${os})`);
       }
+    } else if (id === "formal-proofs") {
+      for (const crate of job.match(/crate: \[(.+)\]/)[1].split(", ")) names.push(`Formal proofs (Kani, ${crate})`);
     } else if (id !== "checkout-proof") names.push(job.match(/^    name: (.+)$/m)[1]);
   }
   assert.deepEqual(names.sort(), [...requiredJobs].sort());
@@ -115,7 +117,7 @@ test("Chromium setup skips installed libraries and reserves desktop dependencies
 test("every job that builds packs has the C++ tools that Z3 needs", () => {
   const jobs = ["ci", "release"].flatMap(name => workflow(name).split(/^(?=  [a-z][a-z0-9-]*:$)/m)
     .filter(job => /working-directory: plugins|build_native\.mjs host|desktop:tauri:build/.test(job) && !/runs-on: windows/.test(job)));
-  assert.equal(jobs.length, 3);
+  assert.equal(jobs.length, 4);
   for (const job of jobs) {
     const tools = job.indexOf("uses: ./.github/actions/setup-cpp");
     const build = job.search(/run: (?:cargo (?:clippy|test|pack)|node scripts\/build_native|npm run desktop:tauri:build)/);

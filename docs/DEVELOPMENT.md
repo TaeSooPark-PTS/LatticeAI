@@ -256,7 +256,7 @@ Update the English and Korean guides affected by your change. Keep the [README](
 
 ### Release CI and npm host installation
 
-CI records the tree from the checked-out PR merge commit after checking its second parent against the PR head. Release and CD compare that tree with the target commit and require the full job set in the latest CI attempt. When changing job names or the Python matrix, update `requiredJobs` in `scripts/verify_release_ci.mjs`. If evidence is missing, dispatch full CI on the exact main commit, then dispatch Release. Only the explicit manual path accepts that evidence.
+CI records the tree from the checked-out PR merge commit after checking its second parent against the PR head. Release and CD compare that tree with the target commit and require the full job set in the latest CI attempt. When changing job names or the Python matrix, update `requiredJobs` in `scripts/verify_release_ci.mjs`. The TLA+ models, the Kani proofs, the cases of the plugin packs and the live Windows desktop tests run on every PR too, and a release requires them. If evidence is missing, dispatch full CI on the exact main commit, then dispatch Release. Only the explicit manual path accepts that evidence.
 
 Run `node scripts/check_rust_ci.mjs` after changing workspace membership. Each package belongs to one Linux nextest job and each doctestable package to one doctest job. The Windows workspace job remains independent. Only the Dependabot workflow can queue eligible minor or patch updates. It checks the live head and bot identity without checking out PR code.
 

@@ -500,7 +500,7 @@ jobs:
           cargo test --doc --workspace
 
   windows-desktop:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'schedule'
     name: Windows desktop (live screen, input and windows)
     runs-on: windows-latest
     timeout-minutes: 30
@@ -554,7 +554,7 @@ jobs:
           finally { Stop-Process -Id $window.Id -Force }
 
   formal-models:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'schedule'
     name: Formal models (TLA+)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -573,7 +573,7 @@ jobs:
         run: node scripts/check_formal_models.mjs "$RUNNER_TEMP/tla2tools.jar"
 
   formal-proofs:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'schedule'
     name: Formal proofs (Kani, ${{ matrix.crate }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
