@@ -98,6 +98,7 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 
 # Test-only conveniences.
 tempfile = "3"
+loom = "=0.7.3"
 fs4 = { version = "=1.1.0", default-features = false, features = ["sync"] }
 
 [profile.release]

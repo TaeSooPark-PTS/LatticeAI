@@ -5,7 +5,7 @@
 //! control process dies or stops answering. A drag is cancelled with Escape
 //! before the button is let go, because letting go first would drop the item.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use crate::sync::atomic::{fence, AtomicU32, AtomicU64, Ordering};
 
 /// Inputs that can be held at once.
 pub const SLOTS: usize = 8;
@@ -20,6 +20,11 @@ const FREE: u32 = 0;
 const INTENT: u32 = 1;
 const POSTED: u32 = 2;
 const RELEASING: u32 = 3;
+const CLAIMING: u32 = 4;
+
+fn may_be_down(state: u32) -> bool {
+    !matches!(state, FREE | CLAIMING)
+}
 
 /// What a held input belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,8 +137,11 @@ impl HeldInputLedger {
         self.abort_epoch.load(Ordering::Acquire)
     }
 
+    /// Refuses every later press. Whoever raised it sees each earlier one in [`held`](Self::held).
     pub fn raise_abort(&self) -> u64 {
-        self.abort_epoch.fetch_add(1, Ordering::AcqRel) + 1
+        let epoch = self.abort_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        fence(Ordering::SeqCst);
+        epoch
     }
 
     pub fn needs_review(&self) -> bool {
@@ -151,6 +159,10 @@ impl HeldInputLedger {
     }
 
     /// Records the intention to press before the press is posted.
+    ///
+    /// The slot is claimed before it is filled, so two presses never share one. The abort epoch
+    /// is read again after the intention became visible: either this call is refused, or whoever
+    /// raised the abort sees the slot.
     pub fn intend(
         &self,
         gesture: Gesture,
@@ -164,7 +176,10 @@ impl HeldInputLedger {
             return Err(HoldError::Aborted);
         }
         for (index, slot) in self.slots.iter().enumerate() {
-            if slot.state.load(Ordering::Acquire) != FREE {
+            let claimed =
+                slot.state
+                    .compare_exchange(FREE, CLAIMING, Ordering::AcqRel, Ordering::Acquire);
+            if claimed.is_err() {
                 continue;
             }
             slot.gesture.store(gesture.encode(), Ordering::Relaxed);
@@ -175,13 +190,13 @@ impl HeldInputLedger {
                 .store(lease_generation, Ordering::Relaxed);
             slot.heartbeat_ms.store(now_ms, Ordering::Relaxed);
             slot.seq.fetch_add(1, Ordering::Relaxed);
-            if slot
-                .state
-                .compare_exchange(FREE, INTENT, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                return Ok(index);
+            slot.state.store(INTENT, Ordering::Release);
+            fence(Ordering::SeqCst);
+            if self.abort_epoch() != abort_epoch {
+                self.withdraw(index);
+                return Err(HoldError::Aborted);
             }
+            return Ok(index);
         }
         Err(HoldError::Full)
     }
@@ -199,6 +214,11 @@ impl HeldInputLedger {
     /// The press was handed to the system.
     pub fn posted(&self, slot: usize) -> Result<(), HoldError> {
         self.step(slot, INTENT, POSTED)
+    }
+
+    /// Takes back an intention whose press was never posted, unless the guard claimed it.
+    pub fn withdraw(&self, slot: usize) {
+        let _claimed_by_guard = self.step(slot, INTENT, FREE);
     }
 
     /// Claims the release, so that worker and guard never both let go.
@@ -230,7 +250,7 @@ impl HeldInputLedger {
             .enumerate()
             .filter_map(|(index, slot)| {
                 let state = slot.state.load(Ordering::Acquire);
-                (state != FREE).then(|| HeldInput {
+                may_be_down(state).then(|| HeldInput {
                     slot: index,
                     gesture: Gesture::decode(slot.gesture.load(Ordering::Relaxed)),
                     code: slot.code.load(Ordering::Relaxed),
@@ -245,7 +265,7 @@ impl HeldInputLedger {
     /// Whether the guard has to step in.
     pub fn needs_recovery(&self, worker_alive: bool, now_ms: u64) -> bool {
         self.slots.iter().any(|slot| {
-            slot.state.load(Ordering::Acquire) != FREE
+            may_be_down(slot.state.load(Ordering::Acquire))
                 && (!worker_alive
                     || now_ms.saturating_sub(slot.heartbeat_ms.load(Ordering::Acquire)) >= HANG_MS)
         })

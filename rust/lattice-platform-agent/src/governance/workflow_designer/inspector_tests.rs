@@ -72,7 +72,7 @@ fn recovery_never_repeats_a_mutation_with_an_uncertain_outcome() {
     let mut checkpoint = load(&store, id).unwrap();
     checkpoint.status = WorkflowStatus::Running;
     checkpoint.steps.get_mut("notice").unwrap().status = WorkflowStepStatus::Running;
-    checkpoints(&store).save(&checkpoint).unwrap();
+    checkpoints(&store).save(&mut checkpoint).unwrap();
     let reopened = WorkflowStore::open(store.path.clone());
     let recovered = inspect(&reopened, id).unwrap();
     assert_eq!(recovered.status, WorkflowStatus::NeedsReview);
@@ -189,4 +189,51 @@ fn deferred_cancel_keeps_completed_on_final_step_and_cancels_middle_step() {
     );
     assert_eq!(bad["invalid_definition"], true);
     assert_eq!(bad["id"], "");
+}
+
+#[test]
+fn a_cancel_from_another_process_stands_when_the_step_it_met_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkflowStore::open(dir.path().join("workspace_os.json"));
+    let paused = workflow(json!([
+        {"id":"start", "type":"trigger", "next":"ask"},
+        {"id":"ask", "type":"approval", "next":"tell"},
+        {"id":"tell", "type":"notification"}
+    ]));
+    let accepted = start_run(
+        &store,
+        &paused,
+        "personal",
+        Some("owner"),
+        json!({}),
+        None,
+        Some(dir.path()),
+    );
+    let id = accepted["id"].as_str().unwrap();
+    let mut running = load(&store, id).unwrap();
+    assert_eq!(running.status, WorkflowStatus::WaitingApproval);
+    running.status = WorkflowStatus::Running;
+    let step = running.steps.get_mut("ask").unwrap();
+    step.status = WorkflowStepStatus::Running;
+    let key = step.idempotency_key.clone();
+    save(&store, &mut running).unwrap();
+    let mut ctx = context(&running).unwrap();
+
+    let mut elsewhere = load(&store, id).unwrap();
+    elsewhere.steps.get_mut("ask").unwrap().status = WorkflowStepStatus::Pending;
+    elsewhere.mark_cancelled("cancelled", now_epoch());
+    save(&store, &mut elsewhere).unwrap();
+    assert_eq!(save(&store, &mut running), Err(RunError::Conflict));
+
+    let ended = EndedStep {
+        step: "ask".into(),
+        key: key.clone(),
+        result: json!({"status": "ok"}),
+        next: Some(2),
+    };
+    assert_eq!(settle(&store, id, &ended, &mut ctx), Ok(false));
+    let kept = load(&store, id).unwrap();
+    assert_eq!(kept.status, WorkflowStatus::Cancelled);
+    assert!(kept.idempotency_ledger.contains_key(&key));
+    assert_eq!(settle(&store, id, &ended, &mut ctx), Ok(false));
 }

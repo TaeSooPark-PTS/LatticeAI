@@ -145,7 +145,7 @@ async fn only_the_owner_can_approve_and_workspace_admins_can_inspect_and_cancel(
     let mut checkpoint = saved.read_checkpoint(id).unwrap().unwrap();
     let step = checkpoint.steps.get_mut("gate").unwrap();
     step.spec.consulted_node_ids = vec!["brain:private-node".into(), "brain:shared-node".into()];
-    saved.save(&checkpoint).unwrap();
+    saved.save(&mut checkpoint).unwrap();
     let (_, _, owner_view) =
         request(&router, Method::GET, &inspect, owner_token, None, json!({})).await;
     assert_eq!(
@@ -379,8 +379,8 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
     let rec = saved.read_checkpoint(run_id).unwrap().unwrap();
     let mut raw = serde_json::to_value(&rec).unwrap();
     raw["pending_approval"]["expires_at"] = json!(1.0);
-    let rec = serde_json::from_value(raw).unwrap();
-    saved.save(&rec).unwrap();
+    let mut rec = serde_json::from_value(raw).unwrap();
+    saved.save(&mut rec).unwrap();
     assert_eq!(
         request(
             &router,

@@ -59,6 +59,9 @@ pub struct WorkflowRunRecord {
     pub crash_recoveries: u32,
     pub cancel_reason: Option<String>,
     pub updated_at: f64,
+    /// Counts the times this run was written. A writer that has not seen the last one is refused.
+    #[serde(default)]
+    pub(super) revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designer_context: Option<Value>,
     /// Handoffs of this run to other agents: every accepted one and at most one open one.
@@ -97,11 +100,17 @@ impl WorkflowRunRecord {
             crash_recoveries: 0,
             cancel_reason: None,
             updated_at: now_secs,
+            revision: 0,
             designer_context: None,
             handoffs: Vec::new(),
             pending_approval: None,
             rollback_snapshots: Vec::new(),
         })
+    }
+
+    /// Makes this record the successor of what is stored now, or of nothing.
+    pub fn succeed_to(&mut self, stored: Option<&Self>) {
+        self.revision = stored.map_or(0, |stored| stored.revision);
     }
 
     pub fn request_step_approval(
@@ -167,6 +176,28 @@ impl WorkflowRunRecord {
         let step = self.steps.get_mut(step_id).ok_or("unknown approval step")?;
         step.approved = true;
         step.status = WorkflowStepStatus::Pending;
+        step.updated_at = now_secs;
+        self.status = WorkflowStatus::Pending;
+        self.updated_at = now_secs;
+        Ok(())
+    }
+
+    pub(super) fn retry(&mut self, step_id: &str, now_secs: f64) -> Result<(), String> {
+        let step = self
+            .steps
+            .get_mut(step_id)
+            .ok_or_else(|| format!("unknown step '{step_id}'"))?;
+        if step.status != WorkflowStepStatus::Failed {
+            return Err(format!("step '{step_id}' is not in failed state"));
+        }
+        if step.attempts > step.spec.max_retries {
+            return Err(format!(
+                "step '{step_id}' exhausted max_retries ({})",
+                step.spec.max_retries
+            ));
+        }
+        step.status = WorkflowStepStatus::Pending;
+        step.last_error = None;
         step.updated_at = now_secs;
         self.status = WorkflowStatus::Pending;
         self.updated_at = now_secs;

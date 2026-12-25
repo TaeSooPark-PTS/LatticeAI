@@ -200,7 +200,7 @@ async fn no_forged_or_incomplete_handoff_is_accepted() {
     let mut record = store.read_checkpoint(&run).unwrap().unwrap();
     let key = record.steps["collect"].idempotency_key.clone();
     record.idempotency_ledger.remove(&key);
-    store.save(&record).unwrap();
+    store.save(&mut record).unwrap();
     let (status, lost) = app.accept(&genuine, "agent:executor").await;
     assert_eq!((status, lost["steps"][0].as_str()), (409, Some("collect")));
 }

@@ -9,6 +9,7 @@ use lattice_plugin_api::bundle::Draft;
 use lattice_plugin_api::signature::{Ed25519Signer, Signer};
 use serde_json::{json, Value};
 
+const CONTRACT: &str = include_str!("../../fixtures/openapi/offline_bundle.json");
 const PROGRAM: &str = env!("CARGO_BIN_EXE_lattice-host");
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -135,6 +136,22 @@ fn pack(folder: &Path, signer: &Ed25519Signer) -> Vec<u8> {
         .write(&[signer], None, &mut file)
         .unwrap();
     file.into_inner()
+}
+
+#[test]
+fn the_contract_names_every_route() {
+    let contract: Value = serde_json::from_str(CONTRACT).unwrap();
+    let written: Vec<_> = contract["operation_order"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|operation| operation.as_str().unwrap().to_owned())
+        .collect();
+    let mounted: Vec<_> = lattice_host::gateway::offline_bundle::MOUNTED
+        .iter()
+        .map(|(method, path)| format!("{method} {path}"))
+        .collect();
+    assert_eq!(written, mounted);
 }
 
 #[test]
