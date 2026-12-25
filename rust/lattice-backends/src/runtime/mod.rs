@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod delegate;
+pub mod eye;
 pub mod fit_api;
 pub mod fit_launch;
 pub mod fit_planner;
@@ -317,6 +318,7 @@ pub struct ModelRuntime {
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
     healer: heal::Healer,
+    eye: eye::Eye,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
@@ -341,6 +343,7 @@ impl ModelRuntime {
         let base = Arc::clone(&config.env);
         config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
         Self {
+            eye: eye::Eye::new(servers.clone(), eye::IDLE),
             servers,
             registry: ModelRegistry::new(max_local),
             board: DownloadBoard::default(),
@@ -382,6 +385,7 @@ impl ModelRuntime {
     }
 
     pub fn install_engine_ledger(&self, ledger: Arc<lattice_base::resource::MemoryLedger>) {
+        self.eye.answer_to(&ledger);
         let _ = self.engine_ledger.set(ledger);
     }
     pub fn install_resource_port(
@@ -615,6 +619,7 @@ impl ModelRuntime {
             }
             .to_string());
         };
+        let _writing = self.eye.writing();
         let _decode_guard = self
             .cpu_governor
             .get()
@@ -699,6 +704,7 @@ impl ModelRuntime {
             );
             return Ok(());
         };
+        let _writing = self.eye.writing();
         let _decode_guard = self
             .cpu_governor
             .get()

@@ -416,6 +416,7 @@ impl ModelRuntime {
         let Some((_, model)) = self.resolve(Some(request.model.as_str()))? else {
             return Err(RuntimeError::new(400, "No model."));
         };
+        let _writing = self.eye.writing();
         let turn = chat_turn(request);
         let attached = self.turn_image(&model, request);
         match model {
@@ -465,6 +466,7 @@ impl ModelRuntime {
         let Some((_, model)) = self.resolve(Some(request.model.as_str()))? else {
             return Err(RuntimeError::new(400, "No model."));
         };
+        let _writing = self.eye.writing();
         let mut turn = chat_turn(request);
         let attached = self.turn_image(&model, request);
         turn.prefix = None;

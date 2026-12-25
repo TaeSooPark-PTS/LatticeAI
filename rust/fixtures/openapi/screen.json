@@ -113,6 +113,16 @@
           "left_out": {
             "type": "integer"
           },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "read": {
             "type": "integer"
           },
@@ -134,7 +144,8 @@
           "title",
           "read",
           "left_out",
-          "hidden"
+          "hidden",
+          "picture"
         ],
         "title": "ScreenAnswer",
         "type": "object"
@@ -288,6 +299,9 @@
           "number": {
             "type": "integer"
           },
+          "pictured": {
+            "type": "boolean"
+          },
           "place": {
             "anyOf": [
               {
@@ -307,7 +321,8 @@
           "app",
           "text",
           "place",
-          "last_ms"
+          "last_ms",
+          "pictured"
         ],
         "title": "ScreenEvidence",
         "type": "object"

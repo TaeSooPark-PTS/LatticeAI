@@ -147,6 +147,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 os._exit(9)
             self.wfile.write(("data: [DONE]" + chr(10) + chr(10)).encode())
             return
+        if "image_url" in said:
+            if "slowly" in said:
+                time.sleep(1.5)
+            sent = body["messages"][1]["content"]
+            answer = "saw " + sent[0]["image_url"]["url"] + " for " + sent[1]["text"]
+            return self.reply(200, {"choices": [{"message": {"content": answer}}]})
         self.reply(200, {"choices": [{"message": {"content": "answer from " + str(os.getpid())}}]})
 print("argv " + json.dumps(args), flush=True)
 http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()

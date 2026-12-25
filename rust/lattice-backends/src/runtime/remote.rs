@@ -173,6 +173,29 @@ pub async fn complete(
     if let Some(lease) = &mut lease {
         lease.accepted();
     }
+    answer_of(endpoint, response).await
+}
+
+/// Asks about one picture, given as a data URL.
+pub async fn look(
+    client: &lattice_egress::Client,
+    endpoint: &Endpoint,
+    model: &str,
+    turn: &ChatTurn,
+    picture: &str,
+) -> Result<String, String> {
+    let mut body = chat_body(model, turn, false);
+    body["messages"][1]["content"] = json!([
+        {"type": "image_url", "image_url": {"url": picture}},
+        {"type": "text", "text": turn.message},
+    ]);
+    answer_of(endpoint, send(client, endpoint, &body).await?).await
+}
+
+async fn answer_of(
+    endpoint: &Endpoint,
+    response: lattice_egress::Response,
+) -> Result<String, String> {
     let value: Value = response
         .json()
         .await

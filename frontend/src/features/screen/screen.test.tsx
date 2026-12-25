@@ -163,10 +163,10 @@ describe("screen tasks that run again", () => {
 
 describe("questions about the screen", () => {
   const answer: ScreenAnswer = {
-    answer: "합계는 12만 원입니다 [1].", app: "Sheets", title: "예산", read: 9, left_out: 1, hidden: 2,
+    answer: "합계는 12만 원입니다 [1].", app: "Sheets", title: "예산", read: 9, left_out: 1, hidden: 2, picture: null,
     evidence: [
-      { number: 1, app: "Sheets", text: "합계 120,000", place: { x: 1, y: 2, width: 3, height: 4 }, last_ms: null },
-      { number: 4, app: "Mail", text: "예산 메일", place: null, last_ms: 1_798_000_000_000 },
+      { number: 1, app: "Sheets", text: "합계 120,000", place: { x: 1, y: 2, width: 3, height: 4 }, last_ms: null, pictured: false },
+      { number: 4, app: "Mail", text: "예산 메일", place: null, last_ms: 1_798_000_000_000, pictured: false },
     ],
   };
 
@@ -186,6 +186,21 @@ describe("questions about the screen", () => {
     expect(screen.getByRole("alert").textContent).toContain("화면에 없습니다");
     await press(/화면에서 보기/);
     expect(screen.getByText(/10초 안에 Sheets 창을/)).toBeTruthy();
+  });
+
+  it("tells what came from the picture and why there was none", async () => {
+    const line = { number: 1, app: "Charts", text: "March is the highest", place: null, last_ms: null, pictured: true };
+    vi.spyOn(screenApi, "ask")
+      .mockResolvedValueOnce(ok({ ...answer, picture: "read", evidence: [line] }))
+      .mockResolvedValueOnce(ok({ ...answer, picture: "missing" }))
+      .mockResolvedValueOnce(ok({ ...answer, picture: "busy" }))
+      .mockResolvedValueOnce(refuse("picture", 409));
+    renderPage(<ScreenQuestions language="en" />);
+    write("Question", "Which month?");
+    for (const said of ["read from the picture, can be wrong", "small model that reads pictures", "Only the text was used", "or more memory is free"]) {
+      await press("Ask");
+      expect(document.body.textContent).toContain(said);
+    }
   });
 
   it("says what to do while it waits and why there is no answer", async () => {

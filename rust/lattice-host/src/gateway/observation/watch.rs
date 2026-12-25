@@ -49,6 +49,10 @@ pub type Eyes = Box<dyn Fn() -> Arc<dyn ControlPort> + Send + Sync>;
 /// What one look or one copy led to, as a code that the screen explains.
 pub type Outcome = &'static str;
 
+/// The longest side of a picture that a small vision model gets.
+const EYE_EDGE_PX: u32 = 896;
+const TEXT_EDGE_PX: u32 = 1440;
+
 /// What was in front when a person asked about it.
 pub struct Seen {
     pub app: String,
@@ -236,6 +240,7 @@ impl Observation {
         eyes: &dyn ControlPort,
         seen: &ControlObservation,
         epoch: u64,
+        with_pixels: bool,
     ) -> Result<Result<CapturedPicture, Outcome>, String> {
         let allowed = self.parts.policy.evaluate(&ActionRequest {
             actor: ProcessRole::ComputerUseAgent,
@@ -255,11 +260,15 @@ impl Observation {
                 request: CaptureRequest {
                     app_bundle_id: Some(seen.app.clone()),
                     region: None,
-                    max_edge_px: 1440,
+                    max_edge_px: if with_pixels {
+                        EYE_EDGE_PX
+                    } else {
+                        TEXT_EDGE_PX
+                    },
                     previous: None,
                     redact_secure: true,
                 },
-                picture: false,
+                picture: with_pixels,
             })
             .await
             .map_err(told)?;
@@ -281,6 +290,30 @@ impl Observation {
     ///
     /// What is never noticed is not read for a question either.
     pub async fn read(&self, eyes: &dyn ControlPort) -> Result<Result<Seen, Outcome>, String> {
+        self.read_front(eyes, false).await
+    }
+
+    /// The same window once more, now with its masked pixels.
+    ///
+    /// They are for a model on this device and stay in memory.
+    pub async fn read_pixels(
+        &self,
+        eyes: &dyn ControlPort,
+        before: &Seen,
+    ) -> Result<Result<String, Outcome>, String> {
+        Ok(self.read_front(eyes, true).await?.and_then(|seen| {
+            if (&seen.app, &seen.title) != (&before.app, &before.title) {
+                return Err("moved");
+            }
+            seen.picture.png_base64.ok_or("unavailable")
+        }))
+    }
+
+    async fn read_front(
+        &self,
+        eyes: &dyn ControlPort,
+        with_pixels: bool,
+    ) -> Result<Result<Seen, Outcome>, String> {
         let epoch = self.parts.switch.engagements();
         if self.parts.switch.aborted(epoch) {
             return Ok(Err("stopped"));
@@ -296,7 +329,7 @@ impl Observation {
             return Ok(Err("excluded"));
         }
         Ok(self
-            .picture_of(eyes, &seen, epoch)
+            .picture_of(eyes, &seen, epoch, with_pixels)
             .await?
             .map(|picture| Seen {
                 app: seen.app,
@@ -348,7 +381,7 @@ impl Observation {
         if !settings.screen {
             return Ok(());
         }
-        let picture = match self.picture_of(eyes, &seen, epoch).await {
+        let picture = match self.picture_of(eyes, &seen, epoch, false).await {
             Ok(Ok(picture)) => picture,
             Ok(Err(outcome)) => {
                 self.mark(Source::Screen, outcome);

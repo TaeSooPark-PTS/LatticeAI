@@ -26,7 +26,7 @@ function Evidence({ language, evidence }: { language: Language; evidence: Screen
           <li key={one.number} className="flex items-start justify-between gap-3 rounded-lg border border-border p-2 text-sm">
             <div className="min-w-0">
               <p className="line-clamp-3 whitespace-pre-wrap break-words">[{one.number}] {one.text}</p>
-              <p className="text-xs text-muted-foreground">{one.app} · {one.last_ms === null ? t(language, "screen.ask.now") : clock(language, one.last_ms)}</p>
+              <p className="text-xs text-muted-foreground">{one.app} · {one.last_ms === null ? t(language, "screen.ask.now") : clock(language, one.last_ms)}{one.pictured ? ` · ${t(language, "screen.ask.pictured")}` : ""}</p>
             </div>
             {one.place ? <Button size="sm" variant="ghost" type="button" aria-label={`${t(language, "screen.ask.point")}: ${one.text.slice(0, 60)}`} disabled={point.isPending} onClick={() => point.mutate(one)}>{t(language, "screen.ask.point")}</Button> : null}
           </li>
@@ -44,6 +44,7 @@ function Answer({ language, answer }: { language: Language; answer: ScreenAnswer
       {answer.app ? <p className="text-xs text-muted-foreground">{t(language, "screen.ask.from", { app: [answer.app, answer.title].filter(Boolean).join(" · ") })}</p> : null}
       <p role="status" className="whitespace-pre-wrap break-words text-sm">{answer.answer}</p>
       {answer.evidence.length ? <Evidence language={language} evidence={answer.evidence} /> : null}
+      {answer.picture && answer.picture !== "read" ? <p className="text-xs text-muted-foreground">{t(language, answer.picture === "missing" ? "screen.ask.noEye" : "screen.ask.eyeBusy")}</p> : null}
       {answer.left_out ? <p className="text-xs text-muted-foreground">{t(language, "screen.ask.leftOut", { count: answer.left_out })}</p> : null}
       {answer.hidden ? <p className="text-xs text-muted-foreground">{t(language, "screen.ask.hidden", { count: answer.hidden })}</p> : null}
     </div>

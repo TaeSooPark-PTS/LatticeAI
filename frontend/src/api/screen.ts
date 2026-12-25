@@ -20,7 +20,7 @@ export const idle: ScreenView = {
   capture: false, control: false, microphone: false, watching: false, listening_first: false, running: false, recording: null, stopped: null,
 };
 const nothingRan: MacroReport = { finished: false, steps: [], stopped: null, looks: 0 };
-const nothingSaid: ScreenAnswer = { answer: "", evidence: [], app: null, title: null, read: 0, left_out: 0, hidden: 0 };
+const nothingSaid: ScreenAnswer = { answer: "", evidence: [], app: null, title: null, read: 0, left_out: 0, hidden: 0, picture: null };
 
 export const screenApi = {
   view: (after?: number, signal?: AbortSignal) =>
