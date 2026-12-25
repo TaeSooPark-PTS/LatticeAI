@@ -1,0 +1,25 @@
+{
+  "action": "score",
+  "input": {},
+  "files": [
+    {
+      "slot": "truth",
+      "path": "truth.rttm",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "found",
+      "path": "found.rttm",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "confused_ms": 1000,
+      "error_rate": 0.3,
+      "false_alarm_ms": 1000,
+      "missed_ms": 1000,
+      "speech_ms": 10000
+    }
+  }
+}

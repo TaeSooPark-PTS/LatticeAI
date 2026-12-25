@@ -1,0 +1,74 @@
+{
+  "action": "schedule",
+  "input": {
+    "from": "2026-03-02T09:00",
+    "until": "2026-03-02T11:30",
+    "step_minutes": 60,
+    "items": [
+      {
+        "name": "주간 회의",
+        "minutes": 60,
+        "needs": [
+          "민수"
+        ]
+      },
+      {
+        "name": "설계 검토",
+        "minutes": 60,
+        "needs": [
+          "민수"
+        ],
+        "after": [
+          "주간 회의"
+        ]
+      }
+    ],
+    "busy": [
+      {
+        "who": "민수",
+        "from": "2026-03-02T10:00",
+        "until": "2026-03-02T11:00"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "conflict": [
+        {
+          "from": "2026-03-02T09:00",
+          "items": [
+            "주간 회의"
+          ],
+          "kind": "window",
+          "until": "2026-03-02T11:30"
+        },
+        {
+          "from": "2026-03-02T09:00",
+          "items": [
+            "설계 검토"
+          ],
+          "kind": "window",
+          "until": "2026-03-02T11:30"
+        },
+        {
+          "items": [
+            "주간 회의",
+            "설계 검토"
+          ],
+          "kind": "order"
+        },
+        {
+          "from": "2026-03-02T10:00",
+          "items": [
+            "설계 검토"
+          ],
+          "kind": "busy",
+          "until": "2026-03-02T11:00",
+          "who": "민수"
+        }
+      ],
+      "result": "contradiction",
+      "smallest": true
+    }
+  }
+}

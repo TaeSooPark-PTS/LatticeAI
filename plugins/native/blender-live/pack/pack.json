@@ -1,0 +1,1224 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "blender-live",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Blender live link",
+    "ko": "Blender 실시간 연결"
+  },
+  "description": {
+    "en": "Works with the Blender that is open on this computer: reads objects and the selection, makes changes that you confirmed, and shows quick previews. Final pictures are rendered in the background and can pause. Uses no network.",
+    "ko": "이 컴퓨터에 열려 있는 Blender와 함께 작업합니다. 오브젝트와 선택을 읽고, 확인받은 변경을 적용하고, 빠른 미리보기를 보여 줍니다. 최종 렌더는 뒤에서 실행되며 멈췄다 이어 갈 수 있습니다. 네트워크를 쓰지 않습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 1024,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "native": {
+      "child_processes": [
+        "blender"
+      ],
+      "apps": [
+        "blender"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "add_on",
+      "title": {
+        "en": "Get the add-on",
+        "ko": "애드온 받기"
+      },
+      "description": {
+        "en": "Gives the add-on file that connects Blender. Install it in Blender under Preferences, Add-ons, Install from Disk.",
+        "ko": "Blender를 연결하는 애드온 파일을 줍니다. Blender의 환경 설정, 애드온, 디스크에서 설치로 설치하세요."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scene",
+      "title": {
+        "en": "Read the scene",
+        "ko": "장면 읽기"
+      },
+      "description": {
+        "en": "Lists the objects of the open scene with their place, size, materials and selection.",
+        "ko": "열린 장면의 오브젝트를 위치, 크기, 재질, 선택 상태와 함께 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "first_frame": {
+            "type": "integer"
+          },
+          "last_frame": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "active": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "camera": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "collections": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "location": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "rotation": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "scale": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "size": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "vertices": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "faces": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "parent",
+                "collections",
+                "location",
+                "rotation",
+                "scale",
+                "size",
+                "selected",
+                "visible",
+                "materials",
+                "vertices",
+                "faces"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "left_out": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "revision",
+          "file",
+          "scene",
+          "frame",
+          "first_frame",
+          "last_frame",
+          "mode",
+          "active",
+          "camera",
+          "objects",
+          "left_out"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "watch",
+      "title": {
+        "en": "Follow the scene",
+        "ko": "장면 따라가기"
+      },
+      "description": {
+        "en": "Reports while it runs what is selected, added, removed or changed in Blender.",
+        "ko": "실행하는 동안 Blender에서 선택, 추가, 삭제, 변경된 것을 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3000,
+            "default": 30,
+            "description": "How long. / 시간(초)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "differences": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scene": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "scene": {
+                "type": "string"
+              },
+              "frame": {
+                "type": "integer"
+              },
+              "first_frame": {
+                "type": "integer"
+              },
+              "last_frame": {
+                "type": "integer"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "active": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "camera": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "location": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "rotation": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "scale": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "size": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "selected": {
+                      "type": "boolean"
+                    },
+                    "visible": {
+                      "type": "boolean"
+                    },
+                    "materials": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "vertices": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "parent",
+                    "collections",
+                    "location",
+                    "rotation",
+                    "scale",
+                    "size",
+                    "selected",
+                    "visible",
+                    "materials",
+                    "vertices",
+                    "faces"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "revision",
+              "file",
+              "scene",
+              "frame",
+              "first_frame",
+              "last_frame",
+              "mode",
+              "active",
+              "camera",
+              "objects",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "differences",
+          "scene"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "change",
+      "title": {
+        "en": "Change the scene",
+        "ko": "장면 바꾸기"
+      },
+      "description": {
+        "en": "Selects, moves, turns, scales or hides objects, or sets the camera or frame, after your confirmation. Refused if the scene changed since it was read. Blender can undo it.",
+        "ko": "확인을 받은 뒤 오브젝트를 선택, 이동, 회전, 크기 조절, 숨김 처리하거나 카메라와 프레임을 정합니다. 읽은 뒤 장면이 바뀌었으면 거부합니다. Blender에서 실행 취소할 수 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Revision from reading the scene. / 장면을 읽을 때 받은 revision"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "select"
+                    },
+                    "names": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Name of an object. / 오브젝트 이름"
+                      },
+                      "minItems": 0,
+                      "maxItems": 5000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "names"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "move"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of an object. / 오브젝트 이름"
+                    },
+                    "to": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "description": "Place. / 위치"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "name",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "rotate"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of an object. / 오브젝트 이름"
+                    },
+                    "to": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "description": "Degrees. / 각도(도)"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "name",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "scale"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of an object. / 오브젝트 이름"
+                    },
+                    "to": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "description": "Factors. / 배율"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "name",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "show"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of an object. / 오브젝트 이름"
+                    },
+                    "shown": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "name",
+                    "shown"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "camera"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of an object. / 오브젝트 이름"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "frame"
+                    },
+                    "frame": {
+                      "type": "integer",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "frame"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "revision",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "difference": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "selected": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "active": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "changed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "revision",
+              "selected",
+              "active",
+              "added",
+              "removed",
+              "changed"
+            ],
+            "additionalProperties": false
+          },
+          "scene": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "scene": {
+                "type": "string"
+              },
+              "frame": {
+                "type": "integer"
+              },
+              "first_frame": {
+                "type": "integer"
+              },
+              "last_frame": {
+                "type": "integer"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "active": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "camera": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "location": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "rotation": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "scale": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "size": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "selected": {
+                      "type": "boolean"
+                    },
+                    "visible": {
+                      "type": "boolean"
+                    },
+                    "materials": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "vertices": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "parent",
+                    "collections",
+                    "location",
+                    "rotation",
+                    "scale",
+                    "size",
+                    "selected",
+                    "visible",
+                    "materials",
+                    "vertices",
+                    "faces"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "revision",
+              "file",
+              "scene",
+              "frame",
+              "first_frame",
+              "last_frame",
+              "mode",
+              "active",
+              "camera",
+              "objects",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "difference",
+          "scene"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "blender.change"
+      ]
+    },
+    {
+      "name": "preview",
+      "title": {
+        "en": "Quick preview",
+        "ko": "빠른 미리보기"
+      },
+      "description": {
+        "en": "Shows a small picture of the open scene through its camera. Size and samples are limited so that Blender stays usable.",
+        "ko": "열린 장면을 카메라 시점의 작은 그림으로 보여 줍니다. Blender가 느려지지 않도록 크기와 샘플 수를 제한합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "look": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "rendered"
+            ],
+            "default": "solid",
+            "description": "Plain shapes or real light. / 단순한 형태 또는 실제 조명"
+          },
+          "side": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 640,
+            "default": 480,
+            "description": "Longer side in pixels. / 긴 변의 픽셀 수"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 8,
+            "description": "Samples for real light. / 실제 조명의 샘플 수"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "revision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "render",
+      "title": {
+        "en": "Render final pictures",
+        "ko": "최종 렌더"
+      },
+      "description": {
+        "en": "Renders frames of a saved Blender file in the background, without scripts and without a network. When the time is over, the result has a checkpoint with which the next run continues.",
+        "ko": "저장된 Blender 파일의 프레임을 뒤에서 렌더합니다. 파일 안의 스크립트는 실행하지 않고 네트워크도 쓰지 않습니다. 시간이 다 되면 이어서 할 수 있는 체크포인트를 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "first": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "First frame. / 첫 프레임"
+          },
+          "last": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Last frame. / 마지막 프레임"
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 1,
+            "description": "Every how many frames. / 프레임 간격"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192,
+            "default": 1920,
+            "description": "Width in pixels. / 너비"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192,
+            "default": 1080,
+            "description": "Height in pixels. / 높이"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 128,
+            "description": "Samples per pixel. / 픽셀당 샘플 수"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3500,
+            "default": 300,
+            "description": "Time for this run. / 이번 실행의 시간(초)"
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "processor",
+              "graphics"
+            ],
+            "default": "processor",
+            "description": "What computes. / 계산 장치"
+          },
+          "checkpoint": {
+            "type": "object",
+            "description": "Result of the run before, to continue it. / 이어서 할 때 쓰는 이전 결과",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "first": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "First frame. / 첫 프레임"
+                  },
+                  "last": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "Last frame. / 마지막 프레임"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 1,
+                    "description": "Every how many frames. / 프레임 간격"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 8192,
+                    "default": 1920,
+                    "description": "Width in pixels. / 너비"
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 8192,
+                    "default": 1080,
+                    "description": "Height in pixels. / 높이"
+                  },
+                  "samples": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "default": 128,
+                    "description": "Samples per pixel. / 픽셀당 샘플 수"
+                  }
+                },
+                "required": [
+                  "first",
+                  "last",
+                  "step",
+                  "width",
+                  "height",
+                  "samples"
+                ],
+                "additionalProperties": false
+              },
+              "done": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 0,
+                "maxItems": 2000
+              }
+            },
+            "required": [
+              "schema",
+              "sha256",
+              "settings",
+              "done"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ended": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "time",
+              "size"
+            ]
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "left": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "paused_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pauses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checkpoint": {
+            "type": "object",
+            "description": "Result of the run before, to continue it. / 이어서 할 때 쓰는 이전 결과",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "first": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "First frame. / 첫 프레임"
+                  },
+                  "last": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "Last frame. / 마지막 프레임"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 1,
+                    "description": "Every how many frames. / 프레임 간격"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 8192,
+                    "default": 1920,
+                    "description": "Width in pixels. / 너비"
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 8192,
+                    "default": 1080,
+                    "description": "Height in pixels. / 높이"
+                  },
+                  "samples": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "default": 128,
+                    "description": "Samples per pixel. / 픽셀당 샘플 수"
+                  }
+                },
+                "required": [
+                  "first",
+                  "last",
+                  "step",
+                  "width",
+                  "height",
+                  "samples"
+                ],
+                "additionalProperties": false
+              },
+              "done": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 0,
+                "maxItems": 2000
+              }
+            },
+            "required": [
+              "schema",
+              "sha256",
+              "settings",
+              "done"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ended",
+          "frames",
+          "left",
+          "paused_ms",
+          "pauses",
+          "missing",
+          "checkpoint"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "scene",
+          "media_types": [
+            "application/x-blender"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "blender.change",
+      "grade": "a3",
+      "title": {
+        "en": "Change the open Blender scene",
+        "ko": "열린 Blender 장면 바꾸기"
+      }
+    }
+  ]
+}

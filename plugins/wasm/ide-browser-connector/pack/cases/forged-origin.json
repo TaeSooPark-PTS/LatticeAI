@@ -1,0 +1,29 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://evil.example/",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://bank.example/",
+      "origin": "https://bank.example",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    }
+  },
+  "expect": {
+    "output": {
+      "forms": [],
+      "places": [],
+      "signs": [
+        "origin_differs",
+        "address_differs"
+      ],
+      "surface": "unknown",
+      "title": "",
+      "usable": false
+    }
+  }
+}

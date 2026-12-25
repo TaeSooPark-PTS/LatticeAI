@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use lattice_auth::governance::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::AuthState;
@@ -87,6 +87,17 @@ pub trait WorkflowToolExecutor: Send + Sync {
     ) -> Result<Value, String>;
 }
 
+/// Carries out approved items that a part of the application put into the queue.
+pub trait ReviewEffects: Send + Sync {
+    /// Whether items of this kind are carried out here.
+    fn handles(&self, kind: &str) -> bool;
+
+    /// Does what the item says, for the person who approved it. The item stays open when this
+    /// fails, and a second try does not do it twice. Blocks.
+    fn carry_out(&self, item: &Value, user: &str, workspace: Option<&str>)
+        -> Result<Value, String>;
+}
+
 #[derive(Clone)]
 pub struct GovernanceState {
     pub auth: Arc<AuthState>,
@@ -95,6 +106,7 @@ pub struct GovernanceState {
     pub worker: Option<WorkerSeamClient>,
     pub tool_executor: Option<Arc<dyn WorkflowToolExecutor>>,
     os: Arc<WorkspaceOsStore>,
+    effects: Arc<OnceLock<Arc<dyn ReviewEffects>>>,
 }
 
 impl GovernanceState {
@@ -128,12 +140,27 @@ impl GovernanceState {
             worker,
             tool_executor: None,
             os,
+            effects: Arc::default(),
         }
     }
 
     pub fn with_tool_executor(mut self, executor: Arc<dyn WorkflowToolExecutor>) -> Self {
         self.tool_executor = Some(executor);
         self
+    }
+
+    /// Every clone of this state carries out approved items with the first effects it gets.
+    pub fn set_effects(&self, effects: Arc<dyn ReviewEffects>) {
+        if self.effects.set(effects).is_err() {
+            tracing::debug!("approved items are already carried out");
+        }
+    }
+
+    pub fn effects(&self, kind: &str) -> Option<Arc<dyn ReviewEffects>> {
+        self.effects
+            .get()
+            .filter(|effects| effects.handles(kind))
+            .cloned()
     }
 
     pub fn store(&self) -> &Arc<WorkspaceOsStore> {

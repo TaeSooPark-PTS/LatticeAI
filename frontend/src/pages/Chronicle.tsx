@@ -6,6 +6,7 @@ import { History } from "lucide-react";
 
 import { latticeApi, type ChronicleAsOf, type ChronicleDay, type ChronicleOverview } from "@/api/client";
 import { EmptyState, LoadingPanel, OperationResult } from "@/components/primitives";
+import { AsOfPanel } from "@/features/chronicle/AsOfPanel";
 import { ActivityHeatmap } from "@/features/chronicle/ActivityHeatmap";
 import { buildHeatmap, buildTimeline, endOfDay } from "@/features/chronicle/chronicleModel";
 import { DayStory } from "@/features/chronicle/DayStory";
@@ -90,6 +91,7 @@ export function ChroniclePage() {
             loading={dayQuery.isPending}
             language={language}
           />
+          <AsOfPanel language={language} />
         </div>
       )}
     </div>

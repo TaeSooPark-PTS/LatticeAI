@@ -1,0 +1,11 @@
+{
+  "action": "read",
+  "input": {
+    "device": "/dev/input/event3",
+    "text": "안녕하세요",
+    "seconds": 1
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

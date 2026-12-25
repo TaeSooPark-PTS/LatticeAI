@@ -29,10 +29,26 @@ const byEnding: Record<string, string> = {
 
 const covers = (pattern: string, type: string) => (pattern.endsWith("/*") ? type.startsWith(pattern.slice(0, -1)) : pattern === type);
 
-export function mediaTypeFor(file: { name: string; type: string }, accepted: string[]): string {
+type Named = { name: string; type: string };
+
+function guess(file: Named): string[] {
   const ending = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
-  const guesses = [byEnding[ending], file.type.split(";")[0]].filter((type): type is string => Boolean(type));
-  const fits = guesses.find((type) => accepted.some((pattern) => covers(pattern, type)));
+  return [byEnding[ending], file.type.split(";")[0]].filter((type): type is string => Boolean(type));
+}
+
+export const accepts = (accepted: string[], type: string) => accepted.some((pattern) => covers(pattern, type));
+
+const arrow = "application/vnd.apache.arrow.file";
+const tables = ["application/json", "application/vnd.apache.parquet", "application/x-ndjson", "text/csv", "text/tab-separated-values"];
+
+export function needsConversion(file: Named, accepted: string[]): boolean {
+  const guesses = guess(file);
+  return accepts(accepted, arrow) && !guesses.some((type) => accepts(accepted, type)) && guesses.some((type) => tables.includes(type));
+}
+
+export function mediaTypeFor(file: Named, accepted: string[]): string {
+  const guesses = guess(file);
+  const fits = guesses.find((type) => accepts(accepted, type));
   if (fits) return fits;
   if (accepted.includes("application/octet-stream")) return "application/octet-stream";
   return accepted.find((pattern) => !pattern.endsWith("/*")) ?? guesses[0] ?? "application/octet-stream";

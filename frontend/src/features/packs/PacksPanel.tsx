@@ -15,6 +15,7 @@ import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
 import { PackRunner } from "./PackRunner";
 import { PackScreen } from "./PackScreen";
+import { SignIns } from "./SignIns";
 
 type Act = (work: Promise<ApiResult<unknown>>) => Promise<boolean>;
 
@@ -34,6 +35,7 @@ export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[
     native?.inference?.length && t(language, "packs.right.inference", list(native.inference)),
     native?.streams?.length && t(language, "packs.right.streams", list(native.streams)),
     native?.devices?.length && t(language, "packs.right.devices", list(native.devices)),
+    native?.apps?.length && t(language, "packs.right.apps", list(native.apps)),
     ...(manifest.effects ?? []).map((effect) => t(language, effect.grade === "a4" ? "packs.right.effectAsk" : "packs.right.effect", { name: effect.title[language] })),
   ].filter((right): right is string => Boolean(right));
   return rights.length ? rights : [t(language, "packs.right.none")];
@@ -125,7 +127,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
       {shown === "remove" && pack.installed ? <Removal pack={pack} act={act} onDone={() => setShown("")} /> : null}
       {shown === "run" && ready ? (
         <>
-          {named ? <Hosts pack={pack} act={act} /> : null}
+          {named ? <><Hosts pack={pack} act={act} /><SignIns pack={pack} /></> : null}
           {pack.ui ? <PackScreen pack={pack} /> : null}
           <PackRunner pack={pack} />
         </>

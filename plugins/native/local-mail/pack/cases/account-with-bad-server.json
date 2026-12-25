@@ -1,0 +1,14 @@
+{
+  "action": "account",
+  "input": {
+    "name": "집",
+    "address": "me@home.example",
+    "imap": "https://imap.home.example",
+    "smtp": "smtp.home.example:465",
+    "credential": "집 메일",
+    "trash": "휴지통"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

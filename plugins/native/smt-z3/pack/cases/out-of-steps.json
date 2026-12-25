@@ -1,0 +1,140 @@
+{
+  "action": "check",
+  "input": {
+    "variables": [
+      {
+        "name": "새0",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새1",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새2",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새3",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새4",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새5",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새6",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새7",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새8",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새9",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새10",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새11",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새12",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새13",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새14",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새15",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새16",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새17",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새18",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      },
+      {
+        "name": "새19",
+        "kind": "whole",
+        "least": "1",
+        "most": "19"
+      }
+    ],
+    "rules": [
+      {
+        "name": "모두 다름",
+        "rule": "distinct(새0, 새1, 새2, 새3, 새4, 새5, 새6, 새7, 새8, 새9, 새10, 새11, 새12, 새13, 새14, 새15, 새16, 새17, 새18, 새19)"
+      }
+    ],
+    "max_steps": 5000
+  },
+  "expect": {
+    "output": {
+      "reason": "steps",
+      "result": "unknown"
+    }
+  }
+}

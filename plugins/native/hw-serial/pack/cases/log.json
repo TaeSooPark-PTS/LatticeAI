@@ -1,0 +1,31 @@
+{
+  "action": "log",
+  "input": {},
+  "records": {
+    "counter": "{\"next\": 2, \"minute_began_ms\": 1798761500000, \"in_minute\": 2}",
+    "sent/000000000000": "{\"number\": 0, \"at_ms\": 1798761500000, \"port\": \"/dev/ttyUSB0\", \"grant\": \"grant-1\", \"hex\": \"41 54 0d\", \"state\": \"sent\"}",
+    "sent/000000000001": "{\"number\": 1, \"at_ms\": 1798761500001, \"port\": \"/dev/ttyUSB0\", \"grant\": \"grant-1\", \"hex\": \"01 03 00 0a\", \"state\": \"sending\"}"
+  },
+  "expect": {
+    "output": {
+      "entries": [
+        {
+          "at_ms": 1798761500001,
+          "grant": "grant-1",
+          "hex": "01 03 00 0a",
+          "number": 1,
+          "port": "/dev/ttyUSB0",
+          "state": "sending"
+        },
+        {
+          "at_ms": 1798761500000,
+          "grant": "grant-1",
+          "hex": "41 54 0d",
+          "number": 0,
+          "port": "/dev/ttyUSB0",
+          "state": "sent"
+        }
+      ]
+    }
+  }
+}

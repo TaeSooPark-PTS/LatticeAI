@@ -1,0 +1,31 @@
+{
+  "action": "listen",
+  "input": {
+    "length_ms": 500
+  },
+  "files": [
+    {
+      "slot": "recording",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "restored",
+      "path": "cut.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "difference_db": 1.1,
+        "duration_ms": 500,
+        "level_db": -17.82
+      },
+      "files": {
+        "a-original.wav": "listen.a-original.wav",
+        "b-restored.wav": "listen.b-restored.wav"
+      }
+    }
+  }
+}

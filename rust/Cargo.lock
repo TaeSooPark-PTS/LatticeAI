@@ -1792,6 +1792,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hanja_hangul"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c81a397c6e75c8fab0ae4b957e91811efbaaaa148bbcb90146e55a4f90580c2"
+
+[[package]]
 name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2584,12 +2590,15 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-sys",
+ "rcgen",
  "reqwest",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite 0.30.0",
 ]
 
@@ -2842,6 +2851,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hmac",
  "lattice-base",
+ "lattice-ipc-proto",
  "lattice-plugin-api",
  "lattice-sandbox",
  "rusqlite",
@@ -3097,6 +3107,8 @@ version = "16.0.0"
 dependencies = [
  "encoding_rs",
  "fancy-regex 0.20.2",
+ "hanja_hangul",
+ "icu_normalizer",
  "lattice-base",
  "serde",
  "serde_json",

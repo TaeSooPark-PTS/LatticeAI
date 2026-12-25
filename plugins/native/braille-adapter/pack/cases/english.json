@@ -1,0 +1,26 @@
+{
+  "action": "translate",
+  "input": {
+    "text": "Hello, world! Room 4b, 50% off.",
+    "width": 16
+  },
+  "expect": {
+    "output": {
+      "lines": [
+        {
+          "braille": "⠠⠓⠑⠇⠇⠕⠂⠀⠺⠕⠗⠇⠙⠖",
+          "from": 0
+        },
+        {
+          "braille": "⠠⠗⠕⠕⠍⠀⠼⠙⠰⠃⠂",
+          "from": 14
+        },
+        {
+          "braille": "⠼⠑⠚⠨⠴⠀⠕⠋⠋⠲",
+          "from": 23
+        }
+      ],
+      "unknown": []
+    }
+  }
+}

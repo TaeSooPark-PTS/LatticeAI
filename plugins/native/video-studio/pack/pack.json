@@ -1,0 +1,1240 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "video-studio",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Video studio",
+    "ko": "영상 스튜디오"
+  },
+  "description": {
+    "en": "Finds scenes by what is said and seen, shows any frame at its exact time stamp, and cuts a video by editing its dialogue. The original never changes. Compressed video needs FFmpeg on this computer.",
+    "ko": "말과 화면으로 장면을 찾고, 어느 프레임이든 정확한 시각으로 보여 주며, 대사를 고쳐 영상을 편집합니다. 원본은 바뀌지 않습니다. 압축된 영상에는 이 컴퓨터에 설치된 FFmpeg가 필요합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 1024,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "native": {
+      "child_processes": [
+        "ffmpeg",
+        "ffprobe"
+      ],
+      "gpu": true
+    }
+  },
+  "actions": [
+    {
+      "name": "index",
+      "title": {
+        "en": "Find scenes",
+        "ko": "장면 나누기"
+      },
+      "description": {
+        "en": "Splits a video into scenes, picks the clearest frame of each, and puts the transcript into the scenes where it is spoken. The answer is the index that `search` needs.",
+        "ko": "영상을 장면으로 나누고, 장면마다 가장 또렷한 프레임을 고르고, 대사를 말한 장면에 넣습니다. 결과는 장면 검색에 쓰는 색인입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 20000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 5000
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 20000,
+            "description": "Transcript with times, as speech recognition returns it. / 음성 인식 결과(시간 포함)"
+          },
+          "least_change": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 1,
+            "default": 0.12,
+            "description": "How much the picture has to change at a cut. / 장면이 바뀌었다고 볼 최소 변화"
+          },
+          "min_scene_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600000,
+            "default": 500,
+            "description": "Shortest scene in milliseconds. / 가장 짧은 장면(밀리초)"
+          },
+          "picture_width": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 1920,
+            "default": 480,
+            "description": "Largest picture width in pixels. / 그림의 최대 너비(픽셀)"
+          },
+          "max_pictures": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 400,
+            "default": 60,
+            "description": "Number of scenes that get a picture file. / 그림 파일을 만들 장면 수"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "time_base": {
+                    "type": "string",
+                    "description": "Seconds of one tick, as num/den. / 한 틱의 길이(초)"
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "duration_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "width",
+                  "height",
+                  "time_base",
+                  "frames",
+                  "duration_ms"
+                ],
+                "additionalProperties": false
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start_frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_frame": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "start_pts": {
+                      "type": "integer"
+                    },
+                    "end_pts": {
+                      "type": "integer"
+                    },
+                    "start_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "key_frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "key_pts": {
+                      "type": "integer"
+                    },
+                    "picture": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 200
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "shows": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "start_frame",
+                    "end_frame",
+                    "start_pts",
+                    "end_pts",
+                    "start_ms",
+                    "end_ms",
+                    "key_frame",
+                    "key_pts",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100000
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "scenes"
+            ],
+            "additionalProperties": false
+          },
+          "codec": {
+            "type": "string"
+          },
+          "decoder": {
+            "type": "string",
+            "description": "Decoder in use: a hardware one, software, or none for uncompressed video. / 사용한 디코더"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "index",
+          "codec",
+          "decoder",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "search",
+      "title": {
+        "en": "Search scenes",
+        "ko": "장면 검색"
+      },
+      "description": {
+        "en": "Finds the scenes that fit some words. Descriptions of the pictures from a person or a vision model can be added.",
+        "ko": "입력한 말에 맞는 장면을 찾습니다. 사람이나 비전 모델이 쓴 화면 설명을 함께 넣을 수 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "time_base": {
+                    "type": "string",
+                    "description": "Seconds of one tick, as num/den. / 한 틱의 길이(초)"
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "duration_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "width",
+                  "height",
+                  "time_base",
+                  "frames",
+                  "duration_ms"
+                ],
+                "additionalProperties": false
+              },
+              "scenes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start_frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_frame": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "start_pts": {
+                      "type": "integer"
+                    },
+                    "end_pts": {
+                      "type": "integer"
+                    },
+                    "start_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "key_frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "key_pts": {
+                      "type": "integer"
+                    },
+                    "picture": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 200
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "shows": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "start_frame",
+                    "end_frame",
+                    "start_pts",
+                    "end_pts",
+                    "start_ms",
+                    "end_ms",
+                    "key_frame",
+                    "key_pts",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100000
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "scenes"
+            ],
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Words to look for. / 찾을 말"
+          },
+          "shows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scene": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              },
+              "required": [
+                "scene",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 10000,
+            "description": "What the picture of a scene shows. / 장면 그림에 보이는 것"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10
+          }
+        },
+        "required": [
+          "index",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scene": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "score": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "start_frame": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "start_pts": {
+                  "type": "integer"
+                },
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "key_frame": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "key_pts": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scene",
+                "score",
+                "start_frame",
+                "start_pts",
+                "start_ms",
+                "end_ms",
+                "key_frame",
+                "key_pts",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "hits"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "frame",
+      "title": {
+        "en": "Show a frame",
+        "ko": "프레임 보기"
+      },
+      "description": {
+        "en": "Shows exactly one frame, named by its number, its time stamp, or the moment when it is on the screen.",
+        "ko": "번호, 타임스탬프, 또는 화면에 보이는 시각으로 지정한 프레임 하나를 정확히 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of the frame, from 0. / 프레임 번호(0부터)"
+          },
+          "pts": {
+            "type": "integer",
+            "description": "Presentation time stamp in ticks of the file. / 파일 단위의 타임스탬프"
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Time in milliseconds. / 시각(밀리초)"
+          },
+          "max_width": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 8192,
+            "default": 1920,
+            "description": "Largest picture width in pixels. / 그림의 최대 너비(픽셀)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pts": {
+            "type": "integer"
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "decoder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "frame",
+          "pts",
+          "ms",
+          "width",
+          "height",
+          "decoder"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "plan",
+      "title": {
+        "en": "Edit the dialogue",
+        "ko": "대사로 편집"
+      },
+      "description": {
+        "en": "Deletes or rearranges dialogue and answers a timeline of exact frames. Nothing is rendered yet. A separate recording of the sound may be added.",
+        "ko": "대사를 지우거나 순서를 바꿔 정확한 프레임 단위의 타임라인을 만듭니다. 아직 영상을 만들지는 않습니다. 따로 녹음한 소리를 넣을 수 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 20000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 5000
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 20000,
+            "description": "Transcript with times, as speech recognition returns it. / 음성 인식 결과(시간 포함)",
+            "minItems": 1
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "delete"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "word",
+                        "segment"
+                      ],
+                      "default": "word",
+                      "description": "What the numbers count, from 0. / 번호가 세는 단위(0부터)"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "move"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "word",
+                        "segment"
+                      ],
+                      "default": "word",
+                      "description": "What the numbers count, from 0. / 번호가 세는 단위(0부터)"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "before": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "keep_text"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "Changes of the dialogue: delete words, move them before another one, or keep only this text. / 대사 바꾸기: 삭제, 이동, 남길 글"
+          },
+          "crossfade_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 10,
+            "description": "Crossfade of the sound at each cut. / 자른 곳의 소리 겹침(밀리초)"
+          },
+          "pause_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 200,
+            "description": "Longest pause that stays beside a cut. / 자른 곳 옆에 남길 쉼(밀리초)"
+          }
+        },
+        "required": [
+          "transcript",
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "timeline": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "time_base": {
+                    "type": "string",
+                    "description": "Seconds of one tick, as num/den. / 한 틱의 길이(초)"
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "duration_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "width",
+                  "height",
+                  "time_base",
+                  "frames",
+                  "duration_ms"
+                ],
+                "additionalProperties": false
+              },
+              "crossfade_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "clips": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start_frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_frame": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "start_pts": {
+                      "type": "integer"
+                    },
+                    "end_pts": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "start_frame",
+                    "end_frame",
+                    "start_pts",
+                    "end_pts"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 2000
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "crossfade_ms",
+              "clips"
+            ],
+            "additionalProperties": false
+          },
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 20000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 0,
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 5000
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cuts_ms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "timeline",
+          "transcript",
+          "duration_ms",
+          "cuts_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "sound",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": false,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "render",
+      "title": {
+        "en": "Render",
+        "ko": "영상 만들기"
+      },
+      "description": {
+        "en": "Writes the timeline as a new video and checks that every planned frame is in it at its planned time. Uncompressed video stays uncompressed, with its sound in a file of its own.",
+        "ko": "타임라인을 새 영상으로 만들고, 계획한 모든 프레임이 제 시각에 있는지 확인합니다. 비압축 영상은 비압축으로 남고 소리는 따로 저장됩니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "timeline": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "time_base": {
+                    "type": "string",
+                    "description": "Seconds of one tick, as num/den. / 한 틱의 길이(초)"
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "duration_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "width",
+                  "height",
+                  "time_base",
+                  "frames",
+                  "duration_ms"
+                ],
+                "additionalProperties": false
+              },
+              "crossfade_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "clips": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start_frame": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_frame": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "start_pts": {
+                      "type": "integer"
+                    },
+                    "end_pts": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "start_frame",
+                    "end_frame",
+                    "start_pts",
+                    "end_pts"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 2000
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "crossfade_ms",
+              "clips"
+            ],
+            "additionalProperties": false
+          },
+          "draft": {
+            "type": "boolean",
+            "default": false,
+            "description": "Small and quick, to look at. / 확인용으로 작고 빠르게"
+          }
+        },
+        "required": [
+          "timeline"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "frames": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "encoder": {
+            "type": "string"
+          },
+          "has_sound": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "frames",
+          "duration_ms",
+          "encoder",
+          "has_sound"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "sound",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": false,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "preview",
+      "title": {
+        "en": "Play a preview",
+        "ko": "미리 보기 재생"
+      },
+      "description": {
+        "en": "Plays a part at its own speed and sends every frame as an event. When the computer is busy, older frames are left out and the newest one comes first.",
+        "ko": "일부를 제 속도로 재생하며 프레임을 이벤트로 보냅니다. 컴퓨터가 바쁘면 지난 프레임을 건너뛰고 최신 프레임을 먼저 보냅니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "default": 10
+          },
+          "max_width": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 960,
+            "default": 480,
+            "description": "Largest picture width in pixels. / 그림의 최대 너비(픽셀)"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "first_frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "shown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "longest_lag_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "backlog": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 0
+          }
+        },
+        "required": [
+          "first_frame",
+          "frames",
+          "shown",
+          "skipped",
+          "longest_lag_ms",
+          "backlog"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ]
+}

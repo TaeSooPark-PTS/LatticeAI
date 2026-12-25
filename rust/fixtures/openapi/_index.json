@@ -64,10 +64,10 @@
     {
       "family": "memory_brain",
       "file": "memory_brain.json",
-      "operations": 67,
-      "paths": 63,
-      "schemas": 29,
-      "sha256": "6b4a098d8b39c9a13083a633329068c3c999bcc8a2c5bc8549bc0dd4105ee808"
+      "operations": 79,
+      "paths": 73,
+      "schemas": 67,
+      "sha256": "09823914504fb32d593a1b505e8f300335a29c55706428578649f44de05f8139"
     },
     {
       "family": "models_fit",
@@ -88,10 +88,10 @@
     {
       "family": "packs",
       "file": "packs.json",
-      "operations": 19,
-      "paths": 17,
+      "operations": 22,
+      "paths": 19,
       "schemas": 6,
-      "sha256": "5e7a1b9a8c050ecc7b38de7069a38e37a1b0ecb6f4acf2f952ee38069a4e6546"
+      "sha256": "385199858e09b0014514fe403b2b0361656d16dd2ebc4eddfa4d9c55767174a2"
     },
     {
       "family": "portability_network",
@@ -177,8 +177,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 19,
-    "operations": 620,
-    "paths": 558,
-    "schemas": 324
+    "operations": 635,
+    "paths": 570,
+    "schemas": 362
   }
 }

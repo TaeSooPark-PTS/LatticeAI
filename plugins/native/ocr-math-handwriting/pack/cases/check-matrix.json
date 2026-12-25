@@ -1,0 +1,11 @@
+{
+  "action": "check",
+  "input": {
+    "latex": "\\begin{pmatrix} \\frac{1}{2} & 0 \\\\ 0 & x^{2} \\end{pmatrix}"
+  },
+  "expect": {
+    "output": {
+      "whole": true
+    }
+  }
+}

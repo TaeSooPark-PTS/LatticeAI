@@ -10,7 +10,8 @@ use lattice_graph_store::embedding_registry::{
 };
 use lattice_graph_store::entity_resolution_ext::{
     evaluate_merge_candidates, execute_audited_entity_merge, list_entity_merges,
-    rollback_entity_merge_in_workspace,
+    list_rejected_pairs, reject_entity_pair, rollback_entity_merge_in_workspace,
+    withdraw_entity_rejection,
 };
 use lattice_graph_store::graph_integrity::{
     check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
@@ -22,10 +23,12 @@ use lattice_graph_store::learning_loop::{
 };
 use lattice_graph_store::temporal::query_temporal_timeline;
 use rusqlite::OptionalExtension;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::decisions::refused;
 use super::{auth_scope, map_domain_err, parse_json_body};
-use lattice_search::state::shared::{detail_response, ok_json, BrainState, Query};
+use lattice_search::state::shared::{detail_response, lang_of, ok_json, BrainState, Query};
 
 pub fn router(state: BrainState) -> Router {
     Router::new()
@@ -37,6 +40,11 @@ pub fn router(state: BrainState) -> Router {
         )
         .route("/api/brain/entities/merge", post(brain_entity_merge))
         .route("/api/brain/entities/rollback", post(brain_entity_rollback))
+        .route("/api/brain/entities/reject", post(brain_entity_reject))
+        .route(
+            "/api/brain/entities/reject/withdraw",
+            post(brain_entity_withdraw),
+        )
         .route(
             "/api/brain/entities/{entity_id}/timeline",
             get(brain_entity_timeline),
@@ -169,14 +177,16 @@ async fn brain_entity_candidates(State(state): State<BrainState>, req: Request) 
         .write_conn(move |conn| {
             let candidates = evaluate_merge_candidates(conn, &ws_c)?;
             let recent_merges = list_entity_merges(conn, &ws_c)?;
-            Ok((candidates, recent_merges))
+            let rejected = list_rejected_pairs(conn, &ws_c)?;
+            Ok((candidates, recent_merges, rejected))
         })
         .await;
     match res {
-        Ok((cands, recent_merges)) => ok_json(&json!({
+        Ok((cands, recent_merges, rejected)) => ok_json(&json!({
             "workspace_id": ws,
             "candidates": cands,
             "recent_merges": recent_merges,
+            "rejected": rejected,
         })),
         Err(err) => map_domain_err(err),
     }
@@ -187,6 +197,7 @@ async fn brain_entity_merge(State(state): State<BrainState>, req: Request) -> Re
         Ok(v) => v,
         Err(r) => return r,
     };
+    let lang = lang_of(req.headers());
     let body = match parse_json_body(req).await {
         Ok(v) => v,
         Err(r) => return r,
@@ -223,7 +234,7 @@ async fn brain_entity_merge(State(state): State<BrainState>, req: Request) -> Re
         .await;
     match res {
         Ok(rec) => ok_json(&serde_json::to_value(rec).unwrap_or(Value::Null)),
-        Err(err) => map_domain_err(err),
+        Err(err) => refused(err, lang),
     }
 }
 
@@ -232,6 +243,7 @@ async fn brain_entity_rollback(State(state): State<BrainState>, req: Request) ->
         Ok(v) => v,
         Err(r) => return r,
     };
+    let lang = lang_of(req.headers());
     let body = match parse_json_body(req).await {
         Ok(v) => v,
         Err(r) => return r,
@@ -251,7 +263,63 @@ async fn brain_entity_rollback(State(state): State<BrainState>, req: Request) ->
         .await;
     match res {
         Ok(rec) => ok_json(&serde_json::to_value(rec).unwrap_or(Value::Null)),
-        Err(err) => map_domain_err(err),
+        Err(err) => refused(err, lang),
+    }
+}
+
+#[derive(Deserialize)]
+struct EntityPair {
+    canonical_id: String,
+    duplicate_id: String,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn brain_entity_reject(State(state): State<BrainState>, req: Request) -> Response {
+    decide_pair(state, req, |conn, workspace, pair| {
+        reject_entity_pair(
+            conn,
+            workspace,
+            &pair.canonical_id,
+            &pair.duplicate_id,
+            &pair.reason,
+        )
+    })
+    .await
+}
+
+async fn brain_entity_withdraw(State(state): State<BrainState>, req: Request) -> Response {
+    decide_pair(state, req, |conn, workspace, pair| {
+        withdraw_entity_rejection(conn, workspace, &pair.canonical_id, &pair.duplicate_id)
+    })
+    .await
+}
+
+async fn decide_pair(
+    state: BrainState,
+    req: Request,
+    decide: fn(&mut rusqlite::Connection, &str, &EntityPair) -> Result<(), CoreError>,
+) -> Response {
+    let (_email, ws) = match auth_scope(&state, &req, true) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let lang = lang_of(req.headers());
+    let pair: EntityPair = match parse_json_body(req).await.map(serde_json::from_value) {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(error)) => return detail_response(422, &error.to_string()),
+        Err(r) => return r,
+    };
+    let res = state
+        .store()
+        .write_conn(move |conn| {
+            decide(conn, &ws, &pair)?;
+            list_rejected_pairs(conn, &ws)
+        })
+        .await;
+    match res {
+        Ok(rejected) => ok_json(&json!({"rejected": rejected})),
+        Err(err) => refused(err, lang),
     }
 }
 

@@ -1,0 +1,29 @@
+{
+  "action": "restore",
+  "input": {
+    "noise": "steady",
+    "format": "pcm16"
+  },
+  "files": [
+    {
+      "slot": "recording",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "duration_ms": 500,
+        "gain_db": 0.0,
+        "level_after_db": -120.0,
+        "level_before_db": -120.0,
+        "noise": "steady",
+        "repaired_samples": 0
+      },
+      "files": {
+        "restored.wav": "silence.restored.wav"
+      }
+    }
+  }
+}

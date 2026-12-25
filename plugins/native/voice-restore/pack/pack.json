@@ -1,0 +1,266 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "voice-restore",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Voice restoration",
+    "ko": "음성 복원"
+  },
+  "description": {
+    "en": "Rebuilds cut-off waves and takes noise away from recordings of speech, and reverberation too when a speech model is installed. The recording never changes; you can compare both by ear at the same loudness.",
+    "ko": "음성 녹음에서 잘린 파형을 되살리고 잡음을 줄입니다. 음성 모델이 설치되어 있으면 울림도 줄입니다. 원본은 바뀌지 않으며, 같은 크기로 맞춰 들으며 비교할 수 있습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 4096,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "native": {
+      "inference": [
+        "speech-enhancement"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "restore",
+      "title": {
+        "en": "Restore speech",
+        "ko": "음성 복원"
+      },
+      "description": {
+        "en": "Writes a restored copy of a recording.",
+        "ko": "녹음을 복원한 새 파일을 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "noise": {
+            "type": "string",
+            "enum": [
+              "steady",
+              "neural",
+              "off"
+            ],
+            "default": "steady",
+            "description": "Steady noise without a model, everything with the speech model, or nothing. / 모델 없이 일정한 잡음만, 음성 모델로 모두, 또는 끄기"
+          },
+          "clipping": {
+            "type": "boolean",
+            "default": true,
+            "description": "Rebuild cut-off waves. / 잘린 파형 되살리기"
+          },
+          "reduction_db": {
+            "type": "number",
+            "minimum": 3,
+            "maximum": 40,
+            "default": 18,
+            "description": "How far noise is lowered. / 잡음을 줄이는 정도(dB)"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pcm16",
+              "pcm24",
+              "float32"
+            ],
+            "default": "pcm24",
+            "description": "Samples in the file. / 파일의 샘플 형식"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "noise": {
+            "type": "string"
+          },
+          "repaired_samples": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "level_before_db": {
+            "type": "number"
+          },
+          "level_after_db": {
+            "type": "number"
+          },
+          "gain_db": {
+            "type": "number"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "noise",
+          "repaired_samples",
+          "level_before_db",
+          "level_after_db",
+          "gain_db",
+          "duration_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "recording",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "listen",
+      "title": {
+        "en": "Compare by ear",
+        "ko": "A/B 듣기"
+      },
+      "description": {
+        "en": "Cuts the same part out of the recording and the restored copy and makes both equally loud.",
+        "ko": "원본과 복원본에서 같은 부분을 잘라 같은 크기로 맞춥니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "length_ms": {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 10000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "level_db": {
+            "type": "number"
+          },
+          "difference_db": {
+            "type": "number"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "level_db",
+          "difference_db",
+          "duration_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "recording",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "restored",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "measure",
+      "title": {
+        "en": "Measure the gain",
+        "ko": "개선 측정"
+      },
+      "description": {
+        "en": "Compares the recording and the restored copy with a clean recording by SI-SDR.",
+        "ko": "깨끗한 녹음을 기준으로 원본과 복원본의 SI-SDR을 비교합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "si_sdr_before_db": {
+            "type": "number"
+          },
+          "si_sdr_after_db": {
+            "type": "number"
+          },
+          "improvement_db": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "si_sdr_before_db",
+          "si_sdr_after_db",
+          "improvement_db"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "clean",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "recording",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "restored",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ]
+}

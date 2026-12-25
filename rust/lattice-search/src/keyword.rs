@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
-use lattice_graph_store::bm25_stats::is_hangul;
 use lattice_graph_store::node_terms;
 use lattice_graph_store::read::{filter_scoped_nodes, read_tables, NodeRow};
+use lattice_text::korean::forms::{folded, other_names, read_aloud};
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 
@@ -78,7 +78,7 @@ const BM25_B: f64 = 0.75;
 
 fn fields_of(row: &NodeRow) -> [String; 3] {
     [&row.title, &row.summary, &row.metadata_json]
-        .map(|value| value.as_deref().unwrap_or("None").to_lowercase())
+        .map(|value| read_aloud(value.as_deref().unwrap_or("None")).to_lowercase())
 }
 
 fn occurrences(field: &str, term: &str) -> f64 {
@@ -153,6 +153,13 @@ impl LexicalStats {
     }
 }
 
+/// Whether a word of the question is a short form of a Korean word.
+fn has_other_name(query: &str) -> bool {
+    query
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| other_names(&word.to_ascii_lowercase()).next().is_some())
+}
+
 fn legacy_key(row: &NodeRow, terms: &BTreeSet<String>) -> (usize, u8, String) {
     let hay = haystack(row);
     let hits = terms
@@ -189,7 +196,8 @@ impl KeywordRanking {
                 rows.sort_by_key(|row| std::cmp::Reverse(legacy_key(row, &terms)));
             }
             Self::Relevance => {
-                let stats = LexicalStats::over(rows, weighted_ranking_terms(query, 12));
+                let stats =
+                    LexicalStats::over(rows, weighted_ranking_terms(&read_aloud(query), 12));
                 rank_rows(rows, &stats);
             }
         }
@@ -245,14 +253,14 @@ fn distinct(rows: impl Iterator<Item = NodeRow>) -> Vec<NodeRow> {
 
 /// Nodes that share analyzed words with a Korean question, the best match first.
 ///
-/// Empty for a question without Hangul, and for a store that has no word index yet.
+/// Empty for a question in plain English without a Korean short form, and for a store that has no word index yet.
 fn worded_nodes(
     conn: &Connection,
     query: &str,
     source: &NodeSource<'_>,
     limit: i64,
 ) -> Result<Vec<NodeRow>, CoreError> {
-    if !query.chars().any(is_hangul) || !node_terms::exists(conn) {
+    if query.is_ascii() && !has_other_name(query) || !node_terms::exists(conn) {
         return Ok(Vec::new());
     }
     let Some(expression) = node_terms::expression(query) else {
@@ -309,7 +317,7 @@ pub fn search_ranked(
     include_legacy_global: bool,
     ranking: KeywordRanking,
 ) -> Result<Value, CoreError> {
-    let query = query.trim().to_string();
+    let query = folded(query.trim()).into_owned();
     let like = format!("%{query}%");
     let limit = if limit == 0 { 30 } else { limit }.clamp(1, 100);
     let (nodes_table, _edges_table) = read_tables(conn);

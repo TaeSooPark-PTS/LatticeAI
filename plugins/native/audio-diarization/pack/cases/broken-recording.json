@@ -1,0 +1,14 @@
+{
+  "action": "diarize",
+  "input": {},
+  "files": [
+    {
+      "slot": "recording",
+      "path": "broken.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

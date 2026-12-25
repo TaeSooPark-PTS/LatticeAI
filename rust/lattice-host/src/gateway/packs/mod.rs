@@ -1,7 +1,10 @@
 //! Signed packs over HTTP: what is installed, what the owner agreed to, runs and their results.
 
+mod effects;
 pub mod screens;
 mod services;
+pub mod sign_ins;
+pub mod streams;
 mod uploads;
 
 use std::path::{Path, PathBuf};
@@ -24,7 +27,9 @@ use lattice_retrieval::search_api::RetrievalApiState;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+pub use effects::PackEffects;
 pub use services::AppServices;
+use sign_ins::{NewSignIn, SignIns};
 use uploads::{UploadError, Uploads};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -36,6 +41,9 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/packs/installed/:pack_id/disable"),
     ("POST", "/api/packs/installed/:pack_id/rollback"),
     ("POST", "/api/packs/installed/:pack_id/hosts"),
+    ("GET", "/api/packs/installed/:pack_id/sign-ins"),
+    ("POST", "/api/packs/installed/:pack_id/sign-ins"),
+    ("DELETE", "/api/packs/installed/:pack_id/sign-ins/:sign_in"),
     ("POST", "/api/packs/installed/:pack_id/runs"),
     ("GET", "/api/packs/keys"),
     ("POST", "/api/packs/keys"),
@@ -58,6 +66,7 @@ pub struct PacksState {
     auth: Arc<AuthState>,
     retrieval: Arc<RetrievalApiState>,
     open: Result<Arc<Open>, String>,
+    sign_ins: Arc<SignIns>,
 }
 
 struct Open {
@@ -123,6 +132,7 @@ impl PacksState {
         setup: Setup,
         services: Arc<dyn Services>,
     ) -> Self {
+        let sign_ins = Arc::new(SignIns::open(&setup.root));
         let open = open(setup, services).map(Arc::new);
         if let Err(error) = &open {
             tracing::error!("packs are not available: {error}");
@@ -131,7 +141,13 @@ impl PacksState {
             auth,
             retrieval,
             open,
+            sign_ins,
         }
+    }
+
+    /// The same packs with the sign-ins that their services use.
+    pub fn with_sign_ins(self, sign_ins: Arc<SignIns>) -> Self {
+        Self { sign_ins, ..self }
     }
 
     fn open(&self) -> PackResult<&Arc<Open>> {
@@ -154,6 +170,14 @@ pub fn router(state: PacksState) -> Router {
         .route("/api/packs/installed/{pack_id}/disable", post(disable))
         .route("/api/packs/installed/{pack_id}/rollback", post(rollback))
         .route("/api/packs/installed/{pack_id}/hosts", post(hosts))
+        .route(
+            "/api/packs/installed/{pack_id}/sign-ins",
+            get(list_sign_ins).post(put_sign_in),
+        )
+        .route(
+            "/api/packs/installed/{pack_id}/sign-ins/{sign_in}",
+            delete(remove_sign_in),
+        )
         .route("/api/packs/installed/{pack_id}/runs", post(start))
         .route("/api/packs/keys", get(keys).post(trust_key))
         .route("/api/packs/keys/{public_key}", delete(revoke_key))
@@ -361,7 +385,15 @@ async fn remove(
     Parameter(id): Parameter<String>,
     Query(removal): Query<Removal>,
 ) -> Api<StatusCode> {
-    blocking(&state, move |open| open.packs.remove(&id, removal.records)).await?;
+    let sign_ins = Arc::clone(&state.sign_ins);
+    blocking(&state, move |open| {
+        open.packs.remove(&id, removal.records)?;
+        if removal.records {
+            sign_ins.forget(&id)?;
+        }
+        Ok(())
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -399,6 +431,44 @@ async fn rollback(
 ) -> Api<Json<Value>> {
     blocking(&state, move |open| open.packs.rollback(&id)).await?;
     Ok(done())
+}
+
+async fn list_sign_ins(
+    State(state): State<PacksState>,
+    Person(caller): Person,
+    Parameter(id): Parameter<String>,
+) -> Api<Json<Value>> {
+    let sign_ins = Arc::clone(&state.sign_ins);
+    let place = sign_ins.place();
+    let mine = blocking(&state, move |_| sign_ins.list(&caller, &id)).await?;
+    Ok(Json(json!({"sign_ins": mine, "kept_in": place})))
+}
+
+async fn put_sign_in(
+    State(state): State<PacksState>,
+    Person(caller): Person,
+    Parameter(id): Parameter<String>,
+    Json(new): Json<NewSignIn>,
+) -> Api<Json<Value>> {
+    let sign_ins = Arc::clone(&state.sign_ins);
+    blocking(&state, move |open| {
+        if !open.packs.is_installed(&id) {
+            return Err(PackError::new(ErrorCode::NotFound, "no such pack"));
+        }
+        sign_ins.put(&caller, &id, new)
+    })
+    .await?;
+    Ok(done())
+}
+
+async fn remove_sign_in(
+    State(state): State<PacksState>,
+    Person(caller): Person,
+    Parameter((id, name)): Parameter<(String, String)>,
+) -> Api<StatusCode> {
+    let sign_ins = Arc::clone(&state.sign_ins);
+    blocking(&state, move |_| sign_ins.remove(&caller, &id, &name)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -447,11 +517,51 @@ async fn revoke_key(
     Ok(Json(json!({"stopped": stopped})))
 }
 
+/// A file that was sent before, or a result of an earlier run of the same person.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WantedFile {
-    slot: String,
-    file: String,
+#[serde(untagged, deny_unknown_fields)]
+enum WantedFile {
+    Sent {
+        slot: String,
+        file: String,
+    },
+    Made {
+        slot: String,
+        run: String,
+        index: usize,
+    },
+}
+
+fn wanted_file(open: &Open, caller: &Caller, wanted: WantedFile) -> PackResult<InputFile> {
+    let external = |label: TrustLabel| TrustLabel {
+        integrity: Integrity::ExternalContent,
+        ..label
+    };
+    match wanted {
+        WantedFile::Sent { slot, file } => {
+            let upload = found(open, caller, &file)?;
+            Ok(InputFile {
+                slot,
+                name: upload.name,
+                media_type: upload.media_type,
+                path: upload.path,
+                label: external(TrustLabel::user_direct()),
+            })
+        }
+        WantedFile::Made { slot, run, index } => {
+            let made = open.packs.runs.find(caller, &run);
+            let (file, label) = made
+                .and_then(|run| run.file(index).zip(run.label()))
+                .ok_or_else(|| PackError::new(ErrorCode::NotFound, "no such result"))?;
+            Ok(InputFile {
+                slot,
+                name: file.name,
+                media_type: file.media_type,
+                path: file.path,
+                label: external(label),
+            })
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -482,19 +592,7 @@ async fn start(
         let files = wanted
             .files
             .into_iter()
-            .map(|file| {
-                let upload = found(open, &caller, &file.file)?;
-                Ok(InputFile {
-                    slot: file.slot,
-                    name: upload.name,
-                    media_type: upload.media_type,
-                    path: upload.path,
-                    label: TrustLabel {
-                        integrity: Integrity::ExternalContent,
-                        ..TrustLabel::user_direct()
-                    },
-                })
-            })
+            .map(|file| wanted_file(open, &caller, file))
             .collect::<PackResult<_>>()?;
         let order = Order {
             pack,
@@ -535,6 +633,7 @@ async fn runs(State(state): State<PacksState>, Person(caller): Person) -> Api<Js
                 "action": run.action,
                 "started_at_ms": run.started_at_ms,
                 "running": run.is_running(),
+                "files": run.files(),
             })
         })
         .collect();

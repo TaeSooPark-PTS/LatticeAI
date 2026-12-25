@@ -535,6 +535,7 @@ mod tests {
             nodes: vec![node("a", &now_stamp(1.0)), node("b", &now_stamp(2.0))],
             edges: vec![edge("e1", "a", "b", "RELATED_TO")],
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,
@@ -627,6 +628,7 @@ mod tests {
                 edge("e2", "n0", "n1", "CONTRADICTS"),
             ],
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,
@@ -671,6 +673,7 @@ mod tests {
             nodes: vec![node("a", &now_stamp(1.0))],
             edges: Vec::new(),
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,
@@ -737,6 +740,7 @@ mod tests {
             nodes: vec![node("a", &now_stamp(1.0)), node("b", &now_stamp(2.0))],
             edges: Vec::new(),
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,

@@ -11,12 +11,13 @@ use lattice_backends::runtime::{Generation, ModelRuntime};
 use lattice_base::store::{CoreError, Store};
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::proxy::Carried;
+use lattice_packs::runs::Finished;
 use lattice_packs::services::{Artifact, Caller, Services};
 use lattice_platform::review_queue::{create_review_item, GovernanceState};
 use lattice_plugin_api::types::{
-    Bytes, Completion, CompletionRequest, Confidentiality, EffectRequest, ErrorCode, GraphEdge,
-    GraphNode, HttpRequest, HttpResponse, Integrity, PackError, PackResult, Proposal, Subgraph,
-    TrustLabel,
+    Bytes, Completion, CompletionRequest, Confidentiality, ErrorCode, GraphEdge, GraphNode,
+    HttpRequest, HttpResponse, InferenceRequest, Integrity, PackError, PackResult, StreamId,
+    StreamRequest, Subgraph, Tensor, TrustLabel,
 };
 use lattice_retrieval::search_api::RetrievalApiState;
 use lattice_search::graph_reads::{traverse, TraverseOptions};
@@ -24,6 +25,10 @@ use lattice_search::service::{keyword_search, Scope};
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use tokio::runtime::Handle;
+
+use super::effects;
+use super::sign_ins::{Entry, SignIns};
+use super::streams::Streams;
 
 /// Where a request from a pack comes to an end.
 const HTTP_LIMIT: Duration = Duration::from_secs(60);
@@ -51,6 +56,8 @@ pub struct AppServices {
     pub governance: GovernanceState,
     /// Folder where the graph keeps original files.
     pub blobs: PathBuf,
+    pub sign_ins: Arc<SignIns>,
+    pub streams: Streams,
 }
 
 fn internal(error: impl std::fmt::Display) -> PackError {
@@ -126,7 +133,11 @@ fn node(value: &Value) -> Option<GraphNode> {
     })
 }
 
-fn visible(conn: &Connection, id: &str, scope: &Scope) -> Result<Option<Value>, CoreError> {
+pub(super) fn visible(
+    conn: &Connection,
+    id: &str,
+    scope: &Scope,
+) -> Result<Option<Value>, CoreError> {
     let seen = lattice_graph_store::read::filter_scoped_nodes(
         conn,
         vec![id.to_owned()],
@@ -309,7 +320,7 @@ impl Services for AppServices {
 
     fn http(
         &self,
-        _caller: &Caller,
+        caller: &Caller,
         pack: &str,
         request: &HttpRequest,
         private: bool,
@@ -334,7 +345,16 @@ impl Services for AppServices {
             sending = sending.header(name.as_str(), value.as_str());
         }
         if let Some(name) = &request.credential {
-            sending = sending.credential(name);
+            sending = match self.sign_ins.find(caller, pack, name, &request.url)? {
+                Entry::Key {
+                    header,
+                    prefix,
+                    value,
+                } => sending.secret(header, prefix, value),
+                Entry::Password { .. } => {
+                    return Err(PackError::invalid("this service needs a key"));
+                }
+            };
         }
         if let Some(body) = &request.body {
             sending = sending.body(body.0.clone());
@@ -381,6 +401,36 @@ impl Services for AppServices {
         })
     }
 
+    /// Models of packs are not offered for download yet, so none is ever installed.
+    fn infer(&self, _caller: &Caller, request: &InferenceRequest) -> PackResult<Vec<Tensor>> {
+        Err(unavailable(format!(
+            "the model `{}` is not installed",
+            request.model
+        )))
+    }
+
+    fn stream_open(
+        &self,
+        caller: &Caller,
+        pack: &str,
+        request: &StreamRequest,
+    ) -> PackResult<StreamId> {
+        self.streams
+            .open(self.runtime()?, &self.sign_ins, caller, pack, request)
+    }
+
+    fn stream_read(&self, stream: StreamId, length: u32, wait_ms: u32) -> PackResult<Vec<u8>> {
+        self.streams.read(self.runtime()?, stream, length, wait_ms)
+    }
+
+    fn stream_write(&self, stream: StreamId, bytes: &[u8]) -> PackResult<()> {
+        self.streams.write(self.runtime()?, stream, bytes)
+    }
+
+    fn stream_close(&self, stream: StreamId) -> PackResult<()> {
+        self.streams.close(self.runtime()?, stream)
+    }
+
     fn complete(&self, _caller: &Caller, request: &CompletionRequest) -> PackResult<Completion> {
         if !self.models.llm_ready() {
             return Err(unavailable("load a local model first"));
@@ -418,40 +468,20 @@ impl Services for AppServices {
         })
     }
 
-    fn propose(
-        &self,
-        caller: &Caller,
-        pack: &str,
-        proposals: &[Proposal],
-        effects: &[EffectRequest],
-    ) -> PackResult<()> {
-        let add = |kind: &str, summary: &str, payload: Value| {
+    fn propose(&self, caller: &Caller, pack: &str, result: &Finished) -> PackResult<()> {
+        for item in effects::items(result, &self.governance.agent_root)? {
             create_review_item(
                 &self.governance,
-                summary,
-                summary,
-                &format!("pack:{pack}"),
-                kind,
-                payload,
-                json!({"pack": pack}),
+                &item.title,
+                &item.summary,
+                item.source,
+                item.kind,
+                item.payload,
+                json!({"pack": pack, "reason": item.summary}),
                 Some(&caller.user)
                     .filter(|user| !user.is_empty())
                     .map(String::as_str),
                 Some(&caller.workspace),
-            );
-        };
-        for proposal in proposals {
-            add(
-                "pack_proposal",
-                &proposal.summary,
-                serde_json::to_value(proposal)?,
-            );
-        }
-        for effect in effects {
-            add(
-                "pack_effect",
-                &effect.summary,
-                serde_json::to_value(effect)?,
             );
         }
         Ok(())

@@ -1,0 +1,47 @@
+{
+  "action": "check",
+  "input": {
+    "variables": [
+      {
+        "name": "인건비",
+        "kind": "decimal",
+        "least": "600"
+      },
+      {
+        "name": "장비",
+        "kind": "decimal",
+        "least": "0"
+      }
+    ],
+    "rules": [
+      {
+        "name": "총액",
+        "rule": "인건비 + 장비 <= 800.5"
+      },
+      {
+        "name": "장비 최소",
+        "rule": "장비 >= 200.5"
+      },
+      {
+        "name": "참고",
+        "rule": "인건비 >= 0"
+      }
+    ],
+    "claim": "인건비 > 600"
+  },
+  "expect": {
+    "output": {
+      "example": [
+        {
+          "name": "인건비",
+          "value": 600
+        },
+        {
+          "name": "장비",
+          "value": "200.5"
+        }
+      ],
+      "result": "refuted"
+    }
+  }
+}

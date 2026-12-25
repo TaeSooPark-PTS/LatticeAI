@@ -73,7 +73,7 @@ impl Pack for SheetCoauthor {
             if let Some(expr) = condition {
                 patch["condition"] = json!(expr);
             }
-            return proposal(request, revision, json!({"result":patch}));
+            return proposal(request, revision, json!({"result":patch}), None);
         }
         if request.action == "batch" {
             #[derive(Deserialize)]
@@ -106,6 +106,7 @@ impl Pack for SheetCoauthor {
                 request,
                 revision,
                 json!({"result":result,"warnings":warnings}),
+                None,
             );
         }
 
@@ -123,6 +124,7 @@ impl Pack for SheetCoauthor {
             request,
             revision,
             json!({"result":{"target":p.target,"value":p.value,"revision":p.revision}}),
+            Some(format!("{:?}", p.change)),
         )
     }
 }
@@ -148,16 +150,25 @@ fn expand(s: &str, cells: &serde_json::Value) -> String {
     }
     s.to_owned()
 }
-fn proposal(request: &Request, revision: u64, data: serde_json::Value) -> PackResult<Outcome> {
+fn proposal(
+    request: &Request,
+    revision: u64,
+    data: serde_json::Value,
+    change: Option<String>,
+) -> PackResult<Outcome> {
     let mut out = Outcome::json(data);
     if let Some(id) = request.input["document"].as_str() {
+        let mut patch = out.output["result"].clone();
+        if let Some(change) = change {
+            patch["change"] = json!(change);
+        }
         out.proposals.push(lattice_pack_sdk::Proposal {
             target: lattice_pack_sdk::ProposalTarget::Document {
                 document_id: id.into(),
                 base_revision: revision.to_string(),
             },
             format: "cell-patch".into(),
-            patch: out.output["result"].clone(),
+            patch,
             summary: "시트 변경 / Sheet changes".into(),
             evidence: vec![],
         })

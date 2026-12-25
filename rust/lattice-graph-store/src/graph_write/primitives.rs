@@ -196,6 +196,9 @@ impl GraphWriter {
              VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(from_node, to_node, type) DO UPDATE SET \
                weight=max(edges.weight, excluded.weight), \
+               metadata_json=excluded.metadata_json \
+             ON CONFLICT(id) DO UPDATE SET \
+               weight=max(edges.weight, excluded.weight), \
                metadata_json=excluded.metadata_json",
         )?
         .execute(rusqlite::params![

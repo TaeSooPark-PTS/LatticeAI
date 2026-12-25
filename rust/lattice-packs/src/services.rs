@@ -1,11 +1,12 @@
 //! What the application gives to packs.
 
 use lattice_plugin_api::types::{
-    Completion, CompletionRequest, EffectRequest, GraphNode, HttpRequest, HttpResponse,
-    InferenceRequest, PackError, PackResult, Proposal, StreamId, StreamRequest, Subgraph, Tensor,
-    TrustLabel,
+    Completion, CompletionRequest, GraphNode, HttpRequest, HttpResponse, InferenceRequest,
+    PackError, PackResult, StreamId, StreamRequest, Subgraph, Tensor, TrustLabel,
 };
 use serde::Serialize;
+
+use crate::runs::Finished;
 
 /// For whom a pack runs. It sees what this person may see in this workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize)]
@@ -104,13 +105,7 @@ pub trait Services: Send + Sync {
     }
 
     /// Takes changes and effects that a finished run suggests, for the owner to review.
-    fn propose(
-        &self,
-        _caller: &Caller,
-        _pack: &str,
-        _proposals: &[Proposal],
-        _effects: &[EffectRequest],
-    ) -> PackResult<()> {
+    fn propose(&self, _caller: &Caller, _pack: &str, _result: &Finished) -> PackResult<()> {
         missing("the review queue")
     }
 

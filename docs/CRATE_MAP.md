@@ -204,11 +204,11 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Verify with**: `cargo test -p lattice-egress -p lattice-backends -p lattice-chat` and `cargo xtask harness-boundary`.
 
 #### `lattice-knowledge`
-- **Role**: What the graph means, without storage: concept and relation extraction, owner-only versioned task specs with exact-decimal checks, what-if scenarios, archive limits and package swaps. Reads and writes go through `lattice-graph-store`.
+- **Role**: What the graph means, without storage: concept and relation extraction, owner-only versioned task specs with exact-decimal checks, decisions and their comparison with real results, what-if scenarios, archive limits and package swaps. Reads and writes go through `lattice-graph-store`.
 - **Direct deps**: `lattice-base`, `lattice-store-api`, `lattice-text` (dev-dep: `lattice-egress`).
 - **Direct dependents (9)**: `lattice-backends`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-platform`, `lattice-platform-agent`, `lattice-retrieval`, `lattice-search`.
 - **Transitive blast radius (11 crates)**: the direct dependents plus `lattice-bench`, `lattice-rag`.
-- **Impacted surfaces**: Extraction during ingestion, `/api/brain/task-specs/*`, `/api/brain/whatif/*`, and archive import limits.
+- **Impacted surfaces**: Extraction during ingestion, `/api/brain/task-specs/*`, `/api/brain/decisions/*`, `/api/brain/calibration`, `/api/brain/whatif/*`, and archive import limits.
 - **Verify with**: `cargo test -p lattice-knowledge -p lattice-platform -p lattice-retrieval -p lattice-host` (always check portability archive restore tests).
 
 #### `lattice-graph-store`

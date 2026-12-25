@@ -1,0 +1,394 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "audio-diarization",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Who speaks when",
+    "ko": "화자 구분"
+  },
+  "description": {
+    "en": "Tells the voices of a recording apart and writes down who speaks when. Voices are remembered only with the consent of the person and your confirmation, encrypted in this workspace.",
+    "ko": "녹음 속 목소리를 구분해 누가 언제 말했는지 기록합니다. 목소리 특징은 당사자의 동의와 확인이 있을 때만 이 작업 공간에 암호화해 저장합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 2048,
+    "timeout_ms": 3600000,
+    "output_mib": 64
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 16,
+      "encrypted": true
+    },
+    "native": {
+      "inference": [
+        "speaker-embedding"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "diarize",
+      "title": {
+        "en": "Tell voices apart",
+        "ko": "목소리 구분"
+      },
+      "description": {
+        "en": "Finds the turns of every voice in a recording. Voices are named A, B, C; people who agreed to be remembered can be recognized.",
+        "ko": "녹음에서 목소리마다 말한 구간을 찾습니다. A, B, C로 표시하며, 저장에 동의한 사람은 이름으로 알아볼 수 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "speakers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Number of voices, if it is known. / 알고 있는 경우 화자 수"
+          },
+          "likeness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.45,
+            "description": "How alike pieces of one voice have to be. / 같은 목소리로 볼 유사도"
+          },
+          "recognize": {
+            "type": "boolean",
+            "default": false,
+            "description": "Compare with remembered voices. / 저장된 목소리와 비교"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "speakers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "speech_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "turns": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "label",
+                "speech_ms",
+                "turns"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "speaker": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "speaker"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "duration_ms",
+          "speakers",
+          "turns"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "recording",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "remember",
+      "title": {
+        "en": "Remember a voice",
+        "ko": "목소리 저장"
+      },
+      "description": {
+        "en": "Keeps the voiceprint of one person from a part of a recording, after the person agreed and you confirmed it.",
+        "ko": "당사자가 동의하고 확인을 받은 뒤 녹음 일부에서 한 사람의 목소리 특징을 저장합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of the person. / 사람 이름"
+          },
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Start of a part where only this person speaks. / 이 사람만 말하는 구간의 시작"
+          },
+          "end_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "End of that part. / 구간의 끝"
+          },
+          "consented": {
+            "type": "boolean",
+            "description": "The person agreed to it. / 당사자가 동의했는지"
+          }
+        },
+        "required": [
+          "name",
+          "start_ms",
+          "end_ms",
+          "consented"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "recording",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ],
+      "effects": [
+        "voiceprint.store"
+      ]
+    },
+    {
+      "name": "voices",
+      "title": {
+        "en": "Remembered voices",
+        "ko": "저장된 목소리"
+      },
+      "description": {
+        "en": "Shows whose voices are remembered, without the voiceprints.",
+        "ko": "누구의 목소리가 저장되어 있는지 보여 줍니다. 특징 값은 보여 주지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "voices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "at_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "voices"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Forget a voice",
+        "ko": "목소리 삭제"
+      },
+      "description": {
+        "en": "Deletes a remembered voiceprint.",
+        "ko": "저장된 목소리 특징을 지웁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of the person. / 사람 이름"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "forgotten": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "score",
+      "title": {
+        "en": "Measure the error",
+        "ko": "오류율 측정"
+      },
+      "description": {
+        "en": "Compares found turns with the true ones and gives the diarization error rate.",
+        "ko": "찾은 구간을 정답과 비교해 화자 구분 오류율(DER)을 계산합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "collar_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0,
+            "description": "Time around true borders that does not count. / 정답 경계 주변에서 제외할 시간"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "error_rate": {
+            "type": "number",
+            "minimum": 0
+          },
+          "missed_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "false_alarm_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confused_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "speech_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "error_rate",
+          "missed_ms",
+          "false_alarm_ms",
+          "confused_ms",
+          "speech_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "truth",
+          "media_types": [
+            "text/plain"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "found",
+          "media_types": [
+            "text/plain"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "voiceprint.store",
+      "grade": "a4",
+      "title": {
+        "en": "Remember a voice",
+        "ko": "목소리 특징 저장"
+      }
+    }
+  ]
+}

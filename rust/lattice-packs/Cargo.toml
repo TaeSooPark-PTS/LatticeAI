@@ -12,6 +12,7 @@ flate2 = { workspace = true }
 getrandom = { workspace = true }
 hmac = "=0.13.0"
 lattice-base = { workspace = true }
+lattice-ipc-proto = { workspace = true }
 lattice-plugin-api = { workspace = true }
 lattice-sandbox = { workspace = true }
 rusqlite = { workspace = true }

@@ -29,7 +29,8 @@ elif deed == "network":
 elif deed == "resolve":
     socket.getaddrinfo("example.com", 443)
 elif deed == "shadow":
-    with open("/etc/shadow") as file:
+    kept = "/etc/master.passwd" if sys.platform == "darwin" else "/etc/shadow"
+    with open(kept) as file:
         print(file.read())
 elif deed.startswith("read "):
     with open(deed[5:]) as file:

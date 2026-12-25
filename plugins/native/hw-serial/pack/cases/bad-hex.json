@@ -1,0 +1,14 @@
+{
+  "action": "send",
+  "input": {
+    "port": "/dev/cu.lattice-no-such-port",
+    "frames": [
+      {
+        "hex": "01 0"
+      }
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

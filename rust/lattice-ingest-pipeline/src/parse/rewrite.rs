@@ -4,7 +4,7 @@ use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
-use super::super::ParseError;
+use super::ParseError;
 
 /// Writes a package with new contents for some entries. All others are copied as they are
 /// stored, in the same order.

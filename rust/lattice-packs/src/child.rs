@@ -15,6 +15,8 @@ use lattice_plugin_api::wire::{dispatch, read_frame, write_frame, Call, Hello, M
 use lattice_sandbox::piped::{self, Room};
 use serde_json::Value;
 
+use crate::doors::Doors;
+
 const TICK: Duration = Duration::from_millis(20);
 const START_LIMIT: Duration = Duration::from_secs(20);
 /// Time that a cancelled pack has to answer before it is ended.
@@ -25,7 +27,8 @@ const MOST_WAITING: usize = 64;
 
 /// Folders where the programs that a manifest names may lie. The user's own `PATH` is not used,
 /// since any program there could take a known name.
-const PROGRAM_FOLDERS: [&str; 5] = [
+const PROGRAM_FOLDERS: [&str; 6] = [
+    "/Applications/Blender.app/Contents/MacOS",
     "/usr/bin",
     "/bin",
     "/usr/local/bin",
@@ -77,9 +80,13 @@ fn program_folders(names: &[String]) -> Vec<PathBuf> {
             folders.push(folder.to_path_buf());
         }
         let home = real
-            .parent()
-            .filter(|folder| folder.ends_with("bin"))
-            .and_then(Path::parent)
+            .ancestors()
+            .find(|folder| folder.extension().is_some_and(|kind| kind == "app"))
+            .or_else(|| {
+                real.parent()
+                    .filter(|folder| folder.ends_with("bin"))
+                    .and_then(Path::parent)
+            })
             .or_else(|| real.parent());
         if let Some(home) = home.filter(|home| home.components().count() > 2) {
             folders.push(home.to_path_buf());
@@ -96,6 +103,7 @@ impl Worker {
         manifest: &Manifest,
         program: &Path,
         bundle: &Path,
+        doors: &Doors,
         folder: PathBuf,
     ) -> PackResult<Self> {
         let (inputs, work) = (folder.join("in"), folder.join("work"));
@@ -128,6 +136,8 @@ impl Worker {
             loopback: native.loopback,
             children: !native.child_processes.is_empty(),
             gpu: native.gpu,
+            sockets: doors.sockets.clone(),
+            devices: doors.devices.clone(),
             // WHY: threads and mapped files take addresses without memory, so the space is larger than the limit.
             address_space: Some(memory.saturating_mul(4).max(4096 * MIB)),
             file_size: u64::from(manifest.limits.output_mib.max(1)) * MIB * 4,

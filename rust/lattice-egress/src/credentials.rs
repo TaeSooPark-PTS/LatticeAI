@@ -17,18 +17,24 @@ use serde::{Deserialize, Serialize};
 use crate::fault::{Fault, FaultKind};
 use crate::http_client::HttpPurpose;
 use crate::policy::{self, Hosts, Reach, Rule};
+use crate::stream::SignIn;
 
 /// Shorter values are too common to be told from ordinary words.
 pub(crate) const SHORTEST_SECRET: usize = 8;
 
-/// A header value that belongs to one origin.
+/// A header value, or a name and a password, that belongs to one origin.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credential {
     name: String,
     origin: String,
-    header: String,
-    prefix: String,
+    form: Form,
     secret: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum Form {
+    Header { header: String, prefix: String },
+    SignIn { user: String },
 }
 
 /// Why a credential cannot be kept.
@@ -71,6 +77,38 @@ impl Credential {
         prefix: &str,
         secret: &str,
     ) -> Result<Self, CredentialError> {
+        let form = Form::Header {
+            header: header.to_ascii_lowercase(),
+            prefix: prefix.to_owned(),
+        };
+        let credential = Self::of(name, url, form, secret)?;
+        credential.entry().ok_or(CredentialError::Header)?;
+        Ok(credential)
+    }
+
+    /// A name and a password for a stream that is not HTTP.
+    pub fn sign_in(
+        name: &str,
+        url: &str,
+        user: &str,
+        password: &str,
+    ) -> Result<Self, CredentialError> {
+        if user.trim().is_empty() {
+            return Err(CredentialError::Empty);
+        }
+        if [user, password]
+            .iter()
+            .any(|text| text.contains(char::is_control))
+        {
+            return Err(CredentialError::Header);
+        }
+        let form = Form::SignIn {
+            user: user.to_owned(),
+        };
+        Self::of(name, url, form, password)
+    }
+
+    fn of(name: &str, url: &str, form: Form, secret: &str) -> Result<Self, CredentialError> {
         let url = Url::parse(url).map_err(|_| CredentialError::Origin)?;
         let guarded = url.scheme() == "https" || Reach::of_url(&url) != Reach::Internet;
         if url.host_str().is_none() || !guarded {
@@ -82,15 +120,12 @@ impl Credential {
         if secret.len() < SHORTEST_SECRET {
             return Err(CredentialError::Short);
         }
-        let credential = Self {
+        Ok(Self {
             name: name.to_owned(),
             origin: policy::origin(&url),
-            header: header.to_ascii_lowercase(),
-            prefix: prefix.to_owned(),
+            form,
             secret: secret.to_owned(),
-        };
-        credential.entry().ok_or(CredentialError::Header)?;
-        Ok(credential)
+        })
     }
 
     pub fn name(&self) -> &str {
@@ -98,8 +133,11 @@ impl Credential {
     }
 
     fn entry(&self) -> Option<(HeaderName, HeaderValue)> {
-        let name = self.header.parse().ok()?;
-        let mut value = HeaderValue::from_str(&format!("{}{}", self.prefix, self.secret)).ok()?;
+        let Form::Header { header, prefix } = &self.form else {
+            return None;
+        };
+        let name = header.parse().ok()?;
+        let mut value = HeaderValue::from_str(&format!("{prefix}{}", self.secret)).ok()?;
         value.set_sensitive(true);
         Some((name, value))
     }
@@ -111,7 +149,7 @@ impl fmt::Debug for Credential {
             .debug_struct("Credential")
             .field("name", &self.name)
             .field("origin", &self.origin)
-            .field("header", &self.header)
+            .field("form", &self.form)
             .finish_non_exhaustive()
     }
 }
@@ -189,6 +227,28 @@ impl Vault {
         }
         headers.insert(header, value);
         Ok(())
+    }
+
+    /// The named sign-in for a stream to this address.
+    pub(crate) fn sign_in(&self, name: &str, url: &Url) -> Result<SignIn, Fault> {
+        lock(&self.kept)
+            .1
+            .get(name)
+            .map(|entry| &entry.credential)
+            .filter(|credential| credential.origin == policy::origin(url))
+            .and_then(|credential| match &credential.form {
+                Form::SignIn { user } => Some(SignIn {
+                    user: user.clone(),
+                    password: credential.secret.clone(),
+                }),
+                Form::Header { .. } => None,
+            })
+            .ok_or_else(|| {
+                Fault::new(
+                    FaultKind::Credential,
+                    "there is no such sign-in for this address",
+                )
+            })
     }
 
     /// Whether the text holds the secret of any credential.

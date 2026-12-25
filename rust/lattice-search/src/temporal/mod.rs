@@ -5,6 +5,7 @@ pub mod intent;
 pub mod params;
 pub mod plan;
 mod prefilter;
+pub mod reason;
 pub mod run;
 pub mod signals;
 mod stages;

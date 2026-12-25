@@ -23,6 +23,10 @@ pub struct Room {
     pub children: bool,
     /// May use the graphics processor.
     pub gpu: bool,
+    /// Local sockets of other programs that it may join.
+    pub sockets: Vec<PathBuf>,
+    /// Devices that it may open, each by its full path.
+    pub devices: Vec<PathBuf>,
     /// Most address space in bytes, where the system can limit it.
     pub address_space: Option<u64>,
     /// Largest file it may write.
@@ -115,9 +119,52 @@ const GPU_RULES: &str = concat!(
     "(allow mach-lookup (global-name \"com.apple.MTLCompilerService\")",
     " (xpc-service-name \"com.apple.MTLCompilerService\")",
     " (global-name \"com.apple.gpumemd.source\")",
-    " (global-name \"com.apple.cvmsServ\"))\n",
+    " (global-name \"com.apple.cvmsServ\")",
+    " (global-name \"com.apple.coremedia.videodecoder\")",
+    " (global-name \"com.apple.coremedia.videoencoder\"))\n",
     "(allow user-preference-read (preference-domain \"com.apple.Metal\"))\n"
 );
+
+/// Paths outside of the folders: sockets to join and devices to open.
+#[cfg(target_os = "macos")]
+fn door_rules(room: &Room) -> HarnessResult<String> {
+    let mut rules = String::new();
+    for socket in &room.sockets {
+        // WHY: `/tmp` is a link, and the rules compare the path behind it.
+        let folder = socket
+            .parent()
+            .and_then(|folder| folder.canonicalize().ok());
+        let (Some(folder), Some(name)) = (folder, socket.file_name()) else {
+            continue;
+        };
+        let real = door(&folder.join(name))?;
+        let (given, folder) = (door(socket)?, door(&folder)?);
+        let around = socket.parent().map(door).transpose()?.unwrap_or_default();
+        rules.push_str(&format!(
+            "(allow file-read-metadata (literal {real}) (literal {given}) (literal {folder}) (literal {around}))\n(allow network-outbound (literal {real}))\n"
+        ));
+    }
+    for device in &room.devices {
+        let device = door(device)?;
+        rules.push_str(&format!(
+            "(allow file-read* file-write-data file-ioctl (literal {device}))\n"
+        ));
+    }
+    Ok(rules)
+}
+
+#[cfg(target_os = "macos")]
+fn door(path: &Path) -> HarnessResult<String> {
+    let text = path.to_string_lossy();
+    if path.is_absolute() && !text.contains(['"', '\\', '\n']) {
+        Ok(format!("\"{text}\""))
+    } else {
+        Err(HarnessError::denied(
+            format!("open {text}"),
+            "the path cannot be named in a rule",
+        ))
+    }
+}
 
 #[cfg(target_os = "macos")]
 fn platform(room: &Room, program: &Path, cwd: &Path) -> HarnessResult<Command> {
@@ -125,6 +172,7 @@ fn platform(room: &Room, program: &Path, cwd: &Path) -> HarnessResult<Command> {
     if room.gpu {
         rules.push_str(GPU_RULES);
     }
+    rules.push_str(&door_rules(room)?);
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
         .arg("-p")
@@ -163,11 +211,24 @@ fn platform(room: &Room, program: &Path, cwd: &Path) -> HarnessResult<Command> {
     };
     let mut spec =
         crate::linux_bwrap::build_bwrap_spec(&request, program, cwd, Some(memfd.as_raw_fd()))?;
-    if room.gpu && Path::new("/dev/dri").exists() {
-        let end = spec.args.iter().position(|part| part == "--").unwrap_or(0);
-        let device = ["--dev-bind", "/dev/dri", "/dev/dri"].map(str::to_owned);
-        spec.args.splice(end..end, device);
+    let mut doors = Vec::new();
+    let mut door = |kind: &str, path: &Path| {
+        if path.exists() {
+            let path = path.to_string_lossy().into_owned();
+            doors.extend([kind.to_owned(), path.clone(), path]);
+        }
+    };
+    if room.gpu {
+        door("--dev-bind", Path::new("/dev/dri"));
     }
+    for device in &room.devices {
+        door("--dev-bind", device);
+    }
+    for folder in room.sockets.iter().filter_map(|socket| socket.parent()) {
+        door("--ro-bind", folder);
+    }
+    let end = spec.args.iter().position(|part| part == "--").unwrap_or(0);
+    spec.args.splice(end..end, doors);
     let mut command = Command::new(bwrap);
     command.args(&spec.args).env_clear();
     in_own_session(&mut command, room);

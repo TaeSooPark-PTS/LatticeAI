@@ -9,6 +9,7 @@
 
 pub mod approvals;
 mod child;
+mod doors;
 pub mod native;
 pub mod packs;
 pub mod records;

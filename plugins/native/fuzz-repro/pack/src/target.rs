@@ -136,6 +136,11 @@ fn runs_here(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x7fELF\x02") && machine == Some(own)
 }
 
+/// Whether the bytes are the debug file that macOS keeps next to a program.
+fn is_debug_file(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]) && bytes.get(12..16) == Some(&[10, 0, 0, 0])
+}
+
 fn holds(bytes: &[u8], wanted: &[u8]) -> bool {
     bytes.windows(wanted.len()).any(|part| part == wanted)
 }
@@ -227,7 +232,14 @@ impl Target {
                     PackError::invalid(format!("two files are named `{name}`")).at("/support")
                 );
             }
-            write(&home.join(name), &read_all(host, blob, LARGEST_SUPPORT)?)?;
+            let bytes = read_all(host, blob, LARGEST_SUPPORT)?;
+            if native && is_debug_file(&bytes) {
+                let place = home.join("target.dSYM/Contents/Resources/DWARF");
+                std::fs::create_dir_all(&place).map_err(|error| io(&error))?;
+                write(&place.join(&own), &bytes)?;
+            } else {
+                write(&home.join(name), &bytes)?;
+            }
         }
         let input_name = request
             .blob("input")
@@ -436,6 +448,20 @@ mod tests {
         assert!(language("a.sh", b"#!/bin/sh\n").is_err());
         assert!(language("report.docx", b"PK\x03\x04").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn a_debug_file_is_told_from_a_program() {
+        let head = |kind: u8| {
+            let mut bytes = vec![
+                0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1, 0, 0, 0, 0, kind, 0, 0, 0,
+            ];
+            bytes.resize(64, 0);
+            bytes
+        };
+        assert!(is_debug_file(&head(10)));
+        assert!(!is_debug_file(&head(2)));
+        assert!(!is_debug_file(&[0xcf, 0xfa, 0xed, 0xfe]));
     }
 
     #[test]

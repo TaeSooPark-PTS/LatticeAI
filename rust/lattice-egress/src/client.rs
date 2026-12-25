@@ -12,8 +12,9 @@ use crate::http_client::{HttpPurpose, Shape};
 use crate::permit::EgressPermit;
 use crate::policy::{self, EgressDenied, Outgoing, Reach};
 use crate::proxy::{
-    self, carried_here, Carried, EgressSocket, EgressTunnel, OutboundProxy, Passage,
+    self, carried_here, Carried, EgressSocket, EgressTunnel, EgressWire, OutboundProxy, Passage,
 };
+use crate::stream::StreamProtocol;
 
 pub const NETWORK_MODE_ENV: &str = "LATTICEAI_NETWORK_MODE";
 
@@ -123,6 +124,37 @@ impl Client {
         }
         let proxy = self.proxy()?;
         Box::pin(proxy.open_tunnel(self.passage(request, *extras))).await
+    }
+
+    /// Opens a stream that is not HTTP and signs in with this name and password.
+    ///
+    /// They go to the vault of the proxy, and the process that owns the connection uses them.
+    pub async fn open_wire(
+        &self,
+        url: Url,
+        protocol: StreamProtocol,
+        sign_in: Option<(&str, &str)>,
+        carried: Carried,
+    ) -> Result<EgressWire, Error> {
+        let mut client = self.clone();
+        Arc::make_mut(&mut client.rules).shape.speaks = Some(protocol);
+        let request = reqwest::Request::new(Method::CONNECT, url);
+        let mut extras = Box::new(Extras {
+            carried,
+            ..Extras::default()
+        });
+        if let Err(denied) = client.judge(&request) {
+            return Err(client.turned_away(request, extras, denied).await);
+        }
+        let proxy = client.proxy()?;
+        if let Some((user, password)) = sign_in {
+            let origin = policy::origin(request.url());
+            let name = lattice_base::runtime::sha256_hex(&[&origin, user, password]);
+            let credential = Credential::sign_in(&name, request.url().as_str(), user, password)
+                .map_err(|error| Fault::new(FaultKind::Credential, error.to_string()))?;
+            extras.credential = Some(proxy.vault().keep(credential));
+        }
+        Box::pin(proxy.open_wire(client.passage(request, *extras), protocol)).await
     }
 
     fn proxy(&self) -> Result<Arc<OutboundProxy>, Error> {

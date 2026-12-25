@@ -12,6 +12,7 @@ Rust 의존성은 대부분 MIT, Apache-2.0, BSD, ISC, Zlib 같은 허용적 라
 | `cssparser`, `cssparser-macros`, `selectors`, `dtoa-short` | `src-tauri/Cargo.lock` 참고 | MPL-2.0 | Tauri를 통한 데스크톱 셸 |
 | `option-ext` | 0.2.0 | MPL-2.0 | `dirs`를 통한 데스크톱 셸 |
 | `webpki-roots`, `webpki-root-certs` | 잠금 파일 참고 | CDLA-Permissive-2.0 | TLS 인증서 루트 |
+| `hanja_hangul` | 0.3 | MIT, 표는 Unicode License와 공공누리 제1유형. 출처: 국립국어원 「현대 국어 사용 빈도 조사」(2002) | 검색에서 한자의 한글 독음 |
 
 MPL-2.0은 파일 단위로 적용됩니다. 이 크레이트들은 crates.io의 원본을 고치지 않고 쓰므로 잠긴 버전의
 소스를 그곳에서 받을 수 있습니다. 해당 파일을 고치면 고친 파일을 MPL-2.0으로 공개해야 합니다.

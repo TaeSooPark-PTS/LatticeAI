@@ -29,7 +29,7 @@ export type Capabilities = {
   http?: { methods: string[]; hosts?: string[]; user_hosts?: boolean };
   store?: { max_mib: number; encrypted?: boolean };
   model?: boolean;
-  native?: { devices?: string[]; loopback?: boolean; streams?: string[]; child_processes?: string[]; gpu?: boolean; inference?: string[] };
+  native?: { devices?: string[]; apps?: string[]; loopback?: boolean; streams?: string[]; child_processes?: string[]; gpu?: boolean; inference?: string[] };
 };
 export type PackManifest = {
   id: string;
@@ -56,6 +56,7 @@ export type Pack = {
   approvals: Record<string, string>;
   problem: string | null;
 };
+export type SignIn = { name: string; kind: "password" | "key"; user?: string; header?: string; addresses: string[] };
 export type PackError = { code: string; message: string; field?: string };
 export type PackFile = { name: string; media_type: string; size: number; sha256: string };
 export type PackResult = { output: unknown; files: PackFile[]; proposals: unknown[]; effects: unknown[] };
@@ -70,10 +71,12 @@ export type PackRun = {
   error?: PackError;
 };
 export type PackQuestion = { id: string; run: string; kind: string; grade: string; summary: string; payload: unknown };
+export type SentFile = { slot: string; file: string } | { slot: string; run: string; index: number };
+export type PastRun = { id: string; pack: string; action: string; started_at_ms: number; running: boolean; files: PackFile[] };
 export type RunOrder = {
   action: string;
   input: unknown;
-  files: Array<{ slot: string; file: string }>;
+  files: Array<SentFile>;
   locale: string;
   utc_offset_minutes: number;
 };
@@ -88,9 +91,13 @@ export const enablePack = (id: string, rights: string) => post(installedPath(id,
 export const disablePack = (id: string) => post(installedPath(id, "/disable"), {}, {});
 export const rollbackPack = (id: string) => post(installedPath(id, "/rollback"), {}, {}, SLOW_MS);
 export const setPackHosts = (id: string, hosts: string[]) => post(installedPath(id, "/hosts"), { hosts }, {});
+export const listSignIns = (id: string) => get(installedPath(id, "/sign-ins"), { sign_ins: [] as SignIn[], kept_in: "file" });
+export const keepSignIn = (id: string, signIn: SignIn & { secret: string }) => post(installedPath(id, "/sign-ins"), signIn, {});
+export const forgetSignIn = (id: string, name: string) => del(installedPath(id, `/sign-ins/${encodeURIComponent(name)}`), {});
 export const removePack = (id: string, records: boolean) => del(installedPath(id, `?records=${records}`), {});
 export const startPack = (id: string, order: RunOrder) => post(installedPath(id, "/runs"), order, { run: "" });
 export const getPackRun = (id: string) => get(runPath(id), { run: {} as PackRun, questions: [] as PackQuestion[] });
+export const listPackRuns = () => get(`${root}/runs`, { runs: [] as PastRun[] });
 export const cancelPackRun = (id: string) => del(runPath(id), {});
 export const answerPackQuestion = (id: string, approve: boolean) =>
   post(`${root}/questions/${encodeURIComponent(id)}`, { approve }, {});
@@ -118,20 +125,25 @@ async function send<T>(path: string, file: File, shape: T): Promise<ApiResult<T>
 export const sendPackFile = (file: File) => send("files", file, { file: "", size: 0 });
 export const previewBundle = (file: File) => send("bundles", file, { bundle: "", pack: null as Pack | null });
 
-export async function savePackFile(run: string, index: number, name: string): Promise<{ ok: boolean; error?: string }> {
+export async function openPackFile(run: string, index: number): Promise<{ url: string } | { error: string }> {
   try {
     const res = await fetch(`${await apiBase()}${runPath(run)}/files/${index}`, { credentials: "include", headers: workspaceHeaders() });
-    if (!res.ok) return { ok: false, error: friendlyError(await res.json().catch(() => null), res.statusText) };
-    const url = URL.createObjectURL(await res.blob());
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = name;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-    return { ok: true };
+    if (!res.ok) return { error: friendlyError(await res.json().catch(() => null), res.statusText) };
+    return { url: URL.createObjectURL(await res.blob()) };
   } catch (error) {
-    return { ok: false, error: friendlyCaughtError(error, "") };
+    return { error: friendlyCaughtError(error, "") };
   }
+}
+
+export async function savePackFile(run: string, index: number, name: string): Promise<{ ok: boolean; error?: string }> {
+  const file = await openPackFile(run, index);
+  if ("error" in file) return { ok: false, error: file.error };
+  const anchor = document.createElement("a");
+  anchor.href = file.url;
+  anchor.download = name;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(file.url);
+  return { ok: true };
 }

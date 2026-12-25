@@ -1,0 +1,37 @@
+{
+  "action": "editor",
+  "input": {
+    "editor": "vscode",
+    "file": "file:///Users/me/일/src/main.rs",
+    "revision": 7,
+    "sha256": "abababababababababababababababababababababababababababababababab",
+    "language": "rust",
+    "trusted": true,
+    "folders": [
+      "file:///Users/me/일"
+    ],
+    "places": [
+      "terminal"
+    ]
+  },
+  "expect": {
+    "output": {
+      "document": {
+        "id": "editor:ec469c4d6e56bfe534cdf3beab6c0833d22405d0987a377435cc5f6a75d8c23a",
+        "revision": 7,
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "language": "rust",
+      "places": [
+        "terminal"
+      ],
+      "remote": false,
+      "runs_when_saved": false,
+      "signs": [],
+      "surface": "hosts_pty",
+      "trusted": true,
+      "unsaved": false,
+      "usable": true
+    }
+  }
+}

@@ -1,0 +1,553 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "hw-serial",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Serial port broker",
+    "ko": "시리얼 포트 중개기"
+  },
+  "description": {
+    "en": "Talks to a serial (UART or USB) device that you name. Every opening of a port needs your confirmation, because it can restart the device. Ports are never searched for, and every sent frame is logged.",
+    "ko": "직접 지정한 시리얼(UART·USB) 장치와 통신합니다. 포트를 여는 것만으로 장치가 다시 시작될 수 있어 열 때마다 확인을 받습니다. 포트를 자동으로 찾지 않으며, 보낸 프레임은 모두 기록합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 128,
+    "timeout_ms": 900000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 128
+    },
+    "native": {
+      "devices": [
+        "serial"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "send",
+      "title": {
+        "en": "Send frames",
+        "ko": "프레임 보내기"
+      },
+      "description": {
+        "en": "Opens the port after your confirmation, sends exactly the frames that you saw, waits for the answers, and closes the port.",
+        "ko": "확인을 받은 뒤 포트를 열고, 화면에 보인 프레임만 그대로 보내고, 답을 기다린 다음 포트를 닫습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Full name of the port, such as /dev/cu.usbserial-10, /dev/ttyUSB0 or COM3. Ports are never searched for. / 포트의 전체 이름. 자동으로 찾지 않습니다."
+          },
+          "baud": {
+            "type": "integer",
+            "default": 9600,
+            "description": "Speed of the line. / 통신 속도",
+            "enum": [
+              300,
+              1200,
+              2400,
+              4800,
+              9600,
+              19200,
+              38400,
+              57600,
+              115200,
+              230400,
+              460800,
+              921600
+            ]
+          },
+          "data_bits": {
+            "type": "integer",
+            "default": 8,
+            "description": "Data bits. / 데이터 비트",
+            "enum": [
+              7,
+              8
+            ]
+          },
+          "parity": {
+            "type": "string",
+            "enum": [
+              "none",
+              "even",
+              "odd"
+            ],
+            "default": "none",
+            "description": "Parity bit. / 패리티"
+          },
+          "stop_bits": {
+            "type": "integer",
+            "default": 1,
+            "description": "Stop bits. / 정지 비트",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "none",
+              "hardware",
+              "software"
+            ],
+            "default": "none",
+            "description": "Flow control. / 흐름 제어"
+          },
+          "dtr": {
+            "type": "string",
+            "enum": [
+              "leave",
+              "on",
+              "off"
+            ],
+            "default": "leave",
+            "description": "DTR line after opening. / 연 뒤의 DTR 선"
+          },
+          "rts": {
+            "type": "string",
+            "enum": [
+              "leave",
+              "on",
+              "off"
+            ],
+            "default": "leave",
+            "description": "RTS line after opening. / 연 뒤의 RTS 선"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hex": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 20000,
+                  "description": "Bytes such as 01 03 0a. / 16진수 바이트"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "description": "Text, sent as UTF-8. / UTF-8로 보낼 글"
+                },
+                "ending": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "cr",
+                    "lf",
+                    "crlf"
+                  ],
+                  "default": "none",
+                  "description": "What ends the text. / 글 끝에 붙일 것"
+                },
+                "reply_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 60000,
+                  "default": 0,
+                  "description": "How long to wait for an answer. / 답을 기다릴 시간(밀리초)"
+                },
+                "reply_ends": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 100,
+                  "description": "The answer is complete when it ends with these bytes. / 답의 끝을 알리는 바이트(16진수)"
+                },
+                "reply_bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096,
+                  "description": "The answer is complete with this many bytes. / 답의 바이트 수"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Frames in the order they are sent. / 보낼 순서대로의 프레임"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30000,
+            "default": 0,
+            "description": "Wait after opening, for devices that restart. / 연 뒤 기다릴 시간(밀리초)"
+          },
+          "gap_ms": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 60000,
+            "default": 50,
+            "description": "Pause between two frames. / 프레임 사이 간격(밀리초)"
+          }
+        },
+        "required": [
+          "port",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "string"
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sent": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "at_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "port": {
+                      "type": "string"
+                    },
+                    "grant": {
+                      "type": "string"
+                    },
+                    "hex": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "sending",
+                        "sent",
+                        "failed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "at_ms",
+                    "port",
+                    "grant",
+                    "hex",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                },
+                "reply": {
+                  "type": "object",
+                  "properties": {
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hex": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "bytes",
+                    "hex"
+                  ],
+                  "additionalProperties": false
+                },
+                "complete": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "sent",
+                "complete"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "port",
+          "exchanges"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "device.open"
+      ]
+    },
+    {
+      "name": "listen",
+      "title": {
+        "en": "Listen",
+        "ko": "듣기"
+      },
+      "description": {
+        "en": "Opens the port after your confirmation and only reads what the device sends.",
+        "ko": "확인을 받은 뒤 포트를 열고 장치가 보내는 것만 읽습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Full name of the port, such as /dev/cu.usbserial-10, /dev/ttyUSB0 or COM3. Ports are never searched for. / 포트의 전체 이름. 자동으로 찾지 않습니다."
+          },
+          "baud": {
+            "type": "integer",
+            "default": 9600,
+            "description": "Speed of the line. / 통신 속도",
+            "enum": [
+              300,
+              1200,
+              2400,
+              4800,
+              9600,
+              19200,
+              38400,
+              57600,
+              115200,
+              230400,
+              460800,
+              921600
+            ]
+          },
+          "data_bits": {
+            "type": "integer",
+            "default": 8,
+            "description": "Data bits. / 데이터 비트",
+            "enum": [
+              7,
+              8
+            ]
+          },
+          "parity": {
+            "type": "string",
+            "enum": [
+              "none",
+              "even",
+              "odd"
+            ],
+            "default": "none",
+            "description": "Parity bit. / 패리티"
+          },
+          "stop_bits": {
+            "type": "integer",
+            "default": 1,
+            "description": "Stop bits. / 정지 비트",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "none",
+              "hardware",
+              "software"
+            ],
+            "default": "none",
+            "description": "Flow control. / 흐름 제어"
+          },
+          "dtr": {
+            "type": "string",
+            "enum": [
+              "leave",
+              "on",
+              "off"
+            ],
+            "default": "leave",
+            "description": "DTR line after opening. / 연 뒤의 DTR 선"
+          },
+          "rts": {
+            "type": "string",
+            "enum": [
+              "leave",
+              "on",
+              "off"
+            ],
+            "default": "leave",
+            "description": "RTS line after opening. / 연 뒤의 RTS 선"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "default": 10,
+            "description": "How long to listen. / 듣는 시간(초)"
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "default": 65536,
+            "description": "Stop after this many bytes. / 최대 바이트 수"
+          }
+        },
+        "required": [
+          "port"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "string"
+          },
+          "heard": {
+            "type": "object",
+            "properties": {
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hex": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "bytes",
+              "hex"
+            ],
+            "additionalProperties": false
+          },
+          "full": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "port",
+          "heard",
+          "full"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "device.open"
+      ]
+    },
+    {
+      "name": "log",
+      "title": {
+        "en": "Sent frames",
+        "ko": "보낸 프레임 기록"
+      },
+      "description": {
+        "en": "Shows the frames that were sent, newest first. Opens no port.",
+        "ko": "보낸 프레임을 최신순으로 보여 줍니다. 포트를 열지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Only entries with a smaller number. / 이 번호보다 앞선 기록만"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "port": {
+                  "type": "string"
+                },
+                "grant": {
+                  "type": "string"
+                },
+                "hex": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "sending",
+                    "sent",
+                    "failed"
+                  ]
+                }
+              },
+              "required": [
+                "number",
+                "at_ms",
+                "port",
+                "grant",
+                "hex",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "effects": [
+    {
+      "kind": "device.open",
+      "grade": "a4",
+      "title": {
+        "en": "Open a serial port",
+        "ko": "시리얼 포트 열기"
+      }
+    }
+  ]
+}

@@ -13,6 +13,7 @@ mod pdf_grid;
 mod pdf_korean;
 pub mod pdf_walk;
 mod pptx;
+mod rewrite;
 mod tables;
 mod workbook;
 mod xlsx;
@@ -22,7 +23,9 @@ use serde_json::{json, Map, Value};
 use crate::doc_ir::DocIR;
 use tables::TableSink;
 pub use tables::{TableIssue, TableIssueReason};
-pub use workbook::read_workbook;
+pub use workbook::{
+    change_workbook, read_workbook, ChangedWorkbook, SheetChange, SheetChangeKind, SheetEditError,
+};
 
 const CONTENT_CHARS: usize = 50_000;
 pub const FULL_CONTENT_CHARS: usize = 4_000_000;

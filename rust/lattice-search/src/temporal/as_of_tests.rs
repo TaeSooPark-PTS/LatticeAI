@@ -206,3 +206,44 @@ fn the_prefilter_never_reads_another_tenants_or_users_private_nodes() {
     let shared = TemporalPlan::resolve(&conn, "since v7 refund", now(), &team_only).unwrap();
     assert_eq!(shared.report["version_anchor"]["node_id"], "message:b");
 }
+
+#[test]
+fn a_reasoning_path_through_replaced_knowledge_is_taken_away() {
+    let conn = store();
+    let path = |target: &str| json!({"seed_id": "plain", "bridge_id": null, "target_id": target});
+    let kept = |query: &str| {
+        let ranking = TemporalRanking::default();
+        let mut plan = TemporalPlan::resolve(&conn, query, now(), &ranking).unwrap();
+        let mut with_path = hit("plain", 0.4);
+        with_path["reasoning_path"] = path("old");
+        let mut report = json!({
+            "matches": [with_path],
+            "reasoning_paths": [path("old"), path("new"), path("plain")],
+            "synthesis": {
+                "bridge_concepts": [{"id": "old"}, {"id": "plain"}],
+                "reasoning_path_count": 3
+            }
+        });
+        plan.apply_pre_rerank(&conn, &mut report, true).unwrap();
+        let targets: Vec<String> = report["reasoning_paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|path| path["target_id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            report["synthesis"]["reasoning_path_count"],
+            json!(targets.len())
+        );
+        (targets, report)
+    };
+    let (targets, report) = kept("who owns it");
+    assert_eq!(targets, ["new", "plain"]);
+    assert_eq!(report["matches"][0]["reasoning_path"], Value::Null);
+    assert_eq!(
+        report["synthesis"]["bridge_concepts"],
+        json!([{"id": "plain"}])
+    );
+    assert_eq!(kept("who owned it as of 2024-06-01").0, ["old", "plain"]);
+    assert_eq!(kept("the previous owner").0, ["old", "new", "plain"]);
+}

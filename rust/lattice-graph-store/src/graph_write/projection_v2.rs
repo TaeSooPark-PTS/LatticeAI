@@ -184,6 +184,17 @@ pub(crate) fn project_edge_v2(
            metadata=excluded.metadata,
            valid_from=COALESCE(excluded.valid_from, edges_v2.valid_from),
            valid_to=COALESCE(excluded.valid_to, edges_v2.valid_to),
+           superseded_by=COALESCE(excluded.superseded_by, edges_v2.superseded_by)
+         ON CONFLICT(id) DO UPDATE SET
+           weight=max(edges_v2.weight, excluded.weight),
+           confidence=max(edges_v2.confidence, excluded.confidence),
+           evidence=CASE
+             WHEN excluded.evidence != '[]' AND edges_v2.evidence = '[]' THEN excluded.evidence
+             ELSE edges_v2.evidence
+           END,
+           metadata=excluded.metadata,
+           valid_from=COALESCE(excluded.valid_from, edges_v2.valid_from),
+           valid_to=COALESCE(excluded.valid_to, edges_v2.valid_to),
            superseded_by=COALESCE(excluded.superseded_by, edges_v2.superseded_by)",
     )?
     .execute(rusqlite::params![
@@ -204,8 +215,10 @@ pub(crate) fn project_edge_v2(
     ])?;
     let row_id: Option<String> = txn
         .query_row(
-            "SELECT id FROM edges_v2 WHERE source=? AND target=? AND type=? AND legacy_type=?",
-            rusqlite::params![spec.from_node, spec.to_node, norm_type, leg_type],
+            "SELECT id FROM edges_v2
+             WHERE (source=?1 AND target=?2 AND type=?3 AND legacy_type=?4) OR id=?5
+             ORDER BY id=?5 LIMIT 1",
+            rusqlite::params![spec.from_node, spec.to_node, norm_type, leg_type, eid],
             |row| row.get(0),
         )
         .ok();

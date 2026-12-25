@@ -2,10 +2,17 @@ use crate::entity_resolution::canonical_entity_key;
 
 mod candidates;
 mod merge;
+mod relink;
+#[cfg(test)]
+mod reversal_tests;
 mod rollback;
+mod separation;
 pub use candidates::{evaluate_merge_candidates, normalized_levenshtein};
 pub use merge::execute_audited_entity_merge;
 pub use rollback::{list_entity_merges, rollback_entity_merge, rollback_entity_merge_in_workspace};
+pub use separation::{
+    list_rejected_pairs, reject_entity_pair, withdraw_entity_rejection, RejectedPair, Separations,
+};
 use std::collections::BTreeSet;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -59,6 +66,10 @@ pub struct EntityMergeAuditRecord {
     pub workspace_id: String,
     pub canonical_id: String,
     pub duplicate_id: String,
+    #[serde(default)]
+    pub canonical_title: String,
+    #[serde(default)]
+    pub duplicate_title: String,
     pub actor: String,
     pub rationale: String,
     pub signals: Value,
@@ -72,6 +83,12 @@ pub struct MigratedEdgeSnapshot {
     pub edge_id: String,
     pub original_from: String,
     pub original_to: String,
+    #[serde(default = "legacy_layer")]
+    pub layer: String,
+}
+
+fn legacy_layer() -> String {
+    "edges".to_string()
 }
 
 pub fn ensure_entity_resolution_tables(conn: &Connection) -> Result<(), CoreError> {
@@ -106,6 +123,15 @@ pub fn ensure_entity_resolution_tables(conn: &Connection) -> Result<(), CoreErro
             PRIMARY KEY (node_a, node_b)
         );",
     )?;
+    let has_earlier_link: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('entity_merge_audit')
+                       WHERE name = 'earlier_link_json')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_earlier_link {
+        conn.execute_batch("ALTER TABLE entity_merge_audit ADD COLUMN earlier_link_json TEXT")?;
+    }
     crate::graph_write::seal::install_touch_triggers(conn)?;
     Ok(())
 }

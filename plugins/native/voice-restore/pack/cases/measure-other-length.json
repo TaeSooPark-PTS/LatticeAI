@@ -1,0 +1,24 @@
+{
+  "action": "measure",
+  "input": {},
+  "files": [
+    {
+      "slot": "clean",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "recording",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "restored",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

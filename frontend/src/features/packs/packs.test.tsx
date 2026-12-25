@@ -33,7 +33,10 @@ const pack = (change: Partial<Pack> = {}): Pack => ({
 const run = (change: Partial<PackRun>): PackRun => ({ id: "run1", pack: "ledger", action: "add", permille: 100, message: "", status: "running", ...change });
 const shown = (...packs: Pack[]) => vi.spyOn(api, "listPacks").mockResolvedValue(ok({ packs }) as never);
 
-beforeEach(() => vi.spyOn(api, "listPackKeys").mockResolvedValue(ok({ keys: [] }) as never));
+beforeEach(() => {
+  vi.spyOn(api, "listPackKeys").mockResolvedValue(ok({ keys: [] }) as never);
+  vi.spyOn(api, "listPackRuns").mockResolvedValue(ok({ runs: [] }) as never);
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("input forms", () => {
@@ -112,9 +115,9 @@ it("shows every right before a pack is turned on", async () => {
 });
 
 it("lists the rights of every kind, or tells that there are none", () => {
-  const native = { devices: ["usb"], loopback: true, streams: ["mqtt"], child_processes: ["lldb"], gpu: true, inference: ["m"] };
+  const native = { devices: ["usb"], apps: ["blender"], loopback: true, streams: ["mqtt"], child_processes: ["lldb"], gpu: true, inference: ["m"] };
   const manifest = { ...pack().manifest, effects: [{ kind: "x", grade: "a3", title: { en: "Draft", ko: "초안" } }], capabilities: { graph: true, documents: ["text"], model: true, native } };
-  expect(rightsOf(manifest, "en")).toHaveLength(11);
+  expect(rightsOf(manifest, "en")).toHaveLength(12);
   expect(rightsOf({ ...manifest, effects: [], capabilities: {} }, "ko")).toHaveLength(1);
   expect(rightsOf({ ...manifest, effects: [], capabilities: { store: { max_mib: 4 } } }, "en")).toEqual(["Keeps records of its own, up to 4 MiB."]);
 });

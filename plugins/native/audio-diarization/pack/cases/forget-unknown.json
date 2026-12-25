@@ -1,0 +1,14 @@
+{
+  "action": "forget",
+  "input": {
+    "name": "이둘"
+  },
+  "records": {
+    "voice/37327d73635cf4c0d16517a1946c12e7c78f632e2a6866abc048d7d8c4069f3c": "{\"name\": \"\\uae40\\ud558\\ub098\", \"at_ms\": 1798761500000, \"grant\": \"grant-1\", \"recording\": \"abababababababababababababababababababababababababababababababab\", \"vector\": [0.6, 0.8]}"
+  },
+  "expect": {
+    "output": {
+      "forgotten": false
+    }
+  }
+}

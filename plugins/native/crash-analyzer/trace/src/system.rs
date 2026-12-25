@@ -152,7 +152,8 @@ pub fn rust(lines: &[&str]) -> Found {
     let same = |inside: &crate::Frame| inside.line == place.line && inside.place() == place.place();
     match trace.frames.iter().position(same) {
         Some(first) => drop(trace.frames.drain(..first)),
-        None if trace.frames.is_empty() => trace.frames.push(place),
+        // WHY: a program without its debug file names no place in the stack, only in the message.
+        None if !trace.frames.iter().any(|inside| inside.own) => trace.frames.insert(0, place),
         None => {}
     }
     Some((vec![trace], at))

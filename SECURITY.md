@@ -292,6 +292,17 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   Seatbelt. On Linux and Windows a program could still ignore the proxy
   settings, and so could `brew` on macOS, which brings its own sandbox. An LM
   Studio app keeps its own connections.
+- **Connections of packs (unreleased):** A pack that keeps a connection open uses
+  the same proxy. `lattice-egressd` encrypts it, checks the certificate against
+  the system's list and signs in to IMAP, SMTP and MQTT. Every piece that the
+  pack writes is searched for secrets, recorded and charged to a permit, and the
+  connection closes when a permission changes. Only hosts that an admin named for
+  the pack are reached. A sign-in belongs to one person, one pack and up to four
+  addresses, and no route returns its secret. Secrets are in the system keychain
+  in macOS release builds and otherwise in a file that only this account can
+  read (`LATTICEAI_DEVICE_KEY_STORE=file` forces the file). Connections are
+  unencrypted only on this machine and to a broker at port 1883 on the local
+  network, where a password is refused.
 - **Paired devices (unreleased):** Off until an administrator turns it on. Until
   then no port is open and no key exists. QUIC runs over UDP, which the outbound
   proxy cannot carry, so `lattice-egress` opens this one socket itself under its
