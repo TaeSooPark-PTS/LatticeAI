@@ -53,6 +53,7 @@ describe("what a command is", () => {
     ["승인", { do: "approve", nth: null }],
     ["승인해 줘", { do: "approve", nth: null }],
     ["두 번째 거 승인해 주세요", { do: "approve", nth: 2 }],
+    ["두 번째 건 승인해 주세요.", { do: "approve", nth: 2 }],
     ["3번 거절", { do: "decline", nth: 3 }],
     ["Approve the first one.", { do: "approve", nth: 1 }],
     ["reject number two", { do: "decline", nth: 2 }],

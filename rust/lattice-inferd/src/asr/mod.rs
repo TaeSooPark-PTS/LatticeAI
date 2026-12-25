@@ -20,6 +20,8 @@ pub trait Recognizer: Send {
     /// The longest stretch in samples.
     fn longest(&self) -> usize;
     fn transcribe(&mut self, speech: &[f32]) -> HarnessResult<String>;
+    /// Tells whether a person talks to the application, so that short speech may be a command.
+    fn expect_commands(&mut self, _expected: bool) {}
 }
 
 /// The samples that a stretch of `length` samples is padded to.

@@ -46,12 +46,12 @@ impl Recognizer for Borrowed {
     }
 
     fn transcribe(&mut self, speech: &[f32]) -> HarnessResult<String> {
-        self.recognizers
-            .take(self.slot.clone(), || {
-                self.engines
-                    .recognizer(&self.slot.model, self.slot.language.as_deref())
-            })?
-            .transcribe(speech)
+        let mut lease = self.recognizers.take(self.slot.clone(), || {
+            self.engines
+                .recognizer(&self.slot.model, self.slot.language.as_deref())
+        })?;
+        lease.expect_commands(false);
+        lease.transcribe(speech)
     }
 }
 

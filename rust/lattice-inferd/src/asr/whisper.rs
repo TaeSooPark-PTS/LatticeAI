@@ -17,6 +17,14 @@ const MOST_POSITIONS: i32 = 1_500;
 const LEAST_SAMPLES: usize = SPEECH_RATE as usize * 11 / 10;
 /// Text is dropped when the model itself thinks that nobody spoke.
 const NOBODY_SPOKE: f32 = 0.6;
+/// Speech up to this long may be a command.
+const LONGEST_COMMAND: usize = SPEECH_RATE as usize * 4;
+/// What people say to the application. The model repeats the end when it hears only noise, so the
+/// last sentences are ones that do nothing.
+const KOREAN_COMMANDS: &str =
+    "승인해 줘. 승인할 거 있어요? 설정 열어 줘. 기억 화면으로 이동해 줘. \
+회의록 보여 줘. 검토함 열어 줘. 그래프 보여 줘. 뒤로 가 줘. 스크롤 내려 줘. 위로 올려 줘. \
+요약해 주세요. 도움말 보여 줘. 네, 알겠습니다. 오늘 할 일을 알려 줘. 고맙습니다.";
 
 fn failed(detail: impl std::fmt::Display) -> HarnessError {
     HarnessError::backend("whisper", detail.to_string(), false)
@@ -26,6 +34,7 @@ fn failed(detail: impl std::fmt::Display) -> HarnessError {
 pub struct Whisper {
     context: WhisperContext,
     language: Option<String>,
+    commands: bool,
 }
 
 /// The two letters of a language tag such as `ko-KR`.
@@ -54,6 +63,7 @@ impl Whisper {
         Ok(Self {
             context,
             language: language_code(language),
+            commands: false,
         })
     }
 }
@@ -74,6 +84,12 @@ impl Recognizer for Whisper {
         params.set_language(Some(self.language.as_deref().unwrap_or("auto")));
         params.set_audio_ctx(positions(sound.len()));
         params.set_no_context(true);
+        if self.commands
+            && speech.len() <= LONGEST_COMMAND
+            && self.language.as_deref() == Some("ko")
+        {
+            params.set_initial_prompt(KOREAN_COMMANDS);
+        }
         params.set_suppress_blank(true);
         params.set_suppress_nst(true);
         params.set_print_special(false);
@@ -90,6 +106,10 @@ impl Recognizer for Whisper {
             }
         }
         Ok(words.join(" "))
+    }
+
+    fn expect_commands(&mut self, expected: bool) {
+        self.commands = expected;
     }
 }
 
