@@ -357,7 +357,9 @@ describe("the voice button", () => {
 describe("speech models", () => {
   it("keeps models for packs apart and shows a pack only its own", async () => {
     const cleaner = speechModel({ name: "cleaner", title: "Cleaner", kind: "pack", tasks: ["speech-enhancement"], installed: false });
-    models([...allModels, cleaner]);
+    const untold = speechModel({ name: "untold", title: "Untold", kind: "pack", installed: false });
+    delete (untold as { tasks?: string[] }).tasks;
+    models([...allModels, cleaner, untold]);
     const voice = renderPage(<SpeechModels />);
     await screen.findByRole("region", { name: "음성 모델" });
     expect(screen.queryByText("Cleaner")).toBeNull();
@@ -369,6 +371,7 @@ describe("speech models", () => {
     own.unmount();
     renderPage(<SpeechModels tasks={["other"]} />);
     await waitFor(() => expect(api.listSpeechModels).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(screen.queryByRole("region")).toBeNull();
   });
 

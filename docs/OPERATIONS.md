@@ -509,7 +509,9 @@ who can copy the whole folder; the settings say which one is in use.
 `LATTICEAI_VAULT_KEYSTORE` names one keystore: `secure_enclave`, `tpm`,
 `system_keystore` or `software`. The Secure Enclave was tried on a Mac
 with an M5. A build without a developer team keeps the sealed form of its key in
-the Keychain, which only the same chip can use. The TPM and Secret Service have
+the Keychain, which only the same chip can use. After such a build is replaced by
+another one, macOS asks for the login password before it hands that key out, and
+the app waits until somebody answers. The TPM and Secret Service have
 not been tried on real hardware yet. On a computer that cannot open the folder, the
 app shows a page that asks for the recovery code or a security key.
 

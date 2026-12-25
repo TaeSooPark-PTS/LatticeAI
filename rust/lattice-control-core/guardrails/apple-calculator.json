@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "apple-calculator",
+  "revision": 1,
+  "rules": [
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Zero", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "One", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Two", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Three", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Four", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Five", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Six", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Seven", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Eight", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Nine", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Decimal", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Negate", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Percent", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Add", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Subtract", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Multiply", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Divide", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Equals", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "Delete", "effects": ["local_ui"]},
+    {"bundle_id": "com.apple.calculator", "from": "12.0", "below": "12.1", "role": "AXButton", "id": "AllClear", "effects": ["local_ui"]}
+  ]
+}
