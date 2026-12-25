@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiResult } from "@/api/base";
+import { formatBytesCompact } from "@/api/actionable";
 import {
   closeNearby, linkNearby, openNearby, removeNearbyBox, seeNearby, seeNearbyAuthority,
   type NearbyLink, type Pack, type Qr,
@@ -153,7 +154,7 @@ export function ReceivedItems({ pack, picked, onPick }: { pack: string; picked: 
         return (
           <label key={`${one.box}-${one.item}`} className="flex items-center gap-2">
             <input type="checkbox" checked={checked} onChange={() => onPick(checked ? others : [...others, { box: one.box, item: one.item }])} />
-            <span className="min-w-0 break-words">{one.label} <span className="text-xs text-muted-foreground">{one.item} · {Math.ceil(one.size / 1024)} KiB</span></span>
+            <span className="min-w-0 break-words">{one.label} <span className="text-xs text-muted-foreground">{one.item} · {formatBytesCompact(one.size)}</span></span>
           </label>
         );
       })}
