@@ -633,7 +633,7 @@ impl Drop for Closing<'_> {
 }
 
 /// The address of this computer on its network. Nothing is sent to find it.
-fn network_address() -> Option<Ipv4Addr> {
+pub(in crate::gateway) fn network_address() -> Option<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     // WHY: connecting a datagram socket only chooses a route, and this address is for documents.
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;

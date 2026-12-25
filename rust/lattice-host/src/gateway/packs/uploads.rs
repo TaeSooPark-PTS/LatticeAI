@@ -90,6 +90,19 @@ impl Uploads {
         files.insert(id, upload);
     }
 
+    /// Copies a file that this computer already has.
+    pub async fn copy(
+        &self,
+        caller: Caller,
+        name: String,
+        media_type: String,
+        from: &Path,
+    ) -> Result<(String, u64), UploadError> {
+        let content = tokio::fs::read(from).await?;
+        self.take(caller, name, media_type, Body::from(content))
+            .await
+    }
+
     /// Writes a request body to a new file.
     pub async fn take(
         &self,

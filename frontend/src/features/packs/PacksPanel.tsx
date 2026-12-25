@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
+import { Nearby } from "./Nearby";
 import { PackRunner } from "./PackRunner";
 import { PackScreen } from "./PackScreen";
 import { SignIns } from "./SignIns";
@@ -20,7 +21,7 @@ import { SignIns } from "./SignIns";
 type Act = (work: Promise<ApiResult<unknown>>) => Promise<boolean>;
 
 export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[] {
-  const { graph, documents, http, store, model, native } = manifest.capabilities;
+  const { graph, documents, http, store, model, native, nearby } = manifest.capabilities;
   const list = (items: string[]) => ({ list: items.join(", ") });
   const rights = [
     graph && t(language, "packs.right.graph"),
@@ -36,6 +37,7 @@ export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[
     native?.streams?.length && t(language, "packs.right.streams", list(native.streams)),
     native?.devices?.length && t(language, "packs.right.devices", list(native.devices)),
     native?.apps?.length && t(language, "packs.right.apps", list(native.apps)),
+    nearby && t(language, "packs.right.nearby"),
     ...(manifest.effects ?? []).map((effect) => t(language, effect.grade === "a4" ? "packs.right.effectAsk" : "packs.right.effect", { name: effect.title[language] })),
   ].filter((right): right is string => Boolean(right));
   return rights.length ? rights : [t(language, "packs.right.none")];
@@ -130,6 +132,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
       {shown === "run" && ready ? (
         <>
           {named ? <><Hosts pack={pack} act={act} /><SignIns pack={pack} /></> : null}
+          {manifest.capabilities.nearby ? <Nearby pack={pack} /> : null}
           {pack.ui ? <PackScreen pack={pack} /> : null}
           <PackRunner pack={pack} />
         </>

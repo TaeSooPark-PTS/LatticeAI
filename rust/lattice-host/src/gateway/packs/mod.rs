@@ -1,6 +1,7 @@
 //! Signed packs over HTTP: what is installed, what the owner agreed to, runs and their results.
 
 mod effects;
+pub mod nearby;
 pub mod screens;
 mod services;
 pub mod sign_ins;
@@ -55,6 +56,14 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/packs/runs/:run_id/files/:index"),
     ("GET", "/api/packs/questions"),
     ("POST", "/api/packs/questions/:question_id"),
+    ("GET", "/api/packs/nearby"),
+    ("POST", "/api/packs/nearby/on"),
+    ("POST", "/api/packs/nearby/off"),
+    ("GET", "/api/packs/nearby/authority"),
+    ("POST", "/api/packs/nearby/links"),
+    ("DELETE", "/api/packs/nearby/boxes/:box_id"),
+    ("POST", "/api/packs/nearby/boxes/:box_id/items/:item"),
+    ("DELETE", "/api/packs/nearby/boxes/:box_id/items/:item"),
 ];
 
 const PLUGIN_HOST: &str = "lattice-pluginhostd";
@@ -73,6 +82,7 @@ struct Open {
     packs: Arc<Packs>,
     uploads: Uploads,
     screens: screens::Screens,
+    nearby: nearby::Nearby,
 }
 
 /// Bundles that are installed together with this program.
@@ -105,11 +115,13 @@ fn open(setup: Setup, services: Arc<dyn Services>) -> Result<Open, String> {
         InstallSecret::load_or_create(&setup.root.join("secret")).map_err(|error| told(&error))?;
     let trust = Trust::open(&setup.root.join("trust.json")).map_err(|error| told(&error))?;
     let uploads = Uploads::open(&setup.root.join("uploads")).map_err(|error| told(&error))?;
+    let nearby = nearby::Nearby::new(&setup.root.join("nearby"), nearby::own);
     let packs = Packs::open(setup, &secret, trust, services).map_err(|error| told(&error))?;
     Ok(Open {
         packs: Arc::new(packs),
         uploads,
         screens: screens::Screens::default(),
+        nearby,
     })
 }
 
@@ -150,6 +162,14 @@ impl PacksState {
         Self { sign_ins, ..self }
     }
 
+    /// The same packs on a computer that is somewhere else on the network.
+    pub fn with_own(mut self, own: fn() -> PackResult<nearby::Own>) -> Self {
+        if let Some(open) = self.open.as_mut().ok().and_then(Arc::get_mut) {
+            open.nearby.set_own(own);
+        }
+        self
+    }
+
     fn open(&self) -> PackResult<&Arc<Open>> {
         self.open
             .as_ref()
@@ -186,6 +206,7 @@ pub fn router(state: PacksState) -> Router {
         .route("/api/packs/runs/{run_id}/files/{index}", get(download))
         .route("/api/packs/questions", get(questions))
         .route("/api/packs/questions/{question_id}", post(answer))
+        .merge(nearby::routes::router())
         .layer(DefaultBodyLimit::max(MOST_JSON))
         .merge(files)
         .with_state(state)
@@ -387,7 +408,11 @@ async fn remove(
 ) -> Api<StatusCode> {
     let sign_ins = Arc::clone(&state.sign_ins);
     blocking(&state, move |open| {
+        open.nearby.stop_pack(&id);
         open.packs.remove(&id, removal.records)?;
+        if removal.records {
+            open.nearby.forget(&id)?;
+        }
         if removal.records {
             sign_ins.forget(&id)?;
         }
@@ -420,7 +445,11 @@ async fn disable(
     _: Admin,
     Parameter(id): Parameter<String>,
 ) -> Api<Json<Value>> {
-    blocking(&state, move |open| open.packs.disable(&id)).await?;
+    blocking(&state, move |open| {
+        open.nearby.stop_pack(&id);
+        open.packs.disable(&id)
+    })
+    .await?;
     Ok(done())
 }
 

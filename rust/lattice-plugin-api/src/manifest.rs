@@ -159,6 +159,15 @@ pub struct NativeCapabilities {
     pub inference: Vec<String>,
 }
 
+/// A page for other devices of the owner on the same network. It is served only while the owner
+/// has it switched on, from an address of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NearbyCapability {
+    /// Folder inside `ui` that has the page.
+    pub page: String,
+}
+
 /// Everything the pack may ask the application for. What is absent is denied.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -173,6 +182,8 @@ pub struct Capabilities {
     pub store: Option<StoreCapability>,
     /// Ask the local chat model.
     pub model: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nearby: Option<NearbyCapability>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub native: Option<NativeCapabilities>,
 }
@@ -474,6 +485,11 @@ impl Manifest {
         }
         if let Some(http) = &capabilities.http {
             self.check_http(http)?;
+        }
+        if let Some(nearby) = &capabilities.nearby {
+            if !is_name(&nearby.page) {
+                return problem("/capabilities/nearby/page", "must be the name of a folder");
+            }
         }
         if let Some(native) = &capabilities.native {
             unique(

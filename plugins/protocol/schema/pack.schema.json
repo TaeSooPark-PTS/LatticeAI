@@ -224,6 +224,22 @@
           "type": "boolean",
           "description": "Ask the local chat model."
         },
+        "nearby": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "description": "Folder inside ui that has the page."
+            }
+          },
+          "required": [
+            "page"
+          ],
+          "description": "A page for other devices of the owner on the same network. It is served only while the owner has it switched on."
+        },
         "native": {
           "type": "object",
           "additionalProperties": false,

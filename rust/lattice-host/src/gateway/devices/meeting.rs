@@ -286,7 +286,7 @@ impl Meeting {
 }
 
 /// A QR code as one path of squares, each one unit wide.
-fn picture(text: &str) -> Value {
+pub(in crate::gateway) fn picture(text: &str) -> Value {
     let Ok(code) = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L) else {
         return Value::Null;
     };
