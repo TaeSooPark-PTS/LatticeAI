@@ -205,9 +205,13 @@ steps with their idempotency keys and artifacts, remaining steps, open
 questions (failures and pending approvals), evidence node ids, and receipts for
 approved steps, bound by SHA-256. The receiving model's side calls
 `DurableWorkflowStore::accept_handoff`, which goes through `load_scoped` and
-refuses a tampered body, another workflow or workspace, or a ledger that no
-longer holds a step the checkpoint calls completed. Only the returned remaining
-steps may run next.
+refuses a tampered body, another workflow or workspace, a ledger that no
+longer holds a step the checkpoint calls completed, and a checkpoint that leaves
+out a completed step or differs from the run in any other way. A run notes every
+handoff it gives out (`WorkflowRunRecord::issue_handoff`) and accepts each one
+once, for the named receiver only. Only the returned remaining steps may run
+next. `kernel/multi_agent_handoff.rs` uses the same checkpoint between the roles
+of a multi-agent run and also compares the blackboard with the receipts.
 
 ## Public API Surface
 
@@ -222,4 +226,12 @@ and external caller imports directly from canonical paths (e.g.,
 
 Record every completion, parse failure, recovery, repair, correction, tool outcome and retry in `kernel/trace.rs`. Return the loop summary even on failure. Keep `kernel/agentloop/verification.rs` fail-closed and send unverifiable results to review as `NEEDS_REVIEW`. In `kernel/workflow`, checkpoint before and after each step, replay by SHA-256 ledger key, compare approval tokens in constant time and restore pre-write snapshots on terminal failure.
 
-The executor frames bounded read-only, web, knowledge, MCP and command results as untrusted data through `lattice_text::untrusted`. The critic uses the same guard. Guided arguments, fallback findings, synthesis and verification frame bounded evidence before including it in prompts. Preserve structured transcripts for replay and grounding. Web redaction still runs before framing. Injection signals are advisory and never grant permissions.
+The executor frames bounded read-only, web, knowledge, MCP and command results as untrusted data through `lattice_text::untrusted`. The critic uses the same guard, also for the answer it judges, because that answer may quote a file. The guard recognizes frame tags and chat markers in any case, width and spacing and with invisible characters inside. A local file that gives the assistant orders counts as untrusted input, so the outbound proxy refuses requests made after reading it. Guided arguments, fallback findings, synthesis and verification frame bounded evidence before including it in prompts. Preserve structured transcripts for replay and grounding. Web redaction still runs before framing. Injection signals are advisory and never grant permissions.
+
+## Learned procedures
+
+`kernel/procedure.rs` compares finished runs and drafts a `Procedure`: the shape of the request, its parameters and argument templates filled from the request or from earlier results. A draft needs three runs that agree, must come out the same without the last one and must reproduce what that run did. `kernel/agentloop/learned.rs` uses an approved one in place of the planner, the calls and the critic. Every call still passes through `perform_action`, so policies, change proposals and approvals apply as before. The model takes over when a step fails, when the person edited the plan or when no fixed answer was learned. `ProcedureBook` is the port; `lattice-platform-agent` stores the runs and decides what is approved.
+
+## Taking changes back
+
+`tools/journal.rs` defines `RunJournal`, which travels with the `Workspace` of one run. `safe_io`, the local writer and the vault writer pass every write through it, and `NativeTools` notes each action of tier A3 or A4 before it runs. If the earlier state cannot be kept, the write is refused. `kernel/agentloop/undo.rs` settles a run: its changes stand after `DONE` or `NEEDS_REVIEW` and are taken back otherwise, also when the future of the run is dropped. After that the journal refuses late writes. What cannot be taken back turns the run into `NEEDS_REVIEW`. The host supplies the storage through `LoopConfig::journals`. Without it the loop keeps its in-memory snapshots, which now leave files that are not text alone.

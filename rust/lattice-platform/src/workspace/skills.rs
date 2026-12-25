@@ -83,6 +83,8 @@ pub struct InstalledSkill {
     pub path: String,
     pub input_schema: Option<Value>,
     pub body: String,
+    /// The taught task and the revision this package was written from.
+    pub task_spec: Option<Value>,
 }
 
 pub fn scan_installed_skills(skills_dir: &Path) -> Vec<InstalledSkill> {
@@ -155,6 +157,11 @@ fn scan_directory(skills_dir: &Path) -> Vec<InstalledSkill> {
             let input_schema = schema
                 .as_ref()
                 .map(|schema| json_schema_from_skill_input(schema.get("input")));
+            let task_spec = schema
+                .as_ref()
+                .and_then(|schema| schema.get("task_spec"))
+                .filter(|value| value.is_object())
+                .cloned();
             let description = md_description.or(schema_description).unwrap_or_default();
             Some(InstalledSkill {
                 name: path.file_name()?.to_string_lossy().into_owned(),
@@ -163,6 +170,7 @@ fn scan_directory(skills_dir: &Path) -> Vec<InstalledSkill> {
                 path: path.to_string_lossy().into_owned(),
                 input_schema,
                 body,
+                task_spec,
             })
         })
         .collect()

@@ -315,6 +315,19 @@
                 "type": "null"
               }
             ]
+          },
+          "can_hand_over": {
+            "type": "boolean"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -326,7 +339,9 @@
           "steps",
           "warning",
           "can_cancel",
-          "can_resume"
+          "can_resume",
+          "can_hand_over",
+          "holder"
         ],
         "type": "object"
       },
@@ -562,13 +577,65 @@
         },
         "title": "WorkflowValidateRequest",
         "type": "object"
+      },
+      "WorkflowHandoff": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "lattice.workflow.handoff.v1"
+            ]
+          },
+          "body": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "body",
+          "sha256"
+        ]
+      },
+      "WorkflowHandoffAccepted": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remaining": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "holder",
+          "completed",
+          "remaining"
+        ]
       }
     }
   },
   "family": "models_misc",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 34,
+  "operation_count": 36,
   "operation_order": [
     "GET /api/appearance",
     "PUT /api/appearance",
@@ -603,9 +670,11 @@
     "GET /workflows/api/runs/{run_id}/stream",
     "GET /workflows/api/runs/{run_id}/trace",
     "GET /workflows/api/triggers",
-    "POST /workflows/api/validate"
+    "POST /workflows/api/validate",
+    "POST /workflows/api/runs/{run_id}/handoff",
+    "POST /workflows/api/handoffs/accept"
   ],
-  "path_count": 30,
+  "path_count": 32,
   "path_order": [
     "/api/appearance",
     "/api/permission-mode",
@@ -636,7 +705,9 @@
     "/workflows/api/runs/{run_id}/stream",
     "/workflows/api/runs/{run_id}/trace",
     "/workflows/api/triggers",
-    "/workflows/api/validate"
+    "/workflows/api/validate",
+    "/workflows/api/runs/{run_id}/handoff",
+    "/workflows/api/handoffs/accept"
   ],
   "paths": {
     "/api/appearance": {
@@ -2239,9 +2310,249 @@
         },
         "summary": "Validate Workflow"
       }
+    },
+    "/workflows/api/runs/{run_id}/handoff": {
+      "post": {
+        "operationId": "issue_workflow_handoff",
+        "summary": "Issue Workflow Handoff",
+        "description": "Write a checksummed checkpoint of a waiting run for another agent.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "handoff": {
+                      "$ref": "#/components/schemas/WorkflowHandoff"
+                    }
+                  },
+                  "required": [
+                    "handoff"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run or agent not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The handoff was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Checkpoint unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "to_agent": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to_agent"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/api/handoffs/accept": {
+      "post": {
+        "operationId": "accept_workflow_handoff",
+        "summary": "Accept Workflow Handoff",
+        "description": "Take over a run when the checkpoint matches its record, and go on with the remaining steps.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowHandoffAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run or agent not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The handoff was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Checkpoint unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string"
+                  },
+                  "handoff": {
+                    "$ref": "#/components/schemas/WorkflowHandoff"
+                  }
+                },
+                "required": [
+                  "agent",
+                  "handoff"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
-  "schema_count": 19,
+  "schema_count": 21,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",

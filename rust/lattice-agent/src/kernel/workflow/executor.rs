@@ -283,14 +283,17 @@ impl DurableWorkflowStore {
             record.steps[&step_id].attempts <= record.steps[&step_id].spec.max_retries;
         let mut rolled_back = false;
         if record.spec.rollback_on_failure && !can_still_retry {
-            restore_rollback_snapshots(&record.rollback_snapshots);
-            for state in record.steps.values_mut() {
-                if state.spec.mutating && state.status == WorkflowStepStatus::Completed {
-                    state.status = WorkflowStepStatus::RolledBack;
+            rolled_back = restore_rollback_snapshots(&record.rollback_snapshots);
+            if rolled_back {
+                for state in record.steps.values_mut() {
+                    if state.spec.mutating && state.status == WorkflowStepStatus::Completed {
+                        state.status = WorkflowStepStatus::RolledBack;
+                    }
                 }
+                record.status = WorkflowStatus::RolledBack;
+            } else {
+                record.status = WorkflowStatus::NeedsReview;
             }
-            record.status = WorkflowStatus::RolledBack;
-            rolled_back = true;
         } else {
             record.status = WorkflowStatus::Failed;
         }

@@ -74,6 +74,13 @@ impl Runtime {
     }
 
     pub async fn rollback(&mut self, ctx: &mut AgentRunContext, req: &RunRequest) {
+        if self.deps.workspace.journal().is_some() {
+            ctx.trace.decision("rollback", "left_to_the_journal", &[]);
+            ctx.final_message =
+                super::localized_run_message("agent.run_not_finished", &req.language_hint);
+            ctx.state = AgentState::Failed;
+            return;
+        }
         let mut rolled: Vec<Value> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
         for step in ctx.transcript.clone() {

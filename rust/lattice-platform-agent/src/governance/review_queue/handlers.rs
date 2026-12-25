@@ -7,6 +7,7 @@ use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::governance::change_proposals::{self, ProposalConflict};
+use crate::governance::learned_procedures;
 
 use super::http::{
     detail_to_string, gate_read, gate_write, http_detail, into_value, json_ok, json_status,
@@ -501,6 +502,10 @@ pub(crate) async fn approve_one_result(
                 Err(ReviewError::Failed(msg))
             }
         }
+    } else if stored.get("source").and_then(Value::as_str)
+        == Some(learned_procedures::REVIEW_SOURCE)
+    {
+        learned_procedures::ProcedureLedger::approve(state, &stored, user, scope)
     } else {
         carry_out(state, stored, user, scope).await?;
         transition_approve(state, item_id, scope)

@@ -14,6 +14,7 @@ use crate::seam::worker::{Completion, WorkerError};
 use lattice_base::pystr::py_str;
 use lattice_text::parse::action::extract_verdict_details;
 use lattice_text::units::check_answer;
+use lattice_text::untrusted::guard_untrusted_content;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \
@@ -45,6 +46,14 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), WorkerError> {
+        if let Some(verdict) = self.procedure_verdict(ctx, req).await {
+            let coverage = requirement_coverage(
+                &req.message,
+                &ctx.transcript,
+                &self.deps.file_create_actions,
+            );
+            return self.settle_verdict(ctx, req, Some(verdict), &coverage);
+        }
         let model_id = ctx.reviewing_model.clone().or(req.reviewing_model.clone());
         let guided_verdict = if self.profile(model_id.as_deref()).decomposed {
             self.guided_verdict(ctx, req, model_id.as_deref()).await?
@@ -77,7 +86,7 @@ impl Runtime {
         } else {
             format!(
                 "\n\nThe answer this run will give the user:\n{}",
-                ctx.final_message.trim()
+                guard_untrusted_content("answer", ctx.final_message.trim()).framed_text
             )
         };
         let context = format!(

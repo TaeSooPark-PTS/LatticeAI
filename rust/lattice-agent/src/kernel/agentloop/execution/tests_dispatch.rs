@@ -786,3 +786,78 @@ async fn a_skill_when_clause_is_consulted_without_naming_the_skill() {
         "the when-clause is the request naming the skill"
     );
 }
+
+#[derive(Debug, Default)]
+struct RevisedCatalog {
+    reads: std::sync::atomic::AtomicU64,
+}
+
+impl crate::tools::ToolCatalog for RevisedCatalog {
+    fn entries(&self) -> Vec<crate::tools::catalog::CatalogEntry> {
+        Vec::new()
+    }
+
+    fn execute<'a>(
+        &'a self,
+        name: &'a str,
+        _args: &'a Map<String, Value>,
+        _scope: &'a crate::tools::CallScope,
+    ) -> crate::tools::ToolFuture<'a> {
+        Box::pin(async move {
+            let revision = 1 + self
+                .reads
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            crate::seam::worker::ToolOutcome::Result(json!({
+                "kind": "skill", "name": name, "text": format!("회의 정리 {revision}판"),
+                "task_spec": {"spec_id": "spec:1", "revision": revision},
+            }))
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_run_keeps_the_taught_revision_it_read_first() {
+    let mut harness = harness(&[]).await;
+    let catalog = std::sync::Arc::new(RevisedCatalog::default());
+    harness.runtime.deps.external = Some(catalog);
+    let consult = |name: &'static str| Chosen {
+        name,
+        thoughts: "",
+        args: Map::new(),
+        final_message: None,
+    };
+    let mut ctx = harness.context();
+    for name in ["skill.task_a", "skill.task_b", "skill.task_a"] {
+        harness
+            .runtime
+            .perform_action(&mut ctx, &harness.request, consult(name))
+            .await;
+    }
+    let read: Vec<u64> = ctx
+        .transcript
+        .iter()
+        .filter_map(|step| step["result"]["task_spec"]["revision"].as_u64())
+        .collect();
+    assert_eq!(read, [1, 2, 1]);
+    let pinned = ctx
+        .trace
+        .events
+        .iter()
+        .filter(|event| event["decision"] == "skill_revision_pinned")
+        .count();
+    assert_eq!(pinned, 3);
+    let mut resumed = AgentRunContext::restore(&ctx.serialize());
+    harness
+        .runtime
+        .perform_action(&mut resumed, &harness.request, consult("skill.task_b"))
+        .await;
+    let last = resumed.transcript.last().expect("step");
+    assert_eq!(last["result"]["task_spec"]["revision"], 2);
+    let mut fresh = harness.context();
+    harness
+        .runtime
+        .perform_action(&mut fresh, &harness.request, consult("skill.task_a"))
+        .await;
+    let first = fresh.transcript.last().expect("step");
+    assert_eq!(first["result"]["task_spec"]["revision"], 3);
+}

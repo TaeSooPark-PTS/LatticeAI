@@ -516,3 +516,24 @@ The workflow run inspector is available from Act run history and definition hist
 The run owner can request and consume a one-time approval challenge for the current step. The owner can also retry a failed step up to three times when the executor can safely repeat it. Workspace admins can inspect, export, and cancel runs in their workspace. Cancellation waits for an in-flight step to reach its consistency boundary before preventing further work. Older runs with a recorded owner remain available as read-only history.
 
 Use `GET /workflows/api/runs/{run_id}/inspect` to read the current run and `GET /workflows/api/runs/{run_id}/trace` to export `lattice.workflow.trace.v2`. The exported trace includes step status, timing, attempt and receipt counts, and Brain references visible to the caller.
+
+## Handing a run to another agent
+
+A run that is pending, failed or waiting for an approval can go to another registered agent. The owner of the run does this in the run details, or an agent does it over HTTP with the owner's session.
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| `POST` | `/workflows/api/runs/{run_id}/handoff` | `{"to_agent": "agent:executor"}` | A `lattice.workflow.handoff.v1` checkpoint for that agent |
+| `POST` | `/workflows/api/handoffs/accept` | `{"agent": "agent:executor", "handoff": {...}}` | The finished and the remaining steps. A pending run goes on |
+
+The checksum shows that a checkpoint was not damaged. It does not show who wrote it, so the receiver also compares every statement with the record of the run. A refusal has status 409 and a `code`:
+
+- `tampered`: the checksum does not fit.
+- `incomplete`: finished steps are missing. `steps` names them.
+- `diverged`: a step is called finished without a receipt in the run.
+- `forged`: something else differs from the record.
+- `not_issued`: the run did not give out this checkpoint, or gave out a newer one.
+- `already_accepted`, `wrong_receiver`, `wrong_workflow`, `wrong_schema`: the checkpoint was used before, or belongs elsewhere.
+- `agent_unfit`: a planner, researcher or reviewer can only read and cannot take steps that change something.
+
+Accepting a run approves nothing. Steps that need an approval still wait for the owner.

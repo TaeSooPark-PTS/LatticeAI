@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::plan::normalize_plan;
+use crate::kernel::procedure::ProcedureBook;
 use crate::kernel::runs::{
     approval_deadline, approval_expired_payload, token_matches, token_urlsafe, AgentRunStore,
     PausedRun,
@@ -42,6 +43,10 @@ pub struct LoopConfig {
     pub completion: Option<Arc<dyn CompletionTransport>>,
     /// Stops the runs of a person who interrupts them.
     pub interruptions: Interruptions,
+    /// What earlier runs taught, and where finished runs are kept for learning.
+    pub procedures: Option<Arc<dyn ProcedureBook>>,
+    /// Where the changes of a run are kept so that they can be taken back.
+    pub journals: Option<Arc<dyn crate::tools::journal::JournalBook>>,
 }
 
 impl LoopConfig {
@@ -58,7 +63,19 @@ impl LoopConfig {
             code: Arc::default(),
             completion: None,
             interruptions: Interruptions::default(),
+            procedures: None,
+            journals: None,
         }
+    }
+
+    pub fn with_journals(mut self, book: Arc<dyn crate::tools::journal::JournalBook>) -> Self {
+        self.journals = Some(book);
+        self
+    }
+
+    pub fn with_procedures(mut self, book: Arc<dyn ProcedureBook>) -> Self {
+        self.procedures = Some(book);
+        self
     }
 
     pub fn with_completion(mut self, completion: Arc<dyn CompletionTransport>) -> Self {
@@ -273,6 +290,15 @@ impl LoopState {
             Some(exec) => self.config.worker_within(exec),
             None => self.config.worker(),
         };
+        let journal = self.config.journals.as_ref().map(|book| {
+            book.open(crate::tools::journal::RunIdentity {
+                user_email: body.user_email.clone(),
+                workspace_id: body.workspace_id.clone(),
+                request: body.message.clone(),
+                root: workspace.root().to_path_buf(),
+            })
+        });
+        let workspace = workspace.with_journal(journal);
         let ticket = self.config.interruptions.ticket(body.user_email.as_deref());
         let worker = worker.interruptible(ticket);
         let mut deps = body.to_deps_with_ports(
@@ -284,6 +310,7 @@ impl LoopState {
                 pointer: self.config.pointer.clone(),
                 formats: self.config.formats.clone(),
                 code: Arc::clone(&self.config.code),
+                procedures: self.config.procedures.clone(),
             },
         );
         if let Some(store) = &self.config.proposals {
@@ -377,7 +404,10 @@ async fn drive(
     let outcome = runtime.run_to_completion(&mut ctx, request).await;
     set_dropped_steps(&mut ctx, stream.as_ref());
     match outcome {
-        Ok(()) => Outcome::Finished(ctx, runtime.audit, workspace),
+        Ok(()) => {
+            runtime.remember_run(&ctx, request).await;
+            Outcome::Finished(ctx, runtime.audit, workspace)
+        }
         Err(error) => Outcome::Unreachable(error.0, ctx.trace.summary()),
     }
 }
@@ -652,14 +682,17 @@ async fn resume(
     }
     runtime.approve(&mut ctx, &request, true);
     match runtime.run_to_completion(&mut ctx, &request).await {
-        Ok(()) => Json(finish_payload(
-            &ctx,
-            &stored_request,
-            &workspace,
-            &file_create_actions,
-            &runtime.audit,
-        ))
-        .into_response(),
+        Ok(()) => {
+            runtime.remember_run(&ctx, &request).await;
+            Json(finish_payload(
+                &ctx,
+                &stored_request,
+                &workspace,
+                &file_create_actions,
+                &runtime.audit,
+            ))
+            .into_response()
+        }
         Err(error) => refuse(StatusCode::BAD_GATEWAY, json!(error.0)),
     }
 }

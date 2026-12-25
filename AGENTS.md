@@ -67,6 +67,7 @@ Only these exceptions are allowed.
 - Persist through the single `GraphWriter`. Keep the following ledgers additive and local-only.
   - `task_specs`, `task_spec_revisions`, `task_spec_events`
   - `whatif_scenarios`, `collection_runs`, `memory_reviews`
+  - `decision_records`, `decision_outcomes`
 - Include those ledgers and durable workflow and harness memory sidecar databases in `.latticebrain` backups.
 
 ## Agent Loop & Durable Workflow Rules

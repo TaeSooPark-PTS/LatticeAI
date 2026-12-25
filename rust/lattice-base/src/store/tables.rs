@@ -308,6 +308,9 @@ pub mod state_files {
     pub const DEVICE_SYNC_KEY: &str = "device_sync.key";
     pub const DEVICE_SETTINGS: &str = "device_sync.json";
 
+    /// Held while the application runs. It has no content and is never backed up.
+    pub const AGENT_CHANGES_LOCK: &str = "agent_changes.lock";
+
     pub const STATE_FILES: &[StateStore] = &[
         StateStore {
             name: USERS,
@@ -433,6 +436,11 @@ pub mod state_files {
             name: DEVICE_SETTINGS,
             owner: Owner::RustPlatform,
             written_by: "lattice-host/src/gateway/devices/settings.rs",
+        },
+        StateStore {
+            name: AGENT_CHANGES_LOCK,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-platform-agent/src/governance/agent_changes/mod.rs",
         },
     ];
 

@@ -59,6 +59,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 단일 `GraphWriter`로 저장합니다. 다음 원장은 로컬에서만 추가 방식으로 관리합니다.
   - `task_specs`, `task_spec_revisions`, `task_spec_events`
   - `whatif_scenarios`, `collection_runs`, `memory_reviews`
+  - `decision_records`, `decision_outcomes`
 - 해당 원장과 영속 워크플로 및 하네스 메모리 사이드카 데이터베이스를 `.latticebrain` 백업에 포함합니다.
 
 ## 에이전트 루프와 영속 워크플로 규칙

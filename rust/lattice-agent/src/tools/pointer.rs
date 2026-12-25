@@ -46,6 +46,10 @@ pub trait PointerActuator: std::fmt::Debug + Send + Sync {
     fn screenshot(&self) -> lattice_harness_api::BoxFuture<'_, Result<Value, ToolError>> {
         Box::pin(crate::tools::native_readonly::computer_screenshot())
     }
+    /// What is in front on the desktop, without any screen text besides the window title.
+    fn ui_state(&self) -> lattice_harness_api::BoxFuture<'_, Option<Value>> {
+        Box::pin(async { None })
+    }
     fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a>;
 }
 

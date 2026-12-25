@@ -7,6 +7,7 @@ use lattice_auth::{AuthConfig, AuthState};
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::worker::WorkerSeamClient;
 use lattice_graph_store::graph_write::{BrainIngestEvent, GraphWriter};
+use lattice_platform_agent::governance::agent_changes::ActionRecoveryLedger;
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
@@ -47,6 +48,7 @@ pub struct OneDoorState {
     pub devices: Arc<super::devices::Devices>,
     pub hooks: HooksStore,
     pub loop_config: LoopConfig,
+    pub agent_changes: ActionRecoveryLedger,
     pub pointer: Arc<NativePointer>,
     pub local_approvals: Arc<lattice_ingest::local_files_api::LocalApprovals>,
     pub retrieval_models: Arc<RetrievalModels>,
@@ -197,7 +199,20 @@ impl OneDoorState {
                 let _ = store.purge_workspace(workspace_id);
             }));
         let resolver = Arc::new(workspace_state.resolver());
-        let loop_config = loop_config.with_proposals(Arc::new(governance.clone()));
+        let agent_changes = ActionRecoveryLedger::new(governance.clone());
+        match agent_changes.recover_interrupted() {
+            Ok(0) => {}
+            Ok(runs) => tracing::info!(runs, "took back agent runs that were cut off"),
+            Err(error) => tracing::error!("agent runs that were cut off stay as they are: {error}"),
+        }
+        let loop_config = loop_config
+            .with_journals(Arc::new(agent_changes.clone()))
+            .with_proposals(Arc::new(governance.clone()))
+            .with_procedures(Arc::new(
+                lattice_platform_agent::governance::learned_procedures::ProcedureLedger::new(
+                    governance.clone(),
+                ),
+            ));
         let shared_writer = Arc::new(SharedStateWriter(Arc::clone(&workspace_state.store)));
         lattice_auth::governance::proposals::install_document_writer(shared_writer.clone());
         let hooks = HooksStore::open(&data_dir);
@@ -255,6 +270,7 @@ impl OneDoorState {
             workflow_designer,
             devices,
             hooks,
+            agent_changes,
             loop_config,
             pointer,
             local_approvals: lattice_ingest::local_files_api::LocalApprovals::new(),

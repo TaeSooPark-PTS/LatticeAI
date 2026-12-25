@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
 use crate::tools::files::io_error;
+use crate::tools::journal::RunJournal;
 use crate::tools::sandbox::{ToolError, MAX_FILE_BYTES};
 use lattice_base::pystr::{char_slice, is_truthy, py_str};
 
@@ -106,12 +108,30 @@ fn safe_title(title: Option<&str>, content: &str) -> Result<String, ToolError> {
 }
 
 pub fn knowledge_save(brain_dir: &Path, args: &Map<String, Value>) -> Result<Value, ToolError> {
-    let (result, _) = save_note(brain_dir, args)?;
+    knowledge_save_journaled(None, brain_dir, args)
+}
+
+/// Saves a note through the journal of the run, when there is one.
+pub fn knowledge_save_journaled(
+    journal: Option<Arc<dyn RunJournal>>,
+    brain_dir: &Path,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolError> {
+    let (result, _) = save_note(journal, brain_dir, args)?;
     Ok(result)
 }
 
 pub fn obsidian_save(brain_dir: &Path, args: &Map<String, Value>) -> Result<Value, ToolError> {
-    let (mut result, root) = save_note(brain_dir, args)?;
+    obsidian_save_journaled(None, brain_dir, args)
+}
+
+/// Saves a vault note through the journal of the run, when there is one.
+pub fn obsidian_save_journaled(
+    journal: Option<Arc<dyn RunJournal>>,
+    brain_dir: &Path,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolError> {
+    let (mut result, root) = save_note(journal, brain_dir, args)?;
     result["vault_root"] = json!(root.display().to_string());
     result["obsidian_uri_hint"] = json!(format!(
         "obsidian://open?path={}",
@@ -120,7 +140,11 @@ pub fn obsidian_save(brain_dir: &Path, args: &Map<String, Value>) -> Result<Valu
     Ok(result)
 }
 
-fn save_note(brain_dir: &Path, args: &Map<String, Value>) -> Result<(Value, PathBuf), ToolError> {
+fn save_note(
+    journal: Option<Arc<dyn RunJournal>>,
+    brain_dir: &Path,
+    args: &Map<String, Value>,
+) -> Result<(Value, PathBuf), ToolError> {
     let content = args::required_str(args, "content")?;
     let (workspace_id, user_email) = scope_of(args)?;
     let folder = safe_folder(args)?;
@@ -132,7 +156,9 @@ fn save_note(brain_dir: &Path, args: &Map<String, Value>) -> Result<(Value, Path
     }
 
     let root = scope_root(brain_dir, &workspace_id, &user_email);
-    let scoped_ws = crate::tools::sandbox::Workspace::new(&root).map_err(io_error)?;
+    let scoped_ws = crate::tools::sandbox::Workspace::new(&root)
+        .map_err(io_error)?
+        .with_journal(journal);
 
     let title = args
         .get("title")

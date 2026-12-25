@@ -15,6 +15,11 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), WorkerError> {
+        if let Some(plan) = self.plan_from_procedure(req).await {
+            ctx.plan = plan;
+            self.settle_plan(ctx, req, &[]);
+            return Ok(());
+        }
         let model_id = req.planning_model.as_deref();
         let context = format!(
             "{}\n\n[LANGUAGE HINT: {}]\nWorkspace root: {}{}\n\nUser request: {}",
@@ -59,7 +64,11 @@ impl Runtime {
         let (plan, fixes) = normalize_plan(&parsed, &req.message);
         ctx.trace.repair("plan", &fixes);
         ctx.plan = plan;
+        self.settle_plan(ctx, req, &fixes);
+        Ok(())
+    }
 
+    fn settle_plan(&self, ctx: &mut AgentRunContext, req: &RunRequest, fixes: &[String]) {
         let field = |key: &str, fallback: Value| ctx.plan.get(key).cloned().unwrap_or(fallback);
         let mut step = Map::new();
         step.insert("state".into(), json!(AgentState::Planning.as_str()));
@@ -96,7 +105,6 @@ impl Runtime {
             ],
         );
         ctx.state = AgentState::WaitingApproval;
-        Ok(())
     }
 
     pub fn approval_requirements(&self, ctx: &AgentRunContext, req: &RunRequest) -> Value {

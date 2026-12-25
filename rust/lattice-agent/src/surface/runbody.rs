@@ -137,6 +137,7 @@ pub struct Ports {
     pub pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
     pub formats: Option<std::sync::Arc<dyn crate::tools::formats::DocumentFormats>>,
     pub code: std::sync::Arc<crate::tools::code_index::CodeIndex>,
+    pub procedures: Option<std::sync::Arc<dyn crate::kernel::procedure::ProcedureBook>>,
 }
 
 impl RunBody {
@@ -199,6 +200,7 @@ impl RunBody {
             pointer,
             formats,
             code,
+            procedures,
         } = ports;
         let policies = self.policies.clone().unwrap_or_default();
         let tool_names = self
@@ -225,6 +227,7 @@ impl RunBody {
         LoopDeps {
             native,
             external,
+            procedures,
             probe: self
                 .probe_profile
                 .then(crate::kernel::probe::ProbeConfig::from_env),
@@ -399,6 +402,11 @@ pub fn finish_payload(
         "loop": ctx.trace.summary(),
         "audit": audit,
     });
+    if let Some(undone) = &ctx.undone {
+        payload["undone"] = json!(undone);
+        payload["created_files"] = json!([]);
+        payload["artifacts"] = json!([]);
+    }
     if let Some(project_id) = &body.project_id {
         payload["project_id"] = json!(project_id);
     }

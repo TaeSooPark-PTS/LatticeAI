@@ -25,6 +25,7 @@ mod multi_agent;
 mod multi_agent_registry;
 mod multi_agent_worker;
 mod run_handlers;
+pub(crate) use multi_agent::live_context;
 use run_handlers::{
     agent_approvals, agent_http, agent_resume, agent_run, agent_run_preview, resolve_skills_dir,
 };

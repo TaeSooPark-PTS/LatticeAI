@@ -91,6 +91,20 @@ pub(super) fn last_step_copied_the_example(ctx: &AgentRunContext) -> bool {
     })
 }
 
+/// The text of a taught skill this run has already read. A run keeps the revision it started
+/// with, even when the owner activates or restores another one meanwhile.
+fn pinned_skill(ctx: &AgentRunContext, name: &str) -> Option<Value> {
+    if !name.starts_with(crate::tools::catalog::SKILL_PREFIX) {
+        return None;
+    }
+    ctx.transcript
+        .iter()
+        .filter(|step| step.get("action").and_then(Value::as_str) == Some(name))
+        .filter_map(|step| step.get("result"))
+        .find(|result| result.get("task_spec").is_some())
+        .cloned()
+}
+
 impl Runtime {
     pub(super) async fn repair_with_documented_default(
         &mut self,
@@ -383,12 +397,13 @@ Send it again with that argument's value."
             user_email: req.user_email.clone(),
             workspace_id: req.workspace_id.clone(),
         };
-        let outcome = match &self.deps.external {
-            Some(catalog) => match crate::tools::capability::check_external(name) {
+        let outcome = match (pinned_skill(ctx, name), &self.deps.external) {
+            (Some(pinned), _) => ToolOutcome::Result(pinned),
+            (None, Some(catalog)) => match crate::tools::capability::check_external(name) {
                 Ok(()) => catalog.execute(name, args, &scope).await,
                 Err(error) => ToolOutcome::Error(error.message),
             },
-            None => ToolOutcome::Error(format!(
+            (None, None) => ToolOutcome::Error(format!(
                 "'{name}' is not available: this run has no external tool catalog."
             )),
         };
@@ -399,6 +414,13 @@ Send it again with that argument's value."
         });
         let ok = match outcome {
             ToolOutcome::Result(result) => {
+                if let Some(origin) = result.get("task_spec") {
+                    ctx.trace.decision(
+                        "execute",
+                        "skill_revision_pinned",
+                        &[("action", json!(name)), ("task_spec", origin.clone())],
+                    );
+                }
                 step["result"] = result;
                 true
             }

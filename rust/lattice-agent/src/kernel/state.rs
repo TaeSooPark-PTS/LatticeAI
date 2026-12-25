@@ -74,6 +74,8 @@ pub struct AgentRunContext {
     pub corrections: Vec<Value>,
     pub final_message: String,
     pub rollback_log: Vec<Value>,
+    /// What was taken back when the run did not finish.
+    pub undone: Option<crate::tools::journal::UndoReport>,
     pub executing_model: Option<String>,
     pub reviewing_model: Option<String>,
     pub approved_by_human: bool,
@@ -95,6 +97,7 @@ impl Default for AgentRunContext {
             corrections: Vec::new(),
             final_message: String::new(),
             rollback_log: Vec::new(),
+            undone: None,
             executing_model: None,
             reviewing_model: None,
             approved_by_human: false,
@@ -198,6 +201,7 @@ impl AgentRunContext {
             corrections: list("corrections"),
             final_message: text("final_message").unwrap_or_default().to_string(),
             rollback_log: list("rollback_log"),
+            undone: None,
             executing_model: text("executing_model").map(String::from),
             reviewing_model: text("reviewing_model").map(String::from),
             approved_by_human: payload

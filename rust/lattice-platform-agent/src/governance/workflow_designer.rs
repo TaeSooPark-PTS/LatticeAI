@@ -17,6 +17,7 @@ mod durable_runs;
 mod executor;
 mod handlers;
 mod handlers_runs;
+mod handoffs;
 mod recipes;
 mod store;
 mod stream;
@@ -24,6 +25,7 @@ mod time;
 pub mod transfer;
 pub mod triggers;
 
+use crate::toolsurface::agent_registry::AgentRegistryState;
 pub(crate) use executor::{execute_workflow_now, start_run, store_data_dir, ToolContext};
 use handlers::{
     automation_recipes, create_definition, export_definition, get_definition, import_definition,
@@ -54,6 +56,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/workflows/api/runs/:run_id/steps/:step_id/approve"),
     ("POST", "/workflows/api/runs/:run_id/steps/:step_id/retry"),
     ("POST", "/workflows/api/runs/:run_id/resume"),
+    ("POST", "/workflows/api/runs/:run_id/handoff"),
+    ("POST", "/workflows/api/handoffs/accept"),
     ("POST", "/workflows/api/runs/:run_id/stop"),
     ("GET", "/workflows/api/triggers"),
     ("POST", "/workflows/api/validate"),
@@ -94,6 +98,7 @@ pub struct WorkflowDesignerState {
     pub(crate) trigger_tick_seconds: f64,
     tools: Option<Arc<dyn lattice_platform::review_queue::WorkflowToolExecutor>>,
     graph_db: std::path::PathBuf,
+    agents: AgentRegistryState,
     pub(crate) events_tx: tokio::sync::broadcast::Sender<stream::WorkflowStreamEvent>,
 }
 
@@ -104,6 +109,7 @@ impl WorkflowDesignerState {
         let tick = 30.0;
         let triggers = Arc::new(TriggerEngine::new(Arc::clone(&store), tick));
         Self {
+            agents: AgentRegistryState::new(Arc::clone(&auth), data_dir.as_ref()),
             auth,
             store,
             graph: None,
@@ -212,6 +218,11 @@ pub fn router(state: WorkflowDesignerState) -> Router {
             "/workflows/api/runs/{run_id}/resume",
             post(handlers_runs::resume),
         )
+        .route(
+            "/workflows/api/runs/{run_id}/handoff",
+            post(handoffs::issue),
+        )
+        .route("/workflows/api/handoffs/accept", post(handoffs::accept))
         .route("/workflows/api/runs/{run_id}/replay", get(run_replay))
         .route("/workflows/api/triggers", get(trigger_status))
         .route("/workflows/api/automation/recipes", get(automation_recipes))
