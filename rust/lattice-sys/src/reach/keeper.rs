@@ -276,8 +276,8 @@ impl Ask {
             error: answer.err().map_or(0, |code| -code),
             flags: 0,
         };
-        // SAFETY: the kernel reads one structure of this type. A caller that was killed
-        // meanwhile needs no answer, so the result does not matter.
+        // WHY: a caller that was killed meanwhile needs no answer, so the result is not read.
+        // SAFETY: the kernel reads one structure of this type.
         unsafe {
             libc::ioctl(
                 self.listener.as_raw_fd(),
