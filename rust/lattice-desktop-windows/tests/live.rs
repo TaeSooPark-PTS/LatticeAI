@@ -366,7 +366,7 @@ fn question() -> Question {
     }))
 }
 
-/// Answers the panel with the button `id`, pressed by a program.
+/// Presses the part `id` of the panel, as a program does it.
 fn press_button(id: i32) {
     let deadline = Instant::now() + Duration::from_secs(5);
     let button = loop {
@@ -437,7 +437,8 @@ fn title(window: HWND) -> String {
     )
 }
 
-/// Waits until the question stands in front, as a person would see it.
+/// Waits until the panel has the keyboard. Until it is pressed it only lies on top, so that nobody
+/// answers it while typing elsewhere.
 fn wait_for_panel() {
     let deadline = Instant::now() + Duration::from_secs(5);
     // SAFETY: The calls take plain values and only read window state.
@@ -465,13 +466,11 @@ fn a_program_that_presses_the_panel_is_not_taken_for_a_person() {
     // WHY: Windows lets no program press anything while a window of an administrator is in front.
     let _ordinary = Target::open();
     let asked = thread::spawn(|| desktop().ask(&question()));
-    wait_for_panel();
     press_button(100);
     let answer = asked.join().expect("thread").expect("answer");
     assert!(answer.approved);
     assert_eq!(answer.input, InputOrigin::Own);
     let asked = thread::spawn(|| desktop().ask(&question()));
-    wait_for_panel();
     press_button(2);
     assert!(!asked.join().expect("thread").expect("answer").approved);
 }
@@ -483,8 +482,8 @@ fn return_refuses() {
     // WHY: Windows lets no program press anything while a window of an administrator is in front.
     let _ordinary = Target::open();
     let asked = thread::spawn(|| desktop().ask(&question()));
+    press_button(101);
     wait_for_panel();
-    thread::sleep(Duration::from_millis(700));
     press_key(0x0D, 0, KEYBD_EVENT_FLAGS(0));
     press_key(0x0D, 0, KEYEVENTF_KEYUP);
     assert!(!asked.join().expect("thread").expect("answer").approved);
