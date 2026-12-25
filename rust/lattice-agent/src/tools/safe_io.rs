@@ -656,6 +656,20 @@ pub fn safe_create_new_bytes(
     })
 }
 
+/// Removes a regular file, never what a link points to.
+pub fn safe_remove_file(workspace: &Workspace, target: &Path) -> Result<(), ToolError> {
+    relative_components(workspace, target)?;
+    journaled(workspace, target, &[], &mut || {
+        let found = std::fs::symlink_metadata(target).map_err(map_safe_io_err)?;
+        if !found.is_file() {
+            return Err(ToolError::tool("Target is not a regular file."));
+        }
+        std::fs::remove_file(target).map_err(map_safe_io_err)?;
+        Ok(true)
+    })
+    .map(|_| ())
+}
+
 fn create_pinned(workspace: &Workspace, target: &Path, bytes: &[u8]) -> Result<bool, ToolError> {
     let parts = relative_components(workspace, target)?;
     #[cfg(unix)]

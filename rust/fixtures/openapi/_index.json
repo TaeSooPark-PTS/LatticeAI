@@ -16,10 +16,10 @@
     {
       "family": "agent_learning",
       "file": "agent_learning.json",
-      "operations": 10,
-      "paths": 10,
-      "schemas": 5,
-      "sha256": "f2c824e10a632c702ab6444b638d00b6b5c59ff3cfabcc698adfe03ce95799ed"
+      "operations": 11,
+      "paths": 11,
+      "schemas": 7,
+      "sha256": "2cf8e3b49576f0afea7a326befda403535f60f0de6d8c8963b2e1c7482073680"
     },
     {
       "family": "auth",
@@ -80,10 +80,10 @@
     {
       "family": "models_misc",
       "file": "models_misc.json",
-      "operations": 36,
-      "paths": 32,
+      "operations": 37,
+      "paths": 33,
       "schemas": 21,
-      "sha256": "9d4b85042c60a4114d6898691b5db98bdcb5774474514841ea19201c0ec99bf9"
+      "sha256": "8a74b7ae5e687061ccc86c1c1eb8d7a3a59073d55bf7c38644ba1195f80d50a1"
     },
     {
       "family": "observation",
@@ -185,8 +185,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 20,
-    "operations": 645,
-    "paths": 579,
-    "schemas": 374
+    "operations": 647,
+    "paths": 581,
+    "schemas": 376
   }
 }

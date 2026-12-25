@@ -635,7 +635,7 @@
   "family": "models_misc",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 36,
+  "operation_count": 37,
   "operation_order": [
     "GET /api/appearance",
     "PUT /api/appearance",
@@ -672,9 +672,10 @@
     "GET /workflows/api/triggers",
     "POST /workflows/api/validate",
     "POST /workflows/api/runs/{run_id}/handoff",
-    "POST /workflows/api/handoffs/accept"
+    "POST /workflows/api/handoffs/accept",
+    "GET /workflows/api/runs/{run_id}/proof"
   ],
-  "path_count": 32,
+  "path_count": 33,
   "path_order": [
     "/api/appearance",
     "/api/permission-mode",
@@ -707,7 +708,8 @@
     "/workflows/api/triggers",
     "/workflows/api/validate",
     "/workflows/api/runs/{run_id}/handoff",
-    "/workflows/api/handoffs/accept"
+    "/workflows/api/handoffs/accept",
+    "/workflows/api/runs/{run_id}/proof"
   ],
   "paths": {
     "/api/appearance": {
@@ -2549,6 +2551,71 @@
             }
           }
         }
+      }
+    },
+    "/workflows/api/runs/{run_id}/proof": {
+      "get": {
+        "operationId": "workflow_run_proof",
+        "summary": "The proof of what a workflow run did",
+        "description": "Each step that changes something has one record before it runs and one after. The proof_hash of a record is the SHA-256 of its JSON without that field, with sorted keys and no spaces, and prev is the proof_hash of the record before it.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepProofs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     }
   },

@@ -2,6 +2,7 @@ pub mod agent_changes;
 pub mod automation;
 pub mod change_proposals;
 pub mod document_edits;
+pub mod erasure;
 pub mod hooks;
 pub mod learned_procedures;
 pub mod review_queue;

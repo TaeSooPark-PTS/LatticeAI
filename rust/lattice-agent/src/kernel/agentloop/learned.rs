@@ -16,7 +16,7 @@ use crate::kernel::procedure::{
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::tools::CallScope;
 
-const PLAN_KEY: &str = "procedure";
+pub(super) const PLAN_KEY: &str = "procedure";
 const STARTED: &str = "procedure_started";
 const FINISHED: &str = "procedure_finished";
 

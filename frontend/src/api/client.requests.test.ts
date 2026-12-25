@@ -265,6 +265,7 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "suggestTaskRules", invoke: () => api.suggestTaskRules("spec/1"), method: "POST", path: "/api/brain/task-specs/spec%2F1/suggestions", body: {} },
   { name: "decideTaskRule", invoke: () => api.decideTaskRule("spec/1", "rule:1", "adopt"), method: "POST", path: "/api/brain/task-specs/spec%2F1/suggestions/rule%3A1/adopt", body: {} },
   { name: "agentChanges", invoke: () => api.agentChanges(), method: "GET", path: "/api/agent/changes" },
+  { name: "agentChangeProof", invoke: () => api.agentChangeProof("change/1"), method: "GET", path: "/api/agent/changes/change%2F1/proof" },
   { name: "decideAgentChange", invoke: () => api.decideAgentChange("change/1", "undo"), method: "POST", path: "/api/agent/changes/change%2F1/undo", body: {} },
   { name: "learnedProcedures", invoke: () => api.learnedProcedures(), method: "GET", path: "/api/agent/procedures" },
   { name: "switchProcedure", invoke: () => api.switchProcedure("proc/1", "pause"), method: "POST", path: "/api/agent/procedures/proc%2F1/pause", body: {} },

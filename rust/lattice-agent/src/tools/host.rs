@@ -3,16 +3,20 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use lattice_auth::step_proof::{RunProof, StepClaim, StepEnd};
 use lattice_auth::TrustLabel;
 use serde_json::{Map, Value};
 
+use super::bench::CodeBench;
 use super::capability::Pass;
 use super::code_index::CodeIndex;
 use super::formats::DocumentFormats;
 use super::journal::{ActionNote, RunJournal};
 use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::pointer::{self, PointerActuator};
-use super::{authorize, capability, desktop, files, local, render, scaffold, shell, vault, web};
+use super::{
+    authorize, capability, desktop, files, local, proof, render, scaffold, shell, vault, web,
+};
 use crate::kernel::policy::{PolicyTable, ToolPolicy};
 use crate::seam::worker::{ToolOutcome, WorkerClient};
 use crate::tools::sandbox::{ToolError, Workspace};
@@ -78,6 +82,16 @@ pub trait ToolHost: std::fmt::Debug + Send + Sync {
         None
     }
 
+    /// Where the calls of this host are recorded.
+    fn hooks(&self) -> Option<&Arc<dyn HookSink>> {
+        None
+    }
+
+    /// Where code of the workspace is run.
+    fn bench(&self) -> Option<&Arc<CodeBench>> {
+        None
+    }
+
     /// What a run for `scope` may do here, or nothing when each call gets a pass of its own.
     fn pass(
         &self,
@@ -94,11 +108,12 @@ pub trait HookSink: std::fmt::Debug + Send + Sync {
     /// Records a call that changes something before it runs. On an error the call must not run.
     fn record_before(
         &self,
-        tool: &str,
-        tier: &'static str,
-        origin: TrustLabel,
+        run: &RunProof,
+        claim: &StepClaim,
         scope: &CallScope,
     ) -> Result<(), String>;
+    /// Records how the call recorded last ended.
+    fn record_after(&self, run: &RunProof, end: &StepEnd, scope: &CallScope) -> Result<(), String>;
     fn post_tool(&self, tool: &str, status: &str, detail: &str, scope: &CallScope);
 }
 
@@ -164,6 +179,7 @@ pub struct NativeTools {
     pointer: Option<Arc<dyn PointerActuator>>,
     formats: Option<Arc<dyn DocumentFormats>>,
     code: Arc<CodeIndex>,
+    bench: Option<Arc<CodeBench>>,
 }
 
 impl NativeTools {
@@ -176,11 +192,18 @@ impl NativeTools {
             pointer: None,
             formats: None,
             code: Arc::default(),
+            bench: None,
         }
     }
 
     pub fn with_formats(mut self, formats: Arc<dyn DocumentFormats>) -> Self {
         self.formats = Some(formats);
+        self
+    }
+
+    /// Without a bench no code of the workspace is run at all.
+    pub fn with_bench(mut self, bench: Arc<CodeBench>) -> Self {
+        self.bench = Some(bench);
         self
     }
 
@@ -239,12 +262,21 @@ impl NativeTools {
                 return Err(ToolError::tool(reason));
             }
         }
-        if let (Some(hooks), Some(tier)) = (&self.hooks, action_tier(call.policy)) {
-            record_before(hooks, tier, call)
-                .await
-                .map_err(ToolError::tool)?;
-        }
-        let journal = match (self.workspace.journal(), action_tier(call.policy)) {
+        let tier = action_tier(call.policy);
+        let target = proof::Target {
+            tool: call.tool,
+            file: files.first(),
+            root: self.workspace.root(),
+            args: call.args,
+        };
+        let recorded = match (&self.hooks, tier) {
+            (Some(hooks), Some(tier)) => {
+                let found = target.observe(self.desktop_state(call.tool).await).await;
+                Some(proof::begin(hooks, tier, call, found).await?)
+            }
+            _ => None,
+        };
+        let journal = match (self.workspace.journal(), tier) {
             (Some(journal), Some(tier)) => {
                 let note = ActionNote {
                     tool: call.tool.to_string(),
@@ -257,7 +289,7 @@ impl NativeTools {
             }
             _ => None,
         };
-        let outcome = match (call.tool, files.first()) {
+        let mut outcome = match (call.tool, files.first()) {
             ("local_read" | "local_list" | "local_write" | "read_document", Some(real)) => {
                 let mut args = call.args.clone();
                 args.insert("path".into(), Value::String(real.display().to_string()));
@@ -276,6 +308,10 @@ impl NativeTools {
                 Ok(Value::Null)
             })
             .await?;
+        }
+        if let Some(recorded) = recorded {
+            let left = target.observe(self.desktop_state(call.tool).await).await;
+            outcome = recorded.end(&target, outcome, left).await;
         }
         if let Some(hooks) = &self.hooks {
             let (status, detail) = match &outcome {
@@ -331,8 +367,12 @@ impl NativeTools {
                 .await
             }
             "run_command" => shell::run_command(&self.workspace, call.args).await,
-            "build_project" => shell::build_project(&self.workspace, call.args).await,
-            "deploy_project" => shell::deploy_project(&self.workspace, call.args).await,
+            "build_project" => {
+                shell::build_project(&self.workspace, self.bench.as_deref(), call.args).await
+            }
+            "deploy_project" => {
+                shell::deploy_project(&self.workspace, self.bench.as_deref(), call.args).await
+            }
             "computer_screenshot" => match &self.pointer {
                 Some(pointer) => pointer.screenshot().await,
                 None => native_readonly::computer_screenshot().await,
@@ -450,7 +490,7 @@ async fn pre_tool(
 }
 
 /// The audit tier of a call that changes something; `None` for a read.
-fn action_tier(policy: &ToolPolicy) -> Option<&'static str> {
+pub(crate) fn action_tier(policy: &ToolPolicy) -> Option<&'static str> {
     if policy.is_destructive() || policy.shell || policy.risk() == "exec" {
         Some("A4")
     } else if policy.risk() == "read" {
@@ -458,19 +498,6 @@ fn action_tier(policy: &ToolPolicy) -> Option<&'static str> {
     } else {
         Some("A3")
     }
-}
-
-async fn record_before(
-    hooks: &Arc<dyn HookSink>,
-    tier: &'static str,
-    call: NativeCall<'_>,
-) -> Result<(), String> {
-    let (hooks, tool, scope) = (Arc::clone(hooks), call.tool.to_string(), call.scope.clone());
-    let origin = call.origin;
-    tokio::task::spawn_blocking(move || hooks.record_before(&tool, tier, origin, &scope))
-        .await
-        .unwrap_or_else(|error| Err(format!("the audit record was not written: {error}")))
-        .map_err(|error| format!("'{}' was not run: {error}", call.tool))
 }
 
 async fn post_tool(
@@ -503,6 +530,14 @@ where
 }
 
 impl ToolHost for NativeTools {
+    fn hooks(&self) -> Option<&Arc<dyn HookSink>> {
+        self.hooks.as_ref()
+    }
+
+    fn bench(&self) -> Option<&Arc<CodeBench>> {
+        self.bench.as_ref()
+    }
+
     fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
         self.formats.as_ref()
     }
@@ -754,19 +789,27 @@ mod tests {
 
         fn record_before(
             &self,
-            tool: &str,
-            tier: &'static str,
-            _origin: TrustLabel,
+            _run: &RunProof,
+            claim: &StepClaim,
             _scope: &CallScope,
         ) -> Result<(), String> {
             self.events
                 .lock()
                 .expect("lock")
-                .push(format!("record:{tool}:{tier}"));
+                .push(format!("record:{}:{}", claim.tool, claim.tier));
             match self.unrecorded.lock().expect("lock").clone() {
                 Some(reason) => Err(reason),
                 None => Ok(()),
             }
+        }
+
+        fn record_after(
+            &self,
+            _run: &RunProof,
+            _end: &StepEnd,
+            _scope: &CallScope,
+        ) -> Result<(), String> {
+            Ok(())
         }
 
         fn post_tool(&self, tool: &str, status: &str, detail: &str, _scope: &CallScope) {

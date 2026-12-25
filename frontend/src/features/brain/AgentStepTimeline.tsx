@@ -1,5 +1,10 @@
 import { t, type Language } from "@/i18n";
-import type { AgentStepEvent, MessageLoopSummary, MessageRunExplanation } from "./types";
+import type {
+  AgentStepEvent,
+  AgentTestProof,
+  MessageLoopSummary,
+  MessageRunExplanation,
+} from "./types";
 
 type StepKind = "ok" | "error" | "blocked" | "proposed" | "info";
 
@@ -26,6 +31,10 @@ function stepLabelKey(step: AgentStepEvent): string {
       return "brain.steps.blocked";
     case "parse_error":
       return "brain.steps.parseError";
+    case "test_check":
+      return "brain.steps.testCheck";
+    case "test_checked":
+      return "brain.steps.testChecked";
     case "verdict":
       return "brain.steps.verdict";
     case "final":
@@ -60,6 +69,29 @@ function stepMeta(language: Language, step: AgentStepEvent): string {
     .join(" · ");
 }
 
+const UNPROVEN_REASONS = new Set([
+  "unsupported",
+  "code_absent",
+  "failing",
+  "code_unknown",
+  "time_up",
+  "no_sandbox",
+]);
+
+function testProofText(language: Language, proof: AgentTestProof): string {
+  if (proof.verdict === "proven") {
+    return t(language, "brain.steps.test.proven", { defects: proof.defects });
+  }
+  if (proof.verdict === "weak") {
+    return t(language, "brain.steps.test.weak", {
+      defects: proof.defects,
+      cases: proof.cases.join(", "),
+    });
+  }
+  const reason = UNPROVEN_REASONS.has(proof.reason) ? proof.reason : "code_unknown";
+  return `${t(language, "brain.steps.test.unproven")} ${t(language, `brain.steps.test.${reason}`)}`;
+}
+
 const MAX_VISIBLE_STEPS = 30;
 
 export function AgentStepTimeline({
@@ -86,6 +118,9 @@ export function AgentStepTimeline({
             <span className="brain-step-dot" aria-hidden="true" />
             <span className="brain-step-label">{t(language, stepLabelKey(step))}</span>
             {meta ? <span className="brain-step-meta">{meta}</span> : null}
+            {step.testProof ? (
+              <small className="brain-step-detail">{testProofText(language, step.testProof)}</small>
+            ) : null}
             {step.detail ? <small className="brain-step-detail">{step.detail}</small> : null}
           </li>
         );

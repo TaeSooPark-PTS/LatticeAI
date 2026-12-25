@@ -148,6 +148,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         interruptions: Default::default(),
         procedures: None,
         journals: None,
+        bench: None,
     };
     let product = OneDoorState::open_with_config(
         config,

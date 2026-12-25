@@ -782,7 +782,7 @@ fn tail_maps(items: &[&OrderedMap], n: usize) -> Vec<Value> {
         .collect()
 }
 
-fn sorted_json(value: &Value) -> Value {
+pub(crate) fn sorted_json(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<_> = map.keys().cloned().collect();

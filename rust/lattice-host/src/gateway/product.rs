@@ -16,6 +16,7 @@ use lattice_platform::workspaceos::{
     workspace,
 };
 use lattice_platform::{network, network_boundary, portability, voice};
+use lattice_platform_agent::governance::erasure::Gone;
 use lattice_platform_agent::governance::{
     agent_changes, automation, change_proposals, hooks, learned_procedures, review_queue,
     taught_tasks, workflow_designer,
@@ -268,6 +269,10 @@ fn platform_router_with_files(
 
     let mut admin_state = admin::AdminState::new(auth(), &data_dir);
     admin_state.graph_stats = state.graph_stats();
+    let governance = state.governance.clone();
+    admin_state.on_user_deleted = Some(Arc::new(move |email| {
+        super::onedoor::erase_kept(&governance, Gone::Person(email));
+    }));
 
     let security = security_dashboard::SecurityState::new(auth(), &data_dir);
 
@@ -301,7 +306,8 @@ fn platform_router_with_files(
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
-        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker));
+        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker))
+        .with_bench(state.loop_config.bench.clone());
     let governance = state
         .governance
         .clone()

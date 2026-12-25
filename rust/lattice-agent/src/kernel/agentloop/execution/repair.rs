@@ -385,6 +385,50 @@ Send it again with that argument's value."
         None
     }
 
+    /// Runs a tool of the catalog and leaves the same proof as a native call that changes
+    /// something. A skill is only read.
+    async fn prove_external(
+        &self,
+        catalog: &dyn crate::tools::ToolCatalog,
+        name: &str,
+        args: &Map<String, Value>,
+        scope: &crate::tools::CallScope,
+        origin: lattice_auth::TrustLabel,
+    ) -> ToolOutcome {
+        use crate::tools::proof;
+        let bare = name.strip_prefix(crate::tools::MCP_PREFIX);
+        let policy = self.deps.policies.get(bare.unwrap_or(name));
+        let tier = bare.and_then(|_| crate::tools::host::action_tier(policy));
+        let (Some(hooks), Some(tier)) = (self.deps.native.hooks(), tier) else {
+            return catalog.execute(name, args, scope).await;
+        };
+        let call = crate::tools::NativeCall {
+            tool: name,
+            args,
+            policy,
+            scope,
+            origin,
+        };
+        let recorded = match proof::begin(hooks, tier, call, Default::default()).await {
+            Ok(recorded) => recorded,
+            Err(error) => return ToolOutcome::Error(error.message),
+        };
+        let outcome = match catalog.execute(name, args, scope).await {
+            ToolOutcome::Result(result) => Ok(result),
+            ToolOutcome::Error(error) => Err(crate::tools::sandbox::ToolError::tool(error)),
+        };
+        let target = proof::Target {
+            tool: name,
+            file: None,
+            root: self.deps.workspace.root(),
+            args,
+        };
+        match recorded.end(&target, outcome, Default::default()).await {
+            Ok(result) => ToolOutcome::Result(result),
+            Err(error) => ToolOutcome::Error(error.message),
+        }
+    }
+
     pub(super) async fn dispatch_external(
         &mut self,
         ctx: &mut AgentRunContext,
@@ -400,7 +444,16 @@ Send it again with that argument's value."
         let outcome = match (pinned_skill(ctx, name), &self.deps.external) {
             (Some(pinned), _) => ToolOutcome::Result(pinned),
             (None, Some(catalog)) => match crate::tools::capability::check_external(name) {
-                Ok(()) => catalog.execute(name, args, &scope).await,
+                Ok(()) => {
+                    self.note_grounds(ctx, req);
+                    let origin = crate::kernel::trust::context_label(
+                        req,
+                        &ctx.project_context,
+                        &ctx.transcript,
+                    );
+                    self.prove_external(catalog.as_ref(), name, args, &scope, origin)
+                        .await
+                }
                 Err(error) => ToolOutcome::Error(error.message),
             },
             (None, None) => ToolOutcome::Error(format!(

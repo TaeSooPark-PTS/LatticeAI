@@ -450,6 +450,7 @@ impl Runtime {
 
         let origin = trust::context_label(req, &ctx.project_context, &ctx.transcript);
         let carried = trust::carried(&ctx.transcript);
+        self.note_grounds(ctx, req);
         let execute = with_carried(carried, self.run_tool(name, args, req, origin));
         let outcome = if policy.risk() == "read" {
             let Some(outcome) = self.deps.worker.until_disconnect(execute).await else {

@@ -179,14 +179,25 @@ impl ProcedureLedger {
         Self { governance }
     }
 
-    fn open(&self) -> Result<Connection, String> {
+    pub(super) fn open(&self) -> Result<Connection, String> {
         let path = self
             .governance
             .data_dir
             .join(lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME);
         let conn = lattice_base::store::open_read_write(&path).map_err(|e| e.to_string())?;
+        // WHY: without it SQLite leaves deleted runs readable in the free pages of the file.
+        conn.execute_batch("PRAGMA secure_delete=ON;")
+            .map_err(|e| e.to_string())?;
         conn.execute_batch(TABLES).map_err(|e| e.to_string())?;
         Ok(conn)
+    }
+
+    /// Whether the account was deleted while its run was going on.
+    fn has_left(&self, owner: &Owner) -> bool {
+        let auth = &self.governance.auth;
+        auth.effective_require_auth()
+            && !owner.email.is_empty()
+            && !auth.users().load().contains(&owner.email)
     }
 
     fn rows(&self, owner: &Owner, status: Option<&str>) -> Result<Vec<Row>, String> {
@@ -412,10 +423,10 @@ impl ProcedureBook for ProcedureLedger {
     }
 
     fn learn(&self, scope: &CallScope, run: &ObservedRun) {
-        if !safe_to_keep(run) {
+        let owner = Owner::of(scope);
+        if !safe_to_keep(run) || self.has_left(&owner) {
             return;
         }
-        let owner = Owner::of(scope);
         let filed = self
             .keep(&owner, run)
             .and_then(|runs| self.file(&owner, &runs));

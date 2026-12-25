@@ -216,6 +216,7 @@ async fn a_signed_in_user_cannot_read_another_users_conversation_from_the_shared
         interruptions: Default::default(),
         procedures: None,
         journals: None,
+        bench: None,
     };
     let product = OneDoorState::open_with_auth(
         config,

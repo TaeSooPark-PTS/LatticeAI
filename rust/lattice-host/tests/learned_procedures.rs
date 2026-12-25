@@ -52,6 +52,7 @@ struct App {
     router: Router,
     tokens: Vec<String>,
     model: Model,
+    auth: Arc<lattice_auth::AuthState>,
 }
 
 fn minutes(month: &str) -> String {
@@ -76,6 +77,7 @@ impl App {
             router,
             tokens,
             model,
+            auth: state.auth.clone(),
         }
     }
 
@@ -400,4 +402,100 @@ async fn the_mounted_routes_match_the_contract() {
     )
     .await;
     assert_eq!(status.as_u16(), 401);
+}
+
+fn left(app: &App) -> i64 {
+    let sql = app.database();
+    [
+        "action_recovery_runs",
+        "action_recovery_files",
+        "learned_runs",
+        "learned_procedures",
+    ]
+    .iter()
+    .map(|table| {
+        sql.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap()
+    })
+    .sum()
+}
+
+/// The bytes of the database and its log, where a deleted copy could still be read.
+fn on_disk(app: &App, words: &str) -> bool {
+    ["durable_workflows.sqlite", "durable_workflows.sqlite-wal"]
+        .iter()
+        .filter_map(|name| std::fs::read(app.dir.path().join(name)).ok())
+        .any(|bytes| bytes.windows(words.len()).any(|at| at == words.as_bytes()))
+}
+
+#[tokio::test]
+async fn deleting_an_account_deletes_what_its_runs_left_behind() {
+    let (app, _) = App::taught().await;
+    app.by_model(1, "9").await;
+    assert!(on_disk(&app, "10월 회의에서"));
+    let everything = left(&app);
+    let state = app.dir.path().join("workspace_os.json");
+    let before = std::fs::read_to_string(&state).unwrap();
+    assert!(before.contains("procedure_id"));
+
+    let mut users = app.auth.users().load();
+    let mut admin = users.get(EMAILS[1]).unwrap().clone();
+    admin.insert("role".into(), json!("admin"));
+    users.insert(EMAILS[1], admin);
+    app.auth.users().save(&users);
+    let path = format!("/admin/users/{}", EMAILS[0]);
+    let (status, answer) = app.call(1, Method::DELETE, &path, json!({})).await;
+    assert_eq!(status, 200, "{answer}");
+
+    let others = left(&app);
+    assert!(
+        others > 0 && others < everything,
+        "{others} of {everything}"
+    );
+    let owners: i64 = app
+        .database()
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM action_recovery_runs WHERE owner = ?1)
+                  + (SELECT COUNT(*) FROM learned_runs WHERE owner = ?1)
+                  + (SELECT COUNT(*) FROM learned_procedures WHERE owner = ?1)",
+            [EMAILS[0]],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(owners, 0);
+    assert!(!on_disk(&app, "10월 회의에서"), "a copy can still be read");
+    let after = std::fs::read_to_string(state).unwrap();
+    assert!(!after.contains("procedure_id"), "the draft is still there");
+}
+
+#[tokio::test]
+async fn archiving_a_workspace_deletes_what_its_runs_left_behind() {
+    let (app, _) = App::taught().await;
+    let body = json!({"name": "분기 보고"});
+    let made = app.post(0, "/workspace/orgs", body).await;
+    let id = made["workspace"]["workspace_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let personal = left(&app);
+    let sql = app.database();
+    let copies =
+        "UPDATE learned_runs SET workspace_id = ?1 WHERE id = (SELECT MIN(id) FROM learned_runs)";
+    assert_eq!(sql.execute(copies, [&id]).unwrap(), 1);
+    let runs = "UPDATE action_recovery_runs SET workspace_id = ?1
+         WHERE run_id = (SELECT MIN(run_id) FROM action_recovery_runs)";
+    assert_eq!(sql.execute(runs, [&id]).unwrap(), 1);
+
+    app.post(0, &format!("/workspace/orgs/{id}/archive"), json!({}))
+        .await;
+    assert_eq!(
+        left(&app),
+        personal - 3,
+        "one learned run, one run, one file"
+    );
+    let kept = "SELECT COUNT(*) FROM learned_runs WHERE workspace_id = 'personal'";
+    let kept: i64 = sql.query_row(kept, [], |row| row.get(0)).unwrap();
+    assert_eq!(kept, 2, "another workspace lost its runs");
 }

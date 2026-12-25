@@ -8,6 +8,7 @@ pub mod learned;
 pub mod planning;
 pub mod recovery;
 pub mod synthesis;
+pub(crate) mod test_gate;
 mod undo;
 pub mod verification;
 
@@ -24,6 +25,7 @@ use crate::kernel::transcript::{PhaseBudgets, TranscriptBudget};
 use crate::seam::worker::WorkerClient;
 use crate::tools::capability::with_pass;
 use crate::tools::documents::document_output_target;
+use crate::tools::proof::{with_grounds, Grounds};
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
 use undo::{joined, undone_note, Unsettled};
@@ -334,6 +336,19 @@ impl Runtime {
         normalize_mode(stamped.unwrap_or(""))
     }
 
+    /// Notes what the next step rests on, for its proof.
+    fn note_grounds(&self, ctx: &AgentRunContext, req: &RunRequest) {
+        let approval = if ctx.approved_by_human {
+            "person".to_string()
+        } else if ctx.plan.contains_key(learned::PLAN_KEY) {
+            "approved_procedure".to_string()
+        } else {
+            let mode = self.resolve_permission_mode(ctx, req);
+            format!("permission_mode:{}", mode.as_str())
+        };
+        crate::tools::proof::rest_on(&approval, &req.message, &ctx.transcript);
+    }
+
     pub fn emit_step(&self, phase: &str, event: &str, details: &[(&str, Value)]) {
         let Some(observer) = &self.observer else {
             return;
@@ -404,11 +419,30 @@ impl Runtime {
                 return Ok(());
             }
         };
+        let journal = self.deps.workspace.journal();
+        let grounds = match Grounds::open(journal.and_then(|journal| journal.run_id())) {
+            Ok(grounds) => grounds,
+            Err(error) => {
+                ctx.final_message = error.message;
+                ctx.state = AgentState::Failed;
+                return Ok(());
+            }
+        };
         let run = tracing::Instrument::instrument(self.drive_to_completion(ctx, req), span);
-        match pass {
+        let run = with_grounds(Arc::clone(&grounds), run);
+        let driven = match pass {
             Some(pass) => with_pass(pass, run).await,
             None => run.await,
+        };
+        ctx.proof = grounds.summary();
+        if grounds.is_open() && ctx.state == AgentState::Done {
+            let note = localized_run_message("agent.step_unproven", &req.language_hint);
+            ctx.final_message = undo::joined(&ctx.final_message, &note);
+            ctx.trace
+                .decision("verify", "needs_review_unproven_step", &[]);
+            ctx.state = AgentState::NeedsReview;
         }
+        driven
     }
 
     async fn drive_to_completion(
@@ -460,7 +494,12 @@ impl Runtime {
             }
             match ctx.state {
                 AgentState::Executing => self.execute(ctx, req).await?,
-                AgentState::Verifying => self.verify(ctx, req).await?,
+                AgentState::Verifying => {
+                    if !self.drop_weak_tests(ctx, req).await {
+                        self.verify(ctx, req).await?;
+                        self.hold_unproven_tests(ctx, req);
+                    }
+                }
                 AgentState::Rollback => self.rollback(ctx, req).await,
                 _ => ctx.state = AgentState::Failed,
             }

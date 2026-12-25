@@ -2,12 +2,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lattice_agent::surface::looproutes::LoopConfig;
+use lattice_agent::tools::bench::CodeBench;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::worker::WorkerSeamClient;
 use lattice_graph_store::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_platform_agent::governance::agent_changes::ActionRecoveryLedger;
+use lattice_platform_agent::governance::erasure::{erase, Gone};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
@@ -57,6 +59,20 @@ pub struct OneDoorState {
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
     pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
+}
+
+fn code_sandbox(data_dir: &Path) -> lattice_sandbox::SandboxConfig {
+    let mut config = lattice_sandbox::SandboxConfig::new(data_dir);
+    // WHY: asking the system log for refusals takes seconds, and a test is run up to 400 times.
+    config.kernel_log_denials = false;
+    config
+}
+
+/// Deletes what agent runs left behind for an account or a workspace that is gone.
+pub(super) fn erase_kept(governance: &GovernanceState, gone: Gone<'_>) {
+    if let Err(error) = erase(governance, gone) {
+        tracing::error!("what agent runs kept was not deleted: {error}");
+    }
 }
 
 fn open_answers(store: &Arc<Store>, data_dir: &Path) -> Option<Arc<AnswerCache>> {
@@ -186,6 +202,7 @@ impl OneDoorState {
             .map_err(|e| GatewayError::State(e.to_string()))?;
         let answers = open_answers(&store, &data_dir);
         let kv_data_dir = data_dir.clone();
+        let kept = governance.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
                 seam: lattice_platform::workspaceos::workspace::GraphSeam::Native(graph.clone()),
@@ -198,6 +215,7 @@ impl OneDoorState {
                     lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
                 );
                 let _ = store.purge_workspace(workspace_id);
+                erase_kept(&kept, Gone::Workspace(workspace_id));
             }));
         let resolver = Arc::new(workspace_state.resolver());
         let agent_changes = ActionRecoveryLedger::new(governance.clone());
@@ -206,7 +224,14 @@ impl OneDoorState {
             Ok(runs) => tracing::info!(runs, "took back agent runs that were cut off"),
             Err(error) => tracing::error!("agent runs that were cut off stay as they are: {error}"),
         }
+        let sandbox = lattice_harness::sandbox::GovernedSandbox::new(
+            lattice_sandbox::platform_executor(code_sandbox(&data_dir)),
+        );
         let loop_config = loop_config
+            .with_bench(Arc::new(CodeBench::new(
+                Arc::new(sandbox),
+                data_dir.join(lattice_base::store::tables::state_files::CODE_BENCH),
+            )))
             .with_journals(Arc::new(agent_changes.clone()))
             .with_proposals(Arc::new(governance.clone()))
             .with_procedures(Arc::new(

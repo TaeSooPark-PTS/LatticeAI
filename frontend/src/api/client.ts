@@ -183,6 +183,7 @@ export type CloudContextPreview = {
 export type ReviewItem = components["schemas"]["ReviewItem"];
 export type AgentChange = components["schemas"]["AgentChange"];
 type AgentChangeList = components["schemas"]["AgentChangeList"];
+export type StepProofs = components["schemas"]["StepProofs"];
 export type ChangeDecision = "undo" | "redo" | "accept";
 type ReviewItemList = components["schemas"]["ReviewItemList"];
 export type ReviewStatusFilter = "pending" | "snoozed" | "approved" | "dismissed" | "all";
@@ -397,6 +398,8 @@ export const latticeApi = {
   decideTaskRule: (specId: string, ruleId: string, decision: "adopt" | "dismiss") =>
     post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions/${encodeURIComponent(ruleId)}/${decision}`, {}, {}),
   agentChanges: () => get<AgentChangeList>("/api/agent/changes", { runs: [] }),
+  agentChangeProof: (runId: string) =>
+    get<StepProofs | null>(`/api/agent/changes/${encodeURIComponent(runId)}/proof`, null),
   decideAgentChange: (runId: string, decision: ChangeDecision) =>
     post<AgentChangeList>(`/api/agent/changes/${encodeURIComponent(runId)}/${decision}`, {}, { runs: [] }),
   learnedProcedures: () => get("/api/agent/procedures", { procedures: [] }),

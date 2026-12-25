@@ -253,9 +253,9 @@ async fn run_script(state: &ToolsState, cwd: &str, script: &str, deploys: bool) 
     args.insert("cwd".into(), json!(cwd));
     args.insert("script".into(), json!(script));
     let ran = if deploys {
-        shell::deploy_project(&state.workspace, &args).await
+        shell::deploy_project(&state.workspace, state.bench.as_deref(), &args).await
     } else {
-        shell::build_project(&state.workspace, &args).await
+        shell::build_project(&state.workspace, state.bench.as_deref(), &args).await
     };
     match ran {
         Ok(result) => tool_ok(&state.workspace, result),
@@ -266,7 +266,9 @@ async fn run_script(state: &ToolsState, cwd: &str, script: &str, deploys: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_agent::tools::bench::CodeBench;
     use lattice_agent::tools::sandbox::Workspace;
+    use std::sync::Arc;
 
     #[test]
     fn a_missing_script_is_the_only_missing_error() {
@@ -313,7 +315,11 @@ mod tests {
             );
             lattice_auth::AuthState::new(lattice_auth::AuthConfig::from_map(&env, None))
         };
-        let state = ToolsState::new(auth, workspace, dir.path());
+        let sandbox = lattice_harness::sandbox::GovernedSandbox::new(
+            lattice_sandbox::platform_executor(lattice_sandbox::SandboxConfig::new(dir.path())),
+        );
+        let bench = CodeBench::new(Arc::new(sandbox), dir.path().join("bench"));
+        let state = ToolsState::new(auth, workspace, dir.path()).with_bench(Some(Arc::new(bench)));
         let response = run_script(&state, ".", "build", false).await;
         assert_eq!(response.status(), StatusCode::OK, "defined script must run");
         let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)

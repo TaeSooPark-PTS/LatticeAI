@@ -3,7 +3,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use lattice_agent::tools::{CallScope, HookSink};
-use lattice_auth::TrustLabel;
+use lattice_auth::step_proof::{Actor, RunProof, StepClaim, StepEnd};
 use serde_json::{json, Value};
 
 use super::HooksStore;
@@ -43,6 +43,14 @@ impl NativeHookSink {
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
+    }
+
+    fn actor<'a>(&'a self, scope: &'a CallScope) -> Actor<'a> {
+        Actor {
+            user_email: scope.user_email.as_deref(),
+            workspace_id: scope.workspace_id.as_deref(),
+            source: &self.source,
+        }
     }
 
     fn dispatch(
@@ -115,21 +123,15 @@ impl HookSink for NativeHookSink {
 
     fn record_before(
         &self,
-        tool: &str,
-        tier: &'static str,
-        origin: TrustLabel,
+        run: &RunProof,
+        claim: &StepClaim,
         scope: &CallScope,
     ) -> Result<(), String> {
-        let fields = json!({
-            "tool": tool,
-            "action_tier": tier,
-            "origin": origin,
-            "source": self.source,
-            "user_email": scope.user_email,
-            "workspace_id": scope.workspace_id,
-        });
-        let payload = fields.as_object().cloned().unwrap_or_default();
-        lattice_auth::audit::begin_action(self.hooks.data_dir(), "agent_tool_call", payload)
+        run.begin(self.hooks.data_dir(), claim, self.actor(scope))
+    }
+
+    fn record_after(&self, run: &RunProof, end: &StepEnd, scope: &CallScope) -> Result<(), String> {
+        run.end(self.hooks.data_dir(), end, self.actor(scope))
     }
 
     fn post_tool(&self, tool: &str, status: &str, detail: &str, scope: &CallScope) {
@@ -407,6 +409,7 @@ mod tests {
     use lattice_agent::seam::worker::{ToolOutcome, WorkerClient};
     use lattice_agent::tools::sandbox::Workspace;
     use lattice_agent::tools::{NativeCall, NativeTools, ToolConfig, ToolHost};
+    use lattice_auth::TrustLabel;
     use std::sync::Arc;
 
     struct Wired {
@@ -665,7 +668,18 @@ echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n
             user_email: Some("u@example.com".into()),
             ..CallScope::default()
         };
-        sink.record_before("write_file", "A3", TrustLabel::WebContent, &scope)
+        let claim = |origin| StepClaim {
+            tool: "write_file".into(),
+            tier: "A3",
+            origin,
+            approval: "direct".into(),
+            policy: json!({"risk": "write"}),
+            args_hash: String::new(),
+            evidence_hash: None,
+            before: Default::default(),
+        };
+        let run = RunProof::new("run-1");
+        sink.record_before(&run, &claim(TrustLabel::WebContent), &scope)
             .unwrap();
         let events = query_recent_events(dir.path(), 5, None).unwrap();
         assert_eq!(events.len(), 1);
@@ -678,7 +692,11 @@ echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n
         std::fs::create_dir(sqlite_path(blocked.path())).unwrap();
         let sink = NativeHookSink::new(HooksStore::open(blocked.path()), "mcp");
         assert!(sink
-            .record_before("write_file", "A3", TrustLabel::UserDirect, &scope)
+            .record_before(
+                &RunProof::new("run-2"),
+                &claim(TrustLabel::UserDirect),
+                &scope
+            )
             .is_err());
     }
 

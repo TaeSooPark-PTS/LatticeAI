@@ -33,13 +33,15 @@ use serde_json::{json, Value};
 
 use super::learned_procedures::{unavailable, Owner};
 use files::Change;
-use ledger::{Ledger, Refusal, RunRow, FINISHED, NEEDS_REVIEW, UNDONE};
+pub(super) use ledger::{Ledger, ERASED, RUNNING};
+use ledger::{Refusal, RunRow, FINISHED, NEEDS_REVIEW, UNDONE};
 
 pub const REVIEW_SOURCE: &str = "agent_followup";
 pub const REVIEW_KIND: &str = "agent_changes";
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/agent/changes"),
+    ("GET", "/api/agent/changes/:run_id/proof"),
     ("POST", "/api/agent/changes/:run_id/undo"),
     ("POST", "/api/agent/changes/:run_id/redo"),
     ("POST", "/api/agent/changes/:run_id/accept"),
@@ -163,6 +165,8 @@ impl JournalBook for ActionRecoveryLedger {
 #[derive(Debug, Default)]
 struct Progress {
     id: Option<String>,
+    /// The name the run gets once it changes something.
+    planned: Option<String>,
     seq: i64,
     over: bool,
 }
@@ -172,6 +176,10 @@ struct ChangeJournal {
     book: ActionRecoveryLedger,
     run: RunIdentity,
     progress: Mutex<Progress>,
+}
+
+fn new_id() -> std::io::Result<String> {
+    token_urlsafe(12).map(|token| format!("change-{token}"))
 }
 
 fn refused(error: impl std::fmt::Display) -> ToolError {
@@ -196,7 +204,10 @@ impl ChangeJournal {
         let id = match &progress.id {
             Some(id) => id.clone(),
             None => {
-                let id = format!("change-{}", token_urlsafe(12).map_err(refused)?);
+                let id = match progress.planned.take() {
+                    Some(id) => id,
+                    None => new_id().map_err(refused)?,
+                };
                 ledger.start(&id, &self.run).map_err(refused)?;
                 progress.id = Some(id.clone());
                 id
@@ -211,6 +222,15 @@ impl ChangeJournal {
 }
 
 impl RunJournal for ChangeJournal {
+    fn run_id(&self) -> Option<String> {
+        let mut progress = lock(&self.progress);
+        if let Some(id) = progress.id.as_ref().or(progress.planned.as_ref()) {
+            return Some(id.clone());
+        }
+        progress.planned = new_id().ok();
+        progress.planned.clone()
+    }
+
     fn begin(&self, action: &ActionNote) -> Result<(), ToolError> {
         let outside = acts_outside_files(&action.tool);
         let mut progress = lock(&self.progress);
@@ -414,6 +434,32 @@ async fn decide(
         })
 }
 
+async fn proof(
+    State(book): State<ActionRecoveryLedger>,
+    AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
+) -> Result<Response, Response> {
+    let user = require_user(&book.governance, &headers)?;
+    let owner = Owner::new(Some(&user.email), gate_read(&headers).as_deref());
+    let shown = blocking(move || {
+        let owned = book.open_ledger()?.runs(&owner)?;
+        if !owned.iter().any(|run| run.id == id) {
+            return Ok(None);
+        }
+        lattice_auth::step_proof::view(&book.governance.data_dir, &id).map(Some)
+    })
+    .await?;
+    match shown {
+        Ok(Some(body)) => Ok(Json(body).into_response()),
+        Ok(None) => Err(localized(
+            &headers,
+            StatusCode::NOT_FOUND,
+            "changes.not_found",
+        )),
+        Err(error) => Err(unavailable(&error)),
+    }
+}
+
 async fn undo(
     State(book): State<ActionRecoveryLedger>,
     AxumPath(id): AxumPath<String>,
@@ -441,6 +487,7 @@ async fn accept(
 pub fn router(book: ActionRecoveryLedger) -> Router {
     Router::new()
         .route("/api/agent/changes", get(list))
+        .route("/api/agent/changes/{run_id}/proof", get(proof))
         .route("/api/agent/changes/{run_id}/undo", post(undo))
         .route("/api/agent/changes/{run_id}/redo", post(redo))
         .route("/api/agent/changes/{run_id}/accept", post(accept))

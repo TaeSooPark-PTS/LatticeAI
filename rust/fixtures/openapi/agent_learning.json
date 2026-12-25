@@ -279,13 +279,131 @@
         "required": [
           "runs"
         ]
+      },
+      "StepProofs": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "intact": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "unfinished": {
+            "type": "integer"
+          },
+          "unmet": {
+            "type": "integer"
+          },
+          "chain": {
+            "type": "object",
+            "properties": {
+              "events": {
+                "type": "integer"
+              },
+              "head": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "events",
+              "head"
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "recorded_at": {
+                  "type": "string"
+                },
+                "prev_hash": {
+                  "type": "string"
+                },
+                "event_hash": {
+                  "type": "string"
+                },
+                "proof": {
+                  "$ref": "#/components/schemas/StepRecord"
+                }
+              },
+              "required": [
+                "event_id",
+                "recorded_at",
+                "prev_hash",
+                "event_hash",
+                "proof"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "intact",
+          "complete",
+          "steps",
+          "unfinished",
+          "unmet",
+          "chain",
+          "records"
+        ]
+      },
+      "StepRecord": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "before",
+              "after"
+            ]
+          },
+          "prev": {
+            "type": "string"
+          },
+          "step": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "proof_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "run_id",
+          "seq",
+          "phase",
+          "prev",
+          "step",
+          "proof_hash"
+        ]
       }
     }
   },
   "family": "agent_learning",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": [],
-  "operation_count": 10,
+  "operation_count": 11,
   "operation_order": [
     "POST /api/brain/task-specs/{spec_id}/suggestions",
     "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
@@ -296,9 +414,10 @@
     "GET /api/agent/changes",
     "POST /api/agent/changes/{run_id}/undo",
     "POST /api/agent/changes/{run_id}/redo",
-    "POST /api/agent/changes/{run_id}/accept"
+    "POST /api/agent/changes/{run_id}/accept",
+    "GET /api/agent/changes/{run_id}/proof"
   ],
-  "path_count": 10,
+  "path_count": 11,
   "path_order": [
     "/api/brain/task-specs/{spec_id}/suggestions",
     "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
@@ -309,7 +428,8 @@
     "/api/agent/changes",
     "/api/agent/changes/{run_id}/undo",
     "/api/agent/changes/{run_id}/redo",
-    "/api/agent/changes/{run_id}/accept"
+    "/api/agent/changes/{run_id}/accept",
+    "/api/agent/changes/{run_id}/proof"
   ],
   "paths": {
     "/api/brain/task-specs/{spec_id}/suggestions": {
@@ -1144,9 +1264,74 @@
           }
         ]
       }
+    },
+    "/api/agent/changes/{run_id}/proof": {
+      "get": {
+        "operationId": "agent_change_proof",
+        "summary": "The proof of what a run did",
+        "description": "Each step that changes something has one record before it runs and one after. The proof_hash of a record is the SHA-256 of its JSON without that field, with sorted keys and no spaces, and prev is the proof_hash of the record before it.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepProofs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
-  "schema_count": 5,
+  "schema_count": 7,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "What agents learn: rules a model proposes for a taught task and procedures distilled from repeated runs.",

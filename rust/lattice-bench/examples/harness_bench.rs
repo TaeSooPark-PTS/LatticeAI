@@ -274,7 +274,7 @@ async fn main() {
     }
 
     req.max_steps = args.max_steps;
-    if let Err(err) = runtime.run_to_completion(&mut ctx, &req).await {
+    if let Err(err) = Box::pin(runtime.run_to_completion(&mut ctx, &req)).await {
         eprintln!("harness_bench run_to_completion failed: {err}");
         std::process::exit(1);
     }

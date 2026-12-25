@@ -55,6 +55,7 @@ async fn product_gateway(name: &str) -> (TestGateway, PathBuf, PathBuf) {
         interruptions: Default::default(),
         procedures: None,
         journals: None,
+        bench: None,
     };
     let product = OneDoorState::open_with_config(
         config,

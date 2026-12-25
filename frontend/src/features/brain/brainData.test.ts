@@ -139,6 +139,15 @@ describe("brainData parsers", () => {
     });
     expect(parseAgentStepEvent({ phase: "verify", event: "verdict", verdict: "NEEDS_REVIEW" }))
       .toEqual({ phase: "verify", event: "verdict", verdict: "NEEDS_REVIEW" });
+    expect(parseAgentStepEvent({
+      phase: "execute",
+      event: "test_checked",
+      test_proof: { verdict: "unproven", reason: "failing" },
+    })).toEqual({
+      phase: "execute",
+      event: "test_checked",
+      testProof: { verdict: "unproven", reason: "failing", cases: [], defects: 0 },
+    });
     expect(parseAgentStepEvent({ event: "tool" })).toBeNull();
     expect(parseAgentStepEvent("not a record")).toBeNull();
   });
@@ -152,6 +161,25 @@ describe("brainData parsers", () => {
       {},
     ]);
 
+    expect(parseAgentTranscript([
+      {
+        action: "write_file",
+        args: { path: "price.test.js" },
+        error: "WEAK_TEST: price.test.js",
+        test_proof: { verdict: "weak", cases: ["할인", 3], defects: 6 },
+      },
+      { action: "write_file", test_proof: { verdict: "odd" } },
+    ])).toEqual([
+      {
+        phase: "execute",
+        event: "tool",
+        action: "write_file",
+        path: "price.test.js",
+        ok: false,
+        testProof: { verdict: "weak", cases: ["할인"], defects: 6, reason: "" },
+      },
+      { phase: "execute", event: "tool", action: "write_file", ok: true },
+    ]);
     expect(steps).toEqual([
       { phase: "execute", event: "tool", action: "write_file", path: "page.html", ok: true },
       { phase: "execute", event: "tool", action: "read_file", path: "a.txt", ok: false, detail: "not found" },

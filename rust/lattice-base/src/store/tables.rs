@@ -315,6 +315,10 @@ pub mod state_files {
     /// Held while the application runs. It has no content and is never backed up.
     pub const AGENT_CHANGES_LOCK: &str = "agent_changes.lock";
 
+    /// Copies of project code while a test is tried. They are removed after each use and never
+    /// backed up.
+    pub const CODE_BENCH: &str = "code_bench";
+
     pub const STATE_FILES: &[StateStore] = &[
         StateStore {
             name: USERS,
@@ -455,6 +459,11 @@ pub mod state_files {
             name: OBSERVATION_SETTINGS,
             owner: Owner::RustPlatform,
             written_by: "lattice-host/src/gateway/observation/settings.rs",
+        },
+        StateStore {
+            name: CODE_BENCH,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-agent/src/tools/bench/mod.rs",
         },
     ];
 

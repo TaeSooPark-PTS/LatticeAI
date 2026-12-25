@@ -41,6 +41,35 @@ describe("AgentStepTimeline", () => {
     expect(timeline.querySelectorAll(".brain-step-item.is-proposed").length).toBe(1);
   });
 
+  it.each([
+    ["ko", "저장하지 않았습니다", "오류를 잡아냈습니다", "검사할 코드가 아직 없습니다", "알 수 없습니다"],
+    ["en", "Not kept", "every test noticed", "not there yet", "not clear which code"],
+  ] as const)("says in %s what a test was found to be worth", (language, weak, proven, absent, unknown) => {
+    const proof = (verdict: "proven" | "weak" | "unproven", reason = "") => ({
+      phase: "execute",
+      event: "test_checked",
+      path: "할인.test.js",
+      testProof: { verdict, reason, cases: ["항상 통과"], defects: 7 },
+    });
+    render(
+      <AgentStepTimeline
+        language={language}
+        streaming
+        steps={[
+          { phase: "execute", event: "test_check", path: "할인.test.js" },
+          proof("weak"),
+          proof("proven"),
+          proof("unproven", "code_absent"),
+          proof("unproven", "something new"),
+        ]}
+      />,
+    );
+    const text = screen.getByTestId("agent-step-timeline").textContent;
+    for (const expected of [weak, "항상 통과", proven, absent, unknown]) {
+      expect(text).toContain(expected);
+    }
+  });
+
   it("names mcp and skill rows in plain language", () => {
     render(
       <AgentStepTimeline
