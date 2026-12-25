@@ -739,6 +739,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "cad-step"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cad-step-pack"
+version = "1.0.0"
+dependencies = [
+ "cad-step",
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "calendar-caldav"
 version = "16.1.0"
 dependencies = [

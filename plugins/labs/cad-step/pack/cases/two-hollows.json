@@ -1,0 +1,54 @@
+{
+  "action": "add",
+  "input": {},
+  "files": [
+    {
+      "slot": "step",
+      "path": "two-hollows.step",
+      "media_type": "model/step"
+    }
+  ],
+  "expect": {
+    "output": {
+      "editable": false,
+      "facts": {
+        "bodies": [
+          {
+            "corners": 17,
+            "edges": 24,
+            "faces": 13,
+            "filled": true,
+            "hollows": 2,
+            "name": "",
+            "through": 0
+          }
+        ],
+        "checks": {
+          "corners_beside": 0,
+          "farthest": 0.0,
+          "loose_edges": 0,
+          "open_outlines": 0,
+          "turned_edges": 0
+        },
+        "count": 1,
+        "highest": [
+          40.0,
+          30.0,
+          10.0
+        ],
+        "idle": [],
+        "left_out": {},
+        "lowest": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sound": true,
+        "unit": "mm",
+        "volumes": []
+      },
+      "id": "d562404cd2d31c5f",
+      "name": "Open CASCADE STEP translator 8.0 24"
+    }
+  }
+}
