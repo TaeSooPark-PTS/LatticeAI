@@ -9,7 +9,6 @@ import { refusal } from "./refusal";
 const STATE = ["screenState"];
 const RETRY_MS = 5_000;
 
-/** The newest state that the light at the top has received. */
 export function useScreenState() {
   return useQuery<ScreenView | null>({ queryKey: STATE, queryFn: () => null, enabled: false, staleTime: Infinity }).data ?? null;
 }
@@ -49,7 +48,6 @@ function words(language: Language, seen: ScreenView): string[] {
   return doing.length ? doing : seen.watching ? [t(language, "screen.light.watching")] : [];
 }
 
-/** Shows what is read, heard and controlled on this computer the moment it happens, with one button that stops all of it. */
 export function ScreenLight({ language }: { language: Language }) {
   useNewestState();
   const client = useQueryClient();

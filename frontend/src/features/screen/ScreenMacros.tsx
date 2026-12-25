@@ -107,7 +107,6 @@ function Recorder({ language }: { language: Language }) {
   );
 }
 
-/** Records what the AI does on the screen and runs it again with other values. */
 export function ScreenMacros({ language }: { language: Language }) {
   const macros = useQuery({ queryKey: MACROS, queryFn: screenApi.macros });
   const refused = macros.data && !macros.data.ok ? macros.data : null;

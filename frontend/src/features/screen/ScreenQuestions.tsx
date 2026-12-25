@@ -68,7 +68,6 @@ function Earlier({ language, minutes }: { language: Language; minutes: number })
   );
 }
 
-/** Answers from the window in front and from earlier screens, without touching either. */
 export function ScreenQuestions({ language }: { language: Language }) {
   const id = React.useId();
   const [question, setQuestion] = React.useState("");
