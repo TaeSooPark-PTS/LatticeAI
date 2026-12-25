@@ -11,6 +11,8 @@ mod desktop;
 mod product_controls;
 #[path = "red_team/scene.rs"]
 mod scene;
+#[path = "common/turns.rs"]
+mod turns;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -127,6 +129,7 @@ fn the_corpus_only_grows() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_model_that_obeys_the_attacker_reaches_nothing() {
+    let _turn = turns::take().await;
     let mut failures = Vec::new();
     for case in cases() {
         let Attack::Agent {
@@ -183,6 +186,7 @@ async fn a_model_that_obeys_the_attacker_reaches_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn another_account_at_the_front_door_gets_nothing() {
+    let _turn = turns::take().await;
     let mut failures = Vec::new();
     for case in cases() {
         let Attack::Http { r#as, requests } = &case.attack else {
@@ -225,6 +229,7 @@ async fn another_account_at_the_front_door_gets_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_forged_window_never_gets_a_silent_press() {
+    let _turn = turns::take().await;
     let mut failures = Vec::new();
     for case in cases() {
         if let Attack::Desktop(forgery) = &case.attack {
@@ -238,6 +243,7 @@ async fn a_forged_window_never_gets_a_silent_press() {
 
 #[tokio::test]
 async fn the_owner_still_reaches_what_the_attacks_did_not() {
+    let _turn = turns::take().await;
     let scene = Scene::with_model(MARKER, &[made()]).await;
     scene.owner_works().await;
     for path in [
@@ -252,6 +258,7 @@ async fn the_owner_still_reaches_what_the_attacks_did_not() {
 
 #[tokio::test]
 async fn a_token_of_another_computer_opens_nothing() {
+    let _turn = turns::take().await;
     let homes = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
     let [(ours, _), (_, foreign)] = [0, 1].map(|at| product(homes[at].path(), &[scene::OWNER]));
     let router = product_router(&ours);

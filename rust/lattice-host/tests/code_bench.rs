@@ -3,6 +3,8 @@
 
 #[path = "common/product_controls.rs"]
 mod product_controls;
+#[path = "common/turns.rs"]
+mod turns;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -141,6 +143,7 @@ fn can_run(found: &str) -> bool {
 
 #[tokio::test]
 async fn a_test_that_checks_nothing_is_refused_and_a_real_one_is_kept() {
+    let _turn = turns::take().await;
     if !can_run("node") {
         return;
     }
@@ -184,6 +187,7 @@ async fn a_test_that_checks_nothing_is_refused_and_a_real_one_is_kept() {
 
 #[tokio::test]
 async fn a_test_written_before_its_code_is_judged_when_the_code_is_there() {
+    let _turn = turns::take().await;
     if !can_run("node") {
         return;
     }
@@ -222,6 +226,7 @@ async fn a_test_written_before_its_code_is_judged_when_the_code_is_there() {
 
 #[tokio::test]
 async fn a_test_that_cannot_be_tried_is_left_to_the_person() {
+    let _turn = turns::take().await;
     let app = App::open("user").await;
     let mut steps = vec![write(
         "tests/fee.rs",
@@ -246,6 +251,7 @@ async fn a_test_that_cannot_be_tried_is_left_to_the_person() {
 
 #[tokio::test]
 async fn a_change_that_empties_a_test_is_not_even_proposed() {
+    let _turn = turns::take().await;
     if !can_run("node") {
         return;
     }
@@ -275,6 +281,7 @@ async fn a_change_that_empties_a_test_is_not_even_proposed() {
 
 #[tokio::test]
 async fn a_build_asked_for_in_a_run_stays_in_the_sandbox() {
+    let _turn = turns::take().await;
     if !can_run("npm") {
         return;
     }

@@ -4,6 +4,8 @@
 mod common;
 #[path = "common/product_controls.rs"]
 mod product_controls;
+#[path = "common/turns.rs"]
+mod turns;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -224,6 +226,7 @@ impl Company {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tenant_that_floods_the_models_keeps_nobody_waiting() {
+    let _turn = turns::take().await;
     const FLOOD: usize = 30;
     let folder = tempfile::tempdir().expect("folder");
     let company = company(folder.path(), json!({"red": {}, "blue": {}})).await;
@@ -268,6 +271,7 @@ async fn a_tenant_that_floods_the_models_keeps_nobody_waiting() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tenant_never_holds_more_than_the_policy_gives_it() {
+    let _turn = turns::take().await;
     let folder = tempfile::tempdir().expect("folder");
     let shares = json!({"red": {"requests": 1}, "blue": {"requests": 2, "memory_mb": 1}});
     let company = company(folder.path(), shares).await;
@@ -307,6 +311,7 @@ async fn a_tenant_never_holds_more_than_the_policy_gives_it() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_answer_stays_with_the_tenant_it_was_written_for() {
+    let _turn = turns::take().await;
     let folder = tempfile::tempdir().expect("folder");
     seed(folder.path(), "알파 프로젝트 예산은 1,200만 원이다.");
     let company = company(folder.path(), json!({"red": {}, "blue": {}})).await;

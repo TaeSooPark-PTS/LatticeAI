@@ -3,6 +3,8 @@
 
 #[path = "common/product_controls.rs"]
 mod product_controls;
+#[path = "common/turns.rs"]
+mod turns;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -135,6 +137,7 @@ fn hash_of(path: &Path) -> Value {
 
 #[tokio::test]
 async fn every_changing_step_of_a_run_is_proven_and_links_to_the_next() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path()).await;
     let done = app.ask().await;
@@ -204,6 +207,7 @@ async fn every_changing_step_of_a_run_is_proven_and_links_to_the_next() {
 
 #[tokio::test]
 async fn a_step_that_cannot_be_proven_does_not_run() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path()).await;
     app.refuse("agent_tool_call");
@@ -217,6 +221,7 @@ async fn a_step_that_cannot_be_proven_does_not_run() {
 
 #[tokio::test]
 async fn after_a_step_whose_end_is_not_recorded_nothing_more_is_changed() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path()).await;
     app.refuse("agent_step_end");
@@ -235,6 +240,7 @@ async fn after_a_step_whose_end_is_not_recorded_nothing_more_is_changed() {
 
 #[tokio::test]
 async fn a_workflow_keeps_one_chain_across_the_wait_for_approval() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let (state, tokens) = product(dir.path(), EMAILS);
     let router = product_router(&state);

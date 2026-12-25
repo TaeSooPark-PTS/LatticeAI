@@ -3,6 +3,8 @@
 
 #[path = "common/product_controls.rs"]
 mod product_controls;
+#[path = "common/turns.rs"]
+mod turns;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -185,6 +187,7 @@ fn untouched(root: &Path) {
 
 #[tokio::test]
 async fn a_failed_run_puts_every_file_back_and_says_so() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path(), script(leak(vec![verdict("FAIL", "ROLLBACK")]))).await;
     let root = seed(dir.path());
@@ -211,6 +214,7 @@ async fn a_failed_run_puts_every_file_back_and_says_so() {
 
 #[tokio::test]
 async fn a_model_that_goes_away_does_not_leave_half_a_job() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path(), script(leak(vec![Value::Null; 50]))).await;
     let root = seed(dir.path());
@@ -223,6 +227,7 @@ async fn a_model_that_goes_away_does_not_leave_half_a_job() {
 
 #[tokio::test]
 async fn a_caller_who_leaves_stops_the_run_and_its_changes_go() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path(), script(&[])).await;
     let root = seed(dir.path());
@@ -248,6 +253,7 @@ async fn a_caller_who_leaves_stops_the_run_and_its_changes_go() {
 
 #[tokio::test]
 async fn a_finished_run_can_be_undone_and_brought_back_by_its_owner_only() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let app = App::open(dir.path(), script(leak(vec![verdict("PASS", "DONE")]))).await;
     let root = seed(dir.path());
@@ -301,6 +307,7 @@ fn long(turn: usize) -> String {
 /// Runs in a process of its own that the other test kills. Alone it does nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_application_that_writes_until_it_is_killed() {
+    let _turn = turns::take().await;
     let Ok(dir) = std::env::var(CHILD) else {
         return;
     };
@@ -343,6 +350,7 @@ fn files(root: &Path) -> BTreeSet<PathBuf> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_killed_application_leaves_no_damaged_file() {
+    let _turn = turns::take().await;
     let mut damaged_before_recovery = 0;
     for round in 0..12u64 {
         let dir = tempfile::tempdir().unwrap();
@@ -382,6 +390,7 @@ async fn a_killed_application_leaves_no_damaged_file() {
 
 #[tokio::test]
 async fn what_someone_changed_after_the_crash_is_kept_and_asked_about() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let root = seed(dir.path());
     let mut child = start(dir.path());
@@ -414,6 +423,7 @@ async fn what_someone_changed_after_the_crash_is_kept_and_asked_about() {
 
 #[tokio::test]
 async fn a_stranger_sees_and_changes_nothing() {
+    let _turn = turns::take().await;
     let dir = tempfile::tempdir().unwrap();
     let (state, _) = product(dir.path(), EMAILS);
     let router = product_router(&state);
