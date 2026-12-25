@@ -9,9 +9,11 @@
 #![forbid(unsafe_code)]
 
 pub mod action;
+pub mod activity;
 pub mod actor;
 pub mod chord;
 pub mod clock;
+pub mod compact;
 pub mod consent;
 pub mod coords;
 pub mod delta;
@@ -23,6 +25,7 @@ pub mod held;
 pub mod kill_switch;
 pub mod layout;
 pub mod lease;
+pub mod outline;
 pub mod panel;
 pub mod permissions;
 pub mod permit;
@@ -31,6 +34,7 @@ pub mod port;
 pub mod predicates;
 pub mod protocol;
 pub mod screen;
+pub mod semantic;
 pub mod sink;
 mod sync;
 pub mod target;
@@ -52,6 +56,7 @@ pub use layout::{
     LayoutTracker,
 };
 pub use lease::{ActionLease, LeaseBudget};
+pub use outline::{ScreenOutline, SeenElement};
 pub use permissions::{TccReport, TccState};
 pub use permit::{dispatch, ActuationPermit, Actuator, DispatchRefusal, LiveState};
 pub use port::DesktopPort;

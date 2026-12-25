@@ -4,8 +4,8 @@ use lattice_control_core::action::{
     ActionSet, DataSource, Effect, EffectEvidence, EffectSet, FlowEdgeV2, Mechanism,
     PreparedAction, SinkKind,
 };
-use lattice_control_core::digest::framed_sha256;
 use lattice_control_core::layout;
+use lattice_control_core::outline::element_digest;
 use lattice_control_core::port::FrontWindow;
 use lattice_control_core::sink::HostClass;
 use lattice_control_core::target::SurfacePin;
@@ -97,15 +97,6 @@ pub fn sensitive_target(
         }),
     };
     secret.then_some(SensitiveSurface::SecureTextField)
-}
-
-/// Identity of an element inside its window.
-pub fn element_digest(element: Option<&UiElement>) -> [u8; 32] {
-    let part = |pick: fn(&UiElement) -> &str| element.map_or("", pick).as_bytes();
-    framed_sha256(
-        "lattice.element.v1",
-        [part(|e| &e.id), part(|e| &e.role), part(|e| &e.label)],
-    )
 }
 
 fn is_navigation(chord: &[String]) -> bool {

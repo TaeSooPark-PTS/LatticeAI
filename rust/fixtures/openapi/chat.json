@@ -253,6 +253,11 @@
               }
             ],
             "title": "Run Id"
+          },
+          "by_voice": {
+            "default": false,
+            "title": "By Voice",
+            "type": "boolean"
           }
         },
         "title": "AgentResumeRequest",

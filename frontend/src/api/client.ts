@@ -229,6 +229,7 @@ function reviewList(query?: { status?: Exclude<ReviewStatusFilter, "all">; sourc
 function reviewAction(
   id: string,
   action: "approve" | "dismiss" | "run_now" | "unsnooze",
+  byVoice = false,
 ) {
   return openApiJson<OperationJson200<ReviewItemOperation>>(
     reviewItemShape(),
@@ -238,7 +239,12 @@ function reviewAction(
         headers: workspaceHeaders(),
         signal,
       };
-      if (action === "approve") return client.POST("/automation/reviews/{item_id}/approve", request);
+      if (action === "approve") {
+        return client.POST("/automation/reviews/{item_id}/approve", {
+          ...request,
+          params: { ...request.params, ...(byVoice ? { query: { by_voice: true } } : {}) },
+        });
+      }
       if (action === "dismiss") return client.POST("/automation/reviews/{item_id}/dismiss", request);
       if (action === "run_now") return client.POST("/automation/reviews/{item_id}/run_now", request);
       return client.POST("/automation/reviews/{item_id}/unsnooze", request);
@@ -581,7 +587,7 @@ export const latticeApi = {
   hookRun: (body: Record<string, unknown> = {}) => post("/api/hooks/run", { kind: "pre_run", event: "manual", ...body }, {}),
   automationReviews: reviewList,
   createReviewItem: (body: CreateReviewItemBody) => post("/automation/reviews", body, reviewItemShape()),
-  approveReviewItem: (id: string) => reviewAction(id, "approve"),
+  approveReviewItem: (id: string, byVoice = false) => reviewAction(id, "approve", byVoice),
   dismissReviewItem: (id: string) => reviewAction(id, "dismiss"),
   snoozeReviewItem: snoozeReview,
   unsnoozeReviewItem: (id: string) => reviewAction(id, "unsnooze"),

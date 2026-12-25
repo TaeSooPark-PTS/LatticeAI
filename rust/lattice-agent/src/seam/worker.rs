@@ -155,6 +155,19 @@ pub trait CompletionTransport: std::fmt::Debug + Send + Sync {
         self.complete(request)
     }
 
+    /// Like [`Self::complete_within`], with a GBNF grammar the answer should follow. A transport
+    /// that can't hold its model to one answers freely, so the caller has to read the answer
+    /// strictly either way.
+    fn constrained<'a>(
+        &'a self,
+        scope: Option<&'a lattice_harness_api::exec::ExecContext>,
+        request: Completion<'a>,
+        grammar: &'a str,
+    ) -> CompletionFuture<'a> {
+        let _ = grammar;
+        self.complete_within(scope, request)
+    }
+
     fn available(&self, model_id: Option<&str>) -> bool {
         let _ = model_id;
         true
@@ -470,6 +483,26 @@ impl WorkerClient {
             .post_json_status(path, &body)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// Asks for an answer that follows a GBNF grammar where the model's engine can hold it to one.
+    /// Whoever calls this has to read the answer strictly, because not every engine can.
+    pub async fn constrained(
+        &self,
+        request: Completion<'_>,
+        grammar: &str,
+    ) -> Result<String, WorkerError> {
+        let direct = self
+            .direct
+            .as_ref()
+            .filter(|direct| direct.available(request.model_id));
+        let Some(direct) = direct else {
+            return self.llm(request).await;
+        };
+        self.check_run()?;
+        self.until_disconnect(direct.constrained(self.exec.as_ref(), request, grammar))
+            .await
+            .ok_or_else(|| self.interrupted())?
     }
 
     pub async fn llm(&self, request: Completion<'_>) -> Result<String, WorkerError> {

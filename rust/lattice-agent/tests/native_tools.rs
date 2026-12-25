@@ -8,13 +8,18 @@ use common::loop_golden;
 use lattice_agent::kernel::agentloop::{LoopDeps, RunRequest, Runtime};
 use lattice_agent::kernel::policy::PolicyTable;
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
-use lattice_agent::seam::worker::WorkerClient;
+use lattice_agent::seam::worker::{
+    Completion, CompletionFuture, CompletionTransport, WorkerClient,
+};
 use lattice_agent::tools::pointer::{PointerActuator, PointerFuture, PointerRequest};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::tools::{
     NativeCall, NativeTools, ToolConfig, ToolFuture, ToolHost, MUTATING_TOOLS, RENDER_TOOLS,
 };
 use lattice_auth::TrustLabel;
+use lattice_control_core::layout::LayoutEpoch;
+use lattice_control_core::ScreenOutline;
+use lattice_harness_api::computer::{DisplayInfo, InputEvent, LogicalRect, UiElement, UiSnapshot};
 use serde_json::{json, Value};
 
 #[derive(Debug, Default)]
@@ -493,5 +498,207 @@ async fn what_the_run_read_decides_how_far_a_click_is_trusted() {
             .await
             .expect("execute");
         assert_eq!(*pointer.origins.lock().expect("lock"), [expected], "{name}");
+    }
+}
+
+fn button(id: &str, label: &str, y: f64) -> UiElement {
+    UiElement {
+        id: id.into(),
+        role: "AXButton".into(),
+        label: label.into(),
+        value: None,
+        frame: LogicalRect {
+            x: 10.0,
+            y,
+            width: 80.0,
+            height: 20.0,
+        },
+        enabled: true,
+        focused: false,
+        secure: false,
+        actions: vec!["AXPress".into()],
+        children: Vec::new(),
+    }
+}
+
+/// A desktop with one "Save" and two "Send later" buttons.
+#[derive(Debug, Default)]
+struct SeeingPointer {
+    clicks: Mutex<Vec<(InputEvent, TrustLabel)>>,
+}
+
+impl PointerActuator for SeeingPointer {
+    fn status(&self) -> Value {
+        json!({"available": true})
+    }
+
+    fn outline(&self) -> lattice_harness_api::BoxFuture<'_, Option<ScreenOutline>> {
+        let logical = LogicalRect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 300.0,
+        };
+        let snapshot = UiSnapshot {
+            app_bundle_id: "org.example.mail".into(),
+            app_name: "Mail".into(),
+            window_title: "Draft".into(),
+            elements: vec![
+                button("save", "Save", 10.0),
+                button("first", "Send later", 50.0),
+                button("second", "Send later", 90.0),
+            ],
+            display: DisplayInfo {
+                display_id: 1,
+                scale_factor: 1.0,
+                logical,
+                pixel_width: 400,
+                pixel_height: 300,
+            },
+            captured_ms: 0,
+            truncated: false,
+        };
+        let outline = ScreenOutline::of(&snapshot, 1, LayoutEpoch::default());
+        Box::pin(async move { Some(outline) })
+    }
+
+    fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
+        self.clicks
+            .lock()
+            .expect("lock")
+            .push((request.event, request.behalf.origin));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A model whose engine can hold it to a grammar.
+#[derive(Debug, Default)]
+struct HeldModel {
+    replies: Mutex<VecDeque<String>>,
+    short: Mutex<VecDeque<String>>,
+    asked: Mutex<Vec<(u32, String, String)>>,
+}
+
+impl CompletionTransport for HeldModel {
+    fn label(&self) -> String {
+        "held".into()
+    }
+
+    fn complete<'a>(&'a self, _request: Completion<'a>) -> CompletionFuture<'a> {
+        let reply = self.replies.lock().expect("lock").pop_front();
+        Box::pin(async move { Ok(reply.unwrap_or_default()) })
+    }
+
+    fn constrained<'a>(
+        &'a self,
+        _scope: Option<&'a lattice_harness_api::exec::ExecContext>,
+        request: Completion<'a>,
+        grammar: &'a str,
+    ) -> CompletionFuture<'a> {
+        self.asked.lock().expect("lock").push((
+            request.max_tokens,
+            request.message.to_string(),
+            grammar.to_string(),
+        ));
+        let reply = self.short.lock().expect("lock").pop_front();
+        Box::pin(async move { Ok(reply.unwrap_or_default()) })
+    }
+}
+
+struct Clicked {
+    clicks: Vec<(InputEvent, TrustLabel)>,
+    asked: Vec<(u32, String, String)>,
+    decisions: Vec<Value>,
+}
+
+async fn click_on(name: &str, label: &str, short: &[&str]) -> Clicked {
+    let server = start_worker().await;
+    let (dir, workspace) = scratch(name);
+    let pointer = Arc::new(SeeingPointer::default());
+    let click = json!({"thoughts": "t", "action": "computer_click", "args": {"element": label}});
+    let model = Arc::new(HeldModel {
+        replies: Mutex::new([click.to_string(), FINAL.to_string()].into()),
+        short: Mutex::new(short.iter().map(ToString::to_string).collect()),
+        asked: Mutex::default(),
+    });
+    let (mut deps, _) = deps(&server, &dir, &workspace, "owner");
+    deps.worker = WorkerClient::new(&server.origin)
+        .with_direct_completion(Arc::clone(&model) as Arc<dyn CompletionTransport>);
+    deps.native = Arc::new(
+        NativeTools::new(
+            workspace.clone(),
+            ToolConfig {
+                brain_dir: dir.join("brain"),
+                role: "owner".into(),
+                ..ToolConfig::default()
+            },
+            WorkerClient::new(&server.origin),
+        )
+        .with_pointer(Arc::clone(&pointer) as Arc<dyn PointerActuator>),
+    );
+    let mut ctx = AgentRunContext::new();
+    ctx.state = AgentState::Executing;
+    Runtime::new(deps)
+        .execute(&mut ctx, &request())
+        .await
+        .expect("execute");
+    let clicks = std::mem::take(&mut *pointer.clicks.lock().expect("lock"));
+    let asked = std::mem::take(&mut *model.asked.lock().expect("lock"));
+    let decisions = ctx.trace.events.to_vec();
+    Clicked {
+        clicks,
+        asked,
+        decisions,
+    }
+}
+
+fn clicked_at(done: &Clicked) -> Option<(f64, f64)> {
+    match done.clicks.as_slice() {
+        [(InputEvent::Click { at, .. }, _)] => Some((at.x, at.y)),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn a_name_that_fits_one_element_is_clicked_without_asking_the_model() {
+    let done = click_on("pick_one", "save", &[]).await;
+    assert_eq!(clicked_at(&done), Some((50.0, 20.0)));
+    assert_eq!(done.clicks[0].1, TrustLabel::UserDirect);
+    assert!(done.asked.is_empty());
+}
+
+#[tokio::test]
+async fn a_name_that_fits_several_is_settled_by_two_short_numbers() {
+    let done = click_on("pick_several", "Send later", &["1,2"]).await;
+    assert_eq!(clicked_at(&done), Some((50.0, 100.0)));
+    assert_eq!(done.clicks[0].1, TrustLabel::ScreenPixels);
+    let [(max_tokens, message, grammar)] = done.asked.as_slice() else {
+        panic!("asked once: {:?}", done.asked);
+    };
+    assert_eq!(*max_tokens, 8);
+    assert!(
+        message.contains("2 Button \"Send later\" at 10,90"),
+        "{message}"
+    );
+    assert!(grammar.contains("index ::= \"1\" | \"2\""), "{grammar}");
+    assert!(done
+        .decisions
+        .iter()
+        .any(|event| event["decision"] == "ui_element_resolved" && event["by"] == "choice"));
+}
+
+#[tokio::test]
+async fn an_answer_that_was_not_offered_clicks_nothing() {
+    for (name, reply) in [
+        ("pick_none", "0,1"),
+        ("pick_other", "1,7"),
+        ("pick_words", "the second one"),
+    ] {
+        let done = click_on(name, "Send later", &[reply]).await;
+        assert!(done.clicks.is_empty(), "{reply}: {:?}", done.clicks);
+        assert!(done
+            .decisions
+            .iter()
+            .any(|event| event["decision"] == "ui_element_ambiguous"));
     }
 }

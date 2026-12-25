@@ -1,0 +1,22 @@
+.labs-corner {
+  position: fixed;
+  z-index: 40;
+  right: 1rem;
+  bottom: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  width: min(18rem, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.labs-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  background: hsl(var(--surface-overlay));
+  color: hsl(var(--foreground));
+  font-size: 0.875rem;
+  pointer-events: auto;
+}

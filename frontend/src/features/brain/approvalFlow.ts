@@ -20,10 +20,12 @@ export function parseApprovalPayload(agent: ChatAgentPayload): MessageApproval |
 export type ApprovalDecision = {
   approve: boolean;
   editedPlan?: Record<string, unknown>;
+  byVoice?: boolean;
 };
 
 export type ApprovalResolution =
   | { kind: "finished"; payload: ChatAgentPayload }
+  | { kind: "press" }
   | { kind: "cancelled" }
   | { kind: "expired"; replanMessage?: string }
   | { kind: "error"; reason: string };
@@ -40,6 +42,11 @@ export function parseReplanMessage(body: unknown): string {
   return typeof message === "string" ? message.trim() : "";
 }
 
+export function needsPress(result: { status: number; data: unknown }): boolean {
+  const body = result.data as { detail?: { error?: string } } | null;
+  return result.status === 409 && body?.detail?.error === "needs_press";
+}
+
 export async function resolveApprovalRequest(
   approval: Pick<MessageApproval, "runId" | "token">,
   decision: ApprovalDecision,
@@ -49,12 +56,14 @@ export async function resolveApprovalRequest(
     approval_token: approval.token,
     approve: decision.approve,
     ...(decision.editedPlan ? { edited_plan: decision.editedPlan } : {}),
+    ...(decision.byVoice ? { by_voice: true } : {}),
   });
   if (!result.ok) {
     if (result.status === 410 || result.status === 404) {
       const replanMessage = parseReplanMessage(result.data);
       return { kind: "expired", ...(replanMessage ? { replanMessage } : {}) };
     }
+    if (needsPress(result)) return { kind: "press" };
     return { kind: "error", reason: result.error || String(result.status || "") };
   }
   const payload = result.data as ChatAgentPayload;

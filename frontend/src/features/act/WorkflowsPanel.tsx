@@ -15,6 +15,7 @@ import { AutomationSuggestions } from "@/features/act/AutomationSuggestions";
 import { BrainEventTriggerForm } from "@/features/act/BrainEventTriggerForm";
 import { InstalledAutomations } from "@/features/act/InstalledAutomations";
 import { AgentChanges } from "@/features/act/AgentChanges";
+import { ScreenMacros } from "@/features/screen/ScreenMacros";
 import { LearnedProcedures } from "@/features/act/LearnedProcedures";
 import { TaughtTasks } from "@/features/act/TaughtTasks";
 import { StepInspectorDrawer } from "@/features/act/StepInspectorDrawer";
@@ -183,6 +184,7 @@ export function WorkflowsPanel() {
       <TaughtTasks language={language} />
       <AgentChanges language={language} />
       <LearnedProcedures language={language} />
+      <ScreenMacros language={language} />
       <LazyPanel language={language} resetKey="whatif-simulator">
         <WhatIfPanel language={language} />
       </LazyPanel>

@@ -299,6 +299,81 @@ async fn an_approved_resume_carries_the_paused_plan_into_execution() {
     );
 }
 
+async fn paused_on(harness: &Harness, body: Value) -> Value {
+    let paused = json_of(harness.post("/rust/agent/run", body).await).await;
+    assert_eq!(paused["status"], "awaiting_approval", "{paused}");
+    json!({"run_id": paused["run_id"], "approval_token": paused["approval"]["token"],
+           "user_email": "owner@example.com", "by_voice": true})
+}
+
+#[tokio::test]
+async fn a_spoken_approval_covers_a_note_but_never_a_command() {
+    let step = json!([{"action": "run_command", "args": {"command": "ls"}}]);
+    let harness = harness("spoken_command", &[&plan_with(step), FINAL, PASS]).await;
+    let mut body = run_body();
+    body["permission_mode"] = json!("strict");
+    body["policies"]["tools"]["run_command"] = json!({"risk": "exec", "shell": true});
+    let mut answer = paused_on(&harness, body).await;
+
+    let refused = harness.post("/rust/agent/resume", answer.clone()).await;
+    assert_eq!(refused.status(), 409);
+    let detail = json_of(refused).await;
+    assert_eq!(
+        detail["detail"],
+        json!({"error": "needs_press", "steps": ["run_command"]})
+    );
+
+    answer["by_voice"] = json!(false);
+    let pressed = harness.post("/rust/agent/resume", answer).await;
+    assert_eq!(pressed.status(), 200, "the run still waits for the press");
+}
+
+#[tokio::test]
+async fn a_run_approved_by_voice_stops_before_a_command_it_did_not_plan() {
+    let step = json!([{"action": "write_file", "args": {"path": "note.md"}}]);
+    let command = r#"{"action": "run_command", "args": {"command": "touch made.txt"}}"#;
+    let harness = harness(
+        "spoken_extra",
+        &[&plan_with(step), command, WRITE, FINAL, PASS],
+    )
+    .await;
+    let mut body = run_body();
+    body["permission_mode"] = json!("strict");
+    body["governor_enabled"] = json!(false);
+    body["policies"]["tools"]["run_command"] = json!({"risk": "exec", "shell": true});
+    let mut answer = paused_on(&harness, body).await;
+
+    let mut edited = answer.clone();
+    edited["edited_plan"] = json!({"goal": "more", "steps": [{"action": "write_file"}]});
+    let refused = harness.post("/rust/agent/resume", edited).await;
+    assert_eq!(refused.status(), 409, "a voice cannot change the plan");
+
+    answer["approve"] = json!(true);
+    let finished = json_of(harness.post("/rust/agent/resume", answer).await).await;
+    let steps = finished["steps"].as_array().expect("steps");
+    let blocked = steps
+        .iter()
+        .find(|step| step["action"] == "run_command")
+        .expect("the command was tried");
+    assert!(blocked["error"]
+        .as_str()
+        .is_some_and(|error| error.contains("needs a press on the screen")));
+    assert!(steps
+        .iter()
+        .any(|step| step["action"] == "write_file" && step["error"].is_null()));
+}
+
+#[tokio::test]
+async fn a_spoken_request_pauses_for_a_press_even_when_everything_is_allowed() {
+    let step = json!([{"action": "run_command", "args": {"command": "ls"}}]);
+    let harness = harness("spoken_bypass", &[&plan_with(step), FINAL, PASS]).await;
+    let mut body = run_body();
+    body["permission_mode"] = json!("bypass");
+    body["source"] = json!("voice");
+    body["policies"]["tools"]["run_command"] = json!({"risk": "exec", "shell": true});
+    paused_on(&harness, body).await;
+}
+
 #[tokio::test]
 async fn an_expired_approval_is_a_410_with_a_replan_hint() {
     let harness = harness("expired", &[]).await;

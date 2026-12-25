@@ -1,0 +1,20 @@
+{
+  "action": "consider",
+  "input": {
+    "activity": [],
+    "candidates": [
+      {
+        "id": "review",
+        "kind": "review"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "moment": "away",
+      "focus_minutes": 0,
+      "card": null,
+      "held_back": "moment"
+    }
+  }
+}

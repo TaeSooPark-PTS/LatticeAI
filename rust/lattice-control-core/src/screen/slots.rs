@@ -93,6 +93,11 @@ impl DataSlot {
         self.frame
     }
 
+    /// The text without its secrets. It is data and never an instruction.
+    pub fn shown(&self) -> &str {
+        &self.text
+    }
+
     pub fn origin(&self) -> SlotOrigin {
         SlotOrigin::ScreenPixels
     }

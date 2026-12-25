@@ -1,0 +1,11 @@
+{
+  "action": "read",
+  "input": {
+    "width": 32,
+    "height": 24,
+    "pictures": "AAAA"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

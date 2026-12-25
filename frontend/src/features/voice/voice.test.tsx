@@ -244,6 +244,7 @@ describe("a conversation by voice", () => {
 
   it.each([
     [{ event: "failed", what: "listen", reason: "x" }, "voice.trouble.start"],
+    [{ event: "deafened", reason: "stopped by a person" }, "voice.deafened"],
     [{ event: "ended", unexpected: true }, "voice.trouble.ended"],
     [{ event: "ended", unexpected: false }, null],
   ])("ends with the speech process", async (event, notice) => {
@@ -299,8 +300,8 @@ describe("a conversation by voice", () => {
 });
 
 const voice = (change: Partial<Voice>): Voice => ({
-  phase: "on", handsFree: true, hearing: false, playing: false, stopped: false, partial: "", notice: null,
-  start: vi.fn(async () => undefined), end: vi.fn(), hold: vi.fn(), goOn: vi.fn(), hush: vi.fn(), ...change,
+  phase: "on", handsFree: true, hearing: false, playing: false, stopped: false, stable: "", partial: "", reading: null, notice: null,
+  start: vi.fn(async () => undefined), end: vi.fn(), hold: vi.fn(), goOn: vi.fn(), hush: vi.fn(), tell: vi.fn(), ...change,
 });
 
 describe("the voice button", () => {

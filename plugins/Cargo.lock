@@ -134,6 +134,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "ambient-proactive-pack"
+version = "1.0.0"
+dependencies = [
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2393,6 +2402,21 @@ dependencies = [
  "crunchy",
  "num-traits",
  "zerocopy",
+]
+
+[[package]]
+name = "hand-gesture-cmd"
+version = "1.0.0"
+
+[[package]]
+name = "hand-gesture-cmd-pack"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hand-gesture-cmd",
+ "lattice-pack-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

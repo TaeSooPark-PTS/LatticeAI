@@ -3,6 +3,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use lattice_auth::TrustLabel;
+use lattice_control_core::ScreenOutline;
 use lattice_harness_api::computer::{InputEvent, LogicalPoint, MouseButton};
 use serde_json::{json, Map, Value};
 
@@ -48,6 +49,10 @@ pub trait PointerActuator: std::fmt::Debug + Send + Sync {
     }
     /// What is in front on the desktop, without any screen text besides the window title.
     fn ui_state(&self) -> lattice_harness_api::BoxFuture<'_, Option<Value>> {
+        Box::pin(async { None })
+    }
+    /// The window in front as named elements, when a control helper can read it.
+    fn outline(&self) -> lattice_harness_api::BoxFuture<'_, Option<ScreenOutline>> {
         Box::pin(async { None })
     }
     fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a>;

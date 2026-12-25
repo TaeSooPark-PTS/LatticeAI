@@ -285,3 +285,57 @@ async fn the_standalone_json_store_writes_a_document_governance_state_reads() {
         assert!(document.get(key).is_some(), "missing {key}");
     }
 }
+
+#[tokio::test]
+async fn a_spoken_approval_applies_a_text_change_and_leaves_the_rest_for_a_press() {
+    let install = Install::start().await;
+    let workspace = Workspace::new(&install.agent_root).expect("workspace");
+    let mut staged = Vec::new();
+    for (name, risk) in [("spoken.md", "write"), ("pressed.md", "exec")] {
+        std::fs::write(workspace.root().join(name), "before\n").expect("seed");
+        let verdict = Governor {
+            workspace: &workspace,
+            store: &install.gov,
+            user_email: Some("owner@lattice.test"),
+            workspace_id: Some("personal"),
+            conversation_id: None,
+            formats: None,
+        }
+        .review(
+            "write_file",
+            &args(json!({"path": name, "content": "after\n"})),
+            &ToolPolicy {
+                risk: risk.into(),
+                ..write_policy()
+            },
+        );
+        let Verdict::Proposed { proposal, .. } = verdict else {
+            panic!("an overwrite under strict must stage: {verdict:?}");
+        };
+        staged.push(proposal["id"].as_str().expect("id").to_string());
+    }
+    let draft = install
+        .issue(
+            "POST",
+            "/automation/reviews",
+            Some(&json!({"title": "Every morning", "source": "workflow_run",
+                         "kind": "automation_draft"})),
+            "session:owner",
+        )
+        .await;
+    let draft: Value = serde_json::from_str(&draft.body).expect("json");
+    staged.push(draft["id"].as_str().expect("id").to_string());
+
+    for (item, status) in staged.iter().zip([200, 409, 409]) {
+        let path = format!("/automation/reviews/{item}/approve?by_voice=true");
+        let answer = install.issue("POST", &path, None, "session:owner").await;
+        assert_eq!(answer.status, status, "{}", answer.body);
+        if status == 409 {
+            let body: Value = serde_json::from_str(&answer.body).expect("json");
+            assert_eq!(body["detail"]["error"], json!("needs_press"));
+        }
+    }
+    let text = |name: &str| std::fs::read_to_string(workspace.root().join(name)).expect("read");
+    assert_eq!(text("spoken.md"), "after\n");
+    assert_eq!(text("pressed.md"), "before\n");
+}

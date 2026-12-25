@@ -8,6 +8,7 @@ use axum::extract::ws::{Message, WebSocket};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use lattice_chat::publication::{PublicationGate, PublicationPermit, Revoked};
+use lattice_control_core::activity::{Activity, Doing, Underway};
 use lattice_inferd::barge::EchoControl;
 use lattice_inferd::daemon::{Attend, Listen, Speak};
 use lattice_inferd::meeting::Segment;
@@ -28,6 +29,8 @@ const MOST_GRANTS: usize = 64;
 const DOMAIN: &str = "session";
 /// One second of 16 kHz sound, and the byte that names its source.
 const MOST_SOUND_BYTES: usize = 32_001;
+/// The first byte of sound that other programs play.
+const SYSTEM_SOUND: u8 = 2;
 
 /// What the screen asks for.
 #[derive(Debug, Deserialize)]
@@ -77,7 +80,7 @@ fn sound_call(source: u8, pcm: &str) -> Option<(&'static str, Value)> {
     let source = match source {
         0 => return Some(("sound", json!({ "pcm": pcm }))),
         1 => "microphone",
-        2 => "system",
+        SYSTEM_SOUND => "system",
         _ => return None,
     };
     Some(("meeting_sound", json!({"source": source, "pcm": pcm})))
@@ -110,6 +113,9 @@ struct Session {
     /// Set from a revocation until the process names the next generation.
     muted: bool,
     meeting: Option<String>,
+    activity: Activity,
+    /// Shows that somebody is listened to, from the first sound to the last.
+    listening: Option<Underway>,
 }
 
 type Told = Result<(), axum::Error>;
@@ -140,6 +146,8 @@ pub(super) async fn run(mut socket: WebSocket, parts: Parts) {
         notebook,
     } = parts;
     let mut session = Session {
+        activity: brake.activity().clone(),
+        listening: None,
         engine,
         brake,
         access,
@@ -158,6 +166,7 @@ pub(super) async fn run(mut socket: WebSocket, parts: Parts) {
     if !session.brake.is_stopped() {
         session.brake.release();
     }
+    session.listening = None;
     session.finish_meeting().await;
 }
 
@@ -196,6 +205,10 @@ impl Session {
             .is_some_and(|until| until <= std::time::Instant::now())
         {
             self.go_on(socket).await?;
+        }
+        if self.listening.is_some() && self.brake.is_pulled_by_hand() {
+            self.deafen().await;
+            tell(socket, &json!({"event": "deafened", "reason": "stopped"})).await?;
         }
         if self.grants.is_empty() {
             return Ok(());
@@ -257,8 +270,13 @@ impl Session {
         tell(socket, &json!({"event": "released"})).await
     }
 
+    async fn deafen(&mut self) {
+        self.listening = None;
+        self.engine.tell("deafen", Value::Null).await;
+    }
+
     async fn sound(&mut self, bytes: &[u8]) {
-        if bytes.len() > MOST_SOUND_BYTES {
+        if bytes.len() > MOST_SOUND_BYTES || self.brake.is_pulled_by_hand() {
             return;
         }
         let Some((source, rest)) = bytes.split_first() else {
@@ -266,6 +284,9 @@ impl Session {
         };
         if let Some((method, params)) = sound_call(*source, &STANDARD.encode(rest)) {
             if method == "sound" || self.meeting.is_some() {
+                if *source != SYSTEM_SOUND && self.listening.is_none() {
+                    self.listening = Some(self.activity.begin(Doing::Microphone));
+                }
                 self.engine.tell(method, params).await;
             }
         }
@@ -289,7 +310,7 @@ impl Session {
                 self.call("listen", json!(listen), socket).await?;
             }
             Ask::TalkKey { down } => self.engine.tell("talk_key", json!({ "down": down })).await,
-            Ask::Deafen => self.engine.tell("deafen", Value::Null).await,
+            Ask::Deafen => self.deafen().await,
             Ask::Silence => {
                 self.grants.clear();
                 if self.engine.is_running() {
@@ -361,6 +382,7 @@ impl Session {
                 }
             }
             Ask::MeetingEnd => {
+                self.listening = None;
                 self.engine.tell("meeting_end", json!({})).await;
             }
         }
@@ -402,6 +424,7 @@ impl Session {
         self.grants.clear();
         self.generation = 0;
         self.muted = false;
+        self.listening = None;
         if !self.brake.is_stopped() {
             self.brake.release();
         }

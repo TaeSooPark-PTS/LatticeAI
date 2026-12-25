@@ -16,7 +16,9 @@ use lattice_base::store::perception::{Kind, Noticed, Perception, PerceptionStore
 use lattice_base::store::tables::state_files::PERCEPTION;
 use lattice_computer::clipboard::Clipboard;
 use lattice_control_core::grab::sensitive_app;
-use lattice_control_core::protocol::{CaptureQuery, ControlPort, ObserveQuery};
+use lattice_control_core::protocol::{
+    CaptureQuery, CapturedPicture, ControlObservation, ControlPort, ObserveQuery,
+};
 use lattice_control_core::AtomicKillSwitch;
 use lattice_harness::memory::{Proposal, SqliteMemoryStore};
 use lattice_harness_api::computer::{CaptureRequest, KillSwitch};
@@ -46,6 +48,17 @@ pub type Eyes = Box<dyn Fn() -> Arc<dyn ControlPort> + Send + Sync>;
 
 /// What one look or one copy led to, as a code that the screen explains.
 pub type Outcome = &'static str;
+
+/// The longest side of a picture that a small vision model gets.
+const EYE_EDGE_PX: u32 = 896;
+const TEXT_EDGE_PX: u32 = 1440;
+
+/// What was in front when a person asked about it.
+pub struct Seen {
+    pub app: String,
+    pub title: String,
+    pub picture: CapturedPicture,
+}
 
 pub struct Parts {
     pub data_dir: PathBuf,
@@ -221,6 +234,115 @@ impl Observation {
             || settings.excludes(title)
     }
 
+    /// Reads the text of the application that was `seen`, or tells why it may not.
+    async fn picture_of(
+        &self,
+        eyes: &dyn ControlPort,
+        seen: &ControlObservation,
+        epoch: u64,
+        with_pixels: bool,
+    ) -> Result<Result<CapturedPicture, Outcome>, String> {
+        let allowed = self.parts.policy.evaluate(&ActionRequest {
+            actor: ProcessRole::ComputerUseAgent,
+            run_id: None,
+            autonomy: AutonomyMode::Strict,
+            kind: ActionKind::ScreenCapture {
+                app_bundle_id: seen.app.clone(),
+                full_screen: false,
+            },
+            context: Value::Null,
+        });
+        if !seen.complete || allowed != PolicyDecision::Allow {
+            return Ok(Err("excluded"));
+        }
+        let picture = eyes
+            .capture(CaptureQuery {
+                request: CaptureRequest {
+                    app_bundle_id: Some(seen.app.clone()),
+                    region: None,
+                    max_edge_px: if with_pixels {
+                        EYE_EDGE_PX
+                    } else {
+                        TEXT_EDGE_PX
+                    },
+                    previous: None,
+                    redact_secure: true,
+                },
+                picture: with_pixels,
+            })
+            .await
+            .map_err(told)?;
+        let after = eyes
+            .observe(ObserveQuery { event: None })
+            .await
+            .map_err(told)?;
+        // WHY: another window may have come to the front, and its text would be on the picture.
+        if after.app != seen.app
+            || after.surface_generation != seen.surface_generation
+            || self.parts.switch.aborted(epoch)
+        {
+            return Ok(Err("moved"));
+        }
+        Ok(Ok(picture))
+    }
+
+    /// Reads the application in front once for a question of the person. Nothing of it is kept.
+    ///
+    /// What is never noticed is not read for a question either.
+    pub async fn read(&self, eyes: &dyn ControlPort) -> Result<Result<Seen, Outcome>, String> {
+        self.read_front(eyes, false).await
+    }
+
+    /// The same window once more, now with its masked pixels.
+    ///
+    /// They are for a model on this device and stay in memory.
+    pub async fn read_pixels(
+        &self,
+        eyes: &dyn ControlPort,
+        before: &Seen,
+    ) -> Result<Result<String, Outcome>, String> {
+        Ok(self.read_front(eyes, true).await?.and_then(|seen| {
+            if (&seen.app, &seen.title) != (&before.app, &before.title) {
+                return Err("moved");
+            }
+            seen.picture.png_base64.ok_or("unavailable")
+        }))
+    }
+
+    async fn read_front(
+        &self,
+        eyes: &dyn ControlPort,
+        with_pixels: bool,
+    ) -> Result<Result<Seen, Outcome>, String> {
+        let epoch = self.parts.switch.engagements();
+        if self.parts.switch.aborted(epoch) {
+            return Ok(Err("stopped"));
+        }
+        let seen = eyes
+            .observe(ObserveQuery { event: None })
+            .await
+            .map_err(told)?;
+        if filter::is_own(&seen.app, &seen.title) {
+            return Ok(Err("own"));
+        }
+        if seen.sensitive.is_some() || self.is_off_limits(&seen.app, &seen.title) {
+            return Ok(Err("excluded"));
+        }
+        Ok(self
+            .picture_of(eyes, &seen, epoch, with_pixels)
+            .await?
+            .map(|picture| Seen {
+                app: seen.app,
+                title: seen.title,
+                picture,
+            }))
+    }
+
+    /// Waits until the settings change.
+    pub async fn changed(&self) {
+        self.changed.notified().await;
+    }
+
     /// Looks once at the application in front.
     pub async fn look(&self, eyes: &dyn ControlPort) -> Result<(), String> {
         let settings = self.settings();
@@ -259,48 +381,17 @@ impl Observation {
         if !settings.screen {
             return Ok(());
         }
-        let allowed = self.parts.policy.evaluate(&ActionRequest {
-            actor: ProcessRole::ComputerUseAgent,
-            run_id: None,
-            autonomy: AutonomyMode::Strict,
-            kind: ActionKind::ScreenCapture {
-                app_bundle_id: seen.app.clone(),
-                full_screen: false,
-            },
-            context: Value::Null,
-        });
-        if !seen.complete || allowed != PolicyDecision::Allow {
-            self.mark(Source::Screen, "excluded");
-            return Ok(());
-        }
-        let picture = eyes
-            .capture(CaptureQuery {
-                request: CaptureRequest {
-                    app_bundle_id: Some(seen.app.clone()),
-                    region: None,
-                    max_edge_px: 1440,
-                    previous: None,
-                    redact_secure: true,
-                },
-                picture: false,
-            })
-            .await;
-        let after = ask().await;
-        let (picture, after) = match (picture, after) {
-            (Ok(picture), Ok(after)) => (picture, after),
-            (Err(error), _) | (_, Err(error)) => {
+        let picture = match self.picture_of(eyes, &seen, epoch, false).await {
+            Ok(Ok(picture)) => picture,
+            Ok(Err(outcome)) => {
+                self.mark(Source::Screen, outcome);
+                return Ok(());
+            }
+            Err(error) => {
                 self.mark(Source::Screen, "unavailable");
-                return Err(told(error));
+                return Err(error);
             }
         };
-        // WHY: another window may have come to the front, and its text would be on the picture.
-        if after.app != seen.app
-            || after.surface_generation != seen.surface_generation
-            || self.parts.switch.aborted(epoch)
-        {
-            self.mark(Source::Screen, "moved");
-            return Ok(());
-        }
         let mut outcome = "nothing";
         for line in filter::lines(&picture) {
             if let Some(kind) = filter::candidate(&line) {

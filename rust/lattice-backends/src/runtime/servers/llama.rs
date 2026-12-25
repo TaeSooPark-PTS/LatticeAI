@@ -166,11 +166,11 @@ pub fn parse_version(text: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-struct ResolvedBinary {
-    path: PathBuf,
-    features: ServerFeatures,
+pub(super) struct ResolvedBinary {
+    pub path: PathBuf,
+    pub features: ServerFeatures,
     provenance: Value,
-    facts: EngineFacts,
+    pub facts: EngineFacts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -192,7 +192,7 @@ impl EngineFacts {
     }
 }
 
-async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
+pub(super) async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
     let pin = llama_server::pin().map_err(|error| ServerError::new(500, error.to_string()))?;
     match source {
         LlamaBinary::Pinned(candidate) => {
@@ -368,9 +368,16 @@ pub(crate) fn plan_llama_launch(
     }
 }
 
-struct LaunchFailure {
-    error: ServerError,
-    output: Option<String>,
+pub(super) struct Launch<'a> {
+    pub binary: &'a Path,
+    pub args: &'a [String],
+    pub key: &'a str,
+    pub port: u16,
+}
+
+pub(super) struct LaunchFailure {
+    pub error: ServerError,
+    pub(super) output: Option<String>,
 }
 
 fn speculative_report(plan: &LlamaServerPlan, compiled: &CompiledArgs) -> Value {
@@ -405,7 +412,7 @@ fn server_slots(
     Some(ServerSlots::new(engine, usize::try_from(count).ok()?))
 }
 
-fn compile_for(
+pub(super) fn compile_for(
     plan: &LlamaServerPlan,
     features: &ServerFeatures,
 ) -> Result<CompiledArgs, ServerError> {
@@ -471,9 +478,9 @@ impl ServerManager {
         self.llama_engine_facts(binaries)
     }
 
-    async fn engine_log(&self) -> Result<EngineLog, ServerError> {
+    pub(super) async fn engine_log(&self, name: &str) -> Result<EngineLog, ServerError> {
         match &self.log_dir {
-            Some(dir) => EngineLog::create(&dir.join("llama-server.log"), LOG_CAP_BYTES)
+            Some(dir) => EngineLog::create(&dir.join(name), LOG_CAP_BYTES)
                 .await
                 .map_err(|error| {
                     ServerError::new(500, format!("엔진 로그를 열지 못했습니다: {error}"))
@@ -482,16 +489,15 @@ impl ServerManager {
         }
     }
 
-    async fn spawn_llamacpp(
+    pub(super) async fn spawn_llamacpp(
         &self,
-        binary: &Path,
-        compiled: &CompiledArgs,
-        key: &str,
-        port: u16,
+        label: &str,
+        launch: Launch<'_>,
         log: &EngineLog,
         timeout: Duration,
     ) -> Result<String, Box<LaunchFailure>> {
-        let confined = confine(binary, &compiled.args, ChildReach::ThisMachine);
+        let Launch { key, port, .. } = launch;
+        let confined = confine(launch.binary, launch.args, ChildReach::ThisMachine);
         let mut command = Command::from(confined);
         command
             .env("LLAMA_API_KEY", key)
@@ -511,9 +517,10 @@ impl ServerManager {
         if let Some(stderr) = child.stderr.take() {
             log.drain(stderr);
         }
-        self.processes.lock().await.insert(LABEL.to_string(), child);
+        self.processes.lock().await.insert(label.to_string(), child);
         let origin = format!("http://{}:{port}", llama_server::args::LOOPBACK);
-        self.wait_llamacpp_ready(&origin, key, timeout, log).await?;
+        self.wait_llamacpp_ready(label, &origin, key, timeout, log)
+            .await?;
         Ok(origin)
     }
 
@@ -556,10 +563,20 @@ impl ServerManager {
             &engine,
         )?;
         let mut compiled = compile_for(&plan, &binary.features)?;
-        let log = self.engine_log().await?;
+        let log = self.engine_log("llama-server.log").await?;
         let timeout = ready_timeout(env(READY_TIMEOUT_ENV));
         let mut outcome = self
-            .spawn_llamacpp(&binary.path, &compiled, &key, plan.port, &log, timeout)
+            .spawn_llamacpp(
+                LABEL,
+                Launch {
+                    binary: &binary.path,
+                    args: &compiled.args,
+                    key: &key,
+                    port: plan.port,
+                },
+                &log,
+                timeout,
+            )
             .await;
         if let (Err(failure), Some(mmproj)) = (&outcome, plan.mmproj.clone()) {
             if let Some(output) = failure
@@ -586,7 +603,17 @@ impl ServerManager {
                 plan.port = free_loopback_port()?;
                 compiled = compile_for(&plan, &binary.features)?;
                 outcome = self
-                    .spawn_llamacpp(&binary.path, &compiled, &key, plan.port, &log, timeout)
+                    .spawn_llamacpp(
+                        LABEL,
+                        Launch {
+                            binary: &binary.path,
+                            args: &compiled.args,
+                            key: &key,
+                            port: plan.port,
+                        },
+                        &log,
+                        timeout,
+                    )
                     .await;
             }
         }
@@ -628,6 +655,7 @@ impl ServerManager {
 
     async fn wait_llamacpp_ready(
         &self,
+        label: &str,
         origin: &str,
         key: &str,
         timeout: Duration,
@@ -638,7 +666,7 @@ impl ServerManager {
         loop {
             let exited = {
                 let mut processes = self.processes.lock().await;
-                match processes.get_mut(LABEL) {
+                match processes.get_mut(label) {
                     Some(child) => child
                         .try_wait()
                         .ok()

@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::kernel::agentloop::planning::steps_that_need_a_press;
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::plan::normalize_plan;
 use crate::kernel::procedure::ProcedureBook;
@@ -650,6 +651,17 @@ async fn resume(
             json!("Invalid approval token for this run."),
         );
     }
+    if body.by_voice && body.is_approved() {
+        let paused = AgentRunContext::restore(&record["ctx"]);
+        let policies = stored_request.policies.clone().unwrap_or_default();
+        let steps = steps_that_need_a_press(&policies, &paused);
+        if !steps.is_empty() || body.plan_edit().is_some() {
+            return refuse(
+                StatusCode::CONFLICT,
+                json!({"error": "needs_press", "steps": steps}),
+            );
+        }
+    }
     state.store.delete(&run_id);
 
     if !body.is_approved() {
@@ -689,6 +701,7 @@ async fn resume(
     if let Some(model) = body.reviewing_model.clone() {
         ctx.reviewing_model = Some(model);
     }
+    ctx.approved_by_voice = body.by_voice;
     runtime.approve(&mut ctx, &request, true);
     match runtime.run_to_completion(&mut ctx, &request).await {
         Ok(()) => {

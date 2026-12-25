@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use lattice_agent::tools::pointer::{OnBehalf, PointerActuator, PointerFuture, PointerRequest};
+use lattice_agent::tools::CallScope;
 use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_auth::TrustLabel;
 use lattice_computer::control::{ControlClient, HelperProgram};
@@ -10,12 +11,14 @@ use lattice_control_core::layout::LayoutEpoch;
 use lattice_control_core::protocol::{CaptureQuery, ControlPort, ObserveQuery};
 use lattice_control_core::{AtomicKillSwitch, TccState};
 use lattice_harness::computer::{ActingFor, ComputerUseDriver};
+use lattice_harness::macro_run::MacroRunner;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::{ComputerStep, InputEvent, KillSwitch, PostCondition};
 use lattice_harness_api::ids::RunId;
 use lattice_harness_api::security::{AutonomyMode, PolicyEngine};
 use serde_json::{json, Value};
 
+use crate::worker_gateway::recording::Recorder;
 use crate::worker_gateway::settings::HarnessSettings;
 
 pub const POINTER_RUN_ID: &str = "pointer";
@@ -68,6 +71,7 @@ pub struct NativePointer {
     picture: std::sync::Mutex<Option<LayoutEpoch>>,
     hotkey: std::sync::Mutex<Option<lattice_computer::HotkeyGuard>>,
     audit: OnceLock<Result<Arc<lattice_harness::memory::JsonlTrajectorySink>, String>>,
+    recorder: Recorder,
 }
 
 impl std::fmt::Debug for NativePointer {
@@ -98,6 +102,7 @@ impl NativePointer {
         Self {
             hotkey: std::sync::Mutex::new(hotkey),
             audit: OnceLock::new(),
+            recorder: Recorder::default(),
             picture: std::sync::Mutex::default(),
             data_dir: data_dir.to_path_buf(),
             policy: Arc::new(DefaultPolicyEngine::new(settings.policy_config())),
@@ -112,6 +117,45 @@ impl NativePointer {
     /// The one control helper of the application.
     pub fn control(&self) -> &Arc<ControlClient> {
         &self.control
+    }
+
+    /// Notes the steps of the assistant while a person asked for that.
+    pub fn recorder(&self) -> &Recorder {
+        &self.recorder
+    }
+
+    /// Runs the macros of the person in `scope`, step by step as if they were asked for now.
+    pub fn macro_runner(&self, scope: &CallScope) -> Result<MacroRunner, String> {
+        let behalf = OnBehalf {
+            scope,
+            origin: TrustLabel::UserDirect,
+        };
+        let driver = self.driver(acting_for(behalf, None))?;
+        Ok(MacroRunner::new(self.control.clone(), driver))
+    }
+
+    fn driver(&self, acting_for: ActingFor) -> Result<ComputerUseDriver, String> {
+        let audit = self
+            .audit
+            .get_or_init(|| {
+                lattice_harness::memory::JsonlTrajectorySink::start(
+                    lattice_harness::memory::TrajectorySinkConfig::new(&self.data_dir),
+                )
+                .map(Arc::new)
+                .map_err(|e| e.to_string())
+            })
+            .clone()?;
+        Ok(ComputerUseDriver::new(
+            self.control.clone(),
+            Arc::clone(&self.policy),
+            Arc::new(self.kill_switch().clone()),
+            Arc::new(TrajectoryRecorder::new(
+                RunId::new(POINTER_RUN_ID),
+                Some(audit),
+            )),
+            AutonomyMode::Strict,
+            acting_for,
+        ))
     }
 
     async fn capture_window(&self) -> lattice_harness_api::HarnessResult<Value> {
@@ -232,6 +276,17 @@ impl PointerActuator for NativePointer {
         })
     }
 
+    fn outline(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Option<lattice_control_core::ScreenOutline>> {
+        Box::pin(async move {
+            if self.kill_switch().engaged() {
+                return None;
+            }
+            self.control.outline().await.ok()
+        })
+    }
+
     fn actuate<'a>(&'a self, request: PointerRequest<'a>) -> PointerFuture<'a> {
         Box::pin(async move {
             let PointerRequest {
@@ -242,16 +297,6 @@ impl PointerActuator for NativePointer {
             if self.kill_switch().engaged() {
                 return Err("kill switch engaged".into());
             }
-            let audit = self
-                .audit
-                .get_or_init(|| {
-                    lattice_harness::memory::JsonlTrajectorySink::start(
-                        lattice_harness::memory::TrajectorySinkConfig::new(&self.data_dir),
-                    )
-                    .map(Arc::new)
-                    .map_err(|e| e.to_string())
-                })
-                .clone()?;
             let point = match &event {
                 InputEvent::Click { at, .. } | InputEvent::Scroll { at, .. } => *at,
                 InputEvent::Drag { to, .. } | InputEvent::Move { to } => *to,
@@ -270,26 +315,28 @@ impl PointerActuator for NativePointer {
                 height: 128.,
             };
             let picture = *lattice_base::runtime::lock(&self.picture);
-            let report = ComputerUseDriver::new(
-                self.control.clone(),
-                Arc::clone(&self.policy),
-                Arc::new(self.kill_switch().clone()),
-                Arc::new(TrajectoryRecorder::new(
-                    RunId::new(POINTER_RUN_ID),
-                    Some(audit),
-                )),
-                AutonomyMode::Strict,
-                acting_for(behalf, picture),
-            )
-            .execute_step(ComputerStep {
-                index: 0,
-                intent: intent.to_string(),
-                event,
-                post: PostCondition::ScreenChanged { region },
-                timeout_ms: 750,
-            })
-            .await;
+            let owner = behalf.scope.user_email.clone().unwrap_or_default();
+            let planned = if self.recorder.is_for(&owner) {
+                let before = self.control.outline().await.ok();
+                self.recorder.plan(before, &event)
+            } else {
+                None
+            };
+            let report = self
+                .driver(acting_for(behalf, picture))?
+                .execute_step(ComputerStep {
+                    index: 0,
+                    intent: intent.to_string(),
+                    event,
+                    post: PostCondition::ScreenChanged { region },
+                    timeout_ms: 750,
+                })
+                .await;
             if report.executed && report.post_satisfied {
+                if let Some(planned) = planned {
+                    let after = self.control.outline().await.ok();
+                    self.recorder.done(planned, after.as_ref());
+                }
                 Ok(())
             } else {
                 Err(report
@@ -303,7 +350,6 @@ impl PointerActuator for NativePointer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_agent::tools::CallScope;
     use lattice_computer::stub::{ScriptedControl, SyntheticScreen};
     use lattice_control_core::physical::InputOrigin;
     use lattice_control_core::port::Question;

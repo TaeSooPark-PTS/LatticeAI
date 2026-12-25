@@ -2,6 +2,7 @@
 
 use lattice_harness_api::computer::{
     CaptureRequest, CaptureResult, ComputerStep, ComputerStepReport, InputEvent, LogicalPoint,
+    LogicalRect,
 };
 use lattice_harness_api::security::{AutonomyMode, SensitiveSurface};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
@@ -9,12 +10,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::DataSource;
 use crate::layout::LayoutEpoch;
+use crate::outline::ScreenOutline;
 use crate::permissions::TccReport;
 use crate::sink::HostClass;
 use crate::verify::Verdict;
 
 /// Bumped with every incompatible change. Both ends have to agree on it.
-pub const CONTROL_PROTOCOL: u32 = 2;
+pub const CONTROL_PROTOCOL: u32 = 3;
 
 /// How the control process is cut off from the network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +61,10 @@ pub struct ControlObservation {
 pub struct ControlStep {
     pub step: ComputerStep,
     pub expected_app: String,
+    /// The digest of the element that was chosen. The step is refused if its
+    /// event would reach another one.
+    #[serde(default)]
+    pub expected_element: Option<String>,
     pub surface_generation: u64,
     /// The arrangement in which the coordinates of the event were chosen.
     pub layout: LayoutEpoch,
@@ -106,7 +112,17 @@ pub struct CapturedPicture {
     pub instruction_like: Vec<u32>,
     /// Places that were painted over.
     pub masked: usize,
+    /// Where each line of `text` stands on the screen.
+    #[serde(default)]
+    pub places: Vec<TextPlace>,
     pub layout: LayoutEpoch,
+}
+
+/// The place of one line of a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TextPlace {
+    pub slot: u32,
+    pub frame: LogicalRect,
 }
 
 /// The state of the control process.
@@ -122,12 +138,21 @@ pub struct ControlStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "call", content = "with", rename_all = "snake_case")]
 pub enum ControlCall {
-    Hello { protocol: u32 },
+    Hello {
+        protocol: u32,
+    },
     Status,
     Observe(ObserveQuery),
     Step(Box<ControlStep>),
     Capture(CaptureQuery),
-    Stop { reason: String },
+    Outline,
+    /// Draws the pointer at these places one after another and touches nothing.
+    PointOut {
+        places: Vec<LogicalPoint>,
+    },
+    Stop {
+        reason: String,
+    },
     Reset,
 }
 
@@ -140,6 +165,7 @@ pub enum ControlReply {
     Observed(ControlObservation),
     Stepped(StepOutcome),
     Captured(Box<CapturedPicture>),
+    Outlined(Box<ScreenOutline>),
     Done,
 }
 
@@ -171,4 +197,12 @@ pub trait ControlPort: Send + Sync {
     ) -> BoxFuture<'a, HarnessResult<ControlObservation>>;
     fn step<'a>(&'a self, step: ControlStep) -> BoxFuture<'a, HarnessResult<StepOutcome>>;
     fn capture<'a>(&'a self, query: CaptureQuery) -> BoxFuture<'a, HarnessResult<CapturedPicture>>;
+    /// Names the controls of the window in front.
+    fn outline<'a>(&'a self) -> BoxFuture<'a, HarnessResult<ScreenOutline>> {
+        Box::pin(async { Err(HarnessError::unsupported("an outline of the window")) })
+    }
+    /// Shows a person where something is, without touching it.
+    fn point_out<'a>(&'a self, _places: Vec<LogicalPoint>) -> BoxFuture<'a, HarnessResult<()>> {
+        Box::pin(async { Err(HarnessError::unsupported("pointing at the screen")) })
+    }
 }

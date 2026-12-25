@@ -14,6 +14,7 @@ export type ApiResult<T = unknown> = {
   data: T;
   source: "live" | "unavailable";
   error?: string;
+  code?: string;
   actionable?: ActionableError;
 };
 
@@ -237,11 +238,13 @@ export async function apiJson<T>(
       return { ok: true, status: response.status, data: data as T, source: "live" };
     }
     const actionable = extractActionableError(error);
+    const code = (error as { code?: unknown } | undefined)?.code;
     return {
       ok: false,
       status: response.status,
       data: emptyFor(opts.shape),
       source: "unavailable",
+      ...(typeof code === "string" ? { code } : {}),
       error: actionable
         ? localizeActionableBody(actionable, uiLanguage())
         : friendlyError(error, requestFailedMessage(response.status)),

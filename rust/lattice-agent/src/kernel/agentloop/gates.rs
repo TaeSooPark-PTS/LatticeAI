@@ -6,7 +6,7 @@ use super::{RunRequest, Runtime, SNAPSHOT_MAX_BYTES};
 use crate::kernel::breaker::is_circuit_breaker;
 use crate::kernel::governor::classify_tool_call;
 use crate::kernel::mode::should_stage_proposal;
-use crate::kernel::permission::block_reason_for_tool;
+use crate::kernel::permission::{block_reason_for_tool, needs_a_press, SPOKEN};
 use crate::kernel::policy::{risk_level, ToolPolicy};
 use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
@@ -321,14 +321,21 @@ impl Runtime {
             return true;
         }
 
-        let Some(reason) = block_reason_for_tool(
-            mode,
-            name,
-            policy,
-            args,
-            ctx.approved_by_human,
-            governor_allows_additive,
-        ) else {
+        let spoken = ctx.approved_by_voice
+            || (!ctx.approved_by_human && req.source.as_deref() == Some(SPOKEN));
+        let unheard = (spoken && needs_a_press(&self.deps.policies, name, policy)).then(|| {
+            format!("BLOCKED: action '{name}' needs a press on the screen; a spoken request does not allow it.")
+        });
+        let Some(reason) = unheard.or_else(|| {
+            block_reason_for_tool(
+                mode,
+                name,
+                policy,
+                args,
+                ctx.approved_by_human,
+                governor_allows_additive,
+            )
+        }) else {
             return false;
         };
         self.audit(

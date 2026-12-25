@@ -192,6 +192,7 @@ export type AgentResumeBody = {
   approval_token: string;
   approve: boolean;
   edited_plan?: Record<string, unknown>;
+  by_voice?: boolean;
 };
 
 export async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiResult<Record<string, unknown>>> {

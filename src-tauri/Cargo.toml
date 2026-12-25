@@ -26,6 +26,9 @@ lattice-egress = { path = "../rust/lattice-egress" }
 lattice-ingest = { path = "../rust/lattice-ingest" }
 # The per-install token the shell hands to its own webview and tray requests.
 lattice-auth = { path = "../rust/lattice-auth" }
+# The switch that stops all work on the screen, held here so that the tray needs no request.
+lattice-control-core = { path = "../rust/lattice-control-core" }
+lattice-harness-api = { path = "../rust/lattice-harness-api" }
 # The gateway is an axum server and the shell drives it on tokio's runtime,
 # which tauri already embeds.
 tokio = { version = "1", features = ["sync", "time", "rt"] }

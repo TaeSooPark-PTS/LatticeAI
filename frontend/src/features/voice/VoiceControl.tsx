@@ -40,7 +40,6 @@ export function VoiceControl({ language, voice }: { language: Language; voice: V
       {voice.playing ? <Button size="sm" variant="outline" onClick={voice.hush}><VolumeX className="h-4 w-4" aria-hidden="true" />{t(language, "voice.hush")}</Button> : null}
       {voice.stopped ? <Button size="sm" onClick={voice.goOn}><Play className="h-4 w-4" aria-hidden="true" />{t(language, "voice.goOn")}</Button> : null}
       {running ? <span role="status" className="text-xs text-muted-foreground">{t(language, status(voice))}</span> : null}
-      {voice.partial ? <span className="text-xs">{voice.partial}</span> : null}
       {voice.notice ? <span role="alert" className="text-xs text-destructive">{t(language, voice.notice)}</span> : null}
       {voice.phase === "setup" ? <div className="max-h-64 w-full overflow-y-auto text-left"><React.Suspense fallback={null}><SpeechModels /></React.Suspense></div> : null}
     </div>

@@ -8,15 +8,22 @@ import { LazyRoute } from "@/components/ErrorBoundary";
 import { AdminRouteView, PageLoader, resolveAppRoute } from "@/AppRouteView";
 import { useAppBootstrap } from "@/hooks/useAppBootstrap";
 import { adoptAppearance } from "@/features/theme/appearance";
+import { useVoiceSession } from "@/features/voice/session";
+import { useLabs } from "@/features/labs/labs";
 import { SpatialShell } from "@/features/shell/SpatialShell";
 
 const ProductFlow = React.lazy(() =>
   import("@/components/ProductFlow").then((module) => ({ default: module.ProductFlow })),
 );
 
+const LabsHost = React.lazy(() => import("@/features/labs/LabsHost"));
+const VoiceHost = React.lazy(() => import("@/features/voice/VoiceHost"));
+
 export default function App() {
   const { language, rawRoute, parsed, brainState, intensity, setBrain } = useAppBootstrap();
   const workspaceId = useAppStore((state) => state.workspaceId);
+  const voiceWanted = useVoiceSession((state) => state.wanted);
+  const labs = useLabs((state) => state.on.length > 0);
   const [flowComplete, setFlowComplete] = React.useState(readProductFlowComplete);
 
   React.useEffect(() => {
@@ -45,6 +52,8 @@ export default function App() {
       <CoreServiceUnavailableBanner />
       <ActionableErrorHost />
       <CommandPaletteHost language={language} />
+      {voiceWanted ? <React.Suspense fallback={null}><VoiceHost language={language} /></React.Suspense> : null}
+      {labs ? <React.Suspense fallback={null}><LabsHost language={language} /></React.Suspense> : null}
       {resolved.kind === "admin" ? (
         <AdminRouteView language={language} rawRoute={rawRoute} />
       ) : (

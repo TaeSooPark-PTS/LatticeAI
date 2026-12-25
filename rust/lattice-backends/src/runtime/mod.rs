@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod delegate;
+pub mod eye;
 pub mod fit_api;
 pub mod fit_launch;
 pub mod fit_planner;
@@ -138,6 +139,9 @@ pub struct Generation {
     pub sampling: Option<SamplingParams>,
     pub context_in_turn: bool,
     pub asker: Option<Asker>,
+    /// A GBNF grammar the answer has to follow, for engines that can hold a model to one.
+    /// The others answer freely, so whoever asks still has to read the answer strictly.
+    pub grammar: Option<String>,
 }
 
 impl Generation {
@@ -157,6 +161,7 @@ impl Generation {
             sampling: None,
             context_in_turn: false,
             asker: None,
+            grammar: None,
         }
     }
 
@@ -312,6 +317,11 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
         req.stop = stops;
         req.prefill = value.prefix.clone().unwrap_or_default();
         req.sampling = SamplingIntent::Override(sampling);
+        if let Some(grammar) = &value.grammar {
+            req.constraint = lattice_harness_api::model::Constraint::Gbnf {
+                grammar: grammar.clone(),
+            };
+        }
         req
     }
 }
@@ -339,6 +349,7 @@ pub struct ModelRuntime {
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
     healer: heal::Healer,
+    eye: eye::Eye,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
@@ -363,6 +374,7 @@ impl ModelRuntime {
         let base = Arc::clone(&config.env);
         config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
         Self {
+            eye: eye::Eye::new(servers.clone(), eye::IDLE),
             servers,
             registry: ModelRegistry::new(max_local),
             board: DownloadBoard::default(),
@@ -404,6 +416,7 @@ impl ModelRuntime {
     }
 
     pub fn install_engine_ledger(&self, ledger: Arc<lattice_base::resource::MemoryLedger>) {
+        self.eye.answer_to(&ledger);
         let _ = self.engine_ledger.set(ledger);
     }
     pub fn install_resource_port(
@@ -454,6 +467,12 @@ impl ModelRuntime {
 
     pub fn llm_ready(&self) -> bool {
         self.registry.current().is_some()
+    }
+
+    /// The model in use, when what it is asked stays on this device.
+    pub fn model_on_this_device(&self) -> Option<String> {
+        let (key, model) = self.registry.resolve(None).ok()??;
+        model.answers_here().then_some(key)
     }
 
     pub async fn unload(&self, model_id: &str) -> Value {
@@ -596,6 +615,7 @@ impl ModelRuntime {
             temperature: request.temperature,
             stop: request.stops(),
             sampling: request.sampling.clone(),
+            grammar: request.grammar.clone(),
         }
     }
 
@@ -635,6 +655,7 @@ impl ModelRuntime {
             }
             .to_string());
         };
+        let _writing = self.eye.writing();
         let _decode_guard = self
             .cpu_governor
             .get()
@@ -660,10 +681,12 @@ impl ModelRuntime {
                 #[cfg(unix)]
                 LoadedModel::Native(engine) => engine.complete(Self::turn(request)).await?,
                 LoadedModel::Remote {
-                    model, endpoint, ..
+                    provider,
+                    model,
+                    endpoint,
                 } => {
                     let lease = self.slot(&endpoint, "").await;
-                    let turn = Self::turn(request);
+                    let turn = Self::turn(request).for_provider(&provider);
                     let text = remote::complete(&self.client, &endpoint, &model, &turn, lease)
                         .await
                         .map_err(|detail| RuntimeError::new(500, detail))?;
@@ -717,6 +740,7 @@ impl ModelRuntime {
             );
             return Ok(());
         };
+        let _writing = self.eye.writing();
         let _decode_guard = self
             .cpu_governor
             .get()
@@ -743,13 +767,16 @@ impl ModelRuntime {
                     Ok(())
                 }
                 LoadedModel::Remote {
-                    model, endpoint, ..
+                    provider,
+                    model,
+                    endpoint,
                 } => {
                     let turn = ChatTurn {
                         prefix: None,
                         stop: Vec::new(),
                         ..Self::turn(request)
-                    };
+                    }
+                    .for_provider(&provider);
                     let lease = self.slot(&endpoint, "").await;
                     remote::stream(&self.client, &endpoint, &model, &turn, lease, &mut forward)
                         .await

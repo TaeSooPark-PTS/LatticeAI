@@ -150,6 +150,18 @@ async fn stop_gateway_clears_slot_so_subsequent_restart_is_allowed() {
 }
 
 #[test]
+fn whoever_shows_the_screen_work_gets_the_switch_of_every_gateway() {
+    use lattice_harness_api::computer::KillSwitch;
+    let shell = backend(StaticProbe::new().with_env(PORT_ENV, "41851"));
+    let (first, second) = (AtomicKillSwitch::new(), AtomicKillSwitch::new());
+    shell.use_switch(&first);
+    shell.on_switch(|switch| switch.engage("the menu bar"));
+    assert!(first.is_stopped(), "a hook that comes late gets it, too");
+    shell.use_switch(&second);
+    assert!(second.is_stopped(), "a restart brings a new one");
+}
+
+#[test]
 fn a_healthy_shell_names_no_gateway_error() {
     for probe in [
         StaticProbe::new().with_env(PORT_ENV, "41844"),

@@ -4,15 +4,16 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use lattice_control_core::activity::Doing;
 use lattice_control_core::protocol::{
     CaptureQuery, CapturedPicture, ControlCall, ControlMessage, ControlObservation, ControlReply,
     ControlStatus, ControlStep, Greeting, Numbered, ObserveQuery, StepOutcome, CONTROL_PROTOCOL,
 };
-use lattice_control_core::{AtomicKillSwitch, ControlPort};
-use lattice_harness_api::computer::KillSwitch;
+use lattice_control_core::{AtomicKillSwitch, ControlPort, ScreenOutline};
+use lattice_harness_api::computer::{KillSwitch, LogicalPoint};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use lattice_ipc_proto::{read_frame, write_frame};
 use lattice_sys::backoff::Restarts;
@@ -27,6 +28,11 @@ const QUEUE: usize = 64;
 const LOOK_LIMIT: Duration = Duration::from_secs(20);
 /// A step may wait for a person to answer two panels.
 const STEP_LIMIT: Duration = Duration::from_secs(180);
+
+/// The number of every stop. Calls are numbered from one.
+const STOP_CALL: u64 = 0;
+/// How long the helper has to say that it stopped before it is ended.
+const STOP_LIMIT: Duration = Duration::from_millis(1_000);
 
 /// Both directions of a running control process.
 pub struct Pipes {
@@ -85,7 +91,58 @@ struct Link {
     greeting: Greeting,
     /// The reader and the writer, which end with the link.
     _pumps: JoinSet<()>,
-    _child: Option<Child>,
+}
+
+/// The running helper, and what it said about being stopped. A plain thread
+/// ends it when it does not answer, so that a stop needs neither the helper
+/// nor the tasks of this program to be well.
+#[derive(Default)]
+struct Leash {
+    child: Mutex<Option<Child>>,
+    confirmed: Mutex<u64>,
+    said: Condvar,
+}
+
+impl Leash {
+    fn hold(&self, child: Option<Child>) {
+        *lock(&self.child) = child;
+    }
+
+    fn confirm(&self) {
+        *lock(&self.confirmed) += 1;
+        self.said.notify_all();
+    }
+
+    /// Ends the helper unless it says within the limit that it stopped.
+    fn stop(self: &Arc<Self>) {
+        if lock(&self.child).is_none() {
+            return;
+        }
+        let before = *lock(&self.confirmed);
+        let leash = Arc::clone(self);
+        let watch = std::thread::Builder::new()
+            .name("lattice-control-stop".into())
+            .spawn(move || {
+                let confirmed = lock(&leash.confirmed);
+                let (confirmed, _) = leash
+                    .said
+                    .wait_timeout_while(confirmed, STOP_LIMIT, |now| *now == before)
+                    .unwrap_or_else(PoisonError::into_inner);
+                if *confirmed == before {
+                    leash.end();
+                }
+            });
+        if watch.is_err() {
+            self.end();
+        }
+    }
+
+    fn end(&self) {
+        if let Some(child) = lock(&self.child).as_mut() {
+            // WHY: this only fails when the helper is gone already, which is what is wanted.
+            let _gone = child.start_kill();
+        }
+    }
 }
 
 /// Talks to one control process and starts it again after it ended.
@@ -100,6 +157,7 @@ pub struct ControlClient {
     stop: watch::Sender<(u64, String)>,
     restarts: Mutex<Restarts>,
     helper_stopped: Arc<AtomicBool>,
+    leash: Arc<Leash>,
     next: AtomicU64,
 }
 
@@ -120,15 +178,20 @@ impl ControlClient {
             stop: watch::Sender::default(),
             restarts: Mutex::default(),
             helper_stopped: Arc::default(),
+            leash: Arc::default(),
             next: AtomicU64::new(1),
         });
         let (stop, stopped) = (client.stop.clone(), client.helper_stopped.clone());
+        let leash = Arc::downgrade(&client.leash);
         client.switch.on_engage(move |reason| {
             stopped.store(true, Ordering::SeqCst);
             stop.send_modify(|(count, why)| {
                 *count += 1;
                 *why = reason.to_string();
             });
+            if let Some(leash) = leash.upgrade() {
+                leash.stop();
+            }
         });
         client
     }
@@ -179,7 +242,7 @@ impl ControlClient {
                     biased;
                     Ok(()) = stops.changed() => {
                         let reason = stops.borrow_and_update().1.clone();
-                        Numbered { id: 0, call: ControlCall::Stop { reason } }
+                        Numbered { id: STOP_CALL, call: ControlCall::Stop { reason } }
                     }
                     call = queue.recv() => match call {
                         Some(call) => call,
@@ -193,15 +256,20 @@ impl ControlClient {
         });
         let (answers, alive) = (waiting.clone(), open.clone());
         let (switch, stopped) = (self.switch.clone(), self.helper_stopped.clone());
+        let leash = self.leash.clone();
         pumps.spawn(async move {
             while let Ok(Some(message)) = read_frame::<_, ControlMessage>(&mut reader).await {
                 match message {
                     ControlMessage::Answer { id, result } => {
+                        if id == STOP_CALL {
+                            leash.confirm();
+                        }
                         if let Some(tell) = lock(&answers).remove(&id) {
                             let _gone = tell.send(result);
                         }
                     }
                     ControlMessage::Stopped { reason } => {
+                        leash.confirm();
                         stopped.store(true, Ordering::SeqCst);
                         if !switch.engaged() {
                             switch.engage(&reason);
@@ -224,13 +292,13 @@ impl ControlClient {
                 "desktop control, because its helper is not cut off from the network",
             ));
         }
+        self.leash.hold(child);
         Ok(Arc::new(Link {
             out,
             waiting,
             open,
             greeting,
             _pumps: pumps,
-            _child: child,
         }))
     }
 
@@ -311,6 +379,7 @@ impl ControlPort for ControlClient {
             if self.switch.engaged() {
                 return Err(HarnessError::denied("kill_switch", "kill switch engaged"));
             }
+            let _shown = self.switch.activity().begin(Doing::Control);
             match self
                 .call(ControlCall::Step(Box::new(step)), STEP_LIMIT)
                 .await?
@@ -323,8 +392,31 @@ impl ControlPort for ControlClient {
 
     fn capture<'a>(&'a self, query: CaptureQuery) -> BoxFuture<'a, HarnessResult<CapturedPicture>> {
         Box::pin(async move {
+            let _shown = self.switch.activity().begin(Doing::Capture);
             match self.call(ControlCall::Capture(query), LOOK_LIMIT).await? {
                 ControlReply::Captured(picture) => Ok(*picture),
+                _ => Err(unexpected()),
+            }
+        })
+    }
+
+    fn outline<'a>(&'a self) -> BoxFuture<'a, HarnessResult<ScreenOutline>> {
+        Box::pin(async move {
+            let _shown = self.switch.activity().begin(Doing::Capture);
+            match self.call(ControlCall::Outline, LOOK_LIMIT).await? {
+                ControlReply::Outlined(outline) => Ok(*outline),
+                _ => Err(unexpected()),
+            }
+        })
+    }
+
+    fn point_out<'a>(&'a self, places: Vec<LogicalPoint>) -> BoxFuture<'a, HarnessResult<()>> {
+        Box::pin(async move {
+            match self
+                .call(ControlCall::PointOut { places }, LOOK_LIMIT)
+                .await?
+            {
+                ControlReply::Done => Ok(()),
                 _ => Err(unexpected()),
             }
         })

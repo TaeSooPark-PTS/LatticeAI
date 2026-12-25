@@ -3030,6 +3030,7 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
+ "lattice-control-core",
  "lattice-egress",
  "lattice-harness-api",
  "lattice-render",
@@ -3047,7 +3048,9 @@ name = "lattice-ai-desktop"
 version = "16.0.0"
 dependencies = [
  "lattice-auth",
+ "lattice-control-core",
  "lattice-egress",
+ "lattice-harness-api",
  "lattice-host",
  "lattice-ingest",
  "serde",

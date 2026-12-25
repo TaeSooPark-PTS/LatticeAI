@@ -62,6 +62,7 @@ pub(super) async fn agent_llm(
         sampling: None,
         context_in_turn: false,
         asker: None,
+        grammar: None,
     }
     .with_turns(body.history);
     let answer = state.models.generate(&request);
@@ -121,6 +122,7 @@ fn stream_generation(body: StreamLlmBody) -> Generation {
         sampling: None,
         context_in_turn,
         asker: body.asker,
+        grammar: None,
     }
 }
 

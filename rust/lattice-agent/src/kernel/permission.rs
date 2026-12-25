@@ -41,6 +41,19 @@ pub fn block_reason_for_tool(
     ))
 }
 
+/// The source name of a request that was spoken.
+pub const SPOKEN: &str = "voice";
+
+/// Whether only a press on the screen may allow this step. A spoken approval never covers a step
+/// that runs, opens, deletes or sends something, nor one whose effect is not known.
+pub fn needs_a_press(governance: &PolicyTable, name: &str, policy: &ToolPolicy) -> bool {
+    !governance.has(name)
+        || crate::kernel::mode::requires_launch_approval(name)
+        || policy.is_destructive()
+        || policy.risk() == "exec"
+        || (policy.risk() != "read" && (policy.shell || policy.network))
+}
+
 #[derive(Debug, Clone)]
 pub struct PlanStep {
     pub action: String,

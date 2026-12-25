@@ -2340,6 +2340,7 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
+ "lattice-control-core",
  "lattice-egress",
  "lattice-harness",
  "lattice-harness-api",

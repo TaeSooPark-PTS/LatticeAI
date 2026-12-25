@@ -311,6 +311,8 @@ pub mod state_files {
     pub const PERCEPTION: &str = "perception.sqlite";
     /// What this device may notice. A restore must not turn that on, so no backup takes it.
     pub const OBSERVATION_SETTINGS: &str = "observation.json";
+    /// Repeatable steps on the desktop, by person. They hold names of controls and no values.
+    pub const SCREEN_MACROS: &str = "screen_macros.json";
 
     /// Held while the application runs. It has no content and is never backed up.
     pub const AGENT_CHANGES_LOCK: &str = "agent_changes.lock";
@@ -459,6 +461,11 @@ pub mod state_files {
             name: OBSERVATION_SETTINGS,
             owner: Owner::RustPlatform,
             written_by: "lattice-host/src/gateway/observation/settings.rs",
+        },
+        StateStore {
+            name: SCREEN_MACROS,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-host/src/gateway/screen/macros.rs",
         },
         StateStore {
             name: CODE_BENCH,

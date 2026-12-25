@@ -83,6 +83,8 @@ pub struct AgentRunContext {
     pub executing_model: Option<String>,
     pub reviewing_model: Option<String>,
     pub approved_by_human: bool,
+    /// The approval was spoken, so it covers no step that needs a press.
+    pub approved_by_voice: bool,
     pub permission_mode: Option<String>,
     pub project_context: String,
     pub self_model_summary: Option<String>,
@@ -107,6 +109,7 @@ impl Default for AgentRunContext {
             executing_model: None,
             reviewing_model: None,
             approved_by_human: false,
+            approved_by_voice: false,
             permission_mode: None,
             project_context: String::new(),
             self_model_summary: None,
@@ -155,6 +158,9 @@ impl AgentRunContext {
                 "truncated": self.trace.truncated,
             },
         });
+        if self.approved_by_voice {
+            payload["approved_by_voice"] = json!(true);
+        }
         if !self.tests.is_empty() {
             payload["tests"] = json!(self.tests);
         }
@@ -221,6 +227,7 @@ impl AgentRunContext {
             approved_by_human: payload
                 .get("approved_by_human")
                 .is_some_and(lattice_base::pystr::is_truthy),
+            approved_by_voice: payload["approved_by_voice"] == json!(true),
             permission_mode: text("permission_mode")
                 .filter(|mode| !mode.is_empty())
                 .map(String::from),

@@ -1,5 +1,5 @@
 use lattice_harness_api::model::{
-    ChatMessage, ContentPart, GenerationRequest, Role, SamplingParams,
+    ChatMessage, Constraint, ContentPart, GenerationRequest, Role, SamplingParams,
 };
 
 use super::remote::{ChatTurn, WireMessage};
@@ -95,5 +95,9 @@ pub fn chat_turn(request: &GenerationRequest) -> ChatTurn {
         temperature: wire_temperature(request.sampling.temperature),
         stop: request.sampling.stop.clone(),
         sampling: explicit_sampling(&request.sampling),
+        grammar: match &request.constraint {
+            Constraint::Gbnf { grammar } => Some(grammar.clone()),
+            _ => None,
+        },
     }
 }

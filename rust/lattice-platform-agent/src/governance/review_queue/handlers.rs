@@ -150,13 +150,38 @@ pub(crate) async fn get_item(
     Ok(json_ok(&review_item_view(&item, None)))
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct Spoken {
+    #[serde(default)]
+    by_voice: bool,
+}
+
+/// Whether a spoken approval is enough for an item. It is for a staged change to a file's text,
+/// which keeps what was there before. Deletions, automations, procedures and anything else that
+/// lets more happen later need a press on the screen.
+fn voice_may_approve(item: &Value) -> bool {
+    let risk = item["provenance"]["risk"].as_str().unwrap_or_default();
+    item["source"] == "change_proposal"
+        && item["kind"] == "file_update"
+        && !matches!(risk, "exec" | "destructive")
+}
+
 pub(crate) async fn approve_item(
     State(state): State<GovernanceState>,
     headers: HeaderMap,
     AxumPath(item_id): AxumPath<String>,
+    Query(spoken): Query<Spoken>,
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
+    if spoken.by_voice {
+        let item = load_review_item(&state, &item_id, scope.as_deref())
+            .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
+        if !voice_may_approve(&item) {
+            let detail = json!({"detail": {"error": "needs_press", "reason": "needs_press"}});
+            return Err(json_status(StatusCode::CONFLICT, &detail));
+        }
+    }
     let item = approve_one(&state, &headers, &item_id, &user, scope.as_deref()).await?;
     Ok(json_ok(&review_item_view(&item, None)))
 }

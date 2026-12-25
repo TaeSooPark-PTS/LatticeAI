@@ -405,6 +405,11 @@ impl NativeEngine {
         });
         request.sampling.max_tokens = turn.max_tokens;
         request.sampling.stop = turn.stop.clone();
+        if let Some(grammar) = &turn.grammar {
+            request.constraint = Constraint::Gbnf {
+                grammar: grammar.clone(),
+            };
+        }
         async {
             let tokens = self.tokenize(prompt(&turn)).await?;
             let mut sequence = self

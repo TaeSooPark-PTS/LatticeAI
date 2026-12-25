@@ -35,7 +35,7 @@
       "operations": 14,
       "paths": 11,
       "schemas": 6,
-      "sha256": "8e8172438fd27286d401bb452aaed3adb250b8c60c204068314f89af0eefa726"
+      "sha256": "01ca4bf30f26933fdd583785e19a8e67c1990fdbad9df1ba982558449c1bf1fe"
     },
     {
       "family": "devices",
@@ -123,7 +123,15 @@
       "operations": 33,
       "paths": 31,
       "schemas": 18,
-      "sha256": "f3daafb576449610f596f5bfee356397ae92d9d6f1c7fc0ac3c08b4432bfecd7"
+      "sha256": "3670eaac3876e10abcb8651de67eed98227a5a3499f08d1003308ff65b89a3c3"
+    },
+    {
+      "family": "screen",
+      "file": "screen.json",
+      "operations": 13,
+      "paths": 11,
+      "schemas": 26,
+      "sha256": "2d8a96f8535a5cc6902185813f8c8627583d6aaf31304cb65b7109340536d3cb"
     },
     {
       "family": "spatial",
@@ -192,9 +200,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 21,
-    "operations": 659,
-    "paths": 590,
-    "schemas": 383
+    "families": 22,
+    "operations": 672,
+    "paths": 601,
+    "schemas": 409
   }
 }

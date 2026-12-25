@@ -4,6 +4,7 @@ import { PencilLine, ShieldAlert } from "lucide-react";
 
 import { t, type Language } from "@/i18n";
 import { type ApprovalResolution, resolveApprovalRequest } from "./approvalFlow";
+import { useWaitingForVoice } from "@/features/voice/session";
 import type { MessageApproval } from "./types";
 
 function expiryTime(language: Language, expiresAt: string): string {
@@ -94,6 +95,19 @@ export function AgentApprovalCard({
       setBusy(false);
     }
   }
+
+  const spokenLabel = approval.planSummary.split("\n")[0]!.trim() || t(language, "brain.approval.title");
+  useWaitingForVoice(approval.runId, spokenLabel, pending, async (approve) => {
+    setBusy(true);
+    try {
+      const resolution = await resolveApprovalRequest(approval, { approve, byVoice: true });
+      if (resolution.kind === "press") return "press";
+      onResolved(resolution);
+      return resolution.kind === "error" || resolution.kind === "expired" ? "failed" : "done";
+    } finally {
+      setBusy(false);
+    }
+  });
 
   function openEditor() {
     setEditText(

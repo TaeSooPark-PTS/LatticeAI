@@ -9,6 +9,7 @@ export type VoiceEvent =
   | { event: "meeting_segment"; meeting: string; segment: Segment }
   | { event: "meeting_ended"; written: { failed: number } }
   | { event: "done"; what: string }
+  | { event: "deafened"; reason: string }
   | { event: "failed"; what: string; reason: string }
   | { event: "ended"; unexpected: boolean }
   | { event: "spoken" };

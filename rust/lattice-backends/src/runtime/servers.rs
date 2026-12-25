@@ -13,6 +13,7 @@ use super::providers::{endpoint, EnvLookup};
 
 mod arguments;
 mod binaries;
+pub(crate) mod eye;
 mod llama;
 pub mod llama_mmproj;
 mod lmstudio;

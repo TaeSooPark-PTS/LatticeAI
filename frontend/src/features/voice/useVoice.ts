@@ -11,7 +11,9 @@ export type VoiceView = {
   hearing: boolean;
   playing: boolean;
   stopped: boolean;
+  stable: string;
   partial: string;
+  reading: string | null;
   notice: string | null;
 };
 export type Voice = VoiceView & {
@@ -20,17 +22,19 @@ export type Voice = VoiceView & {
   hold: (down: boolean) => void;
   goOn: () => void;
   hush: () => void;
+  tell: (text: string) => void;
 };
 
-const off: VoiceView = { phase: "off", handsFree: false, hearing: false, playing: false, stopped: false, partial: "", notice: null };
+const off: VoiceView = { phase: "off", handsFree: false, hearing: false, playing: false, stopped: false, stable: "", partial: "", reading: null, notice: null };
 
 type Open = { link: Link; microphone: Microphone; speaker: Speaker; choice: Choice };
 
-export function useVoice({ language, conversationId, streaming, answer, onSay, onInterrupt }: {
+export function useVoice({ language, conversationId, streaming, answer, onHeard, onSay, onInterrupt }: {
   language: Language;
   conversationId: string | null;
   streaming: boolean;
   answer: string | null;
+  onHeard?: (text: string) => string | null;
   onSay: (text: string) => void;
   onInterrupt: () => void;
 }): Voice {
@@ -40,8 +44,8 @@ export function useVoice({ language, conversationId, streaming, answer, onSay, o
   const attempt = React.useRef(0);
   const answers = React.useRef(0);
   const expecting = React.useRef(false);
-  const latest = React.useRef({ onSay, onInterrupt });
-  latest.current = { onSay, onInterrupt };
+  const latest = React.useRef({ onHeard, onSay, onInterrupt });
+  latest.current = { onHeard, onSay, onInterrupt };
   const change = React.useCallback((next: Partial<VoiceView>) => setView((now) => ({ ...now, ...next })), []);
 
   const close = React.useCallback((notice: string | null) => {
@@ -63,19 +67,22 @@ export function useVoice({ language, conversationId, streaming, answer, onSay, o
       case "speech_started":
         speaker.cut(event.audio_epoch);
         expecting.current = false;
-        change({ hearing: true, partial: "", notice: null });
+        change({ hearing: true, stable: "", partial: "", reading: null, notice: null });
         latest.current.onInterrupt();
         break;
       case "speech_ended":
         change({ hearing: false });
         break;
       case "partial":
-        change({ partial: `${event.stable}${event.tentative}` });
+        change({ stable: event.stable, partial: `${event.stable}${event.tentative}` });
         break;
-      case "segment":
-        change({ partial: event.text });
-        if (event.command.command !== "stop" && event.text.trim()) setSaid(event.text.trim());
+      case "segment": {
+        change({ stable: event.text, partial: event.text });
+        const text = event.text.trim();
+        if (event.command.command === "stop" || !text) break;
+        setSaid(latest.current.onHeard ? latest.current.onHeard(text) : text);
         break;
+      }
       case "stopped":
         change({ stopped: true });
         break;
@@ -92,6 +99,9 @@ export function useVoice({ language, conversationId, streaming, answer, onSay, o
       case "failed":
         if (event.what === "listen") close("voice.trouble.start");
         else change({ notice: event.what === "speak" ? "voice.trouble.speak" : "voice.trouble.hear" });
+        break;
+      case "deafened":
+        close("voice.deafened");
         break;
       case "ended":
         close(event.unexpected ? "voice.trouble.ended" : null);
@@ -129,21 +139,25 @@ export function useVoice({ language, conversationId, streaming, answer, onSay, o
     }
   }, [change, close, hear, language]);
 
-  const wasStreaming = React.useRef(false);
-  React.useEffect(() => {
-    const finished = wasStreaming.current && !streaming;
-    wasStreaming.current = streaming;
+  const tell = React.useCallback((text: string) => {
     const parts = open.current;
-    if (!finished || !expecting.current || !parts?.choice.synthesizer) return;
-    expecting.current = false;
-    const text = readable(answer ?? "");
-    if (!text) return;
+    if (!text || !parts?.choice.synthesizer) return;
     answers.current += 1;
+    change({ reading: text });
     parts.link.ask({
       type: "speak", answer: `answer-${answers.current}`, conversation_id: conversationId, synthesizer: parts.choice.synthesizer,
       text, language, rate: parts.speaker.rate,
     });
-  }, [answer, conversationId, language, streaming]);
+  }, [change, conversationId, language]);
+
+  const wasStreaming = React.useRef(false);
+  React.useEffect(() => {
+    const finished = wasStreaming.current && !streaming;
+    wasStreaming.current = streaming;
+    if (!finished || !expecting.current) return;
+    expecting.current = false;
+    tell(readable(answer ?? ""));
+  }, [answer, streaming, tell]);
 
   React.useEffect(() => {
     if (!said || streaming) return;
@@ -155,6 +169,7 @@ export function useVoice({ language, conversationId, streaming, answer, onSay, o
   return {
     ...view,
     start,
+    tell,
     end: () => close(null),
     hold(down) {
       open.current?.link.ask({ type: "talk_key", down });

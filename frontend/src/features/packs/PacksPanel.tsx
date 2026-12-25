@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
+import { noteLabs } from "@/features/labs/labs";
 import { Nearby } from "./Nearby";
 import { PackRunner } from "./PackRunner";
 import { PackScreen } from "./PackScreen";
@@ -205,6 +206,8 @@ export default function PacksPanel() {
   const mode = useAppStore((state) => state.mode);
   const client = useQueryClient();
   const packs = useQuery({ queryKey: ["packs"], queryFn: listPacks });
+  const listed = packs.data?.ok ? packs.data.data.packs : undefined;
+  React.useEffect(() => { if (listed) noteLabs(listed); }, [listed]);
   const [query, setQuery] = React.useState("");
   const [error, setError] = React.useState("");
   const act: Act = async (work) => {
