@@ -121,7 +121,7 @@ Approve(a) ==
 
 Cancel(a) ==
   /\ phase[a] = "deciding"
-  /\ held[a].status # "completed"
+  /\ held[a].status \notin {"completed", "cancelled"}
   /\ Save(a, [held[a] EXCEPT !.token = 0, !.status = "cancelled",
                              !.step = IF @ = "completed" THEN @ ELSE "cancelled"], "idle")
   /\ cancelled' = (cancelled \/ Fresh(a))
