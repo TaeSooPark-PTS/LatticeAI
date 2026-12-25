@@ -214,12 +214,40 @@ async fn until(what: &str, mut holds: impl FnMut() -> bool) {
 }
 
 fn runs(pid: u32) -> bool {
+    if cfg!(windows) {
+        let wanted = format!("PID eq {pid}");
+        let listed = std::process::Command::new("tasklist")
+            .args(["/NH", "/FO", "CSV", "/FI", &wanted])
+            .output()
+            .expect("tasklist");
+        return String::from_utf8_lossy(&listed.stdout).contains(&format!("\"{pid}\""));
+    }
     std::process::Command::new("kill")
         .args(["-0", &pid.to_string()])
         .stderr(std::process::Stdio::null())
         .status()
         .expect("kill")
         .success()
+}
+
+/// Stops a process where it stands, so that it answers nobody and does not end either.
+fn freeze(pid: u32) {
+    let mut command = if cfg!(windows) {
+        let script = format!(
+            "$ErrorActionPreference = 'Stop'; \
+             $nt = Add-Type -Name Nt -Namespace Freeze -PassThru -MemberDefinition \
+             '[DllImport(\"ntdll.dll\")] public static extern int NtSuspendProcess(IntPtr process);'; \
+             exit $nt::NtSuspendProcess((Get-Process -Id {pid}).Handle)"
+        );
+        let mut shell = std::process::Command::new("powershell");
+        shell.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+        shell
+    } else {
+        let mut kill = std::process::Command::new("kill");
+        kill.args(["-STOP", &pid.to_string()]);
+        kill
+    };
+    assert!(command.status().expect("freeze").success());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -322,6 +350,7 @@ async fn a_revocation_closes_connections_and_ends_the_daemon_in_time() {
         .expect("response");
     assert_eq!(open.chunk().await.expect("chunk").expect("data"), "first");
     let pid = host.daemon.pid().await.expect("pid");
+    assert!(runs(pid));
     let old = call(Method::GET, &server.origin);
     let (permit, lease) = host.permit(&old, 999);
 
@@ -349,7 +378,6 @@ async fn a_revocation_closes_connections_and_ends_the_daemon_in_time() {
     assert_ne!(host.daemon.pid().await, Some(pid));
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_daemon_that_does_not_confirm_is_killed_with_its_connections() {
     let server = serve(Reply::Endless).await;
@@ -360,11 +388,8 @@ async fn a_daemon_that_does_not_confirm_is_killed_with_its_connections() {
         .expect("response");
     assert!(open.chunk().await.expect("chunk").is_some());
     let pid = host.daemon.pid().await.expect("pid");
-    let stopped = std::process::Command::new("kill")
-        .args(["-STOP", &pid.to_string()])
-        .status()
-        .expect("kill");
-    assert!(stopped.success());
+    assert!(runs(pid));
+    freeze(pid);
     assert_eq!(server.closed.load(Ordering::SeqCst), 0);
 
     host.desk.apply(PolicyChange::LocalOnly(true));
