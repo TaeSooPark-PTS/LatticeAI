@@ -19,3 +19,5 @@
 `governance::learned_procedures`는 끝난 실행을 사람과 작업 공간별로 내구성 워크플로 데이터베이스(`learned_runs`, `learned_procedures`)에 보관하고, 초안을 그 사람의 검토함에 한 번만 올립니다. 본인이 승인하고, 식별자가 내용과 일치하고, 시험을 통과할 때만 사용합니다. 두 표는 그 데이터베이스의 백업에 함께 들어갑니다.
 
 `governance::agent_changes`는 Agent 실행의 변경 기록을 보관합니다(내구성 워크플로 데이터베이스의 `action_recovery_runs`, `action_recovery_steps`, `action_recovery_files`). 파일에 쓴 내용을 다이제스트로 거꾸로 따라가므로 실행이 쓴 내용만 바꾸며, 이름 바꾸기 한 번으로 교체합니다. `recover_interrupted`는 앱을 열 때 실행되어 도중에 끊긴 실행을 되돌립니다. 잠금 파일 `agent_changes.lock`은 두 번째 앱이 진행 중인 실행을 건드리지 못하게 합니다. 실행의 주인은 `/api/agent/changes`에서 내용을 보고 되돌리거나 다시 적용하거나 확인 처리할 수 있습니다. 사본은 이 컴퓨터에 14일 또는 50회분까지 남고, `.latticebrain` 백업에 포함되며, 실행을 되돌리면 바로 지워집니다.
+
+`governance::erasure`는 관리자가 계정을 삭제하거나 작업 공간을 보관 처리할 때 Agent 실행이 남긴 기록을 지웁니다. 호스트가 두 경로에 연결합니다. 작업 폴더에 쓴 파일과 그 전에 만든 백업은 지우지 않습니다.

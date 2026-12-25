@@ -8,6 +8,7 @@ use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::worker::WorkerSeamClient;
 use lattice_graph_store::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_platform_agent::governance::agent_changes::ActionRecoveryLedger;
+use lattice_platform_agent::governance::erasure::{erase, Gone};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
@@ -56,6 +57,13 @@ pub struct OneDoorState {
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
     pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
+}
+
+/// Deletes what agent runs left behind for an account or a workspace that is gone.
+pub(super) fn erase_kept(governance: &GovernanceState, gone: Gone<'_>) {
+    if let Err(error) = erase(governance, gone) {
+        tracing::error!("what agent runs kept was not deleted: {error}");
+    }
 }
 
 fn open_answers(store: &Arc<Store>, data_dir: &Path) -> Option<Arc<AnswerCache>> {
@@ -185,6 +193,7 @@ impl OneDoorState {
             .map_err(|e| GatewayError::State(e.to_string()))?;
         let answers = open_answers(&store, &data_dir);
         let kv_data_dir = data_dir.clone();
+        let kept = governance.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
                 seam: lattice_platform::workspaceos::workspace::GraphSeam::Native(graph.clone()),
@@ -197,6 +206,7 @@ impl OneDoorState {
                     lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
                 );
                 let _ = store.purge_workspace(workspace_id);
+                erase_kept(&kept, Gone::Workspace(workspace_id));
             }));
         let resolver = Arc::new(workspace_state.resolver());
         let agent_changes = ActionRecoveryLedger::new(governance.clone());

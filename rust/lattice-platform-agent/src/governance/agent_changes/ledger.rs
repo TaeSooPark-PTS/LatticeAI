@@ -17,12 +17,14 @@ const KEPT_MS: i64 = 14 * 24 * 60 * 60 * 1000;
 const SHOWN_RUNS: i64 = 30;
 const REQUEST_CHARS: usize = 200;
 
-pub(super) const RUNNING: &str = "running";
+pub(in super::super) const RUNNING: &str = "running";
 pub(super) const FINISHED: &str = "finished";
 pub(super) const RESTORED: &str = "restored";
 pub(super) const NEEDS_REVIEW: &str = "needs_review";
 pub(super) const UNDONE: &str = "undone";
 pub(super) const REVIEWED: &str = "reviewed";
+/// The reason of a running run whose person or workspace was deleted.
+pub(in super::super) const ERASED: &str = "erased";
 
 const TABLES: &str = "CREATE TABLE IF NOT EXISTS action_recovery_runs (
     run_id TEXT PRIMARY KEY,
@@ -103,14 +105,17 @@ impl From<String> for Refusal {
     }
 }
 
-pub(super) struct Ledger {
+pub(in super::super) struct Ledger {
     conn: Connection,
 }
 
 impl Ledger {
-    pub(super) fn open(data_dir: &Path) -> Result<Self, String> {
+    pub(in super::super) fn open(data_dir: &Path) -> Result<Self, String> {
         let path = data_dir.join(lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME);
         let conn = lattice_base::store::open_read_write(&path).map_err(text)?;
+        // WHY: without it SQLite leaves deleted copies readable in the free pages of the file.
+        conn.execute_batch("PRAGMA secure_delete=ON;")
+            .map_err(text)?;
         conn.execute_batch(TABLES).map_err(text)?;
         Ok(Self { conn })
     }
@@ -228,7 +233,7 @@ impl Ledger {
     /// Lets the changes of a run stand and drops what is too old to be taken back.
     pub(super) fn finish(&self, id: &str) -> Result<(), String> {
         let (files, outside) = (self.changes(id)?, self.outside(id)?);
-        if files.is_empty() && outside.is_empty() {
+        if (files.is_empty() && outside.is_empty()) || self.is_erased(id)? {
             return self.forget_run(id);
         }
         self.set_state(id, RUNNING, FINISHED)?;
@@ -243,6 +248,17 @@ impl Ledger {
                 params![RUNNING, NEEDS_REVIEW, now_ms() - KEPT_MS, KEPT_RUNS],
             )
             .map(|_| ())
+            .map_err(text)
+    }
+
+    /// Whether the person or the workspace of a run was deleted while it was going on.
+    fn is_erased(&self, id: &str) -> Result<bool, String> {
+        self.conn
+            .query_row(
+                "SELECT reason = ?2 FROM action_recovery_runs WHERE run_id = ?1",
+                [id, ERASED],
+                |row| row.get(0),
+            )
             .map_err(text)
     }
 
@@ -424,7 +440,7 @@ impl Ledger {
                 Origin::MovedOn => report.kept.push(name),
             }
         }
-        if report.is_empty() {
+        if report.is_empty() || self.is_erased(id)? {
             self.forget_run(id)?;
             return Ok(report);
         }

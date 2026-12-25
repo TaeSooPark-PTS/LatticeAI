@@ -59,6 +59,9 @@ pub const COMMUNITY_NOTICE: &str =
 enforced. Local-first behaviour is always available. See \
 docs/ENTERPRISE.md and docs/EDITION_STRATEGY.md.";
 
+/// Called with the address of an account after it was deleted.
+pub type UserDeletedHook = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct AdminState {
     pub auth: Arc<AuthState>,
@@ -69,6 +72,8 @@ pub struct AdminState {
     pub enable_graph: bool,
     pub graph_stats: Arc<dyn Fn() -> Result<Value, String> + Send + Sync>,
     pub hardening: Option<Arc<dyn Fn() -> OrderedMap + Send + Sync>>,
+    /// Deletes what other parts of the application keep about a deleted account.
+    pub on_user_deleted: Option<UserDeletedHook>,
 }
 
 impl AdminState {
@@ -91,6 +96,7 @@ impl AdminState {
             hardening: Some(Arc::new(move || {
                 default_product_hardening(&hardening_dir, &host, default_port, require_auth)
             })),
+            on_user_deleted: None,
         }
     }
 }

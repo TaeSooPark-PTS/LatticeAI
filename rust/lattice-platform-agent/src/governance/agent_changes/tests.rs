@@ -151,3 +151,25 @@ fn the_request_is_kept_without_secrets() {
     let run = runs(&book).remove(0);
     assert!(!run["request"].as_str().unwrap().contains("1234-5678"));
 }
+
+#[test]
+fn a_run_that_is_going_on_when_its_owner_is_deleted_still_puts_its_files_back() {
+    use crate::governance::erasure::{erase, Gone};
+    let place = place();
+    let book = book(&place);
+    let path = place.root.join("a.md");
+    for finishes in [false, true] {
+        std::fs::write(&path, "원본").unwrap();
+        let journal = journal(&book, &place);
+        put(journal.as_ref(), &path, "바뀐 글").unwrap();
+        erase(&book.governance, Gone::Person("KIM@lattice.test")).unwrap();
+        if finishes {
+            journal.keep();
+        } else {
+            assert_eq!(journal.undo(UndoReason::Failed).restored, ["a.md"]);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "원본");
+        }
+        assert!(runs(&book).is_empty(), "its copies are gone");
+        assert!(book.open_ledger().unwrap().running().unwrap().is_empty());
+    }
+}

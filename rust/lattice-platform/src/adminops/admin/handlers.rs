@@ -623,6 +623,9 @@ pub(crate) async fn admin_delete_user(
         }
     }
     state.auth.users().save(&next);
+    if let Some(hook) = &state.on_user_deleted {
+        hook(&email);
+    }
     let mut out = OrderedMap::new();
     out.insert("status", json!("ok"));
     out.insert("deleted", json_from_ordered(&deleted));

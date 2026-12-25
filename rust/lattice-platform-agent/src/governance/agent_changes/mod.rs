@@ -33,7 +33,8 @@ use serde_json::{json, Value};
 
 use super::learned_procedures::{unavailable, Owner};
 use files::Change;
-use ledger::{Ledger, Refusal, RunRow, FINISHED, NEEDS_REVIEW, UNDONE};
+pub(super) use ledger::{Ledger, ERASED, RUNNING};
+use ledger::{Refusal, RunRow, FINISHED, NEEDS_REVIEW, UNDONE};
 
 pub const REVIEW_SOURCE: &str = "agent_followup";
 pub const REVIEW_KIND: &str = "agent_changes";
