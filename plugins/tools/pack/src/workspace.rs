@@ -1,4 +1,4 @@
-//! Finds the packs of this workspace.
+//! Finds the packs of this workspace: `wasm/`, `native/`, and `labs/` for experimental ones.
 
 use std::path::{Path, PathBuf};
 
@@ -16,6 +16,21 @@ pub fn crate_name(id: &str) -> String {
 pub struct Pack {
     pub folder: PathBuf,
     pub manifest: Manifest,
+}
+
+/// Folder of the packs that still have to prove their worth, whatever their kind.
+pub const LABS: &str = "labs";
+
+/// All folders that hold packs.
+pub const FOLDERS: [&str; 3] = ["wasm", "native", LABS];
+
+/// Folder where a pack belongs.
+pub fn home(manifest: &Manifest) -> &'static str {
+    if manifest.labs {
+        LABS
+    } else {
+        kind_folder(manifest.kind)
+    }
 }
 
 /// Folder that holds the packs of a kind.
@@ -39,8 +54,11 @@ pub fn find_root(start: &Path) -> Result<PathBuf> {
 /// yet, and is left alone.
 pub fn packs(root: &Path) -> Result<Vec<Pack>> {
     let mut found = Vec::new();
-    for kind in [PackKind::Wasm, PackKind::Native] {
-        let folder = root.join(kind_folder(kind));
+    for name in FOLDERS {
+        let folder = root.join(name);
+        if name == LABS && !folder.is_dir() {
+            continue;
+        }
         let mut folders: Vec<PathBuf> = std::fs::read_dir(&folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?
             .filter_map(|entry| entry.ok().map(|entry| entry.path().join("pack")))
@@ -48,7 +66,7 @@ pub fn packs(root: &Path) -> Result<Vec<Pack>> {
             .collect();
         folders.sort();
         for folder in folders {
-            found.push(load(&folder, kind)?);
+            found.push(load(&folder, name)?);
         }
     }
     Ok(found)
@@ -70,17 +88,17 @@ pub fn select(root: &Path, ids: &[String]) -> Result<Vec<Pack>> {
         .collect()
 }
 
-/// Reads the pack in a folder.
-pub fn load(folder: &Path, kind: PackKind) -> Result<Pack> {
+/// Reads the pack in a folder below `place`, one of [`FOLDERS`].
+pub fn load(folder: &Path, place: &str) -> Result<Pack> {
     let path = folder.join("pack.json");
     let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let manifest =
         Manifest::parse(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-    if manifest.kind != kind {
+    if home(&manifest) != place {
         return Err(format!(
-            "{}: a pack of this kind belongs in `{}/`",
+            "{}: this pack belongs in `{}/`",
             path.display(),
-            kind_folder(manifest.kind)
+            home(&manifest)
         ));
     }
     let name = folder

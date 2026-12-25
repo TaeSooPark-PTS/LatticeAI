@@ -257,6 +257,10 @@ pub struct Manifest {
     /// Shows how packs are made. Releases leave it out.
     #[serde(default)]
     pub example: bool,
+    /// Still has to prove its worth against a measured target. Releases leave it out, and the
+    /// application marks it as experimental.
+    #[serde(default)]
+    pub labs: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pool: Option<Pool>,
     #[serde(default)]

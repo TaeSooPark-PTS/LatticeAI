@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use protocol::manifest::{is_pack_id, PackKind};
 
-use crate::workspace::kind_folder;
+use crate::workspace::{kind_folder, FOLDERS};
 use crate::Result;
 
 const LIB: &str = include_str!("../templates/lib.rs.txt");
@@ -23,8 +23,8 @@ pub fn create(root: &Path, kind: PackKind, id: &str) -> Result<PathBuf> {
             "`{id}` must be lowercase letters and digits, joined by single hyphens"
         ));
     }
-    for kind in [PackKind::Wasm, PackKind::Native] {
-        if root.join(kind_folder(kind)).join(id).join("pack").exists() {
+    for folder in FOLDERS {
+        if root.join(folder).join(id).join("pack").exists() {
             return Err(format!("there is a pack `{id}` already"));
         }
     }

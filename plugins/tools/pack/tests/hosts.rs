@@ -9,7 +9,6 @@ use lattice_pack_tool::build::{entry, stage};
 use lattice_pack_tool::check::{check, Built, WorkFolder};
 use lattice_pack_tool::run::WasmPack;
 use lattice_pack_tool::workspace::{load, packs, Pack};
-use protocol::manifest::PackKind;
 use protocol::types::{ErrorCode, Outcome, PackResult};
 use serde_json::json;
 
@@ -22,7 +21,7 @@ fn root() -> PathBuf {
 fn rogue() -> &'static Result<(Pack, Built), String> {
     static ROGUE: OnceLock<Result<(Pack, Built), String>> = OnceLock::new();
     ROGUE.get_or_init(|| {
-        let pack = load(&root().join("tools/rogue/pack"), PackKind::Wasm)?;
+        let pack = load(&root().join("tools/rogue/pack"), "wasm")?;
         let built = Built::new(&root(), &pack)?;
         Ok((pack, built))
     })
@@ -106,7 +105,7 @@ fn a_plain_module_is_not_a_pack() {
 
 #[test]
 fn builds_are_the_same_every_time_and_hold_no_local_paths() -> Checked {
-    let pack = load(&root().join("tools/rogue/pack"), PackKind::Wasm)?;
+    let pack = load(&root().join("tools/rogue/pack"), "wasm")?;
     let bytes = entry(&root(), &pack, None)?;
     let home = std::env::var("HOME").unwrap_or_else(|_| "/home".into());
     assert!(!bytes
@@ -122,10 +121,7 @@ fn builds_are_the_same_every_time_and_hold_no_local_paths() -> Checked {
 #[cfg(unix)]
 #[test]
 fn a_native_program_that_does_not_speak_the_protocol_fails() -> Checked {
-    let pack = load(
-        &root().join("native/example-checksum/pack"),
-        PackKind::Native,
-    )?;
+    let pack = load(&root().join("native/example-checksum/pack"), "native")?;
     for program in ["/bin/true", "/bin/cat", "/usr/bin/yes"] {
         let host = Arc::new(MemoryHost::new(pack.manifest.clone()).file(
             "files",

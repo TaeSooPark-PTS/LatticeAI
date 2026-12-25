@@ -48,8 +48,10 @@ function buildPacks(asset) {
   if (!asset.helpers.some(helper => helper.packs)) return {};
   const said = (command, args, cwd) => execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   const sign = args => said("cargo", ["run", "--quiet", "--locked", "--release", "-p", "lattice-plugin-api", "--example", "bundle", "--", ...args], rust);
-  const listed = said("cargo", ["pack", "list"], path.join(root, "plugins")).trim().split("\n").map(line => line.split(/\s+/)[1]);
-  const wanted = process.env.LATTICE_PACKS ? process.env.LATTICE_PACKS.split(",") : listed.filter(id => !id.startsWith("example-"));
+  const listed = said("cargo", ["pack", "list"], path.join(root, "plugins")).trim().split("\n").map(line => line.split(/\s+/));
+  // WHY: an experimental pack reaches nobody who did not build it on purpose.
+  const usual = listed.filter(([folder, id]) => !id.startsWith("example-") && (folder !== "labs" || process.env.LATTICE_PACKS_LABS === "1"));
+  const wanted = process.env.LATTICE_PACKS ? process.env.LATTICE_PACKS.split(",") : usual.map(([, id]) => id);
   const folder = mkdtempSync(path.join(os.tmpdir(), "lattice-pack-key-"));
   try {
     const key = path.join(folder, "key");

@@ -97,6 +97,11 @@
       "default": false,
       "description": "Shows how packs are made. Releases leave it out."
     },
+    "labs": {
+      "type": "boolean",
+      "default": false,
+      "description": "Still has to prove its worth against a measured target. Belongs in the folder labs, and releases leave it out."
+    },
     "pool": {
       "enum": [
         "data",
