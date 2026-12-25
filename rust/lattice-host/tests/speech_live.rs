@@ -346,6 +346,34 @@ async fn a_stop_by_hand_turns_the_microphone_off() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stop_by_hand_cuts_off_what_is_being_read() {
+    let desk = Desk::new().await;
+    let mut socket = desk.talk(0).await;
+    for _ in 0..2 {
+        say(&mut socket, speak("a", "c1")).await;
+        is_sound(&mut socket).await;
+        desk.switch.engage("stopped by a person");
+        let hush = event(&mut socket, "hush").await;
+        assert_eq!(hush["reason"], "stopped");
+        let report = loop {
+            match next(&mut socket).await {
+                Message::Binary(_) => panic!("a sound after the stop"),
+                Message::Text(text) => {
+                    let value: Value = serde_json::from_str(&text).expect("json");
+                    if value["event"] == "revoke" {
+                        break value;
+                    }
+                }
+                _ => {}
+            }
+        };
+        assert_eq!(report["reason"], "stopped");
+        desk.switch.reset();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_revoked_conversation_is_silent_at_once() {
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;

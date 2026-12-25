@@ -101,6 +101,8 @@ enum Purpose {
 struct Session {
     engine: Engine,
     brake: Brake,
+    /// Whether the stop by hand was already seen. Only what was read before it is cut off.
+    pulled: bool,
     access: Access,
     gate: Arc<PublicationGate>,
     notebook: Notebook,
@@ -149,6 +151,7 @@ pub(super) async fn run(mut socket: WebSocket, parts: Parts) {
         activity: brake.activity().clone(),
         listening: None,
         engine,
+        pulled: brake.is_pulled_by_hand(),
         brake,
         access,
         gate,
@@ -210,8 +213,14 @@ impl Session {
             self.deafen().await;
             tell(socket, &json!({"event": "deafened", "reason": "stopped"})).await?;
         }
+        let by_hand = self.brake.is_pulled_by_hand();
+        let just_pulled = by_hand && !self.pulled;
+        self.pulled = by_hand;
         if self.grants.is_empty() {
             return Ok(());
+        }
+        if just_pulled {
+            return self.hush("stopped", socket).await;
         }
         match self.check() {
             Ok(()) => Ok(()),
@@ -229,18 +238,18 @@ impl Session {
 
     /// Silences the voice at once. What is still allowed has to be asked for again.
     async fn revoke(&mut self, revoked: Revoked, socket: &mut WebSocket) -> Told {
+        self.hush(revoked.as_str(), socket).await
+    }
+
+    async fn hush(&mut self, reason: &'static str, socket: &mut WebSocket) -> Told {
         self.muted = true;
         for grant in std::mem::take(&mut self.grants).into_values() {
-            let params = json!({"grant": grant.name, "reason": revoked.as_str()});
+            let params = json!({"grant": grant.name, "reason": reason});
             if let Ok(id) = self.engine.call("revoke", params).await {
-                self.waiting.insert(id, Purpose::Revoke(revoked.as_str()));
+                self.waiting.insert(id, Purpose::Revoke(reason));
             }
         }
-        tell(
-            socket,
-            &json!({"event": "hush", "reason": revoked.as_str()}),
-        )
-        .await
+        tell(socket, &json!({"event": "hush", "reason": reason})).await
     }
 
     async fn call(
