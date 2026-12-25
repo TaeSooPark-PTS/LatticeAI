@@ -63,7 +63,7 @@ opt-in.
 
 Off by default; see [Encryption, Security Keys and Backups](OPERATIONS.md#611-encryption-security-keys-and-backups-unreleased).
 
-- **Databases**: SQLCipher 4 (AES-256 with an HMAC on every page). Temporary data
+- **Databases**: SQLCipher 4 (AES-256 with an HMAC-SHA256 on every page). Temporary data
   stays in memory and memory mapping is off.
 - **Other files with content**: XChaCha20-Poly1305 in frames of 1 MiB, bound to
   their place in the folder.

@@ -112,6 +112,13 @@ fn readable(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
+fn page_check(path: &Path) -> String {
+    connect_to_write(path)
+        .unwrap()
+        .query_row("PRAGMA cipher_hmac_algorithm", [], |row| row.get(0))
+        .unwrap()
+}
+
 #[test]
 fn a_new_store_in_a_protected_folder_never_writes_readable_bytes() {
     let folder = protected(tempfile::tempdir().unwrap());
@@ -129,6 +136,7 @@ fn a_new_store_in_a_protected_folder_never_writes_readable_bytes() {
     assert_eq!(readable(folder.dir.path()), Vec::<PathBuf>::new());
     drop(store);
     check(&path);
+    assert_eq!(page_check(&path), "HMAC_SHA256");
     assert_eq!(readable(folder.dir.path()), Vec::<PathBuf>::new());
 }
 
@@ -145,6 +153,7 @@ fn an_existing_store_moves_with_every_row_and_back_again() {
     assert_eq!((moved.changed, moved.unchanged), (2, 0));
     check(&live);
     check(&old);
+    assert_eq!(page_check(&live), "HMAC_SHA256");
     assert_eq!(readable(folder.dir.path()), Vec::<PathBuf>::new());
     assert!(plain_databases(folder.dir.path()).unwrap().is_empty());
     assert_eq!(convert_all(&folder.vault).unwrap().changed, 0);

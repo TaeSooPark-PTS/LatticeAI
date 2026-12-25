@@ -6,6 +6,7 @@
 
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use lattice_vault::registry::{self, Protection};
@@ -104,7 +105,20 @@ fn key_text(key: &Key, salt: &Salt) -> Zeroizing<String> {
     text
 }
 
+/// Makes this process check pages with HMAC-SHA256, which costs less per page than the
+/// usual HMAC-SHA512. SQLCipher keeps the choice for the process, so it is made before the first key.
+fn choose_page_check(conn: &Connection) -> Result<(), CoreError> {
+    static CHOSEN: Mutex<bool> = Mutex::new(false);
+    let mut chosen = CHOSEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if !*chosen {
+        conn.execute_batch("PRAGMA cipher_default_hmac_algorithm=HMAC_SHA256;")?;
+        *chosen = true;
+    }
+    Ok(())
+}
+
 fn set_key(conn: &Connection, key: &Key, salt: &Salt) -> Result<(), CoreError> {
+    choose_page_check(conn)?;
     let text = key_text(key, salt);
     let length = i32::try_from(text.len())
         .map_err(|_| CoreError::Runtime("the database key is too long".into()))?;
@@ -404,6 +418,7 @@ pub(super) fn remove_database(path: &Path) -> Result<(), CoreError> {
 fn export(conn: &Connection, destination: &Path, form: &Form<'_>) -> Result<(), CoreError> {
     remove_database(destination)?;
     private_file(destination)?;
+    choose_page_check(conn)?;
     let key = match form {
         Form::Plain => Zeroizing::new(String::new()),
         Form::Sealed(vault) => {

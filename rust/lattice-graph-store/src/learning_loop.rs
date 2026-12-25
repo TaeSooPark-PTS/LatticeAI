@@ -397,8 +397,8 @@ fn apply_correction_rows(
                     params![target_id],
                 );
                 let _ = tx.execute(
-                    "INSERT INTO node_fts(node_id, title, summary) VALUES (?1, ?2, ?3)",
-                    params![target_id, new_title, new_summary],
+                    "INSERT INTO node_fts(node_id, title, summary, metadata) VALUES (?1, ?2, ?3, ?4)",
+                    params![target_id, new_title, new_summary, meta_str],
                 );
                 return Ok(true);
             }

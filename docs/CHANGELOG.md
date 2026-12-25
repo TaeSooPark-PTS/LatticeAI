@@ -52,6 +52,7 @@ existed at that release.
 - **Erasing a workspace for good**: removes a workspace from every database, file and index, destroys its key and writes the rest with a new one. Backups that still hold it are listed, and restoring one erases it again.
 - **Sharing with parts hidden**: a stored document can be saved as a file that hides chosen words. The reader can check that the visible text is unchanged and which device made it, without learning what is hidden.
 - **Conversations continue after a restart**: in an encrypted folder the prompt slots of `llama-server` are kept encrypted, so a long conversation does not have to be read again. In a test with a small model, 887 instead of 5,701 tokens were read after a restart. Not available on Windows.
+- **Faster search in large folders**: word search looks up the index instead of reading every node. With 100,000 passages it answers in about 0.05 instead of 0.3 seconds (95th percentile), encrypted or not. Words of fewer than three letters still read everything.
 
 ## [16.0.0] - 2026-12-20
 
