@@ -7,12 +7,11 @@ use std::path::Path;
 
 use lattice_pack_tool::build::entry;
 use lattice_pack_tool::workspace::load;
-use protocol::manifest::PackKind;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let source = root.join("tools/rogue/pack");
-    let pack = load(&source, PackKind::Wasm)?;
+    let pack = load(&source, "wasm")?;
     let fixtures = root.join("../rust/lattice-plugin-host/tests/fixtures");
     std::fs::write(fixtures.join("rogue.wasm"), entry(&root, &pack, None)?)?;
     std::fs::copy(source.join("pack.json"), fixtures.join("rogue.json"))?;

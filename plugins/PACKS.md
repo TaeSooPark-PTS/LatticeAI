@@ -15,6 +15,7 @@ templates without code. They are described in [README.md](README.md).
 | `tools/rogue/` | A pack that breaks every rule, to test hosts |
 | `wasm/<id>/` | Packs that run as WebAssembly components |
 | `native/<id>/` | Packs that run as programs in a sandbox |
+| `labs/<id>/` | Experimental packs of either kind. See [labs/README.md](labs/README.md) |
 
 `wasm/example-word-count` and `native/example-checksum` are small complete packs to copy from.
 
@@ -41,7 +42,7 @@ wasm/<id>/
   Cargo.toml, src/  optional: a plain library that the adapter uses
 ```
 
-The workspace picks up every `wasm/*/pack` and `native/*/pack` folder. A folder without `pack/` is a
+The workspace picks up every `wasm/*/pack`, `native/*/pack` and `labs/*/pack` folder. A folder without `pack/` is a
 library that no pack uses yet, and it is left alone. So a pack touches only its own folder, and no
 list has to be changed. The one shared file is `Cargo.lock`. When it conflicts in a merge, take
 either side and run `cargo check --workspace`.
@@ -142,6 +143,7 @@ and one hour. A call that goes over is stopped.
 | `http` | Requests with these methods to these hosts, through the egress process |
 | `store` | The pack's own records in this workspace |
 | `model` | Questions to the local chat model |
+| `nearby` | One page for the owner's other devices on the same network, with a sealed box for files |
 | `native` | Devices, open programs, loopback, outside streams, child programs, GPU, shared inference |
 
 **Streams.** `streams` takes `web_socket`, `imap`, `smtp`, `mqtt` and `tls`. The owner names the hosts
@@ -155,6 +157,15 @@ that nothing came in time.
 `device` of the input has its full name, and only for that run. `apps` lets a pack join a program that
 is already open through the socket of its add-on. `blender` is the only one now. All other paths
 stay closed.
+
+**Nearby.** `nearby.page` names a folder in `ui` whose page the owner's other devices may open. An
+admin switches one page on for at most two hours, and only then does the application listen. An
+action asks for an address by answering `nearby` with a `box`, a `label` and a `fragment`. The
+fragment holds the secret and never reaches the application's server, so the page and the pack must
+seal everything they leave for each other. `labs/mobile-companion` is an example.
+
+**Long work.** A native pack that can wait calls `host.power()` between its steps. `spare` is true
+while the computer runs from mains, is cool and nobody uses it.
 
 **Effects.** Anything that leaves the application or cannot be undone is an effect. The pack names
 its kinds, each action names which of them it may ask for, and the owner sees the request before it

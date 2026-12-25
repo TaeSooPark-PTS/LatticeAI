@@ -1,6 +1,70 @@
 {
   "components": {
     "schemas": {
+      "NearbyBox": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "size"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "items",
+          "label",
+          "pack"
+        ],
+        "type": "object"
+      },
+      "NearbyPage": {
+        "additionalProperties": false,
+        "properties": {
+          "numeric": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "numeric",
+          "origin",
+          "pack",
+          "seconds"
+        ],
+        "type": "object"
+      },
       "PackKey": {
         "additionalProperties": true,
         "properties": {
@@ -256,7 +320,7 @@
   "family": "packs",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 22,
+  "operation_count": 30,
   "operation_order": [
     "GET /api/packs",
     "POST /api/packs/bundles",
@@ -274,6 +338,14 @@
     "GET /api/packs/keys",
     "POST /api/packs/keys",
     "DELETE /api/packs/keys/{public_key}",
+    "GET /api/packs/nearby",
+    "GET /api/packs/nearby/authority",
+    "DELETE /api/packs/nearby/boxes/{box_id}",
+    "POST /api/packs/nearby/boxes/{box_id}/items/{item}",
+    "DELETE /api/packs/nearby/boxes/{box_id}/items/{item}",
+    "POST /api/packs/nearby/links",
+    "POST /api/packs/nearby/off",
+    "POST /api/packs/nearby/on",
     "GET /api/packs/questions",
     "POST /api/packs/questions/{question_id}",
     "GET /api/packs/runs",
@@ -281,7 +353,7 @@
     "DELETE /api/packs/runs/{run_id}",
     "GET /api/packs/runs/{run_id}/files/{index}"
   ],
-  "path_count": 19,
+  "path_count": 26,
   "path_order": [
     "/api/packs",
     "/api/packs/bundles",
@@ -297,6 +369,13 @@
     "/api/packs/installed/{pack_id}/sign-ins/{sign_in}",
     "/api/packs/keys",
     "/api/packs/keys/{public_key}",
+    "/api/packs/nearby",
+    "/api/packs/nearby/authority",
+    "/api/packs/nearby/boxes/{box_id}",
+    "/api/packs/nearby/boxes/{box_id}/items/{item}",
+    "/api/packs/nearby/links",
+    "/api/packs/nearby/off",
+    "/api/packs/nearby/on",
     "/api/packs/questions",
     "/api/packs/questions/{question_id}",
     "/api/packs/runs",
@@ -1086,6 +1165,395 @@
         "summary": "Stop trusting a publisher"
       }
     },
+    "/api/packs/nearby": {
+      "get": {
+        "operationId": "get_api_packs_nearby",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boxes": {
+                      "items": {
+                        "$ref": "#/components/schemas/NearbyBox"
+                      },
+                      "type": "array"
+                    },
+                    "on": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/NearbyPage"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "boxes",
+                    "on"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The page that other devices reach, and what they left"
+          }
+        },
+        "summary": "The page that other devices reach, and what they left"
+      }
+    },
+    "/api/packs/nearby/authority": {
+      "get": {
+        "operationId": "get_api_packs_nearby_authority",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "fingerprint": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "qr": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "size": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "path",
+                                    "size"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "qr",
+                            "url"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "fingerprint",
+                    "name",
+                    "page"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The certificate that other devices need once"
+          }
+        },
+        "summary": "The certificate that other devices need once"
+      }
+    },
+    "/api/packs/nearby/boxes/{box_id}": {
+      "delete": {
+        "operationId": "delete_api_packs_nearby_boxes_box_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "box_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Remove a box with everything in it"
+          }
+        },
+        "summary": "Remove a box with everything in it"
+      }
+    },
+    "/api/packs/nearby/boxes/{box_id}/items/{item}": {
+      "delete": {
+        "operationId": "delete_api_packs_nearby_boxes_box_id_items_item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "box_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Remove something that was sent"
+          }
+        },
+        "summary": "Remove something that was sent"
+      },
+      "post": {
+        "operationId": "post_api_packs_nearby_boxes_box_id_items_item",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "box_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "size"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Hand something that was sent to a run"
+          }
+        },
+        "summary": "Hand something that was sent to a run"
+      }
+    },
+    "/api/packs/nearby/links": {
+      "post": {
+        "operationId": "post_api_packs_nearby_links",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "box": {
+                    "type": "string"
+                  },
+                  "fragment": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "share": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "run": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "run"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "box"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "qr": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "path": {
+                              "type": "string"
+                            },
+                            "size": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "size"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "qr",
+                    "url"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Open a box and give its address as a QR code"
+          }
+        },
+        "summary": "Open a box and give its address as a QR code"
+      }
+    },
+    "/api/packs/nearby/off": {
+      "post": {
+        "operationId": "post_api_packs_nearby_off",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Switch the page off"
+          }
+        },
+        "summary": "Switch the page off"
+      }
+    },
+    "/api/packs/nearby/on": {
+      "post": {
+        "operationId": "post_api_packs_nearby_on",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "minutes": {
+                    "type": "integer"
+                  },
+                  "pack": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "minutes",
+                  "pack"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "on": {
+                      "$ref": "#/components/schemas/NearbyPage"
+                    }
+                  },
+                  "required": [
+                    "on"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Switch the page of one pack on for a while"
+          }
+        },
+        "summary": "Switch the page of one pack on for a while"
+      }
+    },
     "/api/packs/questions": {
       "get": {
         "operationId": "get_api_packs_questions",
@@ -1357,7 +1825,7 @@
       }
     }
   },
-  "schema_count": 6,
+  "schema_count": 8,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Signed packs: installation, consent, runs, results and trusted publishers.",

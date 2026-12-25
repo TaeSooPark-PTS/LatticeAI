@@ -10,7 +10,7 @@ const arrow = "application/vnd.apache.arrow.file";
 const slots: InputSlot[] = [{ slot: "tables", media_types: [arrow], required: true, many: true }, { slot: "note", media_types: ["text/plain"] }];
 const pack = {
   manifest: {
-    id: "data-duckdb",
+    id: "data-duckdb", capabilities: {},
     actions: [{ name: "query", title: { en: "Query", ko: "질의" }, description: { en: "Asks.", ko: "묻습니다." }, input: { type: "object", properties: {} }, inputs: slots }],
   },
 } as unknown as Pack;

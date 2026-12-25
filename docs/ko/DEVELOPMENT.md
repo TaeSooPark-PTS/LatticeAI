@@ -168,7 +168,7 @@ CI는 체크아웃한 PR 병합 커밋의 두 번째 부모가 PR 헤드와 일�
 
 macOS와 Linux 대상은 음성용 `lattice-inferd`, 그리고 `lattice-pluginhostd`와 서명된 팩을 모두 담은 파일 `lattice-packs-<대상>.shelf`도 함께 배포합니다. `scripts/build_native.mjs`가 `plugins/`의 팩을 빌드해 서명하고 공개 키를 호스트에 넣으므로 `wasm32-unknown-unknown` 대상이 필요합니다. 모든 빌드에 같은 키를 쓰려면 `LATTICE_PACKS_SIGNING_KEY`에 32바이트 Ed25519 시드를 base64로 넣습니다. 없으면 빌드마다 새 키를 만들고 그 빌드의 팩만 신뢰합니다. `LATTICE_PACKS`에 팩 ID를 쉼표로 나열하면 그 팩만 빌드합니다. 설치기는 이 파일을 호스트 옆 `packs/`에 풀고, 데스크톱 앱은 팩을 `Resources/packs`에 둡니다.
 
-빌드한 뒤 `node scripts/smoke_packs.mjs`를 실행하면 빈 홈에서 그 호스트를 시작해 모든 팩의 기록된 사례를 `/api/packs`로 돌립니다. 인자로 팩 이름을 주면 그 팩만 돌립니다.
+빌드한 뒤 `node scripts/smoke_packs.mjs`를 실행하면 빈 홈에서 그 호스트를 시작해 모든 팩의 기록된 사례를 `/api/packs`로 돌립니다. 인자로 팩 이름을 주면 그 팩만 돌립니다. 실험 팩을 넣어 빌드했다면(`LATTICE_PACKS_LABS=1`) `node scripts/smoke_labs.mjs`가 호스트 두 개에서 실험 팩을 처음부터 끝까지 돌리고, `node scripts/smoke_nearby.mjs`가 휴대폰과 헤드셋용 페이지를 Chromium에서 엽니다. 모델이 필요한 팩에는 작은 모델이 든 폴더를 `LATTICE_MODELS`로 알려 줍니다.
 
 ## 연결된 기기와 오프라인 팩 검증
 

@@ -1,0 +1,5 @@
+{
+  "action": "status",
+  "input": {},
+  "expect": { "output": { "partners": [], "budgets": [], "totals": [] } }
+}

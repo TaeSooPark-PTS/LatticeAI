@@ -15,7 +15,7 @@ use crate::wire::check_outcome;
 use crate::{
     Blob, BlobId, Bytes, Completion, CompletionRequest, Confidentiality, Content, EffectRequest,
     ErrorCode, Grant, GraphEdge, GraphNode, Host, HttpRequest, HttpResponse, InferenceRequest,
-    Integrity, LogLevel, Outcome, Pack, PackError, PackResult, Request, StoreEntry, StoreOp,
+    Integrity, LogLevel, Outcome, Pack, PackError, PackResult, Power, Request, StoreEntry, StoreOp,
     Subgraph, Tensor, TrustLabel, MAX_BLOB_READ,
 };
 
@@ -74,6 +74,7 @@ pub struct MemoryHost {
     records: Mutex<Records>,
     seen: Mutex<Seen>,
     approves: bool,
+    power: Power,
     cancelled: AtomicBool,
 }
 
@@ -111,6 +112,10 @@ impl MemoryHost {
             records: Mutex::default(),
             seen: Mutex::default(),
             approves: true,
+            power: Power {
+                mains: true,
+                spare: true,
+            },
             cancelled: AtomicBool::new(false),
         }
     }
@@ -163,6 +168,13 @@ impl MemoryHost {
     #[must_use]
     pub fn model_answer(self, text: &str) -> Self {
         lock(&self.answers).push(text.to_string());
+        self
+    }
+
+    /// Sets what the computer has to spare. Without this it has everything.
+    #[must_use]
+    pub fn power(mut self, mains: bool, spare: bool) -> Self {
+        self.power = Power { mains, spare };
         self
     }
 
@@ -555,6 +567,8 @@ impl Host for MemoryHost {
     }
 
     fn authorize(&self, effect: &EffectRequest) -> PackResult<Grant> {
+        let native = self.manifest.capabilities.native.is_some();
+        self.needs(native, "native")?;
         let declared = self.manifest.effect(&effect.kind).is_some();
         self.needs(declared, &format!("effect: {}", effect.kind))?;
         if !self.approves {
@@ -566,6 +580,10 @@ impl Host for MemoryHost {
             id: format!("grant-{}", seen.authorized.len()),
             expires_at_ms: 1_798_761_660_000,
         })
+    }
+
+    fn power(&self) -> PackResult<Power> {
+        Ok(self.power)
     }
 
     fn infer(&self, request: &InferenceRequest) -> PackResult<Vec<Tensor>> {

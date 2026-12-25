@@ -1,0 +1,25 @@
+{
+  "action": "setup",
+  "input": {
+    "name": "fan",
+    "port": "/dev/ttyUSB0",
+    "device": "/dev/ttyUSB1",
+    "relay": { "unit": 1, "input": 0 },
+    "status": { "hex": "3f 0a", "running": "4f 4b" },
+    "stop": "30 0a",
+    "commands": [{ "name": "on", "hex": "31 0a" }]
+  },
+  "expect": {
+    "output": {
+      "machines": [
+        {
+          "name": "fan",
+          "port": "/dev/ttyUSB0",
+          "device": "/dev/ttyUSB1",
+          "commands": ["on"],
+          "until_ms": null
+        }
+      ]
+    }
+  }
+}

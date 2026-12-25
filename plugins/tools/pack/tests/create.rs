@@ -32,6 +32,7 @@ fn workspace(name: &str) -> Checked<PathBuf> {
     }
     let manifest = std::fs::read_to_string(source.join("Cargo.toml"))?
         .replace("\"tools/pack\", \"tools/rogue/pack\", ", "")
+        .replace(", \"labs/*/pack\", \"labs/small-model\"", "")
         .replace("lattice-pack-tool = { path = \"tools/pack\" }\n", "");
     std::fs::write(root.join("Cargo.toml"), manifest)?;
     std::fs::copy(source.join("Cargo.lock"), root.join("Cargo.lock"))?;
@@ -70,6 +71,25 @@ fn new_packs_of_both_kinds_pass() -> Checked {
     for pack in packs(&root)? {
         assert_eq!(lattice_pack_tool::check::check(&root, &pack), Ok(1));
     }
+    std::fs::remove_dir_all(root)?;
+    Ok(())
+}
+
+#[test]
+fn an_experiment_lives_among_the_experiments_only() -> Checked {
+    let root = std::env::temp_dir().join(format!("lattice-labs-{}", std::process::id()));
+    for name in ["wasm", "native", "labs"] {
+        std::fs::create_dir_all(root.join(name))?;
+    }
+    create(&root, PackKind::Wasm, "first-try")?;
+    let path = root.join("wasm/first-try/pack/pack.json");
+    let manifest = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, manifest.replacen('{', "{ \"labs\": true,", 1))?;
+    assert!(packs(&root).is_err_and(|error| error.contains("belongs in `labs/`")));
+    std::fs::rename(root.join("wasm/first-try"), root.join("labs/first-try"))?;
+    let found = packs(&root)?;
+    assert!(found.len() == 1 && found[0].manifest.labs);
+    assert!(create(&root, PackKind::Wasm, "first-try").is_err());
     std::fs::remove_dir_all(root)?;
     Ok(())
 }

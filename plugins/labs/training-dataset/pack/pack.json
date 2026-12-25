@@ -1,0 +1,715 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "training-dataset",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Training collections",
+    "ko": "학습 데이터 모음"
+  },
+  "description": {
+    "en": "Makes numbered versions of texts that you approved one by one. Each sample keeps its source, trust label and rights, and hidden markers show later whether a model repeats what it learned. One text without a complete origin stops the whole version.",
+    "ko": "하나씩 승인한 글만 모아 번호가 붙은 버전을 만듭니다. 모든 샘플에 출처, 신뢰 등급, 권리 근거를 남기고, 모델이 배운 글을 그대로 되풀이하는지 확인할 표식을 넣습니다. 출처가 빠진 글이 하나라도 있으면 버전을 만들지 않습니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 256,
+    "timeout_ms": 60000,
+    "output_mib": 128
+  },
+  "capabilities": {
+    "graph": true,
+    "documents": [
+      "text"
+    ],
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 256,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "approve",
+      "title": {
+        "en": "Approve a text",
+        "ko": "글 승인"
+      },
+      "description": {
+        "en": "Allows a model to learn from one document or conversation, as it is now.",
+        "ko": "문서나 대화 하나를 지금 내용 그대로 학습에 쓰도록 허락합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Id of a document or conversation in the graph. / 그래프에 있는 문서나 대화의 ID"
+          },
+          "rights": {
+            "type": "object",
+            "properties": {
+              "basis": {
+                "type": "string",
+                "enum": [
+                  "own_work",
+                  "public_domain",
+                  "permission",
+                  "licence"
+                ],
+                "description": "Why you may use it. / 사용할 수 있는 근거"
+              },
+              "holder": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Who holds the rights. / 권리를 가진 사람"
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 400,
+                "description": "Where the permission or licence is written down. / 허락이나 라이선스의 출처"
+              }
+            },
+            "required": [
+              "basis",
+              "holder"
+            ],
+            "additionalProperties": false
+          },
+          "derived_from": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 50,
+            "description": "Texts it was made from. Each needs its own approval. / 이 글의 바탕이 된 글. 각각 승인이 필요합니다."
+          }
+        },
+        "required": [
+          "id",
+          "rights"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "characters": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "label": {
+            "type": "object",
+            "properties": {
+              "integrity": {
+                "type": "string"
+              },
+              "confidentiality": {
+                "type": "string"
+              },
+              "origins": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "integrity",
+              "confidentiality",
+              "origins"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "characters",
+          "sha256",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "withdraw",
+      "title": {
+        "en": "Take back an approval",
+        "ko": "승인 취소"
+      },
+      "description": {
+        "en": "Keeps a text out of new versions, and names the versions that still have it.",
+        "ko": "새 버전에서 글을 빼고, 그 글이 이미 들어 있는 버전을 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Id of a document or conversation in the graph. / 그래프에 있는 문서나 대화의 ID"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "still_in": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "name",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "still_in"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "approved",
+      "title": {
+        "en": "Show approved texts",
+        "ko": "승인한 글 보기"
+      },
+      "description": {
+        "en": "Lists what the next version will have.",
+        "ko": "다음 버전에 들어갈 글을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "rights": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "own_work",
+                        "public_domain",
+                        "permission",
+                        "licence"
+                      ],
+                      "description": "Why you may use it. / 사용할 수 있는 근거"
+                    },
+                    "holder": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Who holds the rights. / 권리를 가진 사람"
+                    },
+                    "reference": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 400,
+                      "description": "Where the permission or licence is written down. / 허락이나 라이선스의 출처"
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "holder"
+                  ],
+                  "additionalProperties": false
+                },
+                "approved_at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "kind",
+                "rights",
+                "approved_at_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "approved"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "snapshot",
+      "title": {
+        "en": "Make a version",
+        "ko": "버전 만들기"
+      },
+      "description": {
+        "en": "Writes the samples and the record of a new version.",
+        "ko": "새 버전의 샘플 파일과 기록 파일을 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the collection. / 모음 이름"
+          },
+          "markers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Hidden markers. / 숨은 표식 수",
+            "default": 8
+          },
+          "longest": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 20000,
+            "description": "Most characters in a sample. / 샘플 하나의 최대 글자 수",
+            "default": 1200
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sources": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "markers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "label": {
+            "type": "object",
+            "properties": {
+              "integrity": {
+                "type": "string"
+              },
+              "confidentiality": {
+                "type": "string"
+              },
+              "origins": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "integrity",
+              "confidentiality",
+              "origins"
+            ],
+            "additionalProperties": false
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "sources",
+          "samples",
+          "markers",
+          "label",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "versions",
+      "title": {
+        "en": "Show versions",
+        "ko": "버전 보기"
+      },
+      "description": {
+        "en": "Lists the versions of a collection and tells whether one is missing or was changed.",
+        "ko": "모음의 버전을 보여 주고, 빠지거나 바뀐 버전이 있는지 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the collection. / 모음 이름"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "created_at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sources": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "samples": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unbroken": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "version",
+                "created_at_ms",
+                "sources",
+                "samples",
+                "unbroken"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "compare",
+      "title": {
+        "en": "Compare versions",
+        "ko": "버전 비교"
+      },
+      "description": {
+        "en": "Shows which texts came, went or changed.",
+        "ko": "추가되거나 빠지거나 바뀐 글을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the collection. / 모음 이름"
+          },
+          "old": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "new": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "name",
+          "old",
+          "new"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "changed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check",
+      "title": {
+        "en": "Check files",
+        "ko": "파일 확인"
+      },
+      "description": {
+        "en": "Checks that the files of a version are complete and unchanged.",
+        "ko": "버전 파일이 빠짐없이 그대로인지 확인합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "label": {
+            "type": "object",
+            "properties": {
+              "integrity": {
+                "type": "string"
+              },
+              "confidentiality": {
+                "type": "string"
+              },
+              "origins": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "integrity",
+              "confidentiality",
+              "origins"
+            ],
+            "additionalProperties": false
+          },
+          "rights": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "basis": {
+                  "type": "string",
+                  "enum": [
+                    "own_work",
+                    "public_domain",
+                    "permission",
+                    "licence"
+                  ],
+                  "description": "Why you may use it. / 사용할 수 있는 근거"
+                },
+                "holder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Who holds the rights. / 권리를 가진 사람"
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 400,
+                  "description": "Where the permission or licence is written down. / 허락이나 라이선스의 출처"
+                }
+              },
+              "required": [
+                "basis",
+                "holder"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "samples",
+          "label",
+          "rights"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "samples",
+          "media_types": [
+            "application/jsonl",
+            "application/x-ndjson",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "record",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "leaks",
+      "title": {
+        "en": "Look for markers",
+        "ko": "표식 찾기"
+      },
+      "description": {
+        "en": "Looks for the hidden markers in what a model answered.",
+        "ko": "모델의 답에 숨은 표식이 나오는지 찾습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "markers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "safe": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "markers",
+          "found",
+          "safe"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "answers",
+          "media_types": [
+            "text/*",
+            "application/json",
+            "application/jsonl"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "record",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ]
+}

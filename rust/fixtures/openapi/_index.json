@@ -104,10 +104,10 @@
     {
       "family": "packs",
       "file": "packs.json",
-      "operations": 22,
-      "paths": 19,
-      "schemas": 6,
-      "sha256": "385199858e09b0014514fe403b2b0361656d16dd2ebc4eddfa4d9c55767174a2"
+      "operations": 30,
+      "paths": 26,
+      "schemas": 8,
+      "sha256": "2dcd79ed2866ca0be03d5dfad38aa923734a9e02f68175926a452cd76b0a0eae"
     },
     {
       "family": "portability_network",
@@ -193,8 +193,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 21,
-    "operations": 651,
-    "paths": 583,
-    "schemas": 381
+    "operations": 659,
+    "paths": 590,
+    "schemas": 383
   }
 }

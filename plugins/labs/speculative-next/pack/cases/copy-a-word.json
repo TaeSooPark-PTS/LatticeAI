@@ -1,0 +1,40 @@
+{
+  "action": "ask",
+  "input": {
+    "prompt": "copy bako>",
+    "most": 5,
+    "tree": {
+      "branches": 1,
+      "depth": 1,
+      "nodes": 1
+    }
+  },
+  "files": [
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/config.json",
+      "media_type": "application/json"
+    },
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/model.safetensors",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "draft",
+      "path": "../../../small-model/tests/toy/config.json",
+      "media_type": "application/json"
+    },
+    {
+      "slot": "draft",
+      "path": "../../../small-model/tests/toy/model.safetensors",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "output": {
+      "answer": "bako\n",
+      "way": "tree"
+    }
+  }
+}

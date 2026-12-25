@@ -1,0 +1,8 @@
+html, body { margin: 0; min-height: 100%; background: #0d131b; color: #eaf0f7; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 38rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { font-size: 1.4rem; }
+li { margin: .5rem 0; }
+label { display: block; margin-top: 1.5rem; }
+textarea { box-sizing: border-box; width: 100%; margin: .5rem 0; padding: .6rem; border: 1px solid #52667f; border-radius: .6rem; background: #1c2734; color: inherit; font: .85rem/1.4 ui-monospace, monospace; overflow-wrap: anywhere; }
+button { min-height: 48px; padding: .5rem 1rem; border: 1px solid #52667f; border-radius: .6rem; background: #1c2734; color: inherit; font: inherit; }
+textarea:focus-visible, button:focus-visible { outline: 3px solid #9cc2f0; outline-offset: 2px; }

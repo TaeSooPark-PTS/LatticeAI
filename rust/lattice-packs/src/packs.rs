@@ -629,6 +629,16 @@ impl Packs {
         screens::read(&pack.folder, path)
     }
 
+    /// Folder of the page for other devices, of a pack that is on and declares one.
+    pub fn nearby_page(&self, id: &str) -> PackResult<String> {
+        let pack = self.installed(id)?;
+        self.agreed(&pack.manifest)?;
+        let nearby = pack.manifest.capabilities.nearby;
+        nearby
+            .map(|nearby| nearby.page)
+            .ok_or_else(|| PackError::denied(format!("`{id}` has no page for other devices")))
+    }
+
     /// Checks everything that can be known before a run.
     fn ready(&self, order: &Order) -> PackResult<(Installed, Choice)> {
         let pack = self.installed(&order.pack)?;

@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use crate::types::{
     Blob, BlobId, Completion, CompletionRequest, EffectRequest, Grant, GraphNode, HttpRequest,
-    HttpResponse, InferenceRequest, LogLevel, PackError, PackResult, StoreEntry, StoreOp, StreamId,
-    StreamRequest, Subgraph, Tensor,
+    HttpResponse, InferenceRequest, LogLevel, PackError, PackResult, Power, StoreEntry, StoreOp,
+    StreamId, StreamRequest, Subgraph, Tensor,
 };
 
 /// Largest answer to one [`Host::blob_read`].
@@ -85,6 +85,11 @@ pub trait Host {
 
     fn stream_close(&self, _stream: StreamId) -> PackResult<()> {
         Err(native_only("stream_close"))
+    }
+
+    /// Whether long work may use the computer now. Work that can wait asks this between its steps.
+    fn power(&self) -> PackResult<Power> {
+        Err(native_only("power"))
     }
 
     /// Sends a partial result of a running action.

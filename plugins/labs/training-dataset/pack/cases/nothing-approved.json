@@ -1,0 +1,5 @@
+{
+  "action": "snapshot",
+  "input": { "name": "notes" },
+  "expect": { "error": "denied" }
+}

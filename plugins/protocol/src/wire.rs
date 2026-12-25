@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::host::Host;
 use crate::types::{
     Blob, BlobId, CompletionRequest, EffectRequest, ErrorCode, HttpRequest, InferenceRequest,
-    LogLevel, Outcome, PackError, PackResult, Request, StoreOp, StreamId, StreamRequest,
+    LogLevel, Outcome, PackError, PackResult, Power, Request, StoreOp, StreamId, StreamRequest,
 };
 
 /// Largest frame in either direction.
@@ -174,6 +174,7 @@ pub enum HostCall {
     StreamClose {
         stream: StreamId,
     },
+    Power,
     Emit {
         topic: String,
         payload: Value,
@@ -222,6 +223,7 @@ pub fn dispatch(host: &dyn Host, call: HostCall) -> PackResult<Value> {
         } => reply(&host.stream_read(stream, length, timeout_ms).map(Bytes)?),
         HostCall::StreamWrite { stream, bytes } => reply(&host.stream_write(stream, &bytes.0)?),
         HostCall::StreamClose { stream } => reply(&host.stream_close(stream)?),
+        HostCall::Power => reply(&host.power()?),
         HostCall::Emit { topic, payload } => reply(&host.emit(&topic, &payload)?),
     }
 }
@@ -385,6 +387,10 @@ impl<L: Link> Host for RemoteHost<L> {
 
     fn stream_close(&self, stream: StreamId) -> PackResult<()> {
         self.ask(HostCall::StreamClose { stream })
+    }
+
+    fn power(&self) -> PackResult<Power> {
+        self.ask(HostCall::Power)
     }
 
     fn emit(&self, topic: &str, payload: &Value) -> PackResult<()> {

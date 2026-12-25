@@ -1,0 +1,5 @@
+{
+  "action": "prepare",
+  "input": { "name": "환풍기", "command": "켜기" },
+  "expect": { "error": "not_found" }
+}

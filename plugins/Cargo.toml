@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["protocol", "sdk", "tools/pack", "tools/rogue/pack", "wasm/*/pack", "native/*/pack"]
+members = ["protocol", "sdk", "tools/pack", "tools/rogue/pack", "wasm/*/pack", "native/*/pack", "labs/*/pack", "labs/small-model"]
 
 [workspace.package]
 version = "1.0.0"
@@ -36,6 +36,9 @@ debug = false
 
 [profile.dev.package."*"]
 opt-level = 1
+
+[profile.dev.package.small-model]
+opt-level = 3
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"

@@ -1,0 +1,325 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "layer-sharding",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "One model on two computers",
+    "ko": "두 컴퓨터로 모델 하나 돌리기"
+  },
+  "description": {
+    "en": "Splits the layers of a language model between two computers of your own network, so that a model runs that is too large for one of them, or several questions are answered at once. Everything on the way is sealed. When one computer alone would be about as fast, only that one works.",
+    "ko": "언어 모델의 층을 같은 네트워크의 내 컴퓨터 두 대에 나누어 돌립니다. 한 대에 다 들어가지 않는 모델을 쓰거나 질문 여러 개를 한꺼번에 처리할 때 씁니다. 오가는 내용은 모두 암호화됩니다. 한 대로도 비슷하게 빠르면 한 대만 씁니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 8
+  },
+  "capabilities": {
+    "native": {
+      "streams": [
+        "web_socket"
+      ]
+    },
+    "nearby": {
+      "page": "chain"
+    }
+  },
+  "actions": [
+    {
+      "name": "open",
+      "title": {
+        "en": "Connect a second computer",
+        "ko": "두 번째 컴퓨터 연결"
+      },
+      "description": {
+        "en": "Makes an address with a new secret. Open the page for nearby devices first, and put this computer's certificate on both computers. Paste the address on both.",
+        "ko": "새 비밀 값이 든 주소를 만듭니다. 먼저 '가까운 기기에 열기'를 켜고 이 컴퓨터의 인증서를 두 컴퓨터에 넣어 주세요. 주소는 두 컴퓨터 모두에 붙여 넣습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "nearby": {
+            "type": "object",
+            "properties": {
+              "box": {
+                "type": "string"
+              },
+              "fragment": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "box",
+              "fragment",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "nearby"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "help",
+      "title": {
+        "en": "Help the other computer",
+        "ko": "다른 컴퓨터 돕기"
+      },
+      "description": {
+        "en": "Start this on the second computer with the same model. It waits for work and stops when none has come for a while.",
+        "ko": "두 번째 컴퓨터에서 같은 모델을 골라 시작합니다. 일을 기다리다가 한동안 없으면 끝납니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The address that the page for nearby devices shows. / 가까운 기기용 화면에 나온 주소 전체"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 55,
+            "description": "Stop after this many minutes without work. / 일이 없으면 끝낼 때까지의 분",
+            "default": 30
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "visits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "words": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "from": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "visits",
+          "words",
+          "from"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "ask",
+      "title": {
+        "en": "Ask with both computers",
+        "ko": "두 컴퓨터로 묻기"
+      },
+      "description": {
+        "en": "Measures both computers and the way between them, cuts the model where it is fastest and answers. Compare also runs this computer alone, so that you see the real gain.",
+        "ko": "두 컴퓨터와 그 사이 속도를 재고 가장 빠른 곳에서 모델을 나누어 답합니다. 비교를 켜면 이 컴퓨터 한 대로도 돌려 실제로 얼마나 빨라지는지 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The address that the page for nearby devices shows. / 가까운 기기용 화면에 나온 주소 전체"
+          },
+          "prompts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "description": "Questions. Several at once make the second computer worth it. / 질문. 여러 개를 함께 물을수록 두 대가 빨라집니다."
+          },
+          "most": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Most words of an answer. / 답의 최대 길이",
+            "default": 128
+          },
+          "compare": {
+            "type": "boolean",
+            "default": false,
+            "description": "Run this computer alone too. / 한 대로도 돌려 비교"
+          }
+        },
+        "required": [
+          "address",
+          "prompts"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "computers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2
+          },
+          "own_layers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "other_layers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trip_ms": {
+            "type": "number"
+          },
+          "expected_gain": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "words_per_second": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alone_words_per_second": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gain": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "same": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reached": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "answers",
+          "computers",
+          "own_layers",
+          "other_layers",
+          "trip_ms",
+          "expected_gain",
+          "words_per_second",
+          "alone_words_per_second",
+          "gain",
+          "same",
+          "reached"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    }
+  ]
+}

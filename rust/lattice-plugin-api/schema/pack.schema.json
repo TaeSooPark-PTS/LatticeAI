@@ -97,6 +97,11 @@
       "default": false,
       "description": "Shows how packs are made. Releases leave it out."
     },
+    "labs": {
+      "type": "boolean",
+      "default": false,
+      "description": "Still has to prove its worth against a measured target. Belongs in the folder labs, and releases leave it out."
+    },
     "pool": {
       "enum": [
         "data",
@@ -218,6 +223,22 @@
         "model": {
           "type": "boolean",
           "description": "Ask the local chat model."
+        },
+        "nearby": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "description": "Folder inside ui that has the page."
+            }
+          },
+          "required": [
+            "page"
+          ],
+          "description": "A page for other devices of the owner on the same network. It is served only while the owner has it switched on."
         },
         "native": {
           "type": "object",

@@ -1,0 +1,21 @@
+{
+  "action": "compare",
+  "input": {},
+  "expect": {
+    "output": {
+      "verdict": "too_few",
+      "space": {
+        "answers": 0,
+        "right_percent": null,
+        "seconds": null
+      },
+      "plane": {
+        "answers": 0,
+        "right_percent": null,
+        "seconds": null
+      },
+      "sittings": 0,
+      "refused": 0
+    }
+  }
+}

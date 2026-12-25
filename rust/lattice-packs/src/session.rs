@@ -16,8 +16,8 @@ use lattice_plugin_api::manifest::{
 };
 use lattice_plugin_api::types::{
     Blob, BlobId, Completion, CompletionRequest, EffectRequest, ErrorCode, Grant, GraphNode,
-    HttpRequest, HttpResponse, InferenceRequest, LogLevel, PackError, PackResult, StoreEntry,
-    StoreOp, StreamId, StreamRequest, Subgraph, Tensor, TrustLabel,
+    HttpRequest, HttpResponse, InferenceRequest, LogLevel, PackError, PackResult, Power,
+    StoreEntry, StoreOp, StreamId, StreamRequest, Subgraph, Tensor, TrustLabel,
 };
 use serde_json::{json, Value};
 
@@ -324,6 +324,10 @@ impl Host for Session<'_> {
 
     fn log(&self, level: LogLevel, message: &str) {
         self.run.log(level, message);
+    }
+
+    fn power(&self) -> PackResult<Power> {
+        self.services.power()
     }
 
     fn authorize(&self, effect: &EffectRequest) -> PackResult<Grant> {

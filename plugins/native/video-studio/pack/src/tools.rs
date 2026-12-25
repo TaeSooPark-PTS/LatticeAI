@@ -1,11 +1,13 @@
 //! The media programs of this computer, always run inside the sandbox.
 
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use lattice_pack_sdk::{ErrorCode, Host, PackError, PackResult};
-use pack_confine::{find_program, run_with, spawn, ConfineError, Finished, Limits, Spec, Stop};
+use pack_confine::{
+    find_program, run_with, spawn, ConfineError, Finished, Limits, Running, Spec, Stop,
+};
 
 const MIB: usize = 1024 * 1024;
 /// Notes of a program that are kept to explain a failure.
@@ -92,7 +94,7 @@ impl Tools {
         })
     }
 
-    fn spec(program: &Path, args: Args, input: &Path, output: usize) -> PackResult<Spec> {
+    fn spec(program: &Path, args: Args, input: Option<&Path>, output: usize) -> PackResult<Spec> {
         let here = std::env::current_dir()
             .and_then(|here| here.canonicalize())
             .map_err(|error| PackError::internal(format!("work folder: {error}")))?;
@@ -105,7 +107,7 @@ impl Tools {
                 ("TMPDIR".into(), here.clone().into()),
                 ("LANG".into(), "C.UTF-8".into()),
             ],
-            read: vec![input.to_path_buf()],
+            read: input.map(Path::to_path_buf).into_iter().collect(),
             write: vec![here],
             limits: Limits {
                 cpu_ms: 8 * 3_600_000,
@@ -121,7 +123,7 @@ impl Tools {
     }
 
     fn run(host: &dyn Host, program: &Path, args: Args, input: &Path) -> PackResult<Finished> {
-        let spec = Self::spec(program, args, input, 512 * MIB)?;
+        let spec = Self::spec(program, args, Some(input), 512 * MIB)?;
         let finished = run_with(&spec, &|| host.cancelled()).map_err(|error| confined(&error))?;
         match finished.stop {
             Some(stop) => Err(stopped(stop)),
@@ -164,22 +166,13 @@ impl Tools {
         size: usize,
         mut each: impl FnMut(&[u8]) -> PackResult<bool>,
     ) -> PackResult<()> {
-        let spec = Self::spec(&self.convert, args, input, usize::MAX)?;
+        let spec = Self::spec(&self.convert, args, Some(input), usize::MAX)?;
         let mut running = spawn(&spec).map_err(|error| confined(&error))?;
         drop(running.stdin.take());
         let (Some(mut output), Some(notes)) = (running.stdout.take(), running.stderr.take()) else {
             return Err(PackError::internal("the video program has no output"));
         };
-        let notes = std::thread::Builder::new()
-            .name("video-notes".into())
-            .spawn(move || {
-                let mut notes = notes;
-                let mut kept = Vec::new();
-                drop((&mut notes).take(MAX_NOTES).read_to_end(&mut kept));
-                drop(std::io::copy(&mut notes, &mut std::io::sink()));
-                kept
-            })
-            .map_err(|error| PackError::internal(error.to_string()))?;
+        let notes = keep_notes(notes)?;
         let mut part = vec![0; size];
         loop {
             check()?;
@@ -192,15 +185,74 @@ impl Tools {
                 return Ok(());
             }
         }
-        let closed = running.wait().map_err(|error| confined(&error))?;
-        let notes = notes.join().unwrap_or_default();
-        match (closed.stop, closed.ending) {
-            (Some(stop), _) => Err(stopped(stop)),
-            (None, pack_confine::Ending::Exit(0)) => Ok(()),
-            _ => Err(PackError::new(
-                ErrorCode::Unsupported,
-                format!("the video program failed: {}", reason(&notes)),
-            )),
+        ended(running, notes)
+    }
+
+    /// Starts FFmpeg and lets it read from its standard input.
+    pub fn feed(&self, args: Args) -> PackResult<Feed> {
+        let spec = Self::spec(&self.convert, args, None, 512 * MIB)?;
+        let mut running = spawn(&spec).map_err(|error| confined(&error))?;
+        let (Some(input), Some(notes)) = (running.stdin.take(), running.stderr.take()) else {
+            return Err(PackError::internal("the video program has no input"));
+        };
+        drop(running.stdout.take());
+        Ok(Feed(Some((running, input, keep_notes(notes)?))))
+    }
+}
+
+type Notes = std::thread::JoinHandle<Vec<u8>>;
+
+fn keep_notes(notes: impl Read + Send + 'static) -> PackResult<Notes> {
+    std::thread::Builder::new()
+        .name("video-notes".into())
+        .spawn(move || {
+            let mut notes = notes;
+            let mut kept = Vec::new();
+            drop((&mut notes).take(MAX_NOTES).read_to_end(&mut kept));
+            drop(std::io::copy(&mut notes, &mut std::io::sink()));
+            kept
+        })
+        .map_err(|error| PackError::internal(error.to_string()))
+}
+
+fn ended(running: Running, notes: Notes) -> PackResult<()> {
+    let closed = running.wait().map_err(|error| confined(&error))?;
+    let notes = notes.join().unwrap_or_default();
+    match (closed.stop, closed.ending) {
+        (Some(stop), _) => Err(stopped(stop)),
+        (None, pack_confine::Ending::Exit(0)) => Ok(()),
+        _ => Err(PackError::new(
+            ErrorCode::Unsupported,
+            format!("the video program failed: {}", reason(&notes)),
+        )),
+    }
+}
+
+/// A running FFmpeg that is given its input piece by piece. It is stopped when this value goes.
+pub struct Feed(Option<(Running, std::process::ChildStdin, Notes)>);
+
+impl Feed {
+    pub fn write(&mut self, bytes: &[u8]) -> PackResult<()> {
+        let taken = self
+            .0
+            .as_mut()
+            .is_some_and(|(_, input, _)| input.write_all(bytes).is_ok());
+        if taken {
+            return Ok(());
         }
+        self.close()?;
+        Err(PackError::internal("the video program ended too early"))
+    }
+
+    pub fn finish(mut self) -> PackResult<()> {
+        self.close()
+    }
+
+    fn close(&mut self) -> PackResult<()> {
+        let Some((running, input, notes)) = self.0.take() else {
+            return Ok(());
+        };
+        drop(input);
+        ended(running, notes)
     }
 }

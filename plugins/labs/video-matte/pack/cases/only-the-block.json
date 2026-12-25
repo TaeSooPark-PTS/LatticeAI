@@ -1,0 +1,31 @@
+{
+  "action": "cut",
+  "input": {
+    "edge": "sharp"
+  },
+  "files": [
+    {
+      "slot": "video",
+      "path": "block.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    },
+    {
+      "slot": "mask",
+      "path": "block-0.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "output": {
+      "width": 32,
+      "height": 24,
+      "first_frame": 0,
+      "frames": 3,
+      "marked": [
+        0
+      ],
+      "unsure": [],
+      "lost": []
+    }
+  }
+}

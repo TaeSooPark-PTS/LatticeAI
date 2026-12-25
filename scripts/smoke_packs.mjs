@@ -39,9 +39,11 @@ const home = path.join(place, "home");
 const agentFolder = path.join(place, "agent");
 mkdirSync(home);
 mkdirSync(agentFolder);
+const { LD_LIBRARY_PATH } = process.env;
+const libraries = LD_LIBRARY_PATH ? { LD_LIBRARY_PATH } : {};
 const host = spawn(path.join(installed, asset.binaryName), ["serve", "--port", String(port)], {
   cwd: place, stdio: ["ignore", "ignore", "pipe"],
-  env: { PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agentFolder },
+  env: { ...libraries, PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agentFolder },
 });
 let log = "";
 host.stderr.on("data", part => { log = (log + part).slice(-20000); });
@@ -104,8 +106,8 @@ async function runCase(id, name, test, folder) {
 }
 
 async function check(pack) {
-  const { id, kind, capabilities } = pack.manifest;
-  const folder = path.join(root, "plugins", kind, id, "pack", "cases");
+  const { id, kind, labs, capabilities } = pack.manifest;
+  const folder = path.join(root, "plugins", labs ? "labs" : kind, id, "pack", "cases");
   const cases = readdirSync(folder).filter(name => name.endsWith(".json")).map(name => [name, JSON.parse(readFileSync(path.join(folder, name)))])
     .filter(([, test]) => test.action && !needsApplication.some(key => test[key]));
   const enable = async () => {

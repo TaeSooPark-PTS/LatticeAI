@@ -30,6 +30,7 @@ export type Capabilities = {
   store?: { max_mib: number; encrypted?: boolean };
   model?: boolean;
   native?: { devices?: string[]; apps?: string[]; loopback?: boolean; streams?: string[]; child_processes?: string[]; gpu?: boolean; inference?: string[] };
+  nearby?: { page: string };
 };
 export type PackManifest = {
   id: string;
@@ -38,6 +39,7 @@ export type PackManifest = {
   name: Text;
   description: Text;
   license: string;
+  labs?: boolean;
   capabilities: Capabilities;
   effects?: Array<{ kind: string; grade: string; title: Text }>;
   actions: PackAction[];
@@ -80,6 +82,10 @@ export type RunOrder = {
   locale: string;
   utc_offset_minutes: number;
 };
+export type NearbyPage = { pack: string; origin: string; numeric: string; seconds: number };
+export type NearbyBox = { id: string; pack: string; label: string; items: Array<{ id: string; size: number }> };
+export type NearbyLink = { box: string; fragment: string; label: string; share?: { run: string; index: number } };
+export type Qr = { size: number; path: string } | null;
 export type TrustedKey = { public_key: string; publisher: string };
 
 const SLOW_MS = 120_000;
@@ -104,6 +110,16 @@ export const answerPackQuestion = (id: string, approve: boolean) =>
 export const listPackKeys = () => get(`${root}/keys`, { keys: [] as TrustedKey[] });
 export const trustPackKey = (key: TrustedKey) => post(`${root}/keys`, key, {});
 export const revokePackKey = (key: string) => del(`${root}/keys/${encodeURIComponent(key)}`, {});
+export const seeNearby = () => get(`${root}/nearby`, { on: null as NearbyPage | null, boxes: [] as NearbyBox[] });
+export const seeNearbyAuthority = () =>
+  get(`${root}/nearby/authority`, { name: "", fingerprint: "", page: null as { url: string; qr: Qr } | null });
+export const openNearby = (pack: string, minutes: number) => post(`${root}/nearby/on`, { pack, minutes }, { on: null as NearbyPage | null });
+export const closeNearby = () => post(`${root}/nearby/off`, {}, {});
+export const linkNearby = (link: NearbyLink) => post(`${root}/nearby/links`, link, { url: "", qr: null as Qr });
+const boxPath = (box: string) => `${root}/nearby/boxes/${encodeURIComponent(box)}`;
+export const removeNearbyBox = (box: string) => del(boxPath(box), {});
+export const takeNearbyItem = (box: string, item: string) => post(`${boxPath(box)}/items/${encodeURIComponent(item)}`, {}, { file: "", size: 0 });
+export const removeNearbyItem = (box: string, item: string) => del(`${boxPath(box)}/items/${encodeURIComponent(item)}`, {});
 
 async function send<T>(path: string, file: File, shape: T): Promise<ApiResult<T>> {
   const query = new URLSearchParams({ name: file.name, media_type: file.type });

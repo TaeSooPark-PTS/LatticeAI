@@ -344,6 +344,14 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   on a loopback port of its own (4845 to 4854) and shown in a sandboxed frame
   without network, storage, same-origin or Tauri access. It can only ask the
   application to run the pack's own actions.
+- **Pages for nearby devices (unreleased):** Off until an administrator opens the
+  page of one pack, for at most two hours. Until then no port is open and no
+  certificate exists. It then listens on one port (4855 to 4864) of the private
+  network only, over TLS with an authority made on this computer that is valid
+  for its own name and private addresses alone. An address holds 256 random bits.
+  What devices leave is sealed with a secret that stays in the link, so the
+  listener stores or passes on only data it cannot read, within fixed limits. The
+  page can talk to nothing else, and the application's own routes are not there.
 - **Capability tokens (unreleased):** Each agent run gets a signed token that
   names its user, workspace, tools, files, web ports, budget and a life of 15
   minutes, which only the run itself can renew. Every tool call, catalog call and

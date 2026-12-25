@@ -11,6 +11,9 @@ pub mod settings;
 mod view;
 mod work;
 
+pub(super) use meeting::picture;
+pub(super) use service::network_address;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

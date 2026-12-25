@@ -1,6 +1,6 @@
 import * as React from "react";
 import {
-  answerPackQuestion, cancelPackRun, getPackRun, openPackFile, savePackFile, startPack,
+  answerPackQuestion, cancelPackRun, getPackRun, openPackFile, removeNearbyItem, savePackFile, startPack, takeNearbyItem,
   type InputSlot, type Pack, type PackAction, type PackError, type PackQuestion, type PackRun, type SentFile, type Text,
 } from "@/api/packs";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
 import { EarlierResults, useEarlierResults, type Picked } from "./EarlierResults";
 import { LOOK_MS, sendTo } from "./files";
+import { nearbyLink, OpenNearby, ReceivedItems, type NearbyItem } from "./Nearby";
 import { initial, labelOf } from "./schema";
 import { SchemaForm } from "./SchemaForm";
 
@@ -106,6 +107,7 @@ function Done({ run }: { run: PackRun }) {
   const result = run.result;
   if (!result) return null;
   const waiting = result.proposals.length + result.effects.length;
+  const link = nearbyLink(run.id, result.output);
   return (
     <section aria-label={t(language, "packs.result")} className="flex flex-col gap-3 rounded-md border border-border p-3">
       <p className="text-sm font-medium" role="status">{t(language, "packs.done")}</p>
@@ -122,7 +124,7 @@ function Done({ run }: { run: PackRun }) {
       {error ? <Failure message={error} /> : null}
       {result.files.map((file, index) => ({ file, index })).filter(({ file }) => pictures.has(file.media_type)).slice(0, MOST_SHOWN)
         .map(({ file, index }) => <Picture key={file.name} run={run.id} index={index} name={file.name} />)}
-      <Output value={result.output} />
+      {link ? <OpenNearby link={link} /> : <Output value={result.output} />}
     </section>
   );
 }
@@ -169,11 +171,22 @@ function ActionForm({ pack, action }: { pack: Pack; action: PackAction }) {
   const [files, setFiles] = React.useState<Record<string, File[]>>({});
   const [sending, setSending] = React.useState(false);
   const [picked, setPicked] = React.useState<Record<string, Picked[]>>({});
+  const [received, setReceived] = React.useState<NearbyItem[]>([]);
+  const read = React.useRef<NearbyItem[]>([]);
   const [error, setError] = React.useState<Partial<PackError> | null>(null);
   const { run, questions, follow, answered } = usePackRun();
   const busy = sending || run?.status === "running";
   const results = useEarlierResults(run?.status);
-  const missing = (action.inputs ?? []).some((slot) => slot.required && !files[slot.slot]?.length && !picked[slot.slot]?.length);
+  const nearbySlot = pack.manifest.capabilities.nearby ? action.inputs?.find((slot) => slot.many)?.slot : undefined;
+  const missing = (action.inputs ?? []).some((slot) => slot.required && !files[slot.slot]?.length && !picked[slot.slot]?.length
+    && !(slot.slot === nearbySlot && received.length));
+  const status = run?.status;
+  React.useEffect(() => {
+    if (status !== "done" || !read.current.length) return;
+    for (const { box, item } of read.current) void removeNearbyItem(box, item);
+    read.current = [];
+    setReceived([]);
+  }, [status]);
 
   const start = async () => {
     setSending(true);
@@ -190,7 +203,13 @@ function ActionForm({ pack, action }: { pack: Pack; action: PackAction }) {
           sent.push(one.file);
         }
         for (const result of chosen) sent.push({ slot: slot.slot, ...result });
+        for (const { box, item } of slot.slot === nearbySlot ? received : []) {
+          const taken = await takeNearbyItem(box, item);
+          if (!taken.ok) return setError({ message: taken.error });
+          sent.push({ slot: slot.slot, file: taken.data.file });
+        }
       }
+      read.current = received;
       const order = { action: action.name, input, files: sent, ...about };
       const started = await startPack(pack.manifest.id, order);
       if (!started.ok) return setError({ message: started.error });
@@ -207,6 +226,7 @@ function ActionForm({ pack, action }: { pack: Pack; action: PackAction }) {
       </label>
       <input id={`${id}-file-${slot.slot}`} type="file" multiple={slot.many} className="text-sm"
         onChange={(event) => setFiles({ ...files, [slot.slot]: [...(event.target.files ?? [])] })} />
+      {slot.slot === nearbySlot ? <ReceivedItems pack={pack.manifest.id} picked={received} onPick={setReceived} /> : null}
       <EarlierResults slot={slot} results={results} picked={picked[slot.slot] ?? []} onPick={(next) => setPicked({ ...picked, [slot.slot]: next })} />
     </div>
   );

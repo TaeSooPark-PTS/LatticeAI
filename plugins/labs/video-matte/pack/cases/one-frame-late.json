@@ -1,0 +1,26 @@
+{
+  "action": "measure",
+  "input": {},
+  "files": [
+    {
+      "slot": "found",
+      "path": "block-late.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    },
+    {
+      "slot": "truth",
+      "path": "block-truth.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "output": {
+      "difference": 31.25,
+      "flicker": 25.0,
+      "frames": 3,
+      "outline": 1.0,
+      "overlap": 0.8182,
+      "squared": 31.25
+    }
+  }
+}

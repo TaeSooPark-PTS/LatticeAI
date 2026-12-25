@@ -1,0 +1,370 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "video-matte",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Cut out of a video",
+    "ko": "영상에서 따내기"
+  },
+  "description": {
+    "en": "Lifts a person or a thing out of a video, on this computer and without a model. You mark it once, with a rectangle or a mask, and it is followed through the frames; fine edges stay see-through. The video never changes. Mark more frames where the outline goes wrong. It cannot find a subject again that left the picture.",
+    "ko": "영상에서 사람이나 물건을 이 컴퓨터에서 모델 없이 따냅니다. 사각형이나 마스크로 한 번 표시하면 프레임마다 따라가고, 가장자리는 비치는 정도까지 살립니다. 원래 영상은 바뀌지 않습니다. 윤곽이 틀어지는 곳은 그 프레임에 마스크를 더 넣어 주세요. 화면 밖으로 나갔다 돌아온 대상은 다시 찾지 못합니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "actions": [
+    {
+      "name": "pick",
+      "title": {
+        "en": "Mark the subject",
+        "ko": "대상 표시하기"
+      },
+      "description": {
+        "en": "Finds the subject inside a rectangle in one frame, and gives a mask that you can correct in any picture editor. The name of the mask ends with its frame.",
+        "ko": "한 프레임의 사각형 안에서 대상을 찾아 마스크로 줍니다. 마스크는 그림 편집기에서 고칠 수 있고, 파일 이름 끝이 프레임 번호입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Frame that shows the subject, counted from 0. / 대상이 보이는 프레임, 0부터",
+            "default": 0
+          },
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8191,
+            "description": "Left edge in pixels. / 왼쪽 끝(픽셀)"
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8191,
+            "description": "Upper edge in pixels. / 위쪽 끝(픽셀)"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192,
+            "description": "Width in pixels. / 너비(픽셀)"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192,
+            "description": "Height in pixels. / 높이(픽셀)"
+          },
+          "edge": {
+            "type": "string",
+            "enum": [
+              "sharp",
+              "soft",
+              "hair"
+            ],
+            "description": "How far the edge may be see-through: a hard object, clothes and skin, or hair and fur. / 가장자리가 비칠 수 있는 폭: 단단한 물건, 옷과 피부, 머리카락과 털",
+            "default": "soft"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "area": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Share of the picture, in thousandths. / 화면에서 차지하는 비율(천분율)"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "area"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "cut",
+      "title": {
+        "en": "Cut it out",
+        "ko": "따내기"
+      },
+      "description": {
+        "en": "Follows the subject from each mask, forwards and backwards, or from a rectangle. `matte` is a gray video, `cutout` a ProRes film with a see-through background (needs FFmpeg), `background` a video on one color. The results have no sound.",
+        "ko": "마스크마다, 또는 사각형에서 시작해 앞뒤로 대상을 따라갑니다. matte는 흑백 영상, cutout은 배경이 투명한 ProRes 영상(FFmpeg 필요), background는 한 가지 색 위에 놓은 영상입니다. 결과에는 소리가 없습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Frame that shows the subject, counted from 0. / 대상이 보이는 프레임, 0부터",
+                "default": 0
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8191,
+                "description": "Left edge in pixels. / 왼쪽 끝(픽셀)"
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8191,
+                "description": "Upper edge in pixels. / 위쪽 끝(픽셀)"
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192,
+                "description": "Width in pixels. / 너비(픽셀)"
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192,
+                "description": "Height in pixels. / 높이(픽셀)"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "additionalProperties": false
+          },
+          "first_frame": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "end_frame": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "First frame that is not cut any more. / 여기서부터는 따내지 않음"
+          },
+          "edge": {
+            "type": "string",
+            "enum": [
+              "sharp",
+              "soft",
+              "hair"
+            ],
+            "description": "How far the edge may be see-through: a hard object, clothes and skin, or hair and fur. / 가장자리가 비칠 수 있는 폭: 단단한 물건, 옷과 피부, 머리카락과 털",
+            "default": "soft"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "matte",
+                "cutout",
+                "background"
+              ]
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "default": [
+              "matte"
+            ]
+          },
+          "background": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 7,
+            "description": "Color behind the subject. / 대상 뒤에 놓을 색",
+            "default": "#00b140"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "first_frame": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "marked": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "unsure": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Frames whose outline is worth a look. / 윤곽을 확인해 볼 프레임"
+          },
+          "lost": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Frames where the subject could not be followed. / 대상을 놓친 프레임"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "first_frame",
+          "frames",
+          "marked",
+          "unsure",
+          "lost"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "video",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "mask",
+          "media_types": [
+            "image/png"
+          ],
+          "required": false,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "measure",
+      "title": {
+        "en": "Compare two mattes",
+        "ko": "매트 비교"
+      },
+      "description": {
+        "en": "Compares a matte with the true one, counted as the public contests do: overlap and outlines (J and F of DAVIS), differences of the shares, and flicker.",
+        "ko": "찾은 매트를 정답과 비교합니다. 공개 대회와 같은 방식으로 겹침과 윤곽(DAVIS의 J와 F), 투명도 차이, 깜박임을 잽니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "frames": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "overlap": {
+            "type": "number"
+          },
+          "outline": {
+            "type": "number"
+          },
+          "difference": {
+            "type": "number"
+          },
+          "squared": {
+            "type": "number"
+          },
+          "flicker": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "frames",
+          "overlap",
+          "outline",
+          "difference",
+          "squared",
+          "flicker"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "found",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "truth",
+          "media_types": [
+            "video/*"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "action": "help",
+  "input": {
+    "address": "http://192.168.0.5:4855/#box=1&secret=2"
+  },
+  "files": [
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/config.json",
+      "media_type": "application/json"
+    },
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/model.safetensors",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

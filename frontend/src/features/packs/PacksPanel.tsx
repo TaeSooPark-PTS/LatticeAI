@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
+import { Nearby } from "./Nearby";
 import { PackRunner } from "./PackRunner";
 import { PackScreen } from "./PackScreen";
 import { SignIns } from "./SignIns";
@@ -20,7 +21,7 @@ import { SignIns } from "./SignIns";
 type Act = (work: Promise<ApiResult<unknown>>) => Promise<boolean>;
 
 export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[] {
-  const { graph, documents, http, store, model, native } = manifest.capabilities;
+  const { graph, documents, http, store, model, native, nearby } = manifest.capabilities;
   const list = (items: string[]) => ({ list: items.join(", ") });
   const rights = [
     graph && t(language, "packs.right.graph"),
@@ -36,6 +37,7 @@ export function rightsOf(manifest: PackManifest, language: "ko" | "en"): string[
     native?.streams?.length && t(language, "packs.right.streams", list(native.streams)),
     native?.devices?.length && t(language, "packs.right.devices", list(native.devices)),
     native?.apps?.length && t(language, "packs.right.apps", list(native.apps)),
+    nearby && t(language, "packs.right.nearby"),
     ...(manifest.effects ?? []).map((effect) => t(language, effect.grade === "a4" ? "packs.right.effectAsk" : "packs.right.effect", { name: effect.title[language] })),
   ].filter((right): right is string => Boolean(right));
   return rights.length ? rights : [t(language, "packs.right.none")];
@@ -47,6 +49,7 @@ function Consent({ pack, act, onDone }: { pack: Pack; act: Act; onDone: () => vo
   return (
     <section aria-label={t(language, "packs.consent.title", { name: manifest.name[language] })} className="flex flex-col gap-3 rounded-md border border-warning/40 p-3 text-sm">
       <p className="font-medium">{t(language, "packs.consent.title", { name: manifest.name[language] })}</p>
+      {manifest.labs ? <p className="text-warning">{t(language, "packs.labsAsk")}</p> : null}
       <ul className="list-disc pl-5">{rightsOf(manifest, language).map((right) => <li key={right}>{right}</li>)}</ul>
       <div className="flex gap-2">
         <Button size="sm" onClick={async () => { if (await act(enablePack(manifest.id, pack.rights))) onDone(); }}>{t(language, "packs.consent.agree")}</Button>
@@ -109,6 +112,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
           {pack.problem ? <p className="mt-1 text-xs text-destructive">{pack.problem}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {manifest.labs ? <Badge variant="warning">{t(language, "packs.labs")}</Badge> : null}
           {pack.installed ? <Badge variant={ready ? "success" : "muted"}>{t(language, `packs.state.${state}`)}</Badge> : null}
           {pack.installed ? null : (
             <Button size="sm" variant="outline" disabled={Boolean(pack.problem)} onClick={async () => { if (await act(installPack({ pack: manifest.id }))) setShown("consent"); }}>
@@ -128,6 +132,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
       {shown === "run" && ready ? (
         <>
           {named ? <><Hosts pack={pack} act={act} /><SignIns pack={pack} /></> : null}
+          {manifest.capabilities.nearby ? <Nearby pack={pack} /> : null}
           {pack.ui ? <PackScreen pack={pack} /> : null}
           <PackRunner pack={pack} />
         </>

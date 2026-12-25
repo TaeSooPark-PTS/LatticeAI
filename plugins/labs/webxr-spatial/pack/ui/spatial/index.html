@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d131b">
+  <title>Graph</title>
+  <link rel="stylesheet" href="spatial.css">
+  <script src="sealed.js" defer></script>
+  <script src="paint.js" defer></script>
+  <script src="spatial.js" defer></script>
+</head>
+<body>
+  <canvas id="stage" tabindex="0"></canvas>
+  <header>
+    <p id="state" role="status"></p>
+    <p id="chosen" aria-live="polite"></p>
+  </header>
+  <footer>
+    <label for="find" data-text="find"></label>
+    <select id="find"></select>
+    <button type="button" id="enter" hidden></button>
+    <button type="button" id="trial" data-text="trial" hidden></button>
+  </footer>
+</body>
+</html>

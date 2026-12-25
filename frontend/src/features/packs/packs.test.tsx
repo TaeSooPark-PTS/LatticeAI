@@ -114,6 +114,14 @@ it("shows every right before a pack is turned on", async () => {
   await waitFor(() => expect(enable).toHaveBeenCalledWith("ledger", "r1"));
 });
 
+it("marks an experimental pack and warns before it is turned on", async () => {
+  shown(pack({ enabled: false, agreed: false, manifest: { ...pack().manifest, labs: true } }));
+  renderPage(<PacksPanel />, { language: "en" });
+  expect(await screen.findByText("Experimental")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Check rights and turn on" }));
+  expect(within(screen.getByRole("region")).getByText(/is an experiment/)).toBeTruthy();
+});
+
 it("lists the rights of every kind, or tells that there are none", () => {
   const native = { devices: ["usb"], apps: ["blender"], loopback: true, streams: ["mqtt"], child_processes: ["lldb"], gpu: true, inference: ["m"] };
   const manifest = { ...pack().manifest, effects: [{ kind: "x", grade: "a3", title: { en: "Draft", ko: "초안" } }], capabilities: { graph: true, documents: ["text"], model: true, native } };

@@ -1,0 +1,34 @@
+{
+  "action": "separate",
+  "input": {
+    "format": "pcm16"
+  },
+  "files": [
+    {
+      "slot": "song",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "model",
+      "path": "../tests/files/vocals.safetensors",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "output": {
+      "duration_ms": 100,
+      "parts": [
+        {
+          "level_db": -120.0,
+          "part": "vocals"
+        },
+        {
+          "level_db": -120.0,
+          "part": "rest"
+        }
+      ],
+      "weights": 40112
+    }
+  }
+}
