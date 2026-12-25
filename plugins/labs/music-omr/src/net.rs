@@ -124,32 +124,36 @@ impl Window {
         }
         let half = (self.size / 2) as i64;
         let deep = input.deep;
-        let mut gathered = vec![0.0; out.wide * self.mix.from];
         let line = out.wide * out.deep;
-        for y in 0..out.high {
-            gathered.fill(0.0);
-            for down in 0..self.size {
-                let from_y = (y * self.step + down) as i64 - half;
-                if from_y < 0 || from_y >= input.high as i64 {
-                    continue;
-                }
-                let row = from_y as usize * input.wide * deep;
-                let row = &input.values[row..row + input.wide * deep];
-                for (x, window) in gathered.chunks_exact_mut(self.mix.from).enumerate() {
-                    let left = (x * self.step) as i64 - half;
-                    let skip = (-left).max(0) as usize;
-                    let end = (input.wide as i64 - left).clamp(0, self.size as i64) as usize;
-                    if skip < end {
-                        let from = (left + skip as i64) as usize * deep;
-                        let count = (end - skip) * deep;
-                        let to = (down * self.size + skip) * deep;
-                        window[to..to + count].copy_from_slice(&row[from..from + count]);
+        let wide = out.wide;
+        by_rows(
+            &mut out.values,
+            line,
+            wide * self.mix.from,
+            |y, row, gathered| {
+                gathered.fill(0.0);
+                for down in 0..self.size {
+                    let from_y = (y * self.step + down) as i64 - half;
+                    if from_y < 0 || from_y >= input.high as i64 {
+                        continue;
+                    }
+                    let row = from_y as usize * input.wide * deep;
+                    let row = &input.values[row..row + input.wide * deep];
+                    for (x, window) in gathered.chunks_exact_mut(self.mix.from).enumerate() {
+                        let left = (x * self.step) as i64 - half;
+                        let skip = (-left).max(0) as usize;
+                        let end = (input.wide as i64 - left).clamp(0, self.size as i64) as usize;
+                        if skip < end {
+                            let from = (left + skip as i64) as usize * deep;
+                            let count = (end - skip) * deep;
+                            let to = (down * self.size + skip) * deep;
+                            window[to..to + count].copy_from_slice(&row[from..from + count]);
+                        }
                     }
                 }
-            }
-            self.mix
-                .run(&gathered, &mut out.values[y * line..(y + 1) * line], false);
-        }
+                self.mix.run(gathered, row, false);
+            },
+        );
         positive(&mut out.values);
         out
     }
@@ -176,14 +180,18 @@ impl Block {
             let start = ((y + border) * full_wide + border) * deep;
             framed[start..start + wide * deep].copy_from_slice(row);
         }
-        let mut line = vec![0.0; wide * deep];
-        for (y, out) in sheet.values.chunks_exact_mut(wide * deep).enumerate() {
-            for (x, place) in line.chunks_exact_mut(deep).enumerate() {
-                let corner = (y * full_wide + x) * deep;
-                self.look(&framed, corner, full_wide * deep, place);
-            }
-            self.mix.run(&line, out, true);
-        }
+        by_rows(
+            &mut sheet.values,
+            wide * deep,
+            wide * deep,
+            |y, out, line| {
+                for (x, place) in line.chunks_exact_mut(deep).enumerate() {
+                    let corner = (y * full_wide + x) * deep;
+                    self.look(&framed, corner, full_wide * deep, place);
+                }
+                self.mix.run(line, out, true);
+            },
+        );
     }
 
     #[cfg_attr(target_arch = "wasm32", target_feature(enable = "simd128"))]
@@ -211,6 +219,46 @@ impl Block {
             }
         }
     }
+}
+
+/// Numbers of a step from which it is shared out among the processors.
+const SHARED: usize = 1 << 14;
+
+/// Works out the rows of `all`, each `long` numbers, with a scratch row of `scratch` numbers, on
+/// all processors when there is enough work for them.
+fn by_rows(
+    all: &mut [f32],
+    long: usize,
+    scratch: usize,
+    work: impl Fn(usize, &mut [f32], &mut [f32]) + Sync,
+) {
+    let rows = all.len() / long.max(1);
+    let threads = if all.len() < SHARED {
+        1
+    } else {
+        std::thread::available_parallelism().map_or(1, usize::from)
+    };
+    let part = rows.div_ceil(threads.max(1)).max(1);
+    let some = |first: usize, rows: &mut [f32]| {
+        let mut own = vec![0.0; scratch];
+        for (at, row) in rows.chunks_exact_mut(long).enumerate() {
+            work(first + at, row, &mut own);
+        }
+    };
+    if threads == 1 {
+        return some(0, all);
+    }
+    std::thread::scope(|scope| {
+        let mut parts = all.chunks_mut(part * long).enumerate();
+        let first = parts.next();
+        for (at, rows) in parts {
+            let some = &some;
+            scope.spawn(move || some(at * part, rows));
+        }
+        if let Some((_, rows)) = first {
+            some(0, rows);
+        }
+    });
 }
 
 /// Adds a sheet of half the size to one of full size.

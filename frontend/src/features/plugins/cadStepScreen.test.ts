@@ -16,16 +16,22 @@ const view = new Function(`${source("view.js")}; return CadView;`)() as View;
 const packed = (places: number[]) => btoa(String.fromCharCode(...new Uint8Array(new Float32Array(places).buffer)));
 const edges = packed([0, 0, 0, 10, 0, 0, 10, 0, 0, 10, 4, 0, 10, 4, 0, 10, 4, 2]);
 
-const answer = (changes?: { sizes: object; off: unknown[] }) => ({
+type Changes = { sizes: Record<string, unknown>; off: unknown[]; rounds: unknown[] };
+
+const answer = (changes?: Changes) => ({
   id: "design-1", name: "Plate", editable: true, whole: true, counts: [2, 2, 2], places: edges,
   facts: {
-    unit: "mm", count: 1, volumes: [80], lowest: [5, 5, 5], highest: [15, 9, 7], sound: true, idle: [], left_out: { colours: 3 },
+    unit: "mm", count: 1, copies: changes?.rounds.length ? 1 : 2, volumes: [80], lowest: [5, 5, 5], highest: [15, 9, 7], sound: true, idle: [], left_out: { colours: 3 },
     bodies: [{ name: "Plate", filled: true, faces: 7, edges: 15, corners: 10, hollows: 0, through: 1 }],
     checks: { loose_edges: 0, turned_edges: 0, open_outlines: 0, corners_beside: 0, farthest: 0 },
   },
   tree: {
     parameters: [{ name: "wide", formula: null, value: 10 }, { name: "deep", formula: "wide / 2 - 1", value: 4 }],
-    parts: [{ name: "Plate", kind: "stacked", features: [{ name: "base", work: "add", off: false }, { name: "hole", work: "cut", off: changes?.off.length === 1 }] }],
+    parts: [{
+      name: "Plate", kind: "stacked", minus: ["Pin"], rounds: [{ name: "soft", kind: "round", off: changes?.rounds.length === 1 }],
+      features: [{ name: "base", work: "add", off: false }, { name: "hole", work: "cut", off: changes?.off.length === 1 }],
+    }],
+    places: ["Plate", "second plate"],
   },
 });
 
@@ -49,7 +55,7 @@ describe("the view of a model", () => {
 });
 
 describe("the CAD screen", () => {
-  const calls: { action: string; input: { id?: string; changes?: { sizes: Record<string, unknown>; off: unknown[] } } }[] = [];
+  const calls: { action: string; input: { id?: string; changes?: Changes } }[] = [];
   let frames: FrameRequestCallback[] = [];
 
   function open(models: { id: string; name: string; editable: boolean }[]) {
@@ -99,7 +105,9 @@ describe("the CAD screen", () => {
     await settled();
     expect(calls.map(({ action }) => action)).toEqual(["list", "draw"]);
     expect(surface.lineTo).toHaveBeenCalledTimes(3);
-    expect(says("facts")).toMatch(/10 × 4 × 2 mm.*부피 80 mm³.*관통 구멍 1개.*닫혀 있습니다.*색 3/);
+    expect(says("facts")).toMatch(/10 × 4 × 2 mm.*부피 80 mm³.*관통 구멍 1개.*부품 2개를 배치했습니다.*닫혀 있습니다.*색 3/);
+    expect(says("features")).toContain("− Pin");
+    expect([...document.querySelectorAll("#places li")].map((item) => item.textContent)).toEqual(["Plate", "second plate"]);
     expect(says("sizes")).toBe("widedeep= 4");
     expect(save().disabled).toBe(true);
 
@@ -109,7 +117,11 @@ describe("the CAD screen", () => {
     hole.checked = false;
     hole.dispatchEvent(new Event("change"));
     await settled();
-    const changes = { sizes: { wide: 12 }, off: [[0, 1, true]] };
+    const soft = fields()[4]!;
+    soft.checked = false;
+    soft.dispatchEvent(new Event("change"));
+    await settled();
+    const changes = { sizes: { wide: 12 }, off: [[0, 1, true]], rounds: [[0, 0, true]] };
     expect(calls.at(-1)).toEqual({ action: "draw", input: { id: "design-1", changes } });
     expect(says("state")).toBe("아직 저장하지 않았습니다.");
     save().click();

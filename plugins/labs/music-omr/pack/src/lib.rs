@@ -6,8 +6,7 @@ mod tests;
 use std::borrow::Cow;
 
 use lattice_pack_sdk::{
-    export_pack, input, read_all, Bytes, ErrorCode, Host, Outcome, Pack, PackError, PackResult,
-    Request, StoreOp,
+    input, read_all, Bytes, ErrorCode, Host, Outcome, Pack, PackError, PackResult, Request, StoreOp,
 };
 use music_omr::events::QUARTER;
 use music_omr::net::Net;
@@ -31,8 +30,6 @@ const UNSURE: f32 = 0.6;
 /// The pack.
 #[derive(Debug, Default)]
 pub struct MusicOmr;
-
-export_pack!(MusicOmr);
 
 #[derive(Deserialize)]
 struct ReadInput {
@@ -278,7 +275,12 @@ fn read(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let last = source.pages().min(first - 1 + wanted.count.unwrap_or(1));
     let net = Net::trained().map_err(|problem| unfit(&problem))?;
     let mut empty = Vec::new();
-    for page in first..=last {
+    for (at, page) in (first..=last).enumerate() {
+        if host.cancelled() {
+            return Err(PackError::new(ErrorCode::Cancelled, "stopped"));
+        }
+        let done = at * 1000 / (last - first + 1);
+        host.progress(done as u32, &format!("page {page} of {last}"));
         let picture = source.page(page - 1).map_err(|problem| unfit(&problem))?;
         if !add(host, &net, &picture, (&id, &mut kept, &mut score))? {
             empty.push(page);

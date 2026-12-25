@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::assembly;
 use crate::part21::{File, Record, Value};
 use crate::solid::{
     Body, Curve, Edge, Face, Flat, Frame, Model, Outline, Path, Point, Shell, Surface, Units,
@@ -28,12 +29,13 @@ struct Import<'a> {
     corners: HashMap<u64, usize>,
     edges: HashMap<u64, usize>,
     surfaces: HashMap<u64, usize>,
+    bodies: HashMap<u64, usize>,
     faces: usize,
     /// Whether curves on a surface are read, which have two directions.
     flat: bool,
 }
 
-type Read<T> = Result<T, String>;
+pub(crate) type Read<T> = Result<T, String>;
 
 fn at(values: &[Value], index: usize, id: u64) -> Read<&Value> {
     let value = values.get(index);
@@ -44,7 +46,7 @@ fn wrong<T>(id: u64) -> impl FnOnce() -> Read<T> {
     move || Err(format!("record #{id} holds a value of the wrong kind"))
 }
 
-fn link(values: &[Value], index: usize, id: u64) -> Read<u64> {
+pub(crate) fn link(values: &[Value], index: usize, id: u64) -> Read<u64> {
     at(values, index, id)?.link().map_or_else(wrong(id), Ok)
 }
 
@@ -52,7 +54,7 @@ fn number(values: &[Value], index: usize, id: u64) -> Read<f64> {
     at(values, index, id)?.number().map_or_else(wrong(id), Ok)
 }
 
-fn list(values: &[Value], index: usize, id: u64) -> Read<&[Value]> {
+pub(crate) fn list(values: &[Value], index: usize, id: u64) -> Read<&[Value]> {
     at(values, index, id)?.list().map_or_else(wrong(id), Ok)
 }
 
@@ -77,12 +79,12 @@ fn counts(values: &[Value], id: u64) -> Read<Vec<usize>> {
         .collect())
 }
 
-fn links(values: &[Value], id: u64) -> Read<Vec<u64>> {
+pub(crate) fn links(values: &[Value], id: u64) -> Read<Vec<u64>> {
     let all: Option<Vec<u64>> = values.iter().map(Value::link).collect();
     all.map_or_else(wrong(id), Ok)
 }
 
-fn title(values: &[Value]) -> String {
+pub(crate) fn title(values: &[Value]) -> String {
     let name = values.first().and_then(Value::text);
     name.unwrap_or_default().to_owned()
 }
@@ -471,6 +473,7 @@ impl Import<'_> {
             }
         };
         let shells: Read<Vec<Shell>> = shells.drain(..).map(|id| self.shell(id)).collect();
+        self.bodies.insert(id, self.model.bodies.len());
         self.model.bodies.push(Body {
             name: title(values),
             shells: shells?,
@@ -593,6 +596,7 @@ pub fn read(text: &[u8]) -> Result<(Model, BTreeMap<Left, usize>), String> {
         corners: HashMap::new(),
         edges: HashMap::new(),
         surfaces: HashMap::new(),
+        bodies: HashMap::new(),
         faces: 0,
         flat: false,
     };
@@ -621,6 +625,18 @@ pub fn read(text: &[u8]) -> Result<(Model, BTreeMap<Left, usize>), String> {
     }
     if import.model.bodies.is_empty() {
         return Err("the file holds no body made of surfaces".to_owned());
+    }
+    if others.contains_key(&Left::Placements) {
+        let frame = |id| import.frame(id);
+        let products = assembly::read(&file, &import.bodies, &frame).unwrap_or_default();
+        let root = assembly::root(&products);
+        import.model.products = products;
+        if let Some(name) = root.filter(|_| import.model.copies().is_ok()) {
+            import.model.name = name;
+            others.remove(&Left::Placements);
+        } else {
+            import.model.products.clear();
+        }
     }
     Ok((import.model, others))
 }

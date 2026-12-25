@@ -1,5 +1,7 @@
 //! Bodies built from features, and STEP files that keep their shape exactly.
 
+pub mod assembly;
+pub mod carve;
 pub mod check;
 pub mod export;
 pub mod formula;

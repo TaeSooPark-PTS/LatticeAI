@@ -114,3 +114,39 @@ fn files_that_are_not_step_are_refused() -> Fallible {
     }
     Ok(())
 }
+
+const TABLE: &str = include_str!("../cases/table.json");
+
+#[test]
+fn parts_are_rounded_taken_away_and_put_together() -> Fallible {
+    let host = host(HOLLOWS)?;
+    let case: Value = serde_json::from_str(TABLE)?;
+    let saved = run(&host, "save", case["input"].clone())?.output;
+    assert_eq!(saved["facts"]["copies"], 5);
+    let id = saved["id"].clone();
+    let drawn = run(&host, "draw", json!({ "id": id }))?.output;
+    let tree = &drawn["tree"];
+    assert_eq!(tree["parts"][0]["minus"], json!(["hole"]));
+    assert_eq!(tree["parts"][0]["rounds"][0]["name"], "edge");
+    assert_eq!(tree["places"][1], "left front");
+    assert_eq!(drawn["facts"]["highest"][2], 74.0);
+    let plain = json!({ "id": id, "changes": { "rounds": [[0, 0, true]] } });
+    let sharp = run(&host, "change", plain)?.output;
+    let volume = |told: &Value| -> f64 {
+        let all = told["facts"]["volumes"].as_array().into_iter().flatten();
+        all.filter_map(Value::as_f64).sum()
+    };
+    let rim = 2.0 * (1.0 - std::f64::consts::PI / 4.0) * (120.0 + 60.0);
+    let less = volume(&sharp) - volume(&saved);
+    assert!((less - rim).abs() < 4.0, "{less} {rim}");
+    let legs = 4.0 * 4.0 * 4.0 * 70.0;
+    let board = 120.0 * 60.0 * 4.0 - std::f64::consts::PI * 9.0 * 4.0;
+    assert!((volume(&sharp) - legs - board).abs() < 1e-6);
+    let written = run(&host, "export", json!({ "id": id }))?;
+    let (model, left) = import::read(step(&written)?)?;
+    assert_eq!((model.name.as_str(), left.len()), ("Table", 0));
+    assert_eq!((model.bodies.len(), model.copies()?.len()), (2, 5));
+    let again = run(&host, "add", json!({}))?.output;
+    assert_eq!(again["facts"]["copies"], 1);
+    Ok(())
+}

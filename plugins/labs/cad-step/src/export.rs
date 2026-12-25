@@ -1,7 +1,7 @@
 //! Writes a model as a STEP file that follows AP214.
 
 use crate::part21::{number, text};
-use crate::solid::{Body, Curve, Face, Flat, Frame, Model, Path, Point, Shell, Surface};
+use crate::solid::{Body, Curve, Face, Flat, Frame, Model, Path, Point, Product, Shell, Surface};
 use crate::spline::{SplineCurve, SplineSurface};
 
 struct Export<'a> {
@@ -368,6 +368,40 @@ impl Export<'_> {
     }
 }
 
+impl Export<'_> {
+    fn definition(&mut self, name: &str, use_in: u64) -> u64 {
+        let name = text(name);
+        let context = self.add(&format!("PRODUCT_CONTEXT('',#{use_in},'mechanical')"));
+        let product = self.add(&format!("PRODUCT({name},{name},'',(#{context}))"));
+        self.add(&format!(
+            "PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#{product}))"
+        ));
+        let formation = self.add(&format!("PRODUCT_DEFINITION_FORMATION('','',#{product})"));
+        let context = self.add(&format!(
+            "PRODUCT_DEFINITION_CONTEXT('part definition',#{use_in},'design')"
+        ));
+        self.add(&format!(
+            "PRODUCT_DEFINITION('design','',#{formation},#{context})"
+        ))
+    }
+
+    fn context(&mut self) -> u64 {
+        let units = self.model.units;
+        let length = self.length_unit(units.length);
+        let angle = self.angle_unit(units.angle);
+        let solid = self.add("(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())");
+        let near = self.add(&format!(
+            "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({}),#{length},'distance_accuracy_value','')",
+            number(units.near)
+        ));
+        self.add(&format!(
+            "(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near})) \
+             GLOBAL_UNIT_ASSIGNED_CONTEXT((#{length},#{angle},#{solid})) \
+             REPRESENTATION_CONTEXT('','3D'))"
+        ))
+    }
+}
+
 /// The model as the text of a STEP file.
 pub fn write(model: &Model) -> String {
     let mut export = Export {
@@ -391,44 +425,83 @@ pub fn write(model: &Model) -> String {
     export.add(&format!(
         "APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{use_in})"
     ));
-    let context = export.add(&format!("PRODUCT_CONTEXT('',#{use_in},'mechanical')"));
-    let product = export.add(&format!("PRODUCT({name},{name},'',(#{context}))"));
-    export.add(&format!(
-        "PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#{product}))"
-    ));
-    let formation = export.add(&format!("PRODUCT_DEFINITION_FORMATION('','',#{product})"));
-    let context = export.add(&format!(
-        "PRODUCT_DEFINITION_CONTEXT('part definition',#{use_in},'design')"
-    ));
-    let definition = export.add(&format!(
-        "PRODUCT_DEFINITION('design','',#{formation},#{context})"
-    ));
-    let shape = export.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{definition})"));
-    let length = export.length_unit(model.units.length);
-    let angle = export.angle_unit(model.units.angle);
-    let solid = export.add("(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())");
-    let near = export.add(&format!(
-        "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({}),#{length},'distance_accuracy_value','')",
-        number(model.units.near)
-    ));
-    let context = export.add(&format!(
-        "(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near})) \
-         GLOBAL_UNIT_ASSIGNED_CONTEXT((#{length},#{angle},#{solid})) \
-         REPRESENTATION_CONTEXT('','3D'))"
-    ));
-    let bodies: Vec<u64> = model.bodies.iter().map(|body| export.body(body)).collect();
-    let solids = model.bodies.iter().filter(|body| body.solid).count();
-    let kind = if solids == bodies.len() {
-        "ADVANCED_BREP_SHAPE_REPRESENTATION"
-    } else if solids == 0 {
-        "MANIFOLD_SURFACE_SHAPE_REPRESENTATION"
+    let single = [Product {
+        name: model.name.clone(),
+        bodies: (0..model.bodies.len()).collect(),
+        uses: Vec::new(),
+    }];
+    let products = if model.products.is_empty() {
+        &single[..]
     } else {
-        "SHAPE_REPRESENTATION"
+        &model.products
     };
-    let whole = export.add(&format!("{kind}('',{},#{context})", links(&bodies)));
-    export.add(&format!(
-        "SHAPE_DEFINITION_REPRESENTATION(#{shape},#{whole})"
-    ));
+    let definitions: Vec<u64> = products
+        .iter()
+        .map(|product| export.definition(&product.name, use_in))
+        .collect();
+    let context = export.context();
+    let bodies: Vec<u64> = model.bodies.iter().map(|body| export.body(body)).collect();
+    let places: Vec<Vec<[u64; 2]>> = products
+        .iter()
+        .map(|product| {
+            let own = product.uses.iter();
+            own.map(|own| [export.frame(&own.inside), export.frame(&own.outside)])
+                .collect()
+        })
+        .collect();
+    let mut frames = vec![Vec::new(); products.len()];
+    for (index, product) in products.iter().enumerate() {
+        for (own, [inside, outside]) in product.uses.iter().zip(&places[index]) {
+            frames[own.product].push(*inside);
+            frames[index].push(*outside);
+        }
+    }
+    let mut shapes = Vec::new();
+    for (index, product) in products.iter().enumerate() {
+        let solids = product
+            .bodies
+            .iter()
+            .filter(|own| model.bodies[**own].solid);
+        let kind = match (solids.count(), product.bodies.len()) {
+            (_, 0) => "SHAPE_REPRESENTATION",
+            (solids, all) if solids == all => "ADVANCED_BREP_SHAPE_REPRESENTATION",
+            (0, _) => "MANIFOLD_SURFACE_SHAPE_REPRESENTATION",
+            _ => "SHAPE_REPRESENTATION",
+        };
+        let own = product.bodies.iter().map(|body| bodies[*body]);
+        let items: Vec<u64> = own.chain(frames[index].iter().copied()).collect();
+        let whole = export.add(&format!("{kind}('',{},#{context})", links(&items)));
+        let definition = definitions[index];
+        let shape = export.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{definition})"));
+        export.add(&format!(
+            "SHAPE_DEFINITION_REPRESENTATION(#{shape},#{whole})"
+        ));
+        shapes.push(whole);
+    }
+    let mut count = 0;
+    for (index, product) in products.iter().enumerate() {
+        for (own, [inside, outside]) in product.uses.iter().zip(&places[index]) {
+            count += 1;
+            let turn = export.add(&format!(
+                "ITEM_DEFINED_TRANSFORMATION('','',#{inside},#{outside})"
+            ));
+            let (part, whole) = (shapes[own.product], shapes[index]);
+            let relation = export.add(&format!(
+                "(REPRESENTATION_RELATIONSHIP('','',#{part},#{whole}) \
+                 REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{turn}) \
+                 SHAPE_REPRESENTATION_RELATIONSHIP())"
+            ));
+            let (part, whole) = (definitions[own.product], definitions[index]);
+            let usage = export.add(&format!(
+                "NEXT_ASSEMBLY_USAGE_OCCURRENCE('{count}',{},'',#{whole},#{part},$)",
+                text(&own.name)
+            ));
+            let shape = export.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{usage})"));
+            export.add(&format!(
+                "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{relation},#{shape})"
+            ));
+        }
+    }
     export.out.push_str("ENDSEC;\nEND-ISO-10303-21;\n");
     export.out
 }

@@ -818,6 +818,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cad-kernel"
+version = "1.0.0"
+dependencies = [
+ "cad-step",
+ "cc",
+ "occt-sys",
+ "serde_json",
+]
+
+[[package]]
 name = "cad-step"
 version = "1.0.0"
 dependencies = [
@@ -829,6 +839,7 @@ dependencies = [
 name = "cad-step-pack"
 version = "1.0.0"
 dependencies = [
+ "cad-kernel",
  "cad-step",
  "lattice-pack-sdk",
  "serde",
@@ -4006,6 +4017,15 @@ dependencies = [
  "indexmap",
  "memchr",
  "ruzstd",
+]
+
+[[package]]
+name = "occt-sys"
+version = "7.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3d2199ccf5331d261cf293abbc6b6b6ca1eb7187ef2113c181c49f9365cd9ae"
+dependencies = [
+ "cmake",
 ]
 
 [[package]]
