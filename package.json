@@ -165,6 +165,7 @@
     "test:integration": "node scripts/run_integration_tests.mjs",
     "test:unit": "node scripts/run_python.mjs -m pytest tests/unit/ -v",
     "smoke:browser-extension": "node scripts/smoke_browser_extension.mjs",
+    "smoke:vscode-extension": "npm --prefix vscode-extension run build && node scripts/smoke_vscode_extension.mjs",
     "test:visual": "playwright test",
     "test:vscode-extension": "cd vscode-extension && npm run build && cd .. && node --test tests/vscode-extension.test.cjs",
     "typecheck": "npm run typecheck:frontend",

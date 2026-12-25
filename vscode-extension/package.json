@@ -38,6 +38,7 @@
     "graph-rag"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onCommand:ltcai.chat",
     "onCommand:ltcai.loadModel",
     "onCommand:ltcai.editSelection",
@@ -224,14 +225,14 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "ltcai.studio",
+          "id": "ltcai-studio",
           "title": "Lattice AI",
           "icon": "media/studio.png"
         }
       ]
     },
     "views": {
-      "ltcai.studio": [
+      "ltcai-studio": [
         {
           "type": "webview",
           "id": "ltcai.brainChat",

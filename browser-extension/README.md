@@ -40,7 +40,7 @@ The Rust workspace contains 39 crates across six enforced layers ([`docs/CRATE_M
 
 In Firefox 128 or later, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `manifest.json`. Firefox warns about the `service_worker` key, which only Chrome and Edge use.
 
-`npm run test:browser-extension` checks the extension without a browser. `npm run smoke:browser-extension` loads it into Playwright's Chromium with a local site and a stand-in for the runtime. `LATTICE_BROWSER` names another Chromium to use.
+`npm run test:browser-extension` checks the extension without a browser. `npm run smoke:browser-extension` loads it into Playwright's Chromium with a local site and a stand-in for the runtime. `LATTICE_BROWSER` names another Chromium to use. With the address of a running app and its `install_token` file as arguments, the reports are checked by that app instead of the stand-in.
 
 The popup aborts a local ingestion request if it has not completed within 30
 seconds, then restores the capture button so the capture can be retried.

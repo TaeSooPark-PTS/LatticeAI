@@ -56,7 +56,7 @@ Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-bro
 
 Firefox 128 이상에서는 `about:debugging#/runtime/this-firefox`를 열고 **임시 부가 기능 로드**에서 `manifest.json`을 선택합니다. Chrome과 Edge만 쓰는 `service_worker` 항목에 대한 경고가 표시될 수 있습니다.
 
-`npm run test:browser-extension`은 브라우저 없이 확장을 검사합니다. `npm run smoke:browser-extension`은 Playwright의 Chromium에 확장을 넣고 로컬 사이트와 런타임 대역으로 시험합니다. 다른 Chromium은 `LATTICE_BROWSER`로 지정합니다.
+`npm run test:browser-extension`은 브라우저 없이 확장을 검사합니다. `npm run smoke:browser-extension`은 Playwright의 Chromium에 확장을 넣고 로컬 사이트와 런타임 대역으로 시험합니다. 다른 Chromium은 `LATTICE_BROWSER`로 지정합니다. 실행 중인 앱의 주소와 그 `install_token` 파일을 인자로 주면 대역 대신 그 앱이 보고를 확인합니다.
 
 로컬 인제스트 요청이 30초 내에 완료되지 않으면 팝업이 요청을 중단하고 Send 버튼을 복구하여 다시 시도할 수 있게 합니다.
 

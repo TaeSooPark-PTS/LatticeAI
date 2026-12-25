@@ -130,4 +130,6 @@ Remote or tunnel server example:
 
 MIT — [TaeSoo Park](https://github.com/TaeSooPark-PTS)
 
+The extension starts with VS Code, so that the check of open files, when it is on, covers the first file too. `npm run smoke:vscode-extension -- <address of a running app> <its install_token file>` runs the extension in the installed VS Code with a profile of its own and lets that app check what it reports. `LATTICE_VSCODE` names another VS Code to use.
+
 Explain Selection sends the filename and selection to the authenticated `/agents/api/code/outline` endpoint. Rust parses the selection with the matching grammar. The chat prompt requests inline citations using those line ranges. Check model-generated line references against the original text.

@@ -9,6 +9,14 @@ const {
   summarizeRun,
 } = require("../vscode-extension/out/surface.js");
 
+test("the extension starts with the editor and has a sidebar of its own", () => {
+  const { activationEvents, contributes } = require("../vscode-extension/package.json");
+  assert.ok(activationEvents.includes("onStartupFinished"), "files are checked before the first command");
+  const [{ id }] = contributes.viewsContainers.activitybar;
+  assert.match(id, /^[\w-]+$/);
+  assert.deepEqual(Object.keys(contributes.views), [id]);
+});
+
 test("supported grounding reads as grounded and names its sources", () => {
   const badge = groundingBadge({
     grounding: {

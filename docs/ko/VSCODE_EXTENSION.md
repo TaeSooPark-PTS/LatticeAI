@@ -119,4 +119,6 @@ Lattice AI는 로컬 및 클라우드 모델을 모두 지원합니다.
 
 MIT — [TaeSoo Park](https://github.com/TaeSooPark-PTS)
 
+확장은 VS Code와 함께 시작하므로, 열린 파일 확인을 켜 두면 처음 여는 파일부터 확인합니다. `npm run smoke:vscode-extension -- <실행 중인 앱 주소> <그 앱의 install_token 파일>`은 설치된 VS Code를 별도 프로필로 열어 확장을 돌리고, 확장이 보낸 내용을 그 앱이 확인하게 합니다. 다른 VS Code는 `LATTICE_VSCODE`로 지정합니다.
+
 선택 영역 설명 명령은 파일 이름과 선택한 코드를 인증된 `/agents/api/code/outline`에 보냅니다. Rust 문법 분석기가 반환한 행 범위에 맞춰 대화 모델에 인라인 인용을 요청합니다. 모델이 제시한 행 번호를 원문과 대조하세요.
