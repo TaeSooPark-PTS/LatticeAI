@@ -9,6 +9,9 @@
 pub const TILE: usize = 32;
 const BLOCK: usize = 8;
 const BUSY_OF_16: u32 = 12;
+/// Frames of this many pixels are compared by several threads.
+const LARGE: usize = 4_000_000;
+const THREADS: usize = 4;
 const COOLDOWN_MS: [u64; 4] = [250, 500, 1_000, 2_000];
 
 /// How often frames are wanted.
@@ -220,6 +223,36 @@ fn band_is_same(reference: &Reference, frame: &Planes<'_>, top: usize, height: u
             .all(|y| reference.chroma[y * chroma_width..][..chroma_width] == *frame.chroma_row(y))
 }
 
+/// For every row of tiles, whether it is inside `within` and byte for byte what was sent last.
+fn same_bands(reference: &Reference, frame: &Planes<'_>, within: &Region) -> Vec<bool> {
+    let mut same = vec![false; frame.height.div_ceil(TILE)];
+    if within.width < frame.width / 2 {
+        return same;
+    }
+    let first = (within.y / TILE).min(same.len());
+    let end = (within.y + within.height).div_ceil(TILE).min(same.len());
+    let look = |first: usize, bands: &mut [bool]| {
+        for (row, same) in bands.iter_mut().enumerate() {
+            let top = (first + row) * TILE;
+            *same = band_is_same(reference, frame, top, TILE.min(frame.height - top));
+        }
+    };
+    let bands = &mut same[first..end.max(first)];
+    if frame.width * bands.len() * TILE < LARGE {
+        look(first, bands);
+        return same;
+    }
+    let share = bands.len().div_ceil(THREADS);
+    let (own, others) = bands.split_at_mut(share);
+    std::thread::scope(|scope| {
+        for (part, bands) in others.chunks_mut(share).enumerate() {
+            scope.spawn(move || look(first + share * (part + 1), bands));
+        }
+        look(first, own);
+    });
+    same
+}
+
 fn edge_shift(before: &[u8], after: &[u8]) -> u32 {
     let gradients = |row: &[u8]| -> [i16; BLOCK - 1] {
         std::array::from_fn(|x| i16::from(row[x + 1]) - i16::from(row[x]))
@@ -332,13 +365,9 @@ impl DeltaGate {
         };
         let within = within.unwrap_or(whole);
         let columns = frame.width.div_ceil(TILE);
+        let same_bands = same_bands(&reference, frame, &within);
         let mut delta = Delta::default();
-        for row in 0..frame.height.div_ceil(TILE) {
-            let top = row * TILE;
-            let in_scope = top < within.y + within.height && within.y < top + TILE;
-            let same = in_scope
-                && within.width >= frame.width / 2
-                && band_is_same(&reference, frame, top, TILE.min(frame.height - top));
+        for (row, same) in same_bands.into_iter().enumerate() {
             for column in 0..columns {
                 let tile = Region {
                     x: column * TILE,

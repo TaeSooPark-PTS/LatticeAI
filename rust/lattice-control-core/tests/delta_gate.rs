@@ -209,3 +209,27 @@ fn pacing_spends_nothing_when_idle_or_ambient_on_battery() {
     let tracked = per_second(f64::from(w * h), 1000.0 / 15.0);
     assert!((full / tracked - 506.25).abs() < 0.01);
 }
+
+#[test]
+fn a_change_anywhere_on_a_large_screen_is_found_in_its_place() {
+    let (width, height) = (3840, 2160);
+    let mut luma = vec![80_u8; width * height];
+    let chroma = vec![128_u8; width * height / 2];
+    let mut gate = DeltaGate::default();
+    let planes = Planes::new((width, height), (&luma, width), (&chroma, width)).unwrap();
+    gate.observe(&planes, None, &[], 0);
+    gate.sent(&planes);
+    let places = [(0, 0), (64, 544), (1920, 1120), (3808, 1696), (320, 2144)];
+    for (x, y) in places {
+        for row in y..y + 16 {
+            luma[row * width + x..][..32].fill(200);
+        }
+    }
+    let planes = Planes::new((width, height), (&luma, width), (&chroma, width)).unwrap();
+    let changed = gate.observe(&planes, None, &[], 16).changed;
+    let expected = places.map(|(x, y)| region(x, y, TILE, TILE.min(height - y)));
+    assert_eq!(changed, expected);
+    let half = region(0, 1088, width, 64);
+    let changed = gate.observe(&planes, Some(half), &[], 32).changed;
+    assert_eq!(changed, [expected[2]]);
+}
