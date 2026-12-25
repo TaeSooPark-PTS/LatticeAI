@@ -76,6 +76,7 @@ fn mounted_routes_match_the_committed_contract() {
         .chain(lattice_retrieval::collections_api::MOUNTED.iter())
         .chain(lattice_retrieval::document_parts_api::MOUNTED.iter())
         .chain(lattice_retrieval::canvas_api::MOUNTED.iter())
+        .chain(lattice_retrieval::references_api::MOUNTED.iter())
         .map(|(m, p)| format!("{m} {}", to_openapi(p)))
         .chain(SIBLING.iter().map(|(m, p)| format!("{m} {p}")))
         .collect();

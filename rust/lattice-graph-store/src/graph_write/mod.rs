@@ -11,6 +11,7 @@ pub mod lifecycle;
 pub mod meetings;
 pub mod outbox;
 pub mod pyaux;
+pub mod references;
 pub mod schema;
 pub mod seal;
 pub mod share_import;
@@ -215,6 +216,7 @@ impl GraphWriter {
         };
         let value = work(&txn)?;
         node_terms::catch_up(&txn, node_terms::PER_COMMIT)?;
+        references::follow(&txn, &self.clock.now_iso())?;
         txn.commit()?;
         if crate::withdrawals::retire_withdrawn(conn).is_err() {
             lattice_base::runtime::epoch::retire_every_workspace();

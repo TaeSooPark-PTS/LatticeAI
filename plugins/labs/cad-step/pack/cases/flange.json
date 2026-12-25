@@ -1,0 +1,149 @@
+{
+  "action": "save",
+  "input": {
+    "design": {
+      "name": "Flange",
+      "unit": "mm",
+      "parameters": [
+        {
+          "name": "outer",
+          "value": 40
+        },
+        {
+          "name": "holes",
+          "value": 6
+        },
+        {
+          "name": "ring",
+          "value": "(outer + 18) / 2"
+        },
+        {
+          "name": "thick",
+          "value": 8
+        }
+      ],
+      "parts": [
+        {
+          "name": "Flange",
+          "kind": "stacked",
+          "features": [
+            {
+              "name": "plate",
+              "shape": {
+                "circle": {
+                  "at": [
+                    0,
+                    0
+                  ],
+                  "radius": "outer"
+                }
+              },
+              "from": 0,
+              "to": "thick"
+            },
+            {
+              "name": "neck",
+              "shape": {
+                "circle": {
+                  "at": [
+                    0,
+                    0
+                  ],
+                  "radius": 18
+                }
+              },
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "bore",
+              "work": "cut",
+              "shape": {
+                "circle": {
+                  "at": [
+                    0,
+                    0
+                  ],
+                  "radius": 10
+                }
+              },
+              "from": 0,
+              "to": 25
+            },
+            {
+              "name": "bolts",
+              "work": "cut",
+              "shape": {
+                "circle": {
+                  "at": [
+                    "ring",
+                    0
+                  ],
+                  "radius": 3
+                }
+              },
+              "from": 0,
+              "to": "thick",
+              "repeat": [
+                {
+                  "ring": {
+                    "count": "holes",
+                    "around": [
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "output": {
+      "editable": true,
+      "facts": {
+        "bodies": [
+          {
+            "corners": 36,
+            "edges": 54,
+            "faces": 21,
+            "filled": true,
+            "hollows": 0,
+            "name": "Flange",
+            "through": 7
+          }
+        ],
+        "checks": {
+          "corners_beside": 0,
+          "farthest": 8.881784197001252e-16,
+          "loose_edges": 0,
+          "open_outlines": 0,
+          "turned_edges": 0
+        },
+        "count": 1,
+        "highest": [
+          40.0,
+          40.0,
+          25.0
+        ],
+        "idle": [],
+        "left_out": {},
+        "lowest": [
+          -40.0,
+          -40.0,
+          0.0
+        ],
+        "sound": true,
+        "unit": "mm",
+        "volumes": [
+          48305.12864159667
+        ]
+      },
+      "id": "design-1",
+      "name": "Flange"
+    }
+  }
+}

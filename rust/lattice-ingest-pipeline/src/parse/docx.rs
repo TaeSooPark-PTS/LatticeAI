@@ -35,7 +35,9 @@ pub(super) fn read(
                     body = true;
                 }
                 "p" if depth == 3 && body => active_paragraph = true,
-                "del" | "ins" if active_paragraph && revision.is_none() => revision = Some(depth),
+                "del" | "moveFrom" if active_paragraph && revision.is_none() => {
+                    revision = Some(depth)
+                }
                 "t" if active_paragraph && revision.is_none() => text_depth = Some(depth),
                 "tab" if active_paragraph && revision.is_none() => paragraph.push("\t"),
                 "br" | "cr" if active_paragraph && revision.is_none() => paragraph.push("\n"),

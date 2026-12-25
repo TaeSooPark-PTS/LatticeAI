@@ -1,0 +1,14 @@
+{
+  "action": "add",
+  "input": {},
+  "files": [
+    {
+      "slot": "cloud",
+      "path": "packed.laz",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

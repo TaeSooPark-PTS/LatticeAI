@@ -7,20 +7,20 @@ use serde_json::Map;
 
 use super::*;
 
-struct Brain {
+pub(crate) struct Brain {
     dir: tempfile::TempDir,
-    writer: GraphWriter,
+    pub(crate) writer: GraphWriter,
 }
 
 impl Brain {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(Store::open(&dir.path().join("knowledge_graph.sqlite")).unwrap());
         let writer = GraphWriter::open(store, dir.path().join("blobs")).unwrap();
         Self { dir, writer }
     }
 
-    fn add(&self, workspace: &str, uri: &str, passages: &[&str]) -> String {
+    pub(crate) fn add(&self, workspace: &str, uri: &str, passages: &[&str]) -> String {
         let chunks = passages
             .iter()
             .map(|text| ChunkPiece {
@@ -73,14 +73,15 @@ impl Brain {
         let store = Arc::clone(self.writer.store());
         let state = RetrievalApiState::new(AuthState::new(config), Some(store), runtime)
             .with_graph(self.writer.clone());
-        let app = router(Arc::new(state));
+        let state = Arc::new(state);
+        let app = router(Arc::clone(&state)).merge(crate::references_api::router(state));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         (origin, server)
     }
 
-    async fn call(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+    pub(crate) async fn call(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
         let (origin, server) = self.serve().await;
         let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let response = reqwest::Client::new()

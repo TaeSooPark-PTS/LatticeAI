@@ -1,0 +1,29 @@
+{
+  "action": "read",
+  "input": {
+    "title": "Minuet"
+  },
+  "files": [
+    {
+      "slot": "page",
+      "path": "minuet-1.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "output": {
+      "bars": 7,
+      "doubts": [],
+      "file": {
+        "empty": [],
+        "last": 1,
+        "pages": 1
+      },
+      "id": "piece-1",
+      "notes": 32,
+      "pages": 1,
+      "staves": 2,
+      "title": "Minuet"
+    }
+  }
+}

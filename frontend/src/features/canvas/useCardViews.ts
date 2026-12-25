@@ -18,8 +18,9 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export function useCardViews(board: Board, revision: number, sources: CanvasSources, changed: (views: CardViews) => void) {
+export function useCardViews(board: Board, revision: number, sources: CanvasSources, changed: (views: CardViews) => void, epoch = 0) {
   const asked = React.useRef(new Set<string>());
+  const seen = React.useRef(epoch);
   const views = React.useRef({
     segments: new Map<string, SegmentView>(),
     media: new Map<string, MediaView & { image: HTMLImageElement | null }>(),
@@ -33,6 +34,8 @@ export function useCardViews(board: Board, revision: number, sources: CanvasSour
   }, []);
 
   React.useEffect(() => {
+    if (seen.current !== epoch) asked.current.clear();
+    seen.current = epoch;
     const fresh = [...board.cards.values()].filter((card) => !asked.current.has(card.id));
     const publish = () => {
       if (alive.current) changed(views.current);
@@ -65,7 +68,7 @@ export function useCardViews(board: Board, revision: number, sources: CanvasSour
         }).catch(refuse);
       }
     }
-  }, [board, revision, sources, changed]);
+  }, [board, revision, sources, changed, epoch]);
 
   return failed;
 }

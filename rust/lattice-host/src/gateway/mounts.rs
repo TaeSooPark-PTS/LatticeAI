@@ -91,6 +91,7 @@ pub fn agent_loop_config(
         external: None,
         pointer: None,
         formats: None,
+        sources: None,
         code: Default::default(),
         completion: None,
         interruptions: Default::default(),

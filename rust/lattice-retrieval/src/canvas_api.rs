@@ -328,7 +328,7 @@ async fn media(
 }
 
 /// The boards of this person in this workspace.
-fn partition(
+pub(crate) fn partition(
     state: &RetrievalApiState,
     headers: &HeaderMap,
     raw: Option<&str>,
@@ -350,12 +350,12 @@ fn partition(
     ))
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
 ) -> Result<T, Response> {
     tokio::task::spawn_blocking(work)
         .await
-        .map_err(|_| detail(500, "canvas storage failed"))?
+        .map_err(|_| detail(500, "storage failed"))?
         .map_err(|error| match error {
             CoreError::InvalidRequest(message) => detail(400, &message),
             other => engine_error(other),
@@ -437,4 +437,4 @@ async fn delete_board(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

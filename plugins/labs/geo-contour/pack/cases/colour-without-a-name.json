@@ -1,0 +1,17 @@
+{
+  "action": "trace",
+  "input": {
+    "interval": 10,
+    "ink": "colour"
+  },
+  "files": [
+    {
+      "slot": "map",
+      "path": "hill.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

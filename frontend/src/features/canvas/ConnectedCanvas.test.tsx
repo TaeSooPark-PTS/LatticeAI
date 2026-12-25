@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { canvasBoards, canvasSources, type CanvasBoardRecord, type CanvasBoards, type SegmentView } from "@/api/canvas";
 import * as base from "@/api/base";
+import { referencesApi, type StaleCopy } from "@/api/references";
 import { useAppStore } from "@/store/appStore";
 import { ok } from "@/test/renderPage";
 import ConnectedCanvas from "./ConnectedCanvas";
@@ -289,4 +290,40 @@ it("speaks to the app's canvas routes", async () => {
   render(<ConnectedCanvas graph={graph} language="en" />);
   await settle();
   expect(state()).toBe("failed");
+});
+
+it("points out cards whose sources changed, and takes over the new text only when asked", async () => {
+  localStorage.setItem(key, boardOf("a", "b"));
+  const copyOf = (extra: Partial<StaleCopy>): StaleCopy => ({
+    workspace: "all:1", derived_kind: "canvas", derived_id: "main", derived_title: "", place: "node:a",
+    source_id: "a", source_title: "Alpha", state: "changed", ...extra,
+  });
+  const references = [
+    copyOf({}), copyOf({ place: "node:b", source_id: "b" }), copyOf({ derived_kind: "file" }),
+    copyOf({ workspace: "elsewhere" }), copyOf({ place: "node:gone" }),
+  ];
+  vi.spyOn(referencesApi, "stale")
+    .mockResolvedValueOnce(ok({ references, total: references.length, version: 7 }) as never)
+    .mockImplementationOnce(() => new Promise(() => undefined))
+    .mockResolvedValueOnce(ok({ references: [references[1]!], total: 1, version: 8 }) as never)
+    .mockImplementation(() => new Promise(() => undefined));
+  const keep = vi.spyOn(referencesApi, "keep").mockResolvedValue(ok({ kept: 1 }) as never);
+  const refresh = vi.fn();
+  const now = { nodes: [{ id: "a", title: "Alpha", type: "concept", summary: "new" }, { id: "b", title: "b", type: "concept" }], edges: [] };
+  render(<KnowledgeCanvas graph={now} language="en" refresh={refresh} />);
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId("canvas-stale").textContent).toContain("The sources of 2 cards changed.");
+  expect(screen.queryByRole("button", { name: "Use the new text on the card “b”" })).toBeNull();
+  click("Use the new text on the card “a”");
+  await settle();
+  await wait();
+  expect(keep).toHaveBeenCalledWith(references[0], 7);
+  const saved = JSON.parse(localStorage.getItem(key)!).cards as Record<string, unknown>[];
+  expect(saved.find((card) => card.nodeId === "a")).toMatchObject({ x: 0, title: "Alpha", detail: "new" });
+  expect(screen.getByTestId("canvas-stale").textContent).toContain("The sources of 1 cards changed.");
+  expect(refresh).toHaveBeenCalledTimes(2);
+  click("Undo");
+  await wait();
+  expect(localStorage.getItem(key)).not.toContain("new");
 });

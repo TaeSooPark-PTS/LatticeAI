@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { StaleCopies } from "@/features/references/StaleCopies";
 import { MemoryReviews } from "@/features/review/MemoryReviews";
 import { ReviewInbox } from "@/features/review/ReviewInbox";
 import { useAppStore } from "@/store/appStore";
@@ -235,7 +236,7 @@ function RunsPanel({ subTab, onSubTabChange }: { subTab: RunsSubTab; onSubTabCha
         <LazyPanel language={language} resetKey="act-runs">
           <RunsListPanel />
         </LazyPanel>
-      ) : <><ReviewInbox /><MemoryReviews /></>}
+      ) : <><ReviewInbox /><StaleCopies /><MemoryReviews /></>}
     </div>
   );
 }

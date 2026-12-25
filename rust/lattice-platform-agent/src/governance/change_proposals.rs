@@ -8,7 +8,7 @@ use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use super::document_edits::{self, NotApplied, HWPX_KIND};
+use super::document_edits::{self, is_document_kind, NotApplied};
 use lattice_auth::audit as admin;
 use lattice_base::runtime::sha256_text;
 use lattice_platform::review_queue;
@@ -255,7 +255,8 @@ pub async fn apply_proposal(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    if !["file_update", "file_delete", REORG_KIND, HWPX_KIND].contains(&kind.as_str()) {
+    let known = ["file_update", "file_delete", REORG_KIND].contains(&kind.as_str());
+    if !known && !is_document_kind(&kind) {
         return Err(ProposalConflict::BadRequest(format!(
             "unknown change proposal kind: {kind}"
         )));
@@ -449,10 +450,10 @@ pub fn apply_staged_change(
     if kind == REORG_KIND {
         return apply_reorganization(workspace, payload).map(Some);
     }
-    if kind == HWPX_KIND {
-        return document_edits::apply(workspace, path, payload)
+    if is_document_kind(kind) {
+        return document_edits::apply(workspace, path, kind, payload)
             .map(|()| None)
-            .map_err(|refused| document_conflict(refused, payload, path));
+            .map_err(|refused| document_conflict(refused, payload, path, kind));
     }
     check_base_unchanged(workspace, payload, path, kind)?;
     let target = resolve(workspace, path)?;
@@ -470,7 +471,12 @@ pub fn apply_staged_change(
     Ok(None)
 }
 
-fn document_conflict(refused: NotApplied, payload: &Value, path: &str) -> ProposalConflict {
+fn document_conflict(
+    refused: NotApplied,
+    payload: &Value,
+    path: &str,
+    kind: &str,
+) -> ProposalConflict {
     let base = payload
         .get("base_sha256")
         .and_then(Value::as_str)
@@ -483,7 +489,7 @@ fn document_conflict(refused: NotApplied, payload: &Value, path: &str) -> Propos
     ProposalConflict::Conflict(conflict_body(
         reason,
         path,
-        HWPX_KIND,
+        kind,
         base,
         &current,
         REBASE_HINT,

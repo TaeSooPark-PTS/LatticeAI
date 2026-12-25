@@ -52,7 +52,7 @@ pub enum EvidenceState {
     Missing,
 }
 
-struct Content {
+pub(crate) struct Content {
     node_type: String,
     title: String,
     text: String,
@@ -61,7 +61,8 @@ struct Content {
     superseded_by: Option<String>,
 }
 
-fn content_of(conn: &Connection, node_id: &str) -> Result<Option<Content>, CoreError> {
+/// What a node says now: its passages, or its summary when it has none.
+pub(crate) fn content_of(conn: &Connection, node_id: &str) -> Result<Option<Content>, CoreError> {
     let node = conn
         .query_row(
             "SELECT n.type, n.title, COALESCE(n.summary, ''), n.metadata_json, n.created_at,
@@ -95,7 +96,11 @@ fn content_of(conn: &Connection, node_id: &str) -> Result<Option<Content>, CoreE
 }
 
 impl Content {
-    fn hash(&self) -> Result<String, CoreError> {
+    pub(crate) fn into_words(self) -> (String, String) {
+        (self.title, self.text)
+    }
+
+    pub(crate) fn hash(&self) -> Result<String, CoreError> {
         hash_of(&[&self.title, &self.text])
     }
 }

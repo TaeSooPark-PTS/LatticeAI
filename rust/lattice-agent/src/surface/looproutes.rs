@@ -40,6 +40,7 @@ pub struct LoopConfig {
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
     pub formats: Option<Arc<dyn crate::tools::formats::DocumentFormats>>,
+    pub sources: Option<Arc<dyn crate::tools::sources::SourceBook>>,
     pub code: Arc<crate::tools::code_index::CodeIndex>,
     pub completion: Option<Arc<dyn CompletionTransport>>,
     /// Stops the runs of a person who interrupts them.
@@ -63,6 +64,7 @@ impl LoopConfig {
             external: None,
             pointer: None,
             formats: None,
+            sources: None,
             code: Arc::default(),
             completion: None,
             interruptions: Interruptions::default(),
@@ -105,6 +107,11 @@ impl LoopConfig {
         formats: Arc<dyn crate::tools::formats::DocumentFormats>,
     ) -> Self {
         self.formats = Some(formats);
+        self
+    }
+
+    pub fn with_sources(mut self, sources: Arc<dyn crate::tools::sources::SourceBook>) -> Self {
+        self.sources = Some(sources);
         self
     }
 
@@ -318,6 +325,7 @@ impl LoopState {
                 external: self.config.external.clone(),
                 pointer: self.config.pointer.clone(),
                 formats: self.config.formats.clone(),
+                sources: self.config.sources.clone(),
                 code: Arc::clone(&self.config.code),
                 procedures: self.config.procedures.clone(),
                 bench: self.config.bench.clone(),

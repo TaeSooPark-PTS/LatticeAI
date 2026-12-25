@@ -11,6 +11,7 @@ pub mod evidence_api;
 pub mod garden_api;
 pub mod knowledge_graph_api;
 pub mod memory_api;
+pub mod references_api;
 pub mod routes;
 pub mod search_api;
 

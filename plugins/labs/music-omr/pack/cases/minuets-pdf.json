@@ -1,0 +1,43 @@
+{
+  "action": "read",
+  "input": {
+    "first": 1,
+    "count": 3
+  },
+  "files": [
+    {
+      "slot": "page",
+      "path": "minuets.pdf",
+      "media_type": "application/pdf"
+    }
+  ],
+  "expect": {
+    "output": {
+      "bars": 11,
+      "doubts": [
+        {
+          "bar": 8,
+          "beats": 2.0,
+          "expected": 3.0,
+          "number": 8,
+          "page": 1,
+          "reasons": [
+            "short"
+          ]
+        }
+      ],
+      "file": {
+        "empty": [
+          1
+        ],
+        "last": 3,
+        "pages": 3
+      },
+      "id": "piece-1",
+      "notes": 46,
+      "pages": 2,
+      "staves": 2,
+      "title": "minuets"
+    }
+  }
+}

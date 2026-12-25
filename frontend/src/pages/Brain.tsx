@@ -116,7 +116,7 @@ export function BrainPage({ initialTab, collectionId }: { initialTab?: string; c
           <OperationResult result={graph.data} />
         ) : isCanvas ? (
           <LazyPanel language={language} resetKey="knowledge-canvas">
-            <ConnectedCanvas key={workspace} graph={graph.data} language={language} />
+            <ConnectedCanvas key={workspace} graph={graph.data} language={language} refresh={graph.refetch} />
           </LazyPanel>
         ) : (
           <LazyPanel language={language} resetKey="brain-graph">

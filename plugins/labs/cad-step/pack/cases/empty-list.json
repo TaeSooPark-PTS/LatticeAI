@@ -1,0 +1,9 @@
+{
+  "action": "list",
+  "input": {},
+  "expect": {
+    "output": {
+      "models": []
+    }
+  }
+}

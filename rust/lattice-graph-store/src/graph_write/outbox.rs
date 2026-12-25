@@ -193,7 +193,14 @@ pub fn migrate_ladder(conn: &Connection, from: i64) -> Result<MigrationReport, C
 /// Adds `graph_outbox`, the lineage and the `lattice_touch` triggers. Safe to repeat.
 pub fn migrate_v4_to_v5(conn: &Connection) -> Result<(), CoreError> {
     conn.execute_batch(OUTBOX_SQL)?;
-    let unguarded = !super::seal::install_touch_triggers(conn)?.is_empty();
+    let written = super::seal::install_touch_triggers(conn)?;
+    let (following, tracking): (Vec<String>, Vec<String>) = written
+        .into_iter()
+        .partition(|name| super::seal::is_reference_trigger_name(name));
+    if !following.is_empty() {
+        super::references::look_at_all_again(conn)?;
+    }
+    let unguarded = !tracking.is_empty();
     if unguarded || read_lineage(conn)?.is_none() {
         regenerate_lineage(conn)?;
     }

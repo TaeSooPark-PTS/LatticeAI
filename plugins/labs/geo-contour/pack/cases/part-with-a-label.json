@@ -1,0 +1,65 @@
+{
+  "action": "trace",
+  "input": {
+    "interval": 10,
+    "ink": "colour",
+    "colour": [
+      140,
+      85,
+      40
+    ],
+    "area": {
+      "left": 230,
+      "top": 210,
+      "width": 80,
+      "height": 70
+    },
+    "labels": [
+      {
+        "x": 35,
+        "y": 22,
+        "height": 130
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "map",
+      "path": "hill.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "output": {
+      "closed_lines": 1,
+      "crossings_found": 0,
+      "crossings_left": 0,
+      "grid": {
+        "columns": 80,
+        "rows": 70
+      },
+      "height": 70,
+      "heights": {
+        "assumed": 0,
+        "certain": 0,
+        "label": 1,
+        "undecided": 0
+      },
+      "highest": 130.0,
+      "labels": [
+        {
+          "height": 130.0,
+          "source": "given",
+          "state": "used",
+          "x": 35.0,
+          "y": 22.0
+        }
+      ],
+      "lines": 1,
+      "lines_dropped": 0,
+      "lowest": 130.0,
+      "unfinished_lines": 0,
+      "width": 80
+    }
+  }
+}

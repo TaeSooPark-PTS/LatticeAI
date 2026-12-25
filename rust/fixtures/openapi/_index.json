@@ -48,10 +48,10 @@
     {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
-      "operations": 78,
-      "paths": 64,
-      "schemas": 42,
-      "sha256": "8ece21554855cfb4064765f323566fe67fec8c8c718fef6b362e1cb6bfc92bd6"
+      "operations": 82,
+      "paths": 68,
+      "schemas": 44,
+      "sha256": "e3668793a4d4c97df79229940c80c198bacc45de959df59904ac87c0b6b5f671"
     },
     {
       "family": "mcp_market",
@@ -209,8 +209,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 23,
-    "operations": 696,
-    "paths": 620,
-    "schemas": 450
+    "operations": 700,
+    "paths": 624,
+    "schemas": 452
   }
 }

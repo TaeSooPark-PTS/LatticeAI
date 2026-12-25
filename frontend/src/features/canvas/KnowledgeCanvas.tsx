@@ -4,9 +4,10 @@ import "./canvas.css";
 import type { CanvasBoards, CanvasSources, SegmentRef } from "@/api/canvas";
 import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
-import { Board, isSegmentRef, linkId, makeCard, MAX_CARDS, parseBoard } from "./board";
+import { Board, isSegmentRef, linkId, makeCard, MAX_CARDS, parseBoard, type Card } from "./board";
 import { contentOf, gridCards, linksBetween, readSourceGraph } from "./boardSources";
 import { CanvasController } from "./CanvasController";
+import { StaleCards } from "./StaleCards";
 import { BoardSyncNotice } from "./BoardSyncNotice";
 import { PassagePicker } from "./PassagePicker";
 import { describeCard, type CanvasCopy, type CardViews } from "./drawBoard";
@@ -39,11 +40,12 @@ function copyFor(language: Language): CanvasCopy {
   return Object.fromEntries(keys.map((key) => [key, t(language, `canvas.card.${key}`)])) as CanvasCopy;
 }
 
-export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES, boards }: {
+export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES, boards, refresh }: {
   graph: unknown;
   language: Language;
   sources?: CanvasSources;
   boards?: CanvasBoards;
+  refresh?: () => void;
 }) {
   const workspace = useAppStore((state) => state.workspaceId);
   const theme = useAppStore((state) => state.theme);
@@ -94,7 +96,14 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES,
     setViews({ ...next });
     controller.current?.show(next);
   }, []);
-  const sourceFailed = useCardViews(board, revision, sources, showViews);
+  const [epoch, setEpoch] = React.useState(0);
+  const sourceFailed = useCardViews(board, revision, sources, showViews, epoch);
+  const reread = React.useRef(refresh);
+  reread.current = refresh;
+  const sourcesChanged = React.useCallback((version: number) => {
+    setEpoch(version);
+    reread.current?.();
+  }, []);
 
   React.useEffect(() => {
     const edited = () => {
@@ -170,6 +179,18 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES,
     placePassage(ref);
     setReference(EMPTY_REF);
   };
+  const current = (card: Card) => {
+    const { content } = card;
+    const node = content.kind === "node" ? source.nodes.find((one) => one.id === content.nodeId) : undefined;
+    const now = node && contentOf(node);
+    return now && JSON.stringify(now) !== JSON.stringify(content) ? now : null;
+  };
+  const rewrite = (id: string) => {
+    const now = current(board.cards.get(id)!);
+    if (!now) return;
+    board.rewrite(id, now);
+    controller.current!.edited();
+  };
   const history = (step: "undo" | "redo") => {
     board[step]();
     controller.current!.edited();
@@ -211,6 +232,18 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES,
         {sourceFailed ? ` ${t(language, "canvas.notice.sources")}` : ""}
       </p>
       <BoardSyncNotice state={syncState} language={language} resolve={resolve} />
+      {refresh ? (
+        <StaleCards
+          language={language}
+          cards={board.cards}
+          workspace={workspace}
+          nameOf={(card) => describeCard(card, views, copy).title}
+          fresh={(card) => current(card) !== null}
+          show={(id) => controller.current!.focus(id)}
+          rewrite={rewrite}
+          changed={sourcesChanged}
+        />
+      ) : null}
       {documentId && sources.passages ? (
         <PassagePicker key={documentId} documentId={documentId} language={language} load={sources.passages} place={placePassage} />
       ) : null}

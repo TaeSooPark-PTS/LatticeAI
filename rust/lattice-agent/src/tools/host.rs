@@ -14,6 +14,7 @@ use super::formats::DocumentFormats;
 use super::journal::{ActionNote, RunJournal};
 use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::pointer::{self, PointerActuator};
+use super::sources::{Lender, SourceBook};
 use super::{
     authorize, capability, desktop, files, local, proof, render, scaffold, shell, vault, web,
 };
@@ -185,6 +186,7 @@ pub struct NativeTools {
     hooks: Option<Arc<dyn HookSink>>,
     pointer: Option<Arc<dyn PointerActuator>>,
     formats: Option<Arc<dyn DocumentFormats>>,
+    sources: Option<Arc<dyn SourceBook>>,
     code: Arc<CodeIndex>,
     bench: Option<Arc<CodeBench>>,
 }
@@ -198,6 +200,7 @@ impl NativeTools {
             hooks: None,
             pointer: None,
             formats: None,
+            sources: None,
             code: Arc::default(),
             bench: None,
         }
@@ -205,6 +208,12 @@ impl NativeTools {
 
     pub fn with_formats(mut self, formats: Arc<dyn DocumentFormats>) -> Self {
         self.formats = Some(formats);
+        self
+    }
+
+    /// Lends the knowledge that documents rest on.
+    pub fn with_sources(mut self, sources: Arc<dyn SourceBook>) -> Self {
+        self.sources = Some(sources);
         self
     }
 
@@ -401,7 +410,18 @@ impl NativeTools {
             }
             reader if native_readonly::is_readonly(reader) => self.read_only(call).await,
             creator if render::is_creator(creator) => {
-                render::create_document(&self.workspace, creator, call.args)
+                let (creator, scope) = (creator.to_string(), call.scope.clone());
+                let (formats, sources) = (self.formats.clone(), self.sources.clone());
+                self.blocking(call.args, move |workspace, args| {
+                    let lender = Lender {
+                        workspace,
+                        formats: formats.as_deref(),
+                        book: sources.as_deref(),
+                        scope: &scope,
+                    };
+                    render::create_document(lender, &creator, args)
+                })
+                .await
             }
             other => Err(ToolError::tool(format!("Unknown tool: {other}"))),
         }
@@ -431,6 +451,7 @@ impl NativeTools {
             user_email: call.scope.user_email.clone(),
             workspace_id: call.scope.workspace_id.clone(),
             formats: self.formats.clone(),
+            sources: self.sources.clone(),
             code: Arc::clone(&self.code),
         };
         match native_readonly::dispatch(&ctx, call.tool, call.args).await? {

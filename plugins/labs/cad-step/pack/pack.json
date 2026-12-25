@@ -1,0 +1,2184 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "cad-step",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "CAD parts and STEP",
+    "ko": "CAD 부품과 STEP"
+  },
+  "description": {
+    "en": "Builds solid parts from named sizes and features, reads STEP files, checks that their bodies close, and writes STEP files whose shape is exactly the same.",
+    "ko": "이름 붙은 치수와 피처로 입체 부품을 만들고, STEP 파일을 읽어 몸체가 닫혔는지 확인하며, 형상이 그대로인 STEP 파일을 내보냅니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 256,
+    "timeout_ms": 60000,
+    "output_mib": 64
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 1024,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "save",
+      "title": {
+        "en": "Save a design",
+        "ko": "설계 저장"
+      },
+      "description": {
+        "en": "Builds a design from its features and keeps it. With an id it replaces that design.",
+        "ko": "피처로 설계를 만들어 보관합니다. id를 주면 그 설계를 바꿉니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "design": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "mm",
+                  "cm",
+                  "m",
+                  "inch"
+                ]
+              },
+              "parameters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 500
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "stacked",
+                        "turned"
+                      ],
+                      "description": "stacked: outlines rise between two heights. turned: outlines turn around the axis, drawn as distance from it and height."
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        ]
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "facing": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "front",
+                        "right"
+                      ],
+                      "description": "Where the drawing of the part looks."
+                    },
+                    "features": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "work": {
+                            "type": "string",
+                            "enum": [
+                              "add",
+                              "cut"
+                            ]
+                          },
+                          "shape": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "rectangle": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "size": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "round": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 1000
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "size"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "rectangle"
+                                ],
+                                "additionalProperties": false,
+                                "description": "at is the lower left corner."
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "circle": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "radius": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 1000
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "radius"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "circle"
+                                ],
+                                "additionalProperties": false,
+                                "description": "at is the centre."
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "polygon": {
+                                    "type": "object",
+                                    "properties": {
+                                      "at": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "radius": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 1000
+                                          }
+                                        ]
+                                      },
+                                      "sides": {
+                                        "type": "integer",
+                                        "minimum": 3,
+                                        "maximum": 1000
+                                      },
+                                      "angle": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 1000
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "at",
+                                      "radius",
+                                      "sides"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "polygon"
+                                ],
+                                "additionalProperties": false,
+                                "description": "All sides are equally long. The radius reaches the corners."
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "slot": {
+                                    "type": "object",
+                                    "properties": {
+                                      "from": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "to": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "radius": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 1000
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "to",
+                                      "radius"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "slot"
+                                ],
+                                "additionalProperties": false,
+                                "description": "A track around the line between two places."
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "object",
+                                    "properties": {
+                                      "start": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "steps": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "line": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "to": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "number"
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "maxLength": 1000
+                                                          }
+                                                        ]
+                                                      },
+                                                      "minItems": 2,
+                                                      "maxItems": 2
+                                                    },
+                                                    "round": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "number"
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "minLength": 1,
+                                                          "maxLength": 1000
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "to"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "line"
+                                              ],
+                                              "additionalProperties": false,
+                                              "description": "A straight line. round rounds the corner at its end."
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "arc": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "to": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "number"
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "maxLength": 1000
+                                                          }
+                                                        ]
+                                                      },
+                                                      "minItems": 2,
+                                                      "maxItems": 2
+                                                    },
+                                                    "through": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "number"
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "maxLength": 1000
+                                                          }
+                                                        ]
+                                                      },
+                                                      "minItems": 2,
+                                                      "maxItems": 2
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "to",
+                                                    "through"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "arc"
+                                              ],
+                                              "additionalProperties": false,
+                                              "description": "An arc through a place in between."
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 2000
+                                      }
+                                    },
+                                    "required": [
+                                      "start",
+                                      "steps"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "path"
+                                ],
+                                "additionalProperties": false,
+                                "description": "Any outline of lines and arcs. It closes by itself."
+                              }
+                            ]
+                          },
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1000
+                              }
+                            ]
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1000
+                              }
+                            ]
+                          },
+                          "repeat": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "row": {
+                                      "type": "object",
+                                      "properties": {
+                                        "count": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "step": {
+                                          "type": "array",
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 1000
+                                              }
+                                            ]
+                                          },
+                                          "minItems": 2,
+                                          "maxItems": 2
+                                        }
+                                      },
+                                      "required": [
+                                        "count",
+                                        "step"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "row"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Copies side by side."
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "ring": {
+                                      "type": "object",
+                                      "properties": {
+                                        "count": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        },
+                                        "around": {
+                                          "type": "array",
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 1000
+                                              }
+                                            ]
+                                          },
+                                          "minItems": 2,
+                                          "maxItems": 2
+                                        },
+                                        "angle": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 1000
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "count",
+                                        "around"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "ring"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Copies around a place, over the whole angle in degrees."
+                                }
+                              ]
+                            },
+                            "maxItems": 4
+                          },
+                          "off": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "shape"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Later features change what the earlier ones left. A stacked part needs the heights from and to."
+                      },
+                      "minItems": 1,
+                      "maxItems": 500
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "features"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 200
+              }
+            },
+            "required": [
+              "name",
+              "parts"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "design"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string"
+              },
+              "bodies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "filled": {
+                      "type": "boolean"
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edges": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hollows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "through": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "filled",
+                    "faces",
+                    "edges",
+                    "corners",
+                    "hollows",
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volumes": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "loose_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "turned_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open_outlines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "corners_beside": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "farthest": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loose_edges",
+                  "turned_edges",
+                  "open_outlines",
+                  "corners_beside",
+                  "farthest"
+                ],
+                "additionalProperties": false
+              },
+              "idle": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "feature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "part",
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "bodies",
+              "count",
+              "volumes",
+              "lowest",
+              "highest",
+              "sound",
+              "checks",
+              "idle",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "editable",
+          "facts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add",
+      "title": {
+        "en": "Add a STEP file",
+        "ko": "STEP 파일 추가"
+      },
+      "description": {
+        "en": "Reads the bodies of a STEP file and keeps them. It says how many colours, placements, measures, meshes and wires it left out.",
+        "ko": "STEP 파일의 몸체를 읽어 보관합니다. 색, 배치, 치수, 메시, 와이어는 몇 개를 제외했는지 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "step",
+          "media_types": [
+            "model/step",
+            "application/step",
+            "application/octet-stream",
+            "text/plain"
+          ],
+          "required": true
+        }
+      ],
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string"
+              },
+              "bodies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "filled": {
+                      "type": "boolean"
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edges": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hollows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "through": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "filled",
+                    "faces",
+                    "edges",
+                    "corners",
+                    "hollows",
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volumes": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "loose_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "turned_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open_outlines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "corners_beside": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "farthest": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loose_edges",
+                  "turned_edges",
+                  "open_outlines",
+                  "corners_beside",
+                  "farthest"
+                ],
+                "additionalProperties": false
+              },
+              "idle": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "feature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "part",
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "bodies",
+              "count",
+              "volumes",
+              "lowest",
+              "highest",
+              "sound",
+              "checks",
+              "idle",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "editable",
+          "facts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list",
+      "title": {
+        "en": "List the models",
+        "ko": "모델 목록"
+      },
+      "description": {
+        "en": "Lists the models of this workspace.",
+        "ko": "이 작업 공간의 모델을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "editable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "editable"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "open",
+      "title": {
+        "en": "Open a model",
+        "ko": "모델 열기"
+      },
+      "description": {
+        "en": "Shows what a model consists of, and the features of a design.",
+        "ko": "모델의 구성과 설계의 피처를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string"
+              },
+              "bodies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "filled": {
+                      "type": "boolean"
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edges": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hollows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "through": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "filled",
+                    "faces",
+                    "edges",
+                    "corners",
+                    "hollows",
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volumes": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "loose_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "turned_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open_outlines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "corners_beside": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "farthest": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loose_edges",
+                  "turned_edges",
+                  "open_outlines",
+                  "corners_beside",
+                  "farthest"
+                ],
+                "additionalProperties": false
+              },
+              "idle": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "feature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "part",
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "bodies",
+              "count",
+              "volumes",
+              "lowest",
+              "highest",
+              "sound",
+              "checks",
+              "idle",
+              "left_out"
+            ],
+            "additionalProperties": false
+          },
+          "design": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "editable",
+          "facts",
+          "design"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "draw",
+      "title": {
+        "en": "Draw a model",
+        "ko": "모델 그리기"
+      },
+      "description": {
+        "en": "Gives the edges of a model for the screen, with changed sizes if wanted, or says why the changes do not fit. It keeps nothing.",
+        "ko": "화면에 그릴 모서리를 돌려줍니다. 치수를 바꿔 미리 볼 수 있고, 저장하지는 않습니다. 바꾼 치수로 만들 수 없으면 까닭을 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "sizes": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  ]
+                }
+              },
+              "off": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "maxItems": 500
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string"
+              },
+              "bodies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "filled": {
+                      "type": "boolean"
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edges": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hollows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "through": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "filled",
+                    "faces",
+                    "edges",
+                    "corners",
+                    "hollows",
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volumes": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "loose_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "turned_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open_outlines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "corners_beside": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "farthest": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loose_edges",
+                  "turned_edges",
+                  "open_outlines",
+                  "corners_beside",
+                  "farthest"
+                ],
+                "additionalProperties": false
+              },
+              "idle": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "feature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "part",
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "bodies",
+              "count",
+              "volumes",
+              "lowest",
+              "highest",
+              "sound",
+              "checks",
+              "idle",
+              "left_out"
+            ],
+            "additionalProperties": false
+          },
+          "whole": {
+            "type": "boolean"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "places": {
+            "type": "string"
+          },
+          "tree": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "parameters": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "formula": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "formula",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "features": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "work": {
+                                "type": "string"
+                              },
+                              "off": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "work",
+                              "off"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "kind",
+                        "features"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "parameters",
+                  "parts"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "change",
+      "title": {
+        "en": "Change sizes",
+        "ko": "치수 바꾸기"
+      },
+      "description": {
+        "en": "Changes named sizes of a design or turns features off and on, and builds it again.",
+        "ko": "설계의 치수를 바꾸거나 피처를 끄고 켠 뒤 다시 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "sizes": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  ]
+                }
+              },
+              "off": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "maxItems": 500
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string"
+              },
+              "bodies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "filled": {
+                      "type": "boolean"
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edges": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hollows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "through": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "filled",
+                    "faces",
+                    "edges",
+                    "corners",
+                    "hollows",
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volumes": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "loose_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "turned_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open_outlines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "corners_beside": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "farthest": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loose_edges",
+                  "turned_edges",
+                  "open_outlines",
+                  "corners_beside",
+                  "farthest"
+                ],
+                "additionalProperties": false
+              },
+              "idle": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "feature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "part",
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "bodies",
+              "count",
+              "volumes",
+              "lowest",
+              "highest",
+              "sound",
+              "checks",
+              "idle",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "editable",
+          "facts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Write a STEP file",
+        "ko": "STEP 파일 내보내기"
+      },
+      "description": {
+        "en": "Writes the model as a STEP file (AP214), after reading it again and finding the very same shape.",
+        "ko": "모델을 STEP 파일(AP214)로 씁니다. 다시 읽어 형상이 완전히 같을 때만 내보냅니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string"
+              },
+              "bodies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "filled": {
+                      "type": "boolean"
+                    },
+                    "faces": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edges": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "corners": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hollows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "through": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "filled",
+                    "faces",
+                    "edges",
+                    "corners",
+                    "hollows",
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "volumes": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "sound": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "loose_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "turned_edges": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open_outlines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "corners_beside": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "farthest": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "loose_edges",
+                  "turned_edges",
+                  "open_outlines",
+                  "corners_beside",
+                  "farthest"
+                ],
+                "additionalProperties": false
+              },
+              "idle": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "part": {
+                      "type": "string"
+                    },
+                    "feature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "part",
+                    "feature"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "left_out": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "unit",
+              "bodies",
+              "count",
+              "volumes",
+              "lowest",
+              "highest",
+              "sound",
+              "checks",
+              "idle",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "editable",
+          "facts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Remove a model",
+        "ko": "모델 지우기"
+      },
+      "description": {
+        "en": "Removes a model from this workspace.",
+        "ko": "이 작업 공간에서 모델을 지웁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "forgotten": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

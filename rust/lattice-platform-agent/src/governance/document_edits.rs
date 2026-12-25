@@ -1,26 +1,77 @@
-//! Reads office documents for the agent and turns its edits of HWPX files into proposals.
+//! Reads office documents for the agent and turns its edits of HWPX and Word files into proposals.
+
+mod word;
 
 use lattice_agent::tools::formats::{DocumentFormats, StagedEdit, TextEdit};
 use lattice_agent::tools::native_readonly::DOCUMENT_MAX_READ_BYTES;
 use lattice_agent::tools::safe_io::safe_read_bytes;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::governance::proposals::MAX_DIFF_LINES;
+use lattice_base::pytime::{iso_seconds_for, unix_secs_now};
 use lattice_ingest_pipeline::doc_ir::{Cell, DocIR};
-use lattice_ingest_pipeline::parse::{parse_document_bytes, ParsedDocument};
+use lattice_ingest_pipeline::parse::{
+    hwpx_document::EditError, parse_document_bytes, ParseError, ParsedDocument,
+};
 use lattice_ingest_pipeline::parts::audit_summary;
-use lattice_ingest_pipeline::{BlockPatch, HwpxDocument, HwpxProposal};
+use lattice_ingest_pipeline::{BlockPatch, DocxDocument, DocxProposal, HwpxDocument, HwpxProposal};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 /// The kind of a proposal that changes paragraphs of an HWPX file.
 pub const HWPX_KIND: &str = "hwpx_update";
+/// The kind of a proposal that puts tracked changes into a Word document.
+pub const DOCX_KIND: &str = "docx_update";
 
 /// The formats of the ingest pipeline.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PipelineFormats;
 
-fn is_hwpx(name: &str) -> bool {
-    name.trim().to_ascii_lowercase().ends_with(".hwpx")
+fn has_extension(name: &str, extension: &str) -> bool {
+    let name = name.trim().to_ascii_lowercase();
+    name.strip_suffix(extension)
+        .is_some_and(|stem| stem.ends_with('.'))
 }
+
+/// A document format whose changes are reviewed before they are written.
+trait Reviewed: Sized {
+    type Change: Serialize + DeserializeOwned;
+    const EXTENSION: &'static str;
+
+    fn open(bytes: &[u8]) -> Result<Self, ParseError>;
+    fn sha256(&self) -> &str;
+    fn apply(&self, change: &Self::Change) -> Result<Vec<u8>, EditError>;
+    fn base(change: &Self::Change) -> &str;
+    fn digest(change: &Self::Change) -> Result<String, serde_json::Error>;
+}
+
+macro_rules! reviewed {
+    ($document:ty, $change:ty, $extension:literal) => {
+        impl Reviewed for $document {
+            type Change = $change;
+            const EXTENSION: &'static str = $extension;
+
+            fn open(bytes: &[u8]) -> Result<Self, ParseError> {
+                <$document>::open(bytes)
+            }
+            fn sha256(&self) -> &str {
+                <$document>::sha256(self)
+            }
+            fn apply(&self, change: &Self::Change) -> Result<Vec<u8>, EditError> {
+                <$document>::apply(self, change)
+            }
+            fn base(change: &Self::Change) -> &str {
+                &change.base_sha256
+            }
+            fn digest(change: &Self::Change) -> Result<String, serde_json::Error> {
+                change.sha256()
+            }
+        }
+    };
+}
+
+reviewed!(HwpxDocument, HwpxProposal, "hwpx");
+reviewed!(DocxDocument, DocxProposal, "docx");
 
 /// Most rows of merged tables that one answer repeats.
 const MAX_MERGED_ROWS: usize = 60;
@@ -118,33 +169,70 @@ impl DocumentFormats for PipelineFormats {
     }
 
     fn is_staged(&self, name: &str) -> bool {
-        is_hwpx(name)
+        has_extension(name, HwpxDocument::EXTENSION) || has_extension(name, DocxDocument::EXTENSION)
     }
 
     fn stage(&self, bytes: &[u8], edit: TextEdit<'_>) -> Result<StagedEdit, String> {
-        let document = HwpxDocument::open(bytes).map_err(|error| error.to_string())?;
-        let patches = patches(&document, edit)?;
-        let proposal = document
-            .propose(&patches)
-            .map_err(|error| error.to_string())?;
-        if proposal.changes.is_empty() {
-            return Err("the new text is the same as the old one".into());
+        if has_extension(edit.path, DocxDocument::EXTENSION) {
+            stage_word(bytes, edit)
+        } else {
+            stage_hwpx(bytes, edit)
         }
-        let mut payload = Map::new();
-        payload.insert("base_exists".into(), json!(true));
-        payload.insert("base_sha256".into(), json!(proposal.base_sha256));
-        payload.insert(
-            "change_sha256".into(),
-            json!(proposal.sha256().map_err(|error| error.to_string())?),
-        );
-        payload.insert("notes".into(), json!(proposal.notes));
-        payload.insert("change".into(), json!(proposal));
-        Ok(StagedEdit {
-            kind: HWPX_KIND,
-            diff: diff(&proposal, edit.path),
-            payload,
-        })
     }
+}
+
+const NO_CHANGE: &str = "the new text is the same as the old one";
+
+fn staged<D: Reviewed>(
+    kind: &'static str,
+    diff: Vec<String>,
+    change: &D::Change,
+) -> Result<StagedEdit, String> {
+    let digest = D::digest(change).map_err(|error| error.to_string())?;
+    let payload = Map::from_iter([
+        ("base_exists".into(), json!(true)),
+        ("base_sha256".into(), json!(D::base(change))),
+        ("change_sha256".into(), json!(digest)),
+        ("change".into(), json!(change)),
+    ]);
+    Ok(StagedEdit {
+        kind,
+        diff,
+        payload,
+    })
+}
+
+fn stage_hwpx(bytes: &[u8], edit: TextEdit<'_>) -> Result<StagedEdit, String> {
+    let document = HwpxDocument::open(bytes).map_err(|error| error.to_string())?;
+    let proposal = document
+        .propose(&patches(&document, edit)?)
+        .map_err(|error| error.to_string())?;
+    if proposal.changes.is_empty() {
+        return Err(NO_CHANGE.into());
+    }
+    let changes = proposal
+        .changes
+        .iter()
+        .map(|change| (&change.block, &change.before, &change.after));
+    let mut edit = staged::<HwpxDocument>(HWPX_KIND, diff(changes, edit.path), &proposal)?;
+    edit.payload.insert("notes".into(), json!(proposal.notes));
+    Ok(edit)
+}
+
+fn stage_word(bytes: &[u8], edit: TextEdit<'_>) -> Result<StagedEdit, String> {
+    let document = DocxDocument::open(bytes).map_err(|error| error.to_string())?;
+    let at = format!("{}Z", iso_seconds_for(unix_secs_now()));
+    let proposal = document
+        .propose(&word::patches(&document, edit)?, &at)
+        .map_err(|error| error.to_string())?;
+    if proposal.changes.is_empty() {
+        return Err(NO_CHANGE.into());
+    }
+    let changes = proposal
+        .changes
+        .iter()
+        .map(|change| (&change.block, &change.before, &change.after));
+    staged::<DocxDocument>(DOCX_KIND, diff(changes, edit.path), &proposal)
 }
 
 fn patches(document: &HwpxDocument, edit: TextEdit<'_>) -> Result<Vec<BlockPatch>, String> {
@@ -181,11 +269,14 @@ fn patches(document: &HwpxDocument, edit: TextEdit<'_>) -> Result<Vec<BlockPatch
         .collect())
 }
 
-fn diff(proposal: &HwpxProposal, path: &str) -> Vec<String> {
+fn diff<'a>(
+    changes: impl Iterator<Item = (&'a String, &'a Option<String>, &'a Option<String>)>,
+    path: &str,
+) -> Vec<String> {
     let mut lines = vec![format!("--- a/{path}"), format!("+++ b/{path}")];
-    for change in &proposal.changes {
-        lines.push(format!("@@ {} @@", change.block));
-        for (mark, text) in [('-', &change.before), ('+', &change.after)] {
+    for (block, before, after) in changes {
+        lines.push(format!("@@ {block} @@"));
+        for (mark, text) in [('-', before), ('+', after)] {
             let text = text.iter().flat_map(|text| text.split('\n'));
             lines.extend(text.map(|line| format!("{mark}{}", line.replace('\u{FFFC}', "▢"))));
         }
@@ -205,28 +296,50 @@ pub enum NotApplied {
     Invalid(String),
 }
 
+/// Whether a proposal of this kind holds a change of a document.
+pub fn is_document_kind(kind: &str) -> bool {
+    [HWPX_KIND, DOCX_KIND].contains(&kind)
+}
+
 /// Writes exactly the reviewed change into the file.
-pub fn apply(workspace: &Workspace, path: &str, payload: &Value) -> Result<(), NotApplied> {
+pub fn apply(
+    workspace: &Workspace,
+    path: &str,
+    kind: &str,
+    payload: &Value,
+) -> Result<(), NotApplied> {
+    if kind == DOCX_KIND {
+        apply_to::<DocxDocument>(workspace, path, payload)
+    } else {
+        apply_to::<HwpxDocument>(workspace, path, payload)
+    }
+}
+
+fn apply_to<D: Reviewed>(
+    workspace: &Workspace,
+    path: &str,
+    payload: &Value,
+) -> Result<(), NotApplied> {
     let invalid = |error: String| NotApplied::Invalid(error);
-    let change: HwpxProposal = payload
+    let change: D::Change = payload
         .get("change")
         .cloned()
         .and_then(|change| serde_json::from_value(change).ok())
         .ok_or_else(|| invalid("the proposal holds no document change".into()))?;
     let reviewed = payload.get("change_sha256").and_then(Value::as_str);
-    if change.sha256().ok().as_deref() != reviewed {
+    if D::digest(&change).ok().as_deref() != reviewed {
         return Err(invalid("the stored change is not the reviewed one".into()));
     }
     let target = workspace
         .resolve(path)
         .map_err(|error| invalid(error.message))?;
-    if !is_hwpx(path) || !target.is_file() {
+    if !has_extension(path, D::EXTENSION) || !target.is_file() {
         return Err(NotApplied::Missing);
     }
     let bytes = safe_read_bytes(workspace, &target, DOCUMENT_MAX_READ_BYTES)
         .map_err(|error| invalid(error.message))?;
-    let document = HwpxDocument::open(&bytes).map_err(|error| invalid(error.to_string()))?;
-    if document.sha256() != change.base_sha256 {
+    let document = D::open(&bytes).map_err(|error| invalid(error.to_string()))?;
+    if document.sha256() != D::base(&change) {
         return Err(NotApplied::Changed {
             current_sha256: document.sha256().to_owned(),
         });

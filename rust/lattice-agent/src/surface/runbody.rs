@@ -136,6 +136,7 @@ pub struct Ports {
     pub external: Option<std::sync::Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
     pub formats: Option<std::sync::Arc<dyn crate::tools::formats::DocumentFormats>>,
+    pub sources: Option<std::sync::Arc<dyn crate::tools::sources::SourceBook>>,
     pub code: std::sync::Arc<crate::tools::code_index::CodeIndex>,
     pub procedures: Option<std::sync::Arc<dyn crate::kernel::procedure::ProcedureBook>>,
     pub bench: Option<std::sync::Arc<crate::tools::bench::CodeBench>>,
@@ -200,6 +201,7 @@ impl RunBody {
             external,
             pointer,
             formats,
+            sources,
             code,
             procedures,
             bench,
@@ -224,6 +226,9 @@ impl RunBody {
         }
         if let Some(formats) = formats {
             tools = tools.with_formats(formats);
+        }
+        if let Some(sources) = sources {
+            tools = tools.with_sources(sources);
         }
         if let Some(bench) = bench {
             tools = tools.with_bench(bench);
