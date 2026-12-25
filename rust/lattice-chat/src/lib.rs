@@ -10,6 +10,7 @@ pub mod helpers;
 pub mod history;
 pub mod inference;
 pub mod intents;
+pub mod noticed;
 pub mod pipeline;
 pub mod publication;
 pub mod pyvalue;
@@ -23,6 +24,7 @@ pub mod turn;
 pub mod worker;
 
 pub use inference::{ChatCaller, ChatGate, ChatInference, ChatRoute};
+pub use noticed::{NoticedText, NoticedTexts};
 pub use publication::{ContextDeps, PublicationGate, PublicationMode};
 pub use routes::{router, MOUNTED};
 pub use state::{AuditSink, ChatConfig, ChatState};

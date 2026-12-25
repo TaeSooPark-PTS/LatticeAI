@@ -212,6 +212,12 @@
           "type": "string",
           "default": "",
           "description": "Default model id to auto-load."
+        },
+        "ltcai.checkDocuments": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Tell Lattice which file is open, so that it never types where text can run as a command. Needs the editor and browser connector pack in the Lattice Library."
         }
       }
     },

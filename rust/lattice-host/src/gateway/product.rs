@@ -91,6 +91,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("host::offline_bundle", super::offline_bundle::MOUNTED),
         ("host::devices", super::devices::MOUNTED),
         ("host::observation", super::observation::MOUNTED),
+        ("host::documents", super::documents::MOUNTED),
         ("host::screen", super::screen::MOUNTED),
         ("host::vault", super::vault::MOUNTED),
         ("host::speech", super::speech::MOUNTED),
@@ -536,6 +537,11 @@ fn knowledge_router_with_files(
         Some(answers) => chat.with_answers(answers),
         None => chat,
     };
+    let chat = chat.with_noticed(Arc::new(super::observation::chat::ChatEyes {
+        auth: auth(),
+        observation: Arc::clone(&state.observation),
+        models: Arc::clone(&state.native_runtime.models),
+    }));
     let chat = match chat_inference(crate::worker_gateway::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,
@@ -570,6 +576,11 @@ fn knowledge_router_with_files(
                 packs.clone(),
             ),
         ))
+        .merge(super::documents::router(super::documents::DocumentsState {
+            auth: auth(),
+            packs: packs.clone(),
+            documents: Arc::clone(state.pointer.documents()),
+        }))
         .merge(super::packs::router(packs))
         .merge(super::devices::router(super::devices::DevicesState::new(
             auth(),

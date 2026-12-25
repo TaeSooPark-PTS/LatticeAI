@@ -1,4 +1,4 @@
-importScripts("i18n.js", "runtime.js");
+if (typeof importScripts === "function") importScripts("i18n.js", "runtime.js", "pages.js");
 
 const approvalAlarm = "lattice-approvals";
 const feedbackAlarm = "lattice-capture-feedback";
@@ -8,6 +8,7 @@ const menuItems = [
   ["ask-brain", "menu.ask", ["page", "selection"]],
 ];
 let badgeVersion = 0;
+const pages = createPageReporter();
 
 async function refreshBadge() {
   const version = ++badgeVersion;
@@ -94,6 +95,7 @@ function handleCommand(command, tab) {
 }
 
 function handleAlarm({ name }) {
+  if (name === approvalAlarm) void pages.send().catch(() => {});
   if (name === approvalAlarm || name === feedbackAlarm) return refreshBadge();
 }
 
@@ -115,6 +117,38 @@ chrome.storage.onChanged.addListener(background(async (changes, area) => {
   if (changes.latticeLanguage) await initializeMenus();
   if (changes.latticePort || changes.latticeToken) await refreshBadge();
 }));
-chrome.permissions.onRemoved.addListener(background(refreshBadge));
+chrome.tabs.onActivated?.addListener(background(() => pages.send()));
+chrome.tabs.onUpdated?.addListener(background((_id, change, tab) => {
+  if (tab.active && (change.status === "complete" || change.title || change.url)) return pages.send();
+}));
+chrome.windows?.onFocusChanged.addListener(background((window) => {
+  if (window !== chrome.windows.WINDOW_ID_NONE) return pages.send();
+}));
+
+async function answerMessage(message, sender) {
+  if (message?.lattice === "page-changed") {
+    const { check, collect } = await pageSwitches();
+    if (!check && !collect) return { stop: true };
+    if (sender.tab?.active) void pages.send().catch(() => {});
+    return {};
+  }
+  if (sender.url !== chrome.runtime.getURL("popup.html")) return null;
+  if (message?.lattice === "report-page") return pages.send();
+  if (message?.lattice === "stop-checking") return pages.stop();
+  return null;
+}
+
+chrome.runtime.onMessage?.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  answerMessage(message, sender).then((answer) => respond(answer ?? null), (error) => respond({ failed: error.message }));
+  return true;
+});
+chrome.permissions.onRemoved.addListener(background(async () => {
+  await refreshBadge();
+  if (await chrome.permissions.contains(ALL_PAGES)) return;
+  const { latticeCheckPages } = await chrome.storage.local.get(["latticeCheckPages"]);
+  await chrome.storage.local.set({ latticeCheckPages: false, latticeCollectPages: false });
+  if (latticeCheckPages) await pages.stop();
+}));
 chrome.permissions.onAdded?.addListener(background(refreshBadge));
 void ensureApprovalAlarm().catch(() => {});

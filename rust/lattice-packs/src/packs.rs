@@ -37,6 +37,8 @@ use crate::{lock, now_ms};
 pub const BUNDLE_ENDING: &str = "latticepack";
 
 const MOST_RUNS_PER_CALLER: usize = 8;
+/// Whom the runs of the application itself belong to. No person has this name.
+const OWN_USER: &str = "\0application";
 const MOST_HOSTS: usize = 64;
 /// How long a native process waits for the next run.
 const NATIVE_IDLE: Duration = Duration::from_secs(30);
@@ -605,6 +607,21 @@ impl Packs {
             return Err(io(error));
         }
         Ok(run)
+    }
+
+    /// Runs an order of the application itself to its end and keeps nothing of it.
+    ///
+    /// It blocks, and the time limit of the pack ends it.
+    pub fn ask(self: &Arc<Self>, order: &Order) -> PackResult<Value> {
+        let caller = Caller {
+            user: OWN_USER.into(),
+            workspace: String::new(),
+        };
+        let (pack, choice) = self.ready(order)?;
+        let run = self.runs.start(&order.pack, &order.action, &caller)?;
+        let result = self.perform(&run, &pack, &choice, order);
+        self.runs.remove(&run);
+        result.map(|finished| finished.output)
     }
 
     /// What the owner chose for a pack that is on, with exactly the rights they agreed to.

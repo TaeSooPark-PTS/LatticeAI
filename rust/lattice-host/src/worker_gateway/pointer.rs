@@ -18,6 +18,7 @@ use lattice_harness_api::ids::RunId;
 use lattice_harness_api::security::{AutonomyMode, PolicyEngine};
 use serde_json::{json, Value};
 
+use crate::worker_gateway::documents::{DocumentGuard, Documents};
 use crate::worker_gateway::recording::Recorder;
 use crate::worker_gateway::settings::HarnessSettings;
 
@@ -67,6 +68,9 @@ pub struct NativePointer {
     data_dir: PathBuf,
     policy: Arc<dyn PolicyEngine>,
     control: Arc<ControlClient>,
+    /// The same way to the desktop, which also heeds what extensions report.
+    guarded: Arc<DocumentGuard>,
+    documents: Arc<Documents>,
     /// The displays as they were in the last picture that was handed out.
     picture: std::sync::Mutex<Option<LayoutEpoch>>,
     hotkey: std::sync::Mutex<Option<lattice_computer::HotkeyGuard>>,
@@ -96,6 +100,8 @@ impl NativePointer {
         control: Arc<ControlClient>,
     ) -> Self {
         let settings = HarnessSettings::new(data_dir, workspace_root);
+        let documents = Arc::<Documents>::default();
+        let guarded = DocumentGuard::new(control.clone(), documents.clone());
         let hotkey = lattice_computer::register_kill_hotkey(control.switch())
             .map_err(|e| tracing::warn!("kill hotkey unavailable: {e}"))
             .ok();
@@ -106,6 +112,8 @@ impl NativePointer {
             picture: std::sync::Mutex::default(),
             data_dir: data_dir.to_path_buf(),
             policy: Arc::new(DefaultPolicyEngine::new(settings.policy_config())),
+            guarded: Arc::new(guarded),
+            documents,
             control,
         }
     }
@@ -117,6 +125,11 @@ impl NativePointer {
     /// The one control helper of the application.
     pub fn control(&self) -> &Arc<ControlClient> {
         &self.control
+    }
+
+    /// What the extensions of browsers and editors reported.
+    pub fn documents(&self) -> &Arc<Documents> {
+        &self.documents
     }
 
     /// Notes the steps of the assistant while a person asked for that.
@@ -131,7 +144,7 @@ impl NativePointer {
             origin: TrustLabel::UserDirect,
         };
         let driver = self.driver(acting_for(behalf, None))?;
-        Ok(MacroRunner::new(self.control.clone(), driver))
+        Ok(MacroRunner::new(self.guarded.clone(), driver))
     }
 
     fn driver(&self, acting_for: ActingFor) -> Result<ComputerUseDriver, String> {
@@ -146,7 +159,7 @@ impl NativePointer {
             })
             .clone()?;
         Ok(ComputerUseDriver::new(
-            self.control.clone(),
+            self.guarded.clone(),
             Arc::clone(&self.policy),
             Arc::new(self.kill_switch().clone()),
             Arc::new(TrajectoryRecorder::new(
@@ -271,8 +284,13 @@ impl PointerActuator for NativePointer {
             }
             let seen = self.control.observe(ObserveQuery { event: None }).await;
             let seen = seen.ok()?;
+            let page = self.documents.facts(&seen.app, &seen.title);
             let title = seen.sensitive.is_none().then_some(seen.title);
-            Some(json!({"app": seen.app, "title": title, "focus": seen.focus}))
+            let mut state = json!({"app": seen.app, "title": title, "focus": seen.focus});
+            if let Some(page) = page {
+                state["page"] = page;
+            }
+            Some(state)
         })
     }
 

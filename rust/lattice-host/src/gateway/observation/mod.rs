@@ -2,7 +2,9 @@
 //!
 //! Every route is for an administrator. Nothing is noticed before one turned it on.
 
+pub mod chat;
 pub mod filter;
+pub mod pages;
 pub mod settings;
 pub mod watch;
 
@@ -22,6 +24,7 @@ use lattice_harness_api::ids::MemoryId;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use pages::Page;
 use settings::Settings;
 pub use watch::{Observation, Parts};
 
@@ -32,6 +35,7 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("DELETE", "/api/observation/items"),
     ("DELETE", "/api/observation/items/:item_id"),
     ("POST", "/api/observation/terminal"),
+    ("POST", "/api/observation/browser"),
     ("GET", "/api/memory-reviews"),
     ("POST", "/api/memory-reviews/consolidate"),
     ("POST", "/api/memory-reviews/:memory_id/approve"),
@@ -53,6 +57,7 @@ pub fn router(state: ObservationState) -> Router {
         .route("/api/observation/items", get(items).delete(clear))
         .route("/api/observation/items/{item_id}", delete(forget))
         .route("/api/observation/terminal", post(typed))
+        .route("/api/observation/browser", post(opened))
         .route("/api/memory-reviews", get(reviews))
         .route("/api/memory-reviews/consolidate", post(consolidate))
         .route("/api/memory-reviews/{memory_id}/approve", post(approve))
@@ -161,6 +166,7 @@ struct Change {
     clipboard: Option<bool>,
     terminal: Option<bool>,
     browser: Option<bool>,
+    chat: Option<bool>,
     hours: Option<u8>,
     excluded: Option<Vec<String>>,
     consolidate: Option<bool>,
@@ -173,6 +179,7 @@ impl Change {
             clipboard: self.clipboard.unwrap_or(old.clipboard),
             terminal: self.terminal.unwrap_or(old.terminal),
             browser: self.browser.unwrap_or(old.browser),
+            chat: self.chat.unwrap_or(old.chat),
             hours: self.hours.unwrap_or(old.hours),
             excluded: self.excluded.unwrap_or(old.excluded),
             consolidate: self.consolidate.unwrap_or(old.consolidate),
@@ -189,15 +196,17 @@ async fn change(
     blocking(&state, move |observation| {
         let old = observation.settings();
         let new = change.onto(old.clone());
-        let opens = Source::ALL
-            .iter()
-            .any(|source| new.notices(*source) && !old.notices(*source));
+        let opens = (new.chat && !old.chat)
+            || Source::ALL
+                .iter()
+                .any(|source| new.notices(*source) && !old.notices(*source));
         let sources: Vec<&str> = Source::ALL
             .iter()
             .filter(|source| new.notices(**source))
             .map(|source| source.as_str())
             .collect();
-        let about = json!({"sources": sources, "hours": new.hours, "consolidate": new.consolidate});
+        let about = json!({"sources": sources, "chat": new.chat, "hours": new.hours,
+            "consolidate": new.consolidate});
         let noted = note(observation, &admin, "changed what is noticed", about);
         // WHY: turning something off must work even when the audit log does not.
         if opens {
@@ -269,6 +278,21 @@ async fn typed(State(state): State<ObservationState>, _: Admin, Json(typed): Jso
     blocking(&state, move |observation| {
         let outcome = observation.typed(&typed.command)?;
         Ok(Json(json!({"outcome": outcome})))
+    })
+    .await
+}
+
+/// What the extension of a browser read from the tab in front.
+async fn opened(State(state): State<ObservationState>, _: Admin, Json(page): Json<Page>) -> Api {
+    if page.is_too_long() {
+        return Err(Failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "the page is too long".into(),
+        ));
+    }
+    blocking(&state, move |observation| {
+        let (outcome, kept) = observation.opened(&page)?;
+        Ok(Json(json!({"outcome": outcome, "kept": kept})))
     })
     .await
 }

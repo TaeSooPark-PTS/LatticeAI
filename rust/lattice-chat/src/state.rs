@@ -10,6 +10,7 @@ use crate::cloud::keyref::CloudKeyStore;
 use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
 use crate::inference::{ChatCaller, ChatInference};
+use crate::noticed::NoticedTexts;
 use crate::publication::{PublicationGate, PublicationMode};
 use crate::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
@@ -108,6 +109,8 @@ pub struct ChatState {
     pub text_models: TextModels,
     /// Earlier answers that may be given again. Without it every question is answered anew.
     pub answers: Option<Arc<dyn AnswerMemory>>,
+    /// What this device noticed, for its owner alone.
+    pub noticed: Option<Arc<dyn NoticedTexts>>,
     pub graph: Option<GraphWriter>,
     pub workspace: Option<Arc<dyn WorkspaceResolver>>,
     pub review: Option<Arc<dyn ReviewSink>>,
@@ -136,6 +139,7 @@ impl std::fmt::Debug for ChatState {
             .field("worker", &self.worker.as_ref().map(ChatWorker::origin))
             .field("text_models", &self.text_models)
             .field("answers", &self.answers.is_some())
+            .field("noticed", &self.noticed.is_some())
             .field("graph", &self.graph.is_some())
             .field("workspace", &self.workspace.is_some())
             .field("review", &self.review.is_some())
@@ -163,6 +167,7 @@ impl ChatState {
             worker: None,
             text_models: TextModels::none(),
             answers: None,
+            noticed: None,
             graph: None,
             workspace: None,
             review: None,
@@ -249,6 +254,11 @@ impl ChatState {
 
     pub fn with_answers(mut self, answers: Arc<dyn AnswerMemory>) -> Self {
         self.answers = Some(answers);
+        self
+    }
+
+    pub fn with_noticed(mut self, noticed: Arc<dyn NoticedTexts>) -> Self {
+        self.noticed = Some(noticed);
         self
     }
 

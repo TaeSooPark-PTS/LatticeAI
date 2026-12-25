@@ -46,6 +46,14 @@
       "sha256": "647c77c55e93a9214273f3aff74348dcdbd8abb0d51c6cbf28155aa5c80ad97f"
     },
     {
+      "family": "documents",
+      "file": "documents.json",
+      "operations": 2,
+      "paths": 1,
+      "schemas": 5,
+      "sha256": "0d5f502afc75222674b475cc51d9d6f786788e130805fff145e49e1674ab5557"
+    },
+    {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
       "operations": 82,
@@ -88,10 +96,10 @@
     {
       "family": "observation",
       "file": "observation.json",
-      "operations": 10,
-      "paths": 9,
-      "schemas": 12,
-      "sha256": "d3fcf05ee5a6c50971d8565ab66c87decad143f0ce7a21d52192e9f0540f6d7c"
+      "operations": 11,
+      "paths": 10,
+      "schemas": 14,
+      "sha256": "46bd49458df319558f1d432956295a7730f2d560786c3b7e4a9828d3fef898e5"
     },
     {
       "family": "offline_bundle",
@@ -208,9 +216,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 23,
-    "operations": 700,
-    "paths": 624,
-    "schemas": 452
+    "families": 24,
+    "operations": 703,
+    "paths": 626,
+    "schemas": 459
   }
 }

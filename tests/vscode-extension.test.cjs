@@ -621,3 +621,59 @@ test("host discovery pairs only the loopback port it names", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the open file is reported only after the owner switches it on, with its places that run code", async () => {
+  const { createHash } = require("node:crypto");
+  const on = noEvent;
+  let setting;
+  const document = {
+    uri: { toString: () => "file:///work/a.rs" }, version: 4, languageId: "rust", isDirty: true, getText: () => "fn main() {}",
+  };
+  const vscode = {
+    __esModule: true,
+    window: {
+      state: { focused: true }, activeTextEditor: { document }, activeTerminal: {},
+      onDidChangeActiveTextEditor: on, onDidChangeActiveNotebookEditor: on, onDidChangeActiveTerminal: on, onDidChangeWindowState: on,
+    },
+    debug: { onDidChangeActiveDebugSession: on },
+    workspace: {
+      isTrusted: true, workspaceFolders: [{ uri: { toString: () => "file:///work" } }],
+      onDidGrantWorkspaceTrust: on, onDidChangeTextDocument: on, onDidChangeConfiguration: on,
+      getConfiguration: () => ({ inspect: () => setting }),
+    },
+  };
+  let documents;
+  try {
+    moduleLoader._load = function (name, ...args) {
+      return name === "vscode" ? vscode : originalLoad.call(this, name, ...args);
+    };
+    documents = require("../vscode-extension/out/documents.js");
+  } finally {
+    moduleLoader._load = originalLoad;
+  }
+  const reports = [];
+  const reporter = new documents.DocumentReporter({ reportDocument: async (report) => reports.push(report) });
+  try {
+    for (setting of [undefined, { defaultValue: false }, { workspaceValue: true }]) await reporter.send();
+    assert.deepEqual(reports, [], "a project cannot switch it on");
+    setting = { globalValue: true };
+    await reporter.send();
+    assert.deepEqual(reports, [{ client: "vscode", document: {
+      file: "file:///work/a.rs", revision: 4, sha256: createHash("sha256").update("fn main() {}").digest("hex"),
+      language: "rust", unsaved: true, trusted: true, folders: ["file:///work"], places: ["terminal"],
+    } }]);
+    vscode.window.state.focused = false;
+    await reporter.send();
+    assert.equal(reports.length, 1, "only the window in front reports");
+    vscode.window.state.focused = true;
+    vscode.window.activeTextEditor = undefined;
+    await reporter.send();
+    assert.deepEqual(reports[1], { client: "vscode" });
+    setting = {};
+    await reporter.send();
+    await reporter.send();
+    assert.deepEqual(reports.slice(2), [{ client: "vscode", on: false }]);
+  } finally {
+    reporter.dispose();
+  }
+});

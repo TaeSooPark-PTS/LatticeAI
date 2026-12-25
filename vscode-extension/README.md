@@ -103,6 +103,9 @@ Confirm the displayed origin before using a non-default server or changing the d
 | `ltcai.serverUrl` | `http://127.0.0.1:4825` | Lattice AI workspace URL |
 | `ltcai.autoLoadModel` | `false` | Load the default model on extension activation |
 | `ltcai.defaultModel` | empty | Optional default model id |
+| `ltcai.checkDocuments` | `false` | Tell Lattice which file is open, so that it never types where text can run as a command |
+
+With `ltcai.checkDocuments` on, the window in front reports the address, version and SHA-256 of the open file, whether the folder is trusted, and whether a terminal, notebook or debugger is open. The text is not sent. With the editor and browser connector pack on, Lattice then refuses to type while one of those is open, into files that run when they are saved, such as `tasks.json`, and into files that lie elsewhere than their address says. Only your user settings can switch it on, so a project cannot.
 
 Use **Lattice AI: Set Auth Token** to store your Bearer token in VS Code SecretStorage. An empty value clears the saved token, and `LATTICEAI_API_TOKEN` remains an environment fallback. Activation migrates the legacy `ltcai.authToken` setting. **Lattice AI: Migrate Legacy Auth Token** retries a migration if needed.
 

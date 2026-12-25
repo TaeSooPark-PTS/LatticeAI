@@ -1,4 +1,5 @@
 pub mod allowlist;
+pub mod documents;
 pub mod exec_layer;
 pub mod identity;
 pub mod params;

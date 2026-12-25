@@ -73,11 +73,36 @@ impl Clipboard for lattice_desktop_macos::pasteboard::Pasteboard {
     }
 }
 
+#[cfg(target_os = "linux")]
+impl Clipboard for lattice_desktop_linux::clipboard::Copies {
+    fn access(&self) -> ClipboardAccess {
+        if self.is_ready() {
+            ClipboardAccess::Ready
+        } else {
+            ClipboardAccess::Unsupported
+        }
+    }
+
+    fn change(&self) -> Option<i64> {
+        self.change()
+    }
+
+    fn front(&self) -> Option<String> {
+        self.front()
+    }
+
+    fn text(&self) -> Option<String> {
+        self.text()
+    }
+}
+
 /// The clipboard of this system. Nothing is read before its methods are called.
 pub fn system() -> Box<dyn Clipboard> {
     #[cfg(target_os = "macos")]
     let clipboard = Box::new(lattice_desktop_macos::pasteboard::Pasteboard::general());
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    let clipboard = Box::new(lattice_desktop_linux::clipboard::Copies::default());
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let clipboard = Box::new(NoClipboard);
     clipboard
 }

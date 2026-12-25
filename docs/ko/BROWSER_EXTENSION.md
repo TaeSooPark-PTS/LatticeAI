@@ -4,13 +4,22 @@
 
 현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
-**로컬** Lattice AI 지식 그래프를 위한 경량 Chrome/Edge(Manifest V3) 확장 프로그램입니다. 클라우드 모델 연동은 호스트 측에 머무르며(선택 사항, 기본값 로컬), 이 확장은 오직 `127.0.0.1`로만 요청을 보냅니다. 핵심 기능은 세 가지입니다.
+**로컬** Lattice AI 지식 그래프를 위한 경량 Chrome/Edge/Firefox(Manifest V3) 확장 프로그램입니다. 클라우드 모델 연동은 호스트 측에 머무르며(선택 사항, 기본값 로컬), 이 확장은 오직 `127.0.0.1`로만 요청을 보냅니다. 핵심 기능은 세 가지입니다.
 
 1. **캡처 (Capture)** — 현재 보고 있는 웹 페이지를 지식 그래프로 전송합니다.
 2. **회상 (Recall)** — Brain에 질문하고 답변에 대한 *서버 자체의* 근거 검증(grounding) 판정을 확인합니다.
 3. **승인 (Approvals)** — 승인 대기 중인 에이전트 실행 건수를 표시하여 일시 정지된 실행을 놓치지 않도록 합니다.
 
 회상과 승인은 다른 모든 클라이언트 표면과 동일한 `/chat` 및 `/agent/approvals` 엔드포인트를 사용합니다. 확장은 근거 검증 판정을 자체 계산하지 않으며, 판정이 누락된 경우 절대 "근거 있음"으로 표시하지 않고 "근거 확인 불가"로 표시합니다.
+
+## Lattice가 입력하는 페이지 확인
+
+팝업의 두 스위치는 처음에 꺼져 있습니다. 하나를 켜면 브라우저가 모든 사이트에 대한 접근을 허용할지 묻고, 둘 다 끄면 그 권한을 돌려줍니다.
+
+- **열린 페이지를 확인하기 전에는 Lattice가 입력하지 못하게 하기**: 앞에 보이는 페이지가 바뀔 때마다 주소, 제목, 폼, 코드를 실행하는 곳(터미널, 노트북, 원격 화면 등)을 알려 줍니다. 칸에 적힌 값은 읽지 않습니다. 편집기·브라우저 연결 팩을 켜 두면 Lattice가 페이지가 밝힌 정보와 브라우저가 밝힌 정보를 비교하고, 확인한 페이지가 앞에 있는 동안에만 입력하거나 클릭합니다. 코드를 실행하는 페이지, 다른 주소를 대는 페이지, 시크릿 창처럼 확인하지 못한 페이지에는 입력하지 않습니다.
+- **보고 있는 페이지의 글을 이 기기의 하루 기록에 남기기**: 화면에 보이는 글을 64 KB까지 관찰 기능으로 보냅니다. 관찰 기능에는 따로 스위치가 있고 비밀번호와 키는 남기지 않습니다. 시크릿 창과 비밀번호 칸이 있는 페이지의 글은 읽지 않습니다.
+
+두 스위치를 켜지 않으면 지금까지처럼 포인터를 쓰기 전에 묻기만 하고, 페이지에 대해서는 알지 못합니다.
 
 ## 16.0.0 구현 경계
 
@@ -45,6 +54,10 @@ Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-bro
 3. **압축해제된 확장 프로그램을 로드합니다(Load unpacked)** → `browser-extension/` 폴더를 선택합니다.
 4. 툴바 아이콘을 클릭하고 포트를 확인한 뒤 **Send this page**를 누릅니다.
 
+Firefox 128 이상에서는 `about:debugging#/runtime/this-firefox`를 열고 **임시 부가 기능 로드**에서 `manifest.json`을 선택합니다. Chrome과 Edge만 쓰는 `service_worker` 항목에 대한 경고가 표시될 수 있습니다.
+
+`npm run test:browser-extension`은 브라우저 없이 확장을 검사합니다. `npm run smoke:browser-extension`은 Playwright의 Chromium에 확장을 넣고 로컬 사이트와 런타임 대역으로 시험합니다. 다른 Chromium은 `LATTICE_BROWSER`로 지정합니다.
+
 로컬 인제스트 요청이 30초 내에 완료되지 않으면 팝업이 요청을 중단하고 Send 버튼을 복구하여 다시 시도할 수 있게 합니다.
 
 ## 백엔드 계약
@@ -55,5 +68,7 @@ Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-bro
 |---|---|---|
 | `POST /api/browser/read-url` | `web_url` | 런타임이 공개 URL을 로컬에서 직접 가져와 텍스트를 추출합니다. |
 | `POST /api/browser/ingest-current-tab` | `browser_tab` | 위 확장 페이로드를 수신하며 크기 제한 및 정제를 적용합니다. |
+| `POST /api/documents/reports` | 없음 | 앞에 보이는 페이지를 설명합니다. 저장하지 않으며 관리자만 쓸 수 있습니다. |
+| `POST /api/observation/browser` | 관찰 | 브라우저 관찰을 켠 동안 앞에 보이는 페이지의 글을 받습니다. |
 
-두 경로의 요청은 `lattice-ingest`가 받습니다. 런타임은 `lattice-ingest-pipeline`에서 캡처한 텍스트를 청크로 나눈 뒤 그래프 라이터에 전달합니다. 두 경로 모두 `pre_tool`/`post_tool` 훅을 실행하고 출처(`get_provenance(node_id)`)를 기록합니다. `rust/lattice-ingest/tests/browser_api_replay.rs`가 이 계약을 검증합니다.
+앞의 두 경로 요청은 `lattice-ingest`가 받습니다. 런타임은 `lattice-ingest-pipeline`에서 캡처한 텍스트를 청크로 나눈 뒤 그래프 라이터에 전달합니다. 이 두 경로는 `pre_tool`/`post_tool` 훅을 실행하고 출처(`get_provenance(node_id)`)를 기록합니다. `rust/lattice-ingest/tests/browser_api_replay.rs`가 이 계약을 검증합니다.

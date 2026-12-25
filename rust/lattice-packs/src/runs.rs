@@ -259,6 +259,12 @@ impl Runs {
         runs
     }
 
+    /// Drops a finished run with its files.
+    pub(crate) fn remove(&self, run: &Run) {
+        lock(&self.all).remove(&run.id);
+        forget(&run.folder);
+    }
+
     /// Stops the runs of a pack, for example before it is removed.
     pub(crate) fn cancel_pack(&self, pack: &str) {
         for run in lock(&self.all).values().filter(|run| run.pack == pack) {

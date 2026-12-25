@@ -15,6 +15,7 @@ import {
   setSyncTimer,
   syncTimer,
 } from "./extensionState";
+import { DocumentReporter } from "./documents";
 import { loadModelSilently, refreshSyncStatus, updateStatusBar } from "./syncStatus";
 
 export async function activate(context: vscode.ExtensionContext) {
@@ -115,6 +116,7 @@ export async function activate(context: vscode.ExtensionContext) {
   }
 
   registerCommands(context, drafts);
+  context.subscriptions.push(new DocumentReporter(client));
 
   let syncInFlight = false;
   const runSyncProbe = () => {

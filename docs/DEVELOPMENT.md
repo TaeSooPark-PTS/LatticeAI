@@ -257,6 +257,14 @@ macOS and Linux targets also ship `lattice-inferd` for speech, `lattice-pluginho
 
 After a build run `node scripts/smoke_packs.mjs` to start that host in an empty home and run the recorded cases of every pack through `/api/packs`. Name packs as arguments to run only those. With experimental packs in the build (`LATTICE_PACKS_LABS=1`), `node scripts/smoke_labs.mjs` takes each of them through its whole job in two hosts, and `node scripts/smoke_nearby.mjs` opens the pages for phones and headsets in Chromium. `LATTICE_MODELS` names a folder with small models for the packs that need one.
 
+On Linux, the mail and MQTT packs have a test against real servers. Install Dovecot with LMTP, Postfix, Mosquitto with its clients, and Bubblewrap, build the packs with `cargo pack build local-mail` and `cargo pack build hw-mqtt` in `plugins`, and the network helper with `cargo build -p lattice-egress` in `rust`. Then run this from `rust` as root:
+
+```bash
+../scripts/with_mail_and_mqtt.sh cargo test -p lattice-host --test mail_and_mqtt -- --ignored
+```
+
+The script starts the servers on this computer only, with made-up accounts and a certificate of its own, and removes them afterwards. The mail server refuses every address outside `mail.test`.
+
 ## Paired devices and offline pack checks
 
 Run `cargo test -p lattice-sync` from `rust` with UDP and TCP loopback available. `cargo test -p lattice-host --test paired_devices --test paired_binaries` starts two whole hosts with their own folders and ports, the second file as two real programs. They pair over HTTP and check sync, conflicts, a killed host, a revoked device, chosen collections, a moved workflow, a relay and delegated indexing.
