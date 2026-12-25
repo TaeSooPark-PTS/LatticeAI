@@ -374,6 +374,10 @@ jobs:
         working-directory: plugins
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      # WHY: the debugger pack is also tested on programs that it did not start.
+      - name: Let debuggers look into running programs
+        run: sudo sysctl kernel.yama.ptrace_scope=0
+
       - name: Test
         working-directory: plugins
         run: cargo test --workspace --locked --no-fail-fast
@@ -537,27 +541,18 @@ jobs:
 
       - name: Debugger on its own
         run: |
-          ls -l /usr/bin/*lldb* /usr/bin/gdb* || true
-          cat /proc/sys/kernel/yama/ptrace_scope
-          cc -g -O0 -pthread plugins/native/dap-debugger/pack/tests/programs/shop.c -o "$RUNNER_TEMP/shop"
-          timeout 60 python3 .github/diagnosis.py "$RUNNER_TEMP/shop" read < /dev/null || true
-
-      - name: Debugger tests
-        working-directory: plugins
-        run: |
-          cargo test --locked -p dap-debugger-pack --test debug || true
-          sudo sysctl kernel.yama.ptrace_scope=0
-          cargo test --locked -p dap-debugger-pack --test debug || true
-
-      - name: Crash at the end of the CAD tests
-        working-directory: plugins
-        run: |
-          sudo apt-get install -y --no-install-recommends gdb
-          cargo test --locked -p cad-kernel --lib || true
-          for test in target/debug/build/cad-kernel/*/out/cad_kernel-*; do
-            if [ -x "$test" ]; then gdb -nx -batch -ex run -ex bt -ex 'info registers rip' --args "$test"; fi
+          programs=plugins/native/dap-debugger/pack/tests/programs
+          cc -g -O0 -pthread $programs/shop.c -o "$RUNNER_TEMP/shop"
+          rustc -g --edition=2021 $programs/words.rs -o "$RUNNER_TEMP/words"
+          for program in shop words; do
+            timeout 60 lldb-21 -b -o 'b main' -o run -o next -o next -o bt -o 'frame variable' -o 'image lookup -va $pc' -- "$RUNNER_TEMP/$program" < /dev/null || true
           done
-          cargo test --locked -p dap-debugger-pack --test debug || true
+          timeout 60 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" read < /dev/null || true
+          readelf --debug-dump=info "$RUNNER_TEMP/shop" | grep -m3 -i "producer\|language\|Version" || true
+
+      - name: CAD tests
+        working-directory: plugins
+        run: cargo test --locked -p cad-kernel --lib
 
   formal-models:
     if: github.event_name == 'workflow_dispatch'
