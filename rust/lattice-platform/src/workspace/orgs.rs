@@ -208,11 +208,12 @@ pub fn create_organization_workspace(
         return Err(StoreError::Value("workspace name is required".into()));
     }
     let outcome = store.mutate(|state| {
-        let existing: Vec<String> = state
+        let mut existing: Vec<String> = state
             .get("workspaces")
             .and_then(Value::as_object)
             .map(|map| map.keys().cloned().collect())
             .unwrap_or_default();
+        existing.extend(super::erase::erased_ids(state));
         let base = safe_slug(&format!("org-{name}"));
         let mut workspace_id = base.clone();
         let mut suffix = 2;

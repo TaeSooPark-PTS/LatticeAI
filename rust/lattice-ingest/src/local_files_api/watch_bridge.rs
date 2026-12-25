@@ -353,6 +353,19 @@ pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Opti
     Some(json!({"status": "ok", "watch": merged_watch(&removed, &runtime)}))
 }
 
+/// Ends watching for a workspace that is erased, or its files would come back.
+pub fn forget_watches(data_dir: &Path, workspace_id: &str) -> Result<(), String> {
+    let gone: Vec<String> = stored_watches(data_dir)
+        .iter()
+        .filter(|entry| workspace(entry) == workspace_id)
+        .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
+        .collect();
+    for id in gone {
+        disable_watch(data_dir, &id, "").ok_or("a watched folder could not be forgotten")?;
+    }
+    Ok(())
+}
+
 pub(super) fn vault_watch_on() -> bool {
     matches!(
         std::env::var("LATTICEAI_VAULT_WATCH")
