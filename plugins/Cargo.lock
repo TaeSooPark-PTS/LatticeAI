@@ -2412,7 +2412,7 @@ version = "1.0.0"
 name = "hand-gesture-cmd-pack"
 version = "1.0.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "hand-gesture-cmd",
  "lattice-pack-sdk",
  "serde",
