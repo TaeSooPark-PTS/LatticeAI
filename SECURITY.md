@@ -289,9 +289,18 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   and deploy scripts get a password-protected local door that opens a short list
   of hosts and passes through the same proxy. Their content is encrypted, so it
   is recorded and cut off but not searched for secrets. macOS enforces this with
-  Seatbelt. On Linux and Windows a program could still ignore the proxy
-  settings, and so could `brew` on macOS, which brings its own sandbox. An LM
-  Studio app keeps its own connections.
+  Seatbelt. Linux enforces it with seccomp and Landlock: the program and
+  everything it starts can use no UDP, raw or other special sockets, and
+  Lattice AI opens each of its TCP connections itself after checking the
+  address. This needs Linux 5.19 or later with Landlock, on x86-64 or ARM64, and
+  a container that allows `pidfd_getfd`, which Docker's default profile does not.
+  Where one of these is missing, a program could still connect past the proxy, and
+  `programs_confined` in `GET /admin/offline-bundle` is `false`. Services on
+  the same machine, other proxies included, stay within reach of programs that
+  may use this machine, and a program that runs as root is not a boundary. On
+  Windows a program could still ignore the proxy settings, and so could `brew`
+  on macOS, which brings its own sandbox. An LM Studio app keeps its own
+  connections.
 - **Connections of packs (unreleased):** A pack that keeps a connection open uses
   the same proxy. `lattice-egressd` encrypts it, checks the certificate against
   the system's list and signs in to IMAP, SMTP and MQTT. Every piece that the

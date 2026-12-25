@@ -402,7 +402,7 @@ fn spawn_allowlisted(
     if !is_allowlisted(cmd) {
         return Err("command is not an allowlisted brew/pip/uv invocation".into());
     }
-    let mut command = if cmd.program == "brew" {
+    let mut command = if cfg!(target_os = "macos") && cmd.program == "brew" {
         // WHY: brew puts its own steps into a sandbox, which macOS refuses inside another one.
         let mut command = Command::new(&cmd.program);
         command.args(&cmd.args);

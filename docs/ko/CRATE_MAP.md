@@ -113,7 +113,7 @@ flowchart TB
 - **수정 시 검증**: `cargo test --workspace`, `cargo xtask layers`.
 
 #### `lattice-sys`
-- **역할**: 플랫폼 네이티브 하드웨어 및 OS 텔레메트리(`facts`, `platform`, `bandwidth`, `storage`, `process`, `qos`, `fingerprint`). macOS 통합 메모리 압력, Metal GPU 워킹셋 상한, Windows/Linux RAM·CPU 상태를 측정합니다.
+- **역할**: 플랫폼 네이티브 하드웨어 및 OS 텔레메트리(`facts`, `platform`, `bandwidth`, `storage`, `process`, `qos`, `fingerprint`). macOS 통합 메모리 압력, Metal GPU 워킹셋 상한, Windows/Linux RAM·CPU 상태를 측정합니다. Linux에서는 `reach`가 시작한 프로그램을 허용한 연결 안에 묶어 둡니다.
 - **직접 의존**: 없음.
 - **직접 참조자 (10개)**: `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-computer`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-egress`, `lattice-host`, `lattice-inferd`, `lattice-platform`.
 - **전이 파급 반경 (27개 크레이트)**: 직접 참조자와 `lattice-agent`, `lattice-auth`, `lattice-chat`, `lattice-code-grammar`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.

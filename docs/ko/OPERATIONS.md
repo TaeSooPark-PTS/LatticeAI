@@ -291,7 +291,7 @@ ltcai org status
 python3 scripts/check_sovereign_packets.py rust/target/release/lattice-host
 ```
 
-이 스크립트는 정해진 요청을 보내는 동안 호스트에서 나가는 패킷을 셉니다. 먼저 일반 모드에서 패킷이 보여야 하고, 다음으로 프로필에서는 하나도 없어야 합니다. Linux와 Windows에서는 MCP 서버처럼 Lattice AI가 시작한 프로그램을 운영체제가 막지 않습니다. 전용 장비에서는 systemd로 막으세요.
+이 스크립트는 정해진 요청을 보내는 동안 호스트에서 나가는 패킷을 셉니다. 먼저 일반 모드에서 패킷이 보여야 하고, 다음으로 프로필에서는 하나도 없어야 합니다. Linux에서는 `GET /admin/offline-bundle`의 `programs_confined`가 `true`이면 MCP 서버처럼 Lattice AI가 시작한 프로그램도 막습니다([필요한 조건](SECURITY.md)). Windows에서는 막지 않습니다. Linux 전용 장비에서는 systemd로 서비스 전체도 함께 막으세요.
 
 ```ini
 [Service]

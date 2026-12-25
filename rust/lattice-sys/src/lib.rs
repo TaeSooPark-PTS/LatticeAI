@@ -9,6 +9,11 @@ mod platform;
 mod process;
 pub mod qos;
 mod ram_folder;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub mod reach;
 mod secret_page;
 mod slack;
 mod storage;

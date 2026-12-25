@@ -212,3 +212,99 @@ fn a_missing_program_does_not_start() {
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 }
+
+/// Interpreters and package tools as people have them, in a folder of their own.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs python3, node, npm, pip, uv and git"]
+async fn well_known_tools_work_within_their_reach() {
+    assert!(is_enforced());
+    let world = world(false).await;
+    let gateway = world.gateway().await;
+    let folder = tempfile::tempdir().expect("folder");
+    let place = folder.path().display().to_string();
+    let python = "
+import multiprocessing as m, asyncio, urllib.request, http.server, threading, subprocess, sqlite3
+if __name__ == '__main__':
+    m.set_start_method('forkserver')
+    with m.Manager() as shared:
+        kept = shared.dict()
+        kept['a'] = 1
+        with m.Pool(2) as pool:
+            assert pool.map(abs, [-1, -2]) == [1, 2]
+        assert kept['a'] == 1
+    served = http.server.ThreadingHTTPServer(('127.0.0.1', 0), http.server.SimpleHTTPRequestHandler)
+    threading.Thread(target=served.serve_forever, daemon=True).start()
+    address = 'http://localhost:%d/' % served.server_port
+    for _ in range(200):
+        assert urllib.request.urlopen(address).status == 200
+    async def many():
+        ends = [await asyncio.open_connection('127.0.0.1', served.server_port) for _ in range(50)]
+        for _, end in ends:
+            end.close()
+    asyncio.run(many())
+    print('fine')
+";
+    let node = "
+const http = require('http'), net = require('net'), cp = require('child_process');
+const server = http.createServer((_, answer) => answer.end('word'));
+server.listen(0, '127.0.0.1', async () => {
+  const told = await (await fetch(`http://localhost:${server.address().port}/`)).text();
+  const local = net.createServer((end) => end.end('x')).listen('pipe', () => {
+    net.connect('pipe').on('data', () => {
+      const child = cp.fork('-e', ['process.send(1)'], { execArgv: [] , stdio: 'ignore' });
+      child.on('error', () => {});
+      console.log(told === 'word' ? 'fine' : 'wrong');
+      process.exit(0);
+    });
+  });
+});
+";
+    let file = folder.path().join("work.py");
+    std::fs::write(&file, python).expect("file");
+    for (program, args) in [
+        ("python3", vec![file.to_str().expect("path")]),
+        ("node", vec!["-e", node]),
+    ] {
+        let mut command = confine(program, args, ChildReach::ThisMachine);
+        command.current_dir(folder.path());
+        let output = tokio::process::Command::from(command).output().await;
+        let output = output.expect("start");
+        assert_eq!(output.stdout, b"fine\n", "{program}: {output:?}");
+    }
+    let git = ["init", "-q", place.as_str()];
+    assert!(run("git", &git, ChildReach::Nothing).await.status.success());
+    let index = format!("https://0.0.0.0:{}/", world.port);
+    let target = format!("--target={place}");
+    for (program, args) in [
+        (
+            "npm",
+            vec![
+                "view",
+                "left-pad",
+                "--fetch-retries=0",
+                "--registry",
+                &index,
+            ],
+        ),
+        (
+            "pip",
+            vec!["download", "six", "--retries=0", "-d", &place, "-i", &index],
+        ),
+        (
+            "uv",
+            vec!["pip", "install", "six", &target, "--index-url", &index],
+        ),
+        ("git", vec!["ls-remote", &index]),
+    ] {
+        let before = world.sent().len();
+        let mut command = confine(program, &args, ChildReach::Through(&gateway));
+        for theirs in ["npm_config_https_proxy", "npm_config_noproxy"] {
+            command.env_remove(theirs);
+        }
+        let output = tokio::process::Command::from(command).output().await;
+        let output = output.expect("start");
+        let told = String::from_utf8_lossy(&output.stderr);
+        println!("{program}: {}", told.lines().next().unwrap_or_default());
+        assert!(world.sent().len() > before, "{program}: {output:?}");
+    }
+}

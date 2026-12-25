@@ -418,8 +418,10 @@ python3 scripts/check_sovereign_packets.py rust/target/release/lattice-host
 
 The script counts the packets that leave the host for a set of requests, first in the
 ordinary mode, where it must see some, then in the profile, where it must see none.
-On Linux and Windows the operating system does not confine programs that Lattice AI
-starts, such as MCP servers. On an appliance let systemd do it:
+On Linux, Lattice AI confines the programs that it starts, such as MCP servers, when
+`programs_confined` in `GET /admin/offline-bundle` is `true` ([what that
+takes](../SECURITY.md)). On Windows nothing confines them. On a Linux appliance let
+systemd hold the whole service as well:
 
 ```ini
 [Service]
