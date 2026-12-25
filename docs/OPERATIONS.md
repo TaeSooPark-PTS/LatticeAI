@@ -15,6 +15,8 @@
 | `~/.ltcai/knowledge_graph_blobs/` | Uploaded originals / blob storage |
 | `~/.ltcai/cag.sqlite` | Answers that may be reused for an unchanged question; safe to delete while the host is stopped |
 | `~/.ltcai/backups/pre-upgrade/` | Verified copies of the Brain store taken before an upgrade (newest three) |
+| `~/.ltcai/vault/` | Wrapped keys of an encrypted data folder and the settings of its backups; copy it together with the folder |
+| `~/.ltcai/capsules/` | Encrypted backups, when no other folder is chosen |
 | `~/.ltcai/audit.json` | Audit log (agent executions, user changes, etc.) |
 | `~/.ltcai/chat_history.json` | Legacy conversation history — imported once idempotently into SQLite on first boot, then unused |
 | `~/ltcai-agent/` | Default base path for agent workspaces — isolated per user/tenant/workspace on the server via `IsolatedRootSpec` when authenticated |
@@ -483,6 +485,80 @@ python3 scripts/soak_host.py rust/target/release/lattice-host 480
 
 It adds and finds notes, makes and restores encrypted backups, restarts the host, and
 fails when a note is lost, a request fails, or memory, open files or threads keep growing.
+
+### 6.13 Encryption, Security Keys and Backups (Unreleased)
+
+All of this is off until an administrator turns it on, under **Settings → Data
+lock and security keys**, **Encrypted backups**, **Erase a workspace for good**
+and **Share a document with parts hidden**.
+
+**Turning encryption on.** The app shows a recovery code once. Write it down: it
+is stored nowhere, and without it and without this device nobody can open the
+data, the developers included. Existing files move at the next start. Each
+database is written to a new encrypted file, checked, and only then put in place
+of the old one, so keep free space of at least the size of the largest database. An
+interrupted move goes on at the next start, and files that could not be moved
+stay usable. Turning encryption off works the same way in the other direction.
+
+**What opens the folder.** `vault/keys.json` holds one wrapped copy of the master
+key for each way in: this device, the recovery code, and security keys that
+support it. The device key is kept in the Secure Enclave or the Keychain on
+macOS, in the TPM or under DPAPI on Windows, and in the Secret Service on Linux.
+Without any of these it is a file in the data folder, which does not stop anyone
+who can copy the whole folder; the settings say which one is in use.
+`LATTICEAI_VAULT_KEYSTORE` names one keystore: `secure_enclave`, `tpm`,
+`system_keystore` or `software`. The Secure Enclave, TPM and Secret Service have
+not been tried on real hardware yet. On a computer that cannot open the folder, the
+app shows a page that asks for the recovery code or a security key.
+
+**What is not encrypted.** Files you exported, log files, downloaded models, the
+folders that packs and agents work in, a notes folder shared with other programs,
+the signed organization policy (`org_policy.json`), `cloud_provider.json` and
+`install_token`. After a move, blocks of an old plain file may remain on an SSD or a
+file system that keeps old versions. Full-disk encryption covers those.
+
+**Security keys.** Once **Confirm every risky action with a security key** is on,
+a request that approves an agent step or a permission, pairs a device, restores,
+deletes or changes keys answers `428` until a registered key has signed that very
+request. Keys belong to one address: use `http://localhost:4825` or an `https`
+name, not `127.0.0.1`. The window of the desktop app cannot use them, so open the
+address in a browser. A lost key is no dead end, because the recovery code turns
+the requirement off. Permission to control the screen is still asked for in a
+window of the operating system.
+
+**Backups.** They need encryption to be on. Files are cut into pieces, and a
+piece that is already stored is not stored again. The index is held in memory and
+takes about 48 bytes for each piece of 64 KiB on average, or about 7.5 MiB for
+10 GiB. Choose a folder on another disk; the default is inside the data folder
+and is lost with it. A backup opens with the recovery code that was in use when
+it was made, on another computer too. A restore is prepared while the app runs
+and carried out at the next start, after a backup of the present state. Paired
+devices follow it, so what did not exist then is deleted there as well.
+`ltcai backup` and `.latticebrain` archives work as before, also in an encrypted
+folder, and archives made before encryption can still be restored.
+
+**Erasing a workspace.** It deletes the chats, documents and memories of one
+workspace, destroys its key, replaces the recovery code, and writes every file
+again with a new key at the next start. Backups that still hold the workspace are
+listed until they are deleted; if one is restored, the workspace is erased again.
+It does not reach files copied elsewhere, paired devices, earlier exports, or a
+copy of an old `keys.json` together with its old recovery code. The audit log
+keeps the fact. To remove one document for good, delete it, change the data key,
+and delete the backups that hold it.
+
+**Sharing a document with parts hidden.** The file shows the chosen words and
+proves that they are unchanged, without the hidden ones. Readers check it under
+**Check a file you received** and should compare the fingerprint of the device
+with the sender. It proves what the device held, not that the text is true. The
+number of hidden pieces is visible, and two files made from the same document can
+be compared.
+
+**Prompt slots.** In an encrypted folder a conversation with a local
+`llama-server` model continues after a restart without reading the whole prompt
+again. The slot passes through a folder in memory and is stored encrypted under
+the key of its workspace. It is dropped when the engine, the model file or
+something in the workspace changes. Windows has no such folder, so it is off
+there.
 
 ## 7. Public Server Checklist
 

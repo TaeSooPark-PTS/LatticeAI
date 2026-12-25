@@ -246,6 +246,7 @@ CREATE INDEX IF NOT EXISTS idx_edge_occurrences_time ON edge_occurrences(observe
 CREATE INDEX IF NOT EXISTS idx_nodes_v2_type     ON nodes_v2(type);
 CREATE INDEX IF NOT EXISTS idx_nodes_v2_legacy   ON nodes_v2(legacy_type);
 CREATE INDEX IF NOT EXISTS idx_nodes_v2_owner    ON nodes_v2(owner_id);
+CREATE INDEX IF NOT EXISTS idx_nodes_v2_recent   ON nodes_v2(updated_at DESC, id);
 CREATE INDEX IF NOT EXISTS idx_edges_v2_source   ON edges_v2(source);
 CREATE INDEX IF NOT EXISTS idx_edges_v2_target   ON edges_v2(target);
 CREATE INDEX IF NOT EXISTS idx_edges_v2_type     ON edges_v2(type);

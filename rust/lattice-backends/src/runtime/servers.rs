@@ -4,6 +4,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use lattice_base::resource::kv::SlotKeeper;
 use lattice_egress::child::{confine, ChildGateway, ChildReach};
 use serde_json::{json, Value};
 use tokio::process::{Child, Command};
@@ -19,6 +20,7 @@ pub mod llama_mmproj;
 mod lmstudio;
 #[cfg(unix)]
 pub mod native;
+mod slot_files;
 pub use arguments::omlx_args;
 pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};
@@ -131,6 +133,7 @@ pub struct ServerManager {
     published: PublishedEndpoints,
     log_dir: Option<PathBuf>,
     runtime_dir: Option<PathBuf>,
+    slot_keeper: Arc<std::sync::OnceLock<Arc<dyn SlotKeeper>>>,
     engine_facts: Arc<std::sync::RwLock<Option<EngineFacts>>>,
     hardware: HardwareProbe,
 }
@@ -145,6 +148,7 @@ impl ServerManager {
             published: PublishedEndpoints::default(),
             log_dir: None,
             runtime_dir: None,
+            slot_keeper: Arc::default(),
             engine_facts: Arc::default(),
             hardware: measured_hardware_probe(),
         }
@@ -178,6 +182,11 @@ impl ServerManager {
     pub fn with_runtime_dir(mut self, runtime_dir: Option<PathBuf>) -> Self {
         self.runtime_dir = runtime_dir;
         self
+    }
+
+    /// Lets the servers started from now on continue prompts of an earlier run.
+    pub fn install_slot_keeper(&self, keeper: Arc<dyn SlotKeeper>) -> bool {
+        self.slot_keeper.set(keeper).is_ok()
     }
 
     pub fn mmproj_cache(&self) -> Option<llama_mmproj::MmprojCompatCache> {
@@ -341,12 +350,18 @@ impl ServerManager {
     }
 
     async fn reap(&self, label: &str) -> Result<bool, ServerError> {
-        self.published.withdraw(label);
+        let slots = self.published.withdraw(label);
         let Some(mut child) = self.processes.lock().await.remove(label) else {
             return Ok(false);
         };
         if child.try_wait().ok().flatten().is_some() {
             return Ok(false);
+        }
+        if let Some(slots) = slots {
+            let kept = tokio::time::timeout(slot_files::FAREWELL, slots.keep_all()).await;
+            if kept.is_err() {
+                tracing::warn!("{label} stopped before every prompt was kept");
+            }
         }
         let _ = child.start_kill();
         match tokio::time::timeout(Duration::from_secs(15), child.wait()).await {

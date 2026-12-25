@@ -27,7 +27,7 @@ fn watch_state_path(data_dir: &Path) -> PathBuf {
 }
 
 fn read_watch_state(data_dir: &Path) -> Map<String, Value> {
-    std::fs::read_to_string(watch_state_path(data_dir))
+    lattice_vault::files::read_to_string(watch_state_path(data_dir))
         .ok()
         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
         .and_then(|value| value.as_object().cloned())
@@ -46,7 +46,7 @@ fn load_watch_catalog(data_dir: &Path) -> Result<Value, String> {
     if !path.exists() {
         return Ok(json!({"watches": []}));
     }
-    let raw = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let raw = lattice_vault::files::read_to_string(&path).map_err(|error| error.to_string())?;
     let parsed: Value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
     match parsed.get("watches") {
         Some(Value::Array(_)) => Ok(parsed),
@@ -119,12 +119,7 @@ pub(super) fn set_desired(
             entry["enabled"] = json!(enabled);
             entry["paused"] = json!(false);
             let source = entry.clone();
-            let destination = watch_path(data);
-            let temporary = destination.with_extension("tmp");
-            let bytes = serde_json::to_vec_pretty(&json!({"watches": watches}))
-                .map_err(|_| IndexingError::Unavailable)?;
-            std::fs::write(&temporary, bytes)
-                .and_then(|()| std::fs::rename(&temporary, destination))
+            save_watch_catalog(data, &json!({"watches": watches}))
                 .map_err(|_| IndexingError::Unavailable)?;
             (source, true)
         } else {
@@ -351,6 +346,19 @@ pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Opti
         wake_poller(data_dir);
     }
     Some(json!({"status": "ok", "watch": merged_watch(&removed, &runtime)}))
+}
+
+/// Ends watching for a workspace that is erased, or its files would come back.
+pub fn forget_watches(data_dir: &Path, workspace_id: &str) -> Result<(), String> {
+    let gone: Vec<String> = stored_watches(data_dir)
+        .iter()
+        .filter(|entry| workspace(entry) == workspace_id)
+        .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
+        .collect();
+    for id in gone {
+        disable_watch(data_dir, &id, "").ok_or("a watched folder could not be forgotten")?;
+    }
+    Ok(())
 }
 
 pub(super) fn vault_watch_on() -> bool {

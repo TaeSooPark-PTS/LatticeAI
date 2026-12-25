@@ -5,6 +5,7 @@
     "lattice-sys": { "layer": "L0", "enforce": true },
     "lattice-render": { "layer": "L0", "enforce": true },
     "lattice-base": { "layer": "L0", "enforce": true },
+    "lattice-vault": { "layer": "L0", "enforce": true },
     "lattice-ipc-proto": { "layer": "L0", "enforce": true },
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
     "lattice-model-manifest": { "layer": "L0", "enforce": true },

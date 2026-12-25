@@ -50,7 +50,7 @@ impl Macros {
     }
 
     fn all(&self) -> Result<All, String> {
-        match std::fs::read(&self.path) {
+        match lattice_vault::files::read(&self.path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map_err(|error| format!("the macros are not readable: {error}")),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(All::new()),

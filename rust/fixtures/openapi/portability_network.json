@@ -696,6 +696,407 @@
         "title": "PreviewRequest",
         "type": "object"
       },
+      "RedactedCheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "share": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "share"
+        ],
+        "title": "RedactedCheckRequest",
+        "type": "object"
+      },
+      "RedactedChecked": {
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "from": {
+            "enum": [
+              "this_device",
+              "paired_device",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "gaps": {
+            "type": "integer"
+          },
+          "hidden": {
+            "type": "integer"
+          },
+          "made_at": {
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/RedactedPart"
+            },
+            "type": "array"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visible": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "from",
+          "made_at",
+          "title",
+          "source_sha256",
+          "parts",
+          "visible",
+          "hidden",
+          "gaps"
+        ],
+        "title": "RedactedChecked",
+        "type": "object"
+      },
+      "RedactedCover": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "seed": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "seed"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash"
+            ],
+            "type": "object"
+          }
+        ],
+        "title": "RedactedCover"
+      },
+      "RedactedDocument": {
+        "properties": {
+          "pieces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "root": {
+            "type": "string"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggested": {
+            "items": {
+              "$ref": "#/components/schemas/RedactedSuggestion"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "source_sha256",
+          "root",
+          "pieces",
+          "suggested"
+        ],
+        "title": "RedactedDocument",
+        "type": "object"
+      },
+      "RedactedMakeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "hide": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "hide_title": {
+            "type": "boolean"
+          },
+          "root": {
+            "type": "string"
+          },
+          "show_source": {
+            "type": "boolean"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "document_id",
+          "root",
+          "hide"
+        ],
+        "title": "RedactedMakeRequest",
+        "type": "object"
+      },
+      "RedactedPart": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "hidden": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hidden"
+            ],
+            "type": "object"
+          }
+        ],
+        "title": "RedactedPart"
+      },
+      "RedactedReadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "document_id"
+        ],
+        "title": "RedactedReadRequest",
+        "type": "object"
+      },
+      "RedactedShare": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/RedactedShown"
+          },
+          "format": {
+            "type": "string"
+          },
+          "made_at": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signer": {
+            "$ref": "#/components/schemas/RedactedSigner"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "made_at",
+          "signer",
+          "signature",
+          "document"
+        ],
+        "title": "RedactedShare",
+        "type": "object"
+      },
+      "RedactedShown": {
+        "properties": {
+          "covers": {
+            "items": {
+              "$ref": "#/components/schemas/RedactedCover"
+            },
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/RedactedPart"
+            },
+            "type": "array"
+          },
+          "root": {
+            "type": "string"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "root",
+          "title",
+          "source_sha256",
+          "parts",
+          "covers"
+        ],
+        "title": "RedactedShown",
+        "type": "object"
+      },
+      "RedactedSigner": {
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "public_key",
+          "algorithm"
+        ],
+        "title": "RedactedSigner",
+        "type": "object"
+      },
+      "RedactedSuggestion": {
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "to": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind"
+        ],
+        "title": "RedactedSuggestion",
+        "type": "object"
+      },
+      "RedactedVerdict": {
+        "properties": {
+          "checked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedactedChecked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_a_share",
+                  "altered"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "problem",
+          "checked"
+        ],
+        "title": "RedactedVerdict",
+        "type": "object"
+      },
       "RestoreRequest": {
         "properties": {
           "confirm": {
@@ -1228,7 +1629,7 @@
   "family": "portability_network",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 64,
+  "operation_count": 67,
   "operation_order": [
     "GET /api/brain/storage",
     "POST /api/brain/storage/migrate-postgres",
@@ -1293,9 +1694,12 @@
     "GET /realtime/stream",
     "GET /realtime/ws",
     "GET /tools/chrome_status",
-    "GET /tools/computer_use_status"
+    "GET /tools/computer_use_status",
+    "POST /api/knowledge-graph/redacted/read",
+    "POST /api/knowledge-graph/redacted/make",
+    "POST /api/knowledge-graph/redacted/check"
   ],
-  "path_count": 58,
+  "path_count": 61,
   "path_order": [
     "/api/brain/storage",
     "/api/brain/storage/migrate-postgres",
@@ -1354,7 +1758,10 @@
     "/realtime/stream",
     "/realtime/ws",
     "/tools/chrome_status",
-    "/tools/computer_use_status"
+    "/tools/computer_use_status",
+    "/api/knowledge-graph/redacted/read",
+    "/api/knowledge-graph/redacted/make",
+    "/api/knowledge-graph/redacted/check"
   ],
   "paths": {
     "/api/brain/storage": {
@@ -1890,6 +2297,123 @@
           }
         },
         "summary": "Recent Provenance"
+      }
+    },
+    "/api/knowledge-graph/redacted/check": {
+      "post": {
+        "description": "Says whether every visible piece stands in the signed document unchanged, and which device signed it.",
+        "operationId": "api_knowledge_graph_redacted_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactedCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactedVerdict"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check a file with hidden parts"
+      }
+    },
+    "/api/knowledge-graph/redacted/make": {
+      "post": {
+        "description": "Signs the visible pieces together with a root that stands for the whole document. Hidden pieces are not in the file.",
+        "operationId": "api_knowledge_graph_redacted_make_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactedMakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactedShare"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make a file with parts hidden"
+      }
+    },
+    "/api/knowledge-graph/redacted/read": {
+      "post": {
+        "description": "Cuts a document into pieces and suggests those that look like personal data or secrets.",
+        "operationId": "api_knowledge_graph_redacted_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactedReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactedDocument"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open a document to hide parts of it"
       }
     },
     "/api/knowledge-graph/restore": {
@@ -3496,7 +4020,7 @@
       }
     }
   },
-  "schema_count": 40,
+  "schema_count": 52,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Portability/backup/share, peer network, network boundary, realtime, project sessions and computer use.",

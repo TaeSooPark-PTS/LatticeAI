@@ -11,7 +11,10 @@ externally.** External features explicitly chosen by the user—such as cloud
 models, model downloads, web page reading, or Brain Network—communicate
 only with their configured targets.
 
-All data is stored exclusively on the user's local machine.
+All data is stored exclusively on the user's local machine. An administrator can
+encrypt it under **Settings → Data lock and security keys**. Exports, logs,
+models and the folders that agents and packs work in stay plain; see the
+[Operations Guide](OPERATIONS.md#611-encryption-security-keys-and-backups-unreleased).
 
 ## Data Stored Locally
 
@@ -114,6 +117,10 @@ rm -rf ~/.ltcai/knowledge_graph_blobs/
 rm -rf ~/.ltcai/
 rm -rf ~/.ltcai-brain/
 ```
+
+Deleting a file leaves its blocks on many disks. In an encrypted data folder,
+**Settings → Erase a workspace for good** removes one workspace and its key, and
+lists the backups that still hold it.
 
 In the web UI: use `/clear` to clear the active conversation, or manage per-user
 data from the admin panel.

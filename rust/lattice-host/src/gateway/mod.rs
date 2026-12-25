@@ -6,6 +6,7 @@ pub mod discovery;
 pub mod harness;
 pub mod host_guard;
 pub mod isolation;
+pub mod kept_prompts;
 pub mod metrics;
 pub mod mounts;
 pub mod observation;
@@ -25,6 +26,7 @@ pub mod sinks;
 mod spatial;
 pub mod speech;
 mod upkeep;
+pub mod vault;
 
 use crate::worker_gateway::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
@@ -496,6 +498,10 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
                 agent_bind::bind_agent_run,
             ))
             .layer(axum::middleware::from_fn_with_state(
+                Arc::clone(&product.signing),
+                vault::signing::require,
+            ))
+            .layer(axum::middleware::from_fn_with_state(
                 Arc::clone(&product.auth),
                 lattice_auth::csrf_guard,
             ));
@@ -567,6 +573,18 @@ where
     serve_gateway_inner(listener, state, shutdown).await
 }
 
+/// Serves the page of a locked data folder until `closed` resolves.
+pub(super) async fn serve_door(
+    listener: TcpListener,
+    door: axum::Router,
+    closed: impl Future<Output = ()> + Send + 'static,
+) {
+    let served = axum::serve(listener, door).with_graceful_shutdown(closed);
+    if let Err(error) = served.await {
+        tracing::error!("the door of the data folder stopped: {error}");
+    }
+}
+
 /// Serves the screens of packs on their own origin for as long as the application runs.
 pub(super) async fn serve_screens(listener: TcpListener, screens: axum::Router) {
     if let Err(error) = axum::serve(listener, screens).await {
@@ -605,7 +623,18 @@ where
         .product
         .as_ref()
         .and_then(|product| product.answers.clone());
-    let upkeep = upkeep::Upkeep::start(graph, answers);
+    let prompts = state.product.as_ref().map(|it| it.kept_prompts.clone());
+    let upkeep = upkeep::Upkeep::start(graph, answers, prompts);
+    let backups = state.product.as_ref().map(|product| {
+        let backups = Arc::clone(&product.backups);
+        let daily = Arc::clone(&backups).daily(product.data_dir.clone());
+        let service = lattice_base::resource::tasks::spawn_service(
+            "host.daily_backup",
+            lattice_base::resource::WorkClass::Maintenance,
+            daily,
+        );
+        (backups, service)
+    });
     let devices = state.product.as_ref().map(|product| {
         lattice_base::resource::tasks::spawn_service(
             "host.devices",
@@ -653,6 +682,12 @@ where
         task.abort();
         // WHY: an aborted task ends with an error by design.
         let _ = task.await;
+    }
+    if let Some((backups, daily)) = backups {
+        backups.halt();
+        daily.abort();
+        // WHY: an aborted task ends with an error by design.
+        let _ = daily.await;
     }
     upkeep.stop().await;
     if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {

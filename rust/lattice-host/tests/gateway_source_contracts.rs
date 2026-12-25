@@ -74,6 +74,16 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
         "the route of this program that a signed policy never closes to administrators",
     ),
     (
+        "/org/freedesktop/secrets",
+        "lattice-vault/src/device/linux.rs",
+        "the D-Bus object of the keystore of the desktop",
+    ),
+    (
+        "/org/freedesktop/secrets/aliases/default",
+        "lattice-vault/src/device/linux.rs",
+        "the D-Bus object of the default collection of that keystore",
+    ),
+    (
         "/opt/homebrew/Cellar",
         "lattice-packs/src/child.rs",
         "the folder where Homebrew keeps its programs",

@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use crate::bm25::scoring::{build_node_scope_sql, detect_nodes_v2_schema};
 use crate::service::Scope;
 use crate::shape::{haystack, json_opt};
+use crate::trigrams::{self, Candidates};
 use lattice_knowledge::extract::concepts::{
     ranking_terms, topic_candidates, weighted_ranking_terms,
 };
@@ -292,6 +293,21 @@ fn worded_nodes(
     query_nodes(conn, &sql, bound)
 }
 
+/// The condition, and its parameter, that keeps a `LIKE` for `texts` to the nodes that can match.
+fn narrowing<'a>(
+    conn: &Connection,
+    nodes_table: &str,
+    texts: impl IntoIterator<Item = &'a str>,
+) -> (&'static str, Option<SqlValue>) {
+    match trigrams::candidates(conn, nodes_table, texts) {
+        Candidates::Few(expression) => (
+            " AND n.id IN (SELECT node_id FROM node_fts WHERE node_fts MATCH ?)",
+            Some(SqlValue::Text(expression)),
+        ),
+        Candidates::Many | Candidates::Unknown => ("", None),
+    }
+}
+
 pub fn search(
     conn: &Connection,
     query: &str,
@@ -374,9 +390,11 @@ pub fn search_ranked(
             } else {
                 format!(" AND ({scope_cond})")
             };
+            let (narrowed, expression) = narrowing(conn, nodes_table, [query.as_str()]);
             let sql = format!(
                 "SELECT {NODE_COLUMNS_N} FROM {nodes_table} n {join_clause} \
-                 WHERE (n.title LIKE ? OR n.summary LIKE ? OR n.metadata_json LIKE ?){extra_scope} \
+                 WHERE (n.title LIKE ? OR n.summary LIKE ? OR n.metadata_json LIKE ?)\
+                 {narrowed}{extra_scope} \
                  ORDER BY n.updated_at DESC, n.id ASC LIMIT ?"
             );
             let mut params = vec![
@@ -384,6 +402,7 @@ pub fn search_ranked(
                 SqlValue::Text(like.clone()),
                 SqlValue::Text(like.clone()),
             ];
+            params.extend(expression);
             params.extend(scope_parts.params.iter().cloned());
             params.push(SqlValue::Integer(limit));
             rows = query_nodes(conn, &sql, params)?;
@@ -408,9 +427,11 @@ pub fn search_ranked(
             } else {
                 format!(" AND ({scope_cond})")
             };
+            let (narrowed, expression) =
+                narrowing(conn, nodes_table, terms.iter().map(String::as_str));
             let sql = format!(
                 "SELECT {NODE_COLUMNS_N} FROM {nodes_table} n {join_clause} \
-                 WHERE ({clauses}){extra_scope} \
+                 WHERE ({clauses}){narrowed}{extra_scope} \
                  ORDER BY n.updated_at DESC, n.id ASC LIMIT ?"
             );
             let mut params: Vec<SqlValue> = Vec::with_capacity(terms.len() * 3 + 8);
@@ -420,6 +441,7 @@ pub fn search_ranked(
                     params.push(pat.clone());
                 }
             }
+            params.extend(expression);
             params.extend(scope_parts.params.iter().cloned());
             params.push(SqlValue::Integer(limit * 3));
             let extra = query_nodes(conn, &sql, params)?;

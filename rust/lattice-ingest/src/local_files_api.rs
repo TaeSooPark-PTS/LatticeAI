@@ -30,7 +30,7 @@ pub(crate) mod upload_parse;
 mod watch_bridge;
 
 pub use local::{indexing_sources, set_indexing_watch, IndexingError};
-pub use watch_bridge::{resume_watches, scan_watches};
+pub use watch_bridge::{forget_watches, resume_watches, scan_watches};
 
 pub use http::{detail, language, ok, FieldSpec, Kind, Model, Query};
 

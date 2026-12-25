@@ -63,10 +63,7 @@ async fn diagnostics_report(state: &GatewayState) -> serde_json::Value {
         if !db_path.exists() {
             return serde_json::json!({"present": false});
         }
-        match rusqlite::Connection::open_with_flags(
-            &db_path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ) {
+        match lattice_base::store::open_read_only(&db_path) {
             Ok(conn) => match lattice_graph_store::graph_integrity::check_graph_integrity(&conn) {
                 Ok(rep) => serde_json::json!({
                     "present": true,

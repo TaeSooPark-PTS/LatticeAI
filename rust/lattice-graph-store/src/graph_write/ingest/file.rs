@@ -155,7 +155,7 @@ impl GraphWriter {
                 })?;
             }
             if !blob_path.exists() {
-                std::fs::write(&blob_path, &data).map_err(|err| {
+                lattice_vault::files::write(&blob_path, &data).map_err(|err| {
                     CoreError::Io(format!(
                         "cannot store the blob sidecar {}: {err}",
                         blob_path.display()

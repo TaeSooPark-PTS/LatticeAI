@@ -135,7 +135,7 @@ impl DocumentSessions {
     }
 
     fn load_from_disk(path: &Path) -> HashMap<SessionKey, SessionValue> {
-        let Ok(raw) = std::fs::read_to_string(path) else {
+        let Ok(raw) = lattice_vault::files::read_to_string(path) else {
             return HashMap::new();
         };
         let Ok(parsed) = serde_json::from_str::<Value>(&raw) else {

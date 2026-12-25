@@ -79,6 +79,15 @@ pub fn relationship_search(
         for _ in 0..6 {
             params.push(format!("%{query}%"));
         }
+        if let Some(named) = crate::trigrams::named_in_text(conn, nodes_table, &query) {
+            where_clauses.push(
+                "(e.type LIKE ? OR e.metadata_json LIKE ? \
+                 OR e.from_node IN (SELECT node_id FROM node_fts WHERE node_fts MATCH ?) \
+                 OR e.to_node IN (SELECT node_id FROM node_fts WHERE node_fts MATCH ?))",
+            );
+            params.extend([format!("%{query}%"), format!("%{query}%")]);
+            params.extend([named.clone(), named]);
+        }
     }
     let where_sql = if where_clauses.is_empty() {
         String::new()

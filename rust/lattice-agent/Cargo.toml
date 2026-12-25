@@ -10,6 +10,7 @@ publish.workspace = true
 lattice-egress = { workspace = true }
 tracing = { workspace = true }
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-control-core = { workspace = true }
 lattice-text = { workspace = true }

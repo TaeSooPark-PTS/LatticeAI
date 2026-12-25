@@ -138,6 +138,12 @@ pub fn sink_for(data_dir: &Path) -> Result<Arc<QueuedAuditSink>, AuditSinkError>
     Ok(sink)
 }
 
+/// Writes what is queued for the store at `path` and lets go of it.
+pub(crate) fn forget_sink(path: &Path) {
+    let sink = lock(sinks()).remove(path);
+    drop(sink);
+}
+
 /// Waits until every event accepted so far, in any data directory, has been written.
 pub fn flush_all() {
     let open: Vec<_> = lock(sinks()).values().cloned().collect();

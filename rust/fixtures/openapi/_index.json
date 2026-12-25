@@ -112,10 +112,10 @@
     {
       "family": "portability_network",
       "file": "portability_network.json",
-      "operations": 64,
-      "paths": 58,
-      "schemas": 40,
-      "sha256": "e980e8a523cf730a1f723c1cceb8a7e9cdf757220cbc4eb5c839f9e07dc7872b"
+      "operations": 67,
+      "paths": 61,
+      "schemas": 52,
+      "sha256": "5cf0acce8fddc8fbe9b50fd68d98f9f9e6bf0f027304e0f57200983103507455"
     },
     {
       "family": "review_proposals",
@@ -166,6 +166,14 @@
       "sha256": "31cadea0d153d727566e01d23b096d59bdc413bab499bd3f1de1e3a6712d7d5e"
     },
     {
+      "family": "vault",
+      "file": "vault.json",
+      "operations": 21,
+      "paths": 16,
+      "schemas": 29,
+      "sha256": "154151d5ffc5d0cafa3e4108507b381da606e9199b50fc1e3e751876bf35a4fa"
+    },
+    {
       "family": "worker_keep",
       "file": "worker_keep.json",
       "operations": 7,
@@ -200,9 +208,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 22,
-    "operations": 672,
-    "paths": 601,
-    "schemas": 409
+    "families": 23,
+    "operations": 696,
+    "paths": 620,
+    "schemas": 450
   }
 }

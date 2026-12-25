@@ -145,6 +145,9 @@ pub struct LlamaServerPlan {
     pub lazy_engram_cpu: bool,
     #[serde(default)]
     pub lora: Option<PathBuf>,
+    /// A folder in memory where the server may leave and find the prompt of a slot.
+    #[serde(default)]
+    pub slot_folder: Option<PathBuf>,
 }
 
 pub fn is_qwen4_engram_model(model_file: &Path, alias: &str) -> bool {
@@ -206,6 +209,7 @@ impl LlamaServerPlan {
             speculative: resolve_speculative(None, env),
             lazy_engram_cpu,
             lora: resolve_lora(None, env),
+            slot_folder: None,
         }
     }
 }
@@ -527,6 +531,13 @@ pub fn compile(
             "lora",
             &["--lora"],
             Some(lora.to_string_lossy().into_owned()),
+        );
+    }
+    if let Some(folder) = &plan.slot_folder {
+        out.optional(
+            "slot_folder",
+            &["--slot-save-path"],
+            Some(folder.to_string_lossy().into_owned()),
         );
     }
     out.optional("jinja", &["--jinja"], None);

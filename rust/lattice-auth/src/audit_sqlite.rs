@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use lattice_base::runtime::lock;
 use lattice_base::store::schema_v15::apply_v15_migrations;
 use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
@@ -12,6 +13,9 @@ use crate::audit_chain::{
 };
 
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+const CLOSING_PAUSE: Duration = Duration::from_millis(5);
+const CLOSING_TRIES: usize = 2_000;
 
 pub fn sqlite_path(data_dir: &Path) -> PathBuf {
     data_dir.join("audit_events.sqlite")
@@ -53,7 +57,8 @@ impl AuditStore {
         std::fs::create_dir_all(data_dir)
             .map_err(|e| format!("create audit directory {}: {e}", data_dir.display()))?;
         let path = sqlite_path(data_dir);
-        let mut conn = Connection::open(&path).map_err(|e| format!("open audit store: {e}"))?;
+        let mut conn = lattice_base::store::sealed::connect_to_write(&path)
+            .map_err(|e| format!("open audit store: {e}"))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -209,6 +214,24 @@ pub fn store_for(data_dir: &Path) -> Result<Arc<AuditStore>, String> {
     Ok(store)
 }
 
+/// Runs `work` while nothing here has the audit store of `data_dir` open, so that its file can be
+/// replaced. Events that come up meanwhile wait, so `work` must not record any.
+pub fn while_closed<T>(data_dir: &Path, work: impl FnOnce() -> T) -> T {
+    let key = sqlite_path(data_dir);
+    let mut stores = lock(pool());
+    if let Some(store) = stores.remove(&key).map(|store| Arc::downgrade(&store)) {
+        // WHY: an event that is being written holds the store, and may just now open its queue.
+        for _ in 0..CLOSING_TRIES {
+            crate::audit_sink::forget_sink(&key);
+            if store.strong_count() == 0 {
+                break;
+            }
+            std::thread::sleep(CLOSING_PAUSE);
+        }
+    }
+    work()
+}
+
 pub fn record_event(data_dir: &Path, event: &Map<String, Value>) -> Result<(), String> {
     store_for(data_dir)?.record(event)
 }
@@ -260,6 +283,31 @@ mod tests {
             map.insert("workspace_id".into(), json!(ws));
         }
         map
+    }
+
+    #[test]
+    fn the_file_can_be_replaced_while_the_store_is_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        record_event(root, &event("one", "2026-01-01", None)).unwrap();
+        flush(root).unwrap();
+        let late = std::thread::spawn({
+            let root = root.to_path_buf();
+            let event = event("two", "2026-01-02", None);
+            move || {
+                std::thread::sleep(Duration::from_millis(20));
+                record_event(&root, &event).unwrap();
+            }
+        });
+        while_closed(root, || {
+            let conn = Connection::open(sqlite_path(root)).unwrap();
+            conn.query_row("PRAGMA locking_mode=EXCLUSIVE", [], |_| Ok(()))
+                .unwrap();
+            conn.execute_batch("BEGIN EXCLUSIVE; COMMIT;").unwrap();
+            std::thread::sleep(Duration::from_millis(60));
+        });
+        late.join().unwrap();
+        assert_eq!(query_recent_events(root, 10, None).unwrap().len(), 2);
     }
 
     #[test]

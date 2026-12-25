@@ -173,7 +173,7 @@ fn review_id(item: &NewReviewItem, user_email: &Value, now: &str, seq: Option<u3
 }
 
 fn read_state(path: &Path) -> Value {
-    if let Ok(text) = std::fs::read_to_string(path) {
+    if let Ok(text) = lattice_vault::files::read_to_string(path) {
         if let Ok(value) = serde_json::from_str::<Value>(&text) {
             if value.is_object() {
                 return value;
@@ -228,7 +228,9 @@ fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
     let mut temp = path.as_os_str().to_os_string();
     temp.push(".tmp");
     let temp = PathBuf::from(temp);
-    if let Err(error) = std::fs::write(&temp, text) {
+    let stored =
+        lattice_vault::files::to_store(path, text.as_bytes()).map_err(|e| e.to_string())?;
+    if let Err(error) = std::fs::write(&temp, stored) {
         let _ = std::fs::remove_file(&temp);
         return Err(error.to_string());
     }

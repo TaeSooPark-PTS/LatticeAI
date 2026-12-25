@@ -92,6 +92,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("host::devices", super::devices::MOUNTED),
         ("host::observation", super::observation::MOUNTED),
         ("host::screen", super::screen::MOUNTED),
+        ("host::vault", super::vault::MOUNTED),
         ("host::speech", super::speech::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
@@ -583,6 +584,18 @@ fn knowledge_router_with_files(
             Arc::clone(&state.observation),
             Arc::clone(&state.native_runtime.models),
         )))
+        .merge(super::vault::router(super::vault::VaultState {
+            auth: auth(),
+            data_dir: state.data_dir.clone(),
+            signing: Arc::clone(&state.signing),
+            backups: Arc::clone(&state.backups),
+            stores: Arc::new(super::vault::erase::Stores {
+                graph: state.graph.clone(),
+                state: Arc::clone(&state.workspace_state.store),
+                governance: state.governance.clone(),
+                kept_prompts: state.kept_prompts.clone(),
+            }),
+        }))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,

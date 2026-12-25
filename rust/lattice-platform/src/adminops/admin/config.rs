@@ -11,7 +11,7 @@ const SSO_CALLBACK_PATH: &str = "/auth/sso/callback";
 
 pub fn load_chat_history(data_dir: &Path) -> Vec<Value> {
     let path = data_dir.join(state_files::CHAT_HISTORY);
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = lattice_vault::files::read_to_string(&path) else {
         return Vec::new();
     };
     match serde_json::from_str::<Value>(&text) {

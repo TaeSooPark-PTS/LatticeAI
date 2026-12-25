@@ -197,7 +197,7 @@ impl PerceptionStore {
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         drop(options.open(path).map_err(|e| io(&e))?);
-        let conn = Connection::open(path)?;
+        let conn = super::sealed::connect_to_write(path)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(()))?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;

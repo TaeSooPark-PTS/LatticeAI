@@ -13,6 +13,7 @@ lattice-egress = { workspace = true }
 lopdf = { workspace = true }
 tracing = { workspace = true }
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-knowledge = { workspace = true }
 lattice-ingest-pipeline = { workspace = true }

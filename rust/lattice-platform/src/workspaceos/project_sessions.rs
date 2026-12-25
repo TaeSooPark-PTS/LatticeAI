@@ -326,7 +326,7 @@ impl ProjectStore {
 
     fn load(&self, session_id: &str) -> Option<OrderedMap> {
         let path = self.path(session_id)?;
-        let text = std::fs::read_to_string(path).ok()?;
+        let text = lattice_vault::files::read_to_string(path).ok()?;
         serde_json::from_str::<OrderedMap>(&text).ok()
     }
 

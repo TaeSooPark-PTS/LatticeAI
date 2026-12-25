@@ -11,6 +11,16 @@ use crate::vector::{
     recall_report_custom, vector_match, BackendSelection, BRUTE_FORCE_BACKEND, VECTOR_INDEX_ENV,
 };
 
+/// Limits a statement over the stored embeddings to the given items.
+///
+/// The unary plus keeps SQLite from looking up the model instead, which every embedding shares.
+pub(crate) fn by_item(select_sql: &str, placeholders: &str) -> String {
+    let unindexed = select_sql
+        .replace("WHERE ve.embedding_model", "WHERE +ve.embedding_model")
+        .replace("AND ve.embedding_dim", "AND +ve.embedding_dim");
+    format!("{unindexed} AND ve.item_id IN ({placeholders})")
+}
+
 pub fn load_rows(
     conn: &Connection,
     model_id: &str,
@@ -21,7 +31,7 @@ pub fn load_rows(
         return Ok(Vec::new());
     }
     let placeholders = vec!["?"; ids.len()].join(",");
-    let sql = format!("{VECTOR_ROW_SELECT} AND ve.item_id IN ({placeholders})");
+    let sql = by_item(VECTOR_ROW_SELECT, &placeholders);
     let mut params: Vec<&dyn rusqlite::ToSql> = vec![&model_id, &dim];
     for id in ids {
         params.push(id);

@@ -6,6 +6,7 @@ use lattice_base::runtime::epoch::{self, ScopedKey};
 use lattice_base::store::{open_read_only, Store};
 use lattice_graph_store::cag::{CagStore, NewAnswer, ANSWER_CAPACITY, ANSWER_TTL_MS};
 use lattice_graph_store::graph_write::{serve_lineage, GraphWriter, SystemClock};
+use lattice_graph_store::withdrawals::{follow, holds};
 use lattice_graph_store::{prune_outbox, regenerate_lineage, retire_withdrawn};
 use lattice_store_api::answers::AnswerFence;
 use lattice_store_api::graph::NodeSpec;
@@ -292,4 +293,21 @@ fn a_graph_served_for_the_first_time_ends_the_prompts_of_the_one_before() {
     rig.writer.write_txn(|txn| regenerate_lineage(txn)).unwrap();
     serve_lineage(&rig.graph()).unwrap();
     assert!(!key.is_current());
+}
+
+#[test]
+fn a_kept_prompt_holds_until_something_of_its_workspace_is_withdrawn() {
+    let _turn = turn();
+    let rig = Rig::new();
+    let kept = follow(&rig.graph()).unwrap().unwrap();
+    let may_be_used =
+        |workspace: &str| holds(&rig.graph(), kept, epoch::workspace_tag(workspace)).unwrap();
+    rig.add("c", "w1");
+    assert!(may_be_used("w1") && may_be_used("w2") && may_be_used("personal"));
+    rig.writer.delete_node("a").unwrap();
+    assert!(!may_be_used("w1") && may_be_used("w2") && !may_be_used("personal"));
+    let later = follow(&rig.graph()).unwrap().unwrap();
+    assert!(holds(&rig.graph(), later, epoch::workspace_tag("w1")).unwrap());
+    rig.writer.write_txn(|txn| regenerate_lineage(txn)).unwrap();
+    assert!(!holds(&rig.graph(), later, epoch::workspace_tag("w2")).unwrap());
 }

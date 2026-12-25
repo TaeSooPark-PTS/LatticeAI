@@ -2,6 +2,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use lattice_host::gateway::vault::gate;
 use lattice_host::gateway::{
     bind_gateway, ensure_bind_allowed, mounts, serve_gateway_with_auth_guard, GatewayState,
 };
@@ -312,6 +313,22 @@ async fn run(options: Options) -> Result<(), String> {
     log(&format!("worker origin {}", supervisor.worker_origin()));
     if options.no_spawn {
         log("--no-spawn: fronting an existing worker, nothing will be started");
+    }
+
+    let (listener, passed) = gate::pass_from_env(
+        listener,
+        bind_ip,
+        || {
+            log(&format!(
+                "the data folder is not open yet; see http://{bound}"
+            ))
+        },
+        shutdown_signal(),
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    if passed == gate::Passed::Stopped {
+        return Ok(());
     }
 
     let mut state = GatewayState::with_client(Arc::new(supervisor.clone()), supervisor.client())

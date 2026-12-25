@@ -124,7 +124,7 @@ pub fn get_snapshot(store: &WorkspaceOsStore, snapshot_id: &str) -> Result<Value
     if !path.exists() {
         return Err(StoreError::NotFound(snapshot_id.to_string()));
     }
-    let text = std::fs::read_to_string(&path)
+    let text = lattice_vault::files::read_to_string(&path)
         .map_err(|_| StoreError::NotFound(snapshot_id.to_string()))?;
     serde_json::from_str(&text).map_err(|error| StoreError::Value(error.to_string()))
 }

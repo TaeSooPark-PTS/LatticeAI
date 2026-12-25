@@ -253,7 +253,7 @@ impl PeerRegistry {
     }
 
     fn load(&self) -> Vec<OrderedMap> {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        let Ok(text) = lattice_vault::files::read_to_string(&self.path) else {
             return Vec::new();
         };
         serde_json::from_str::<Vec<OrderedMap>>(&text).unwrap_or_default()
@@ -402,7 +402,7 @@ fn signing_payload(body: &[u8], timestamp: &str, nonce: &str) -> Vec<u8> {
     format!("{digest}|{timestamp}|{nonce}").into_bytes()
 }
 
-fn fingerprint_of(public_key_b64: &str) -> Result<String, String> {
+pub(crate) fn fingerprint_of(public_key_b64: &str) -> Result<String, String> {
     let raw = decode_b64(public_key_b64)
         .ok_or_else(|| "public_key is not a valid Ed25519 key: Invalid base64".to_string())?;
     if raw.len() != 32 {
@@ -417,7 +417,7 @@ fn fingerprint_of(public_key_b64: &str) -> Result<String, String> {
     Ok(fingerprint_of_raw(&raw))
 }
 
-fn verify_signature(public_key_b64: &str, payload: &[u8], signature_b64: &str) -> bool {
+pub(crate) fn verify_signature(public_key_b64: &str, payload: &[u8], signature_b64: &str) -> bool {
     let Ok(raw) = decode_b64(public_key_b64).ok_or(()).and_then(|b| {
         if b.len() != 32 {
             return Err(());

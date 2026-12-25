@@ -496,3 +496,18 @@ fn every_writer_named_in_the_registry_is_a_file_in_this_workspace() {
         );
     }
 }
+
+#[test]
+fn every_state_file_with_content_is_sealed_in_a_protected_folder() {
+    for row in state_files::STATE_FILES {
+        let path = std::path::Path::new(row.name);
+        let is_document = path
+            .extension()
+            .is_some_and(|kind| kind == "json" || kind == "key");
+        assert!(
+            !is_document || lattice_vault::files::holds_content(path),
+            "{} would stay readable in an encrypted data folder",
+            row.name
+        );
+    }
+}

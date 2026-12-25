@@ -6,6 +6,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use lattice_base::pyjson::OrderedMap;
 use serde_json::json;
 
+use crate::portability::kdf::hmac_sha256;
+
 pub struct DeviceIdentity {
     signing: SigningKey,
     storage: &'static str,
@@ -14,7 +16,7 @@ pub struct DeviceIdentity {
 impl DeviceIdentity {
     pub fn load_or_create(key_file: &Path) -> Self {
         let raw = if key_file.exists() {
-            std::fs::read_to_string(key_file)
+            lattice_vault::files::read_to_string(key_file)
                 .ok()
                 .and_then(|text| decode_b64(text.trim()))
                 .filter(|bytes| bytes.len() == 32)
@@ -33,7 +35,7 @@ impl DeviceIdentity {
                 if let Some(parent) = key_file.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
-                let _ = std::fs::write(key_file, encode_b64(&arr));
+                let _ = lattice_vault::files::write(key_file, encode_b64(&arr));
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -77,6 +79,16 @@ impl DeviceIdentity {
 
     pub fn sign(&self, payload: &[u8]) -> String {
         encode_b64(&self.signing.sign(payload).to_bytes())
+    }
+
+    /// A secret that only this device can derive, the same one each time for the same `about`.
+    pub fn secret_for(&self, purpose: &str, about: &[&str]) -> [u8; 32] {
+        let mut message = Vec::new();
+        for part in [purpose].iter().chain(about) {
+            message.extend((part.len() as u64).to_be_bytes());
+            message.extend(part.as_bytes());
+        }
+        hmac_sha256(self.signing.as_bytes(), &message)
     }
 
     pub fn x25519_secret_scalar(&self) -> [u8; 32] {

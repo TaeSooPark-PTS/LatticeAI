@@ -61,6 +61,7 @@ The Rust workspace contains 39 crates across six enforced layers with explicit o
 | Demo corpus First Value Loop | ✅ | ✅ | — (intentional) | — (intentional) | — (intentional) | — (intentional) |
 | Model load / recommendation | ✅ | ✅ | ✅ `loadModel` + hardware-based recommendation & rationale (v10.4.0) | — (intentional) | ✅ `ltcai models list/load/unload` (unloading the last llama.cpp or vLLM model also stops its server process, v15.4.0) | — (intentional) |
 | Backup and verify | ✅ Settings | ✅ | — (intentional) | — (intentional) | ✅ `ltcai backup create` / `verify` (archives carry durable-workflow and harness-memory databases, v15.4.0) | — (intentional) |
+| Data lock, security keys, encrypted backups, workspace erasure, sharing with parts hidden (Unreleased) | ✅ Settings (`/api/vault/*`, `/api/knowledge-graph/redacted/*`) | ✅ except security keys, which need a browser at the `localhost` address | — (intentional: keys and erasure are decided in Web) | — (intentional) | — (intentional: `ltcai doctor` and `ltcai backup` open an encrypted folder with the key of the device; the recovery code is never typed in a terminal) | — (intentional: an external agent must never hold keys or erase data) |
 | Code editing assistant (edit/explain/refactor/tests) | — (intentional) | — (intentional) | ✅ | — (intentional) | — (intentional) | — (intentional: MCP exposes read-only `list_dir`, `read_file`, `workspace_tree`, `grep`, `git_status`; edits go through reviewed proposals) |
 
 ## Rules

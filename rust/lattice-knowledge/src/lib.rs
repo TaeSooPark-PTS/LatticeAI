@@ -7,5 +7,6 @@ pub mod decision;
 pub mod extract;
 pub mod intern;
 pub mod package_swap;
+pub mod partial;
 pub mod scenario;
 pub mod task_spec;

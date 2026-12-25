@@ -13,6 +13,7 @@ lattice-egress = { workspace = true }
 tracing = { workspace = true }
 lattice-text = { workspace = true }
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip for the same reason lattice-retrieval takes it: chat echoes
 # retrieval scores back to the client, and a 1 ULP parser artefact in a trace

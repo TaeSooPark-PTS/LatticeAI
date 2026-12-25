@@ -114,7 +114,7 @@ impl ImageIndex {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(storage)?;
         }
-        let conn = Connection::open(path).map_err(storage)?;
+        let conn = lattice_base::store::sealed::connect_to_write(path).map_err(storage)?;
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS image_vectors (

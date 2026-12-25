@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use lattice_graph_store::read_epoch;
 use lattice_store_api::epoch::GraphEpoch;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 
 use super::cache::{Entry, GraphKey};
 use super::{
@@ -79,8 +79,7 @@ struct Plan {
 /// Applies one consistent view of the store. Returns whether the store moved on meanwhile.
 fn round(key: &GraphKey, entry: &Entry) -> Result<bool, String> {
     let (path, model_id, dim) = key;
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|error| error.to_string())?;
+    let conn = lattice_base::store::open_read_only(path).map_err(|error| error.to_string())?;
     let read = conn
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;

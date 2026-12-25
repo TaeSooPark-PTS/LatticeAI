@@ -1,4 +1,5 @@
 pub mod constants;
+pub mod erase;
 pub mod memories;
 pub mod orgs;
 pub mod service;

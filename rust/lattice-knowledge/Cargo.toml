@@ -13,6 +13,8 @@ lattice-text = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 fancy-regex = { workspace = true }
+hmac = "0.13"
+sha2 = { workspace = true }
 icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
 
 [dev-dependencies]

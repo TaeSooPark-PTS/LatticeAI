@@ -57,6 +57,7 @@ lattice-computer = { workspace = true }
 lattice-control-core = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-sys = { workspace = true }
+lattice-vault = { workspace = true }
 # Paired devices: pairing, sealed edits and rounds. Off until an administrator turns it on.
 lattice-sync = { workspace = true }
 # Pages of packs for other devices of the owner. Off until an administrator turns one on.
@@ -73,6 +74,7 @@ base64 = { workspace = true }
 tempfile = { workspace = true }
 http-body = "1"
 getrandom = { workspace = true }
+zeroize = "1.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
@@ -83,6 +85,8 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_
 [dev-dependencies]
 reqwest = { workspace = true }
 tokio-tungstenite = { workspace = true }
+ciborium = "0.2"
+ring = "0.17"
 image = { workspace = true }
 lattice-search = { workspace = true, features = ["eval"] }
 

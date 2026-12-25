@@ -59,7 +59,7 @@ pub fn normalize_tenant_scope(scope: Option<&str>) -> &str {
 pub fn load_org_governance_policy(data_dir: &Path, org_id: &str) -> OrganizationGovernancePolicy {
     let normalized = normalize_tenant_scope(Some(org_id));
     let path = data_dir.join(ORG_POLICIES_FILE);
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = lattice_vault::files::read_to_string(&path) else {
         return OrganizationGovernancePolicy::default_for(normalized);
     };
     let Ok(map) = serde_json::from_str::<serde_json::Map<String, Value>>(&text) else {
@@ -107,7 +107,7 @@ pub fn save_org_governance_policy(
     crate::audit::begin_action(data_dir, "org_governance_policy_updated", started)?;
 
     let path = data_dir.join(ORG_POLICIES_FILE);
-    let mut all = std::fs::read_to_string(&path)
+    let mut all = lattice_vault::files::read_to_string(&path)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok())
         .unwrap_or_default();

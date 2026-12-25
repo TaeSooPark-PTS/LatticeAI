@@ -5,14 +5,16 @@ pub fn write_text(path: &Path, text: &str) {
     let _ = try_write_text(path, text);
 }
 
+/// Writes a text file in one step, sealed where its data folder is protected.
 pub fn try_write_text(path: &Path, text: &str) -> std::io::Result<()> {
     let parent = path
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
+    let stored = lattice_vault::files::to_store(path, text.as_bytes())?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(text.as_bytes())?;
+    temp.write_all(&stored)?;
     temp.as_file().sync_all()?;
     temp.persist(path).map_err(|err| err.error)?;
     #[cfg(unix)]

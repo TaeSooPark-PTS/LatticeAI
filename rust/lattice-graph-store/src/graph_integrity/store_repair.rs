@@ -57,7 +57,7 @@ pub fn repair_store(db: &Path, apply: bool) -> Result<StoreRepair, CoreError> {
         hold_alone(db)?;
     }
     let mut conn = if apply {
-        let conn = Connection::open(db)?;
+        let conn = lattice_base::store::sealed::connect_to_write(db)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn
     } else {

@@ -47,7 +47,7 @@ const AUDIT_PUBLIC_KEYS: &[&str] = &[
 const AUDIT_DELETE_EVENTS: &[&str] = &["conversation_delete", "history_delete", "user_delete"];
 
 pub fn load_audit_log(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = lattice_vault::files::read_to_string(path) else {
         return Vec::new();
     };
     match serde_json::from_str::<Value>(&text) {

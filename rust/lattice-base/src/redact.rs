@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::OnceLock;
 
 use fancy_regex::{Captures, Regex};
@@ -97,6 +98,29 @@ pub fn detect_sensitive_findings(text: &str) -> Vec<SensitiveFinding> {
         }
     }
     findings
+}
+
+/// Where something that looks like a secret or like personal data stands, in the order of the
+/// text. The places can overlap.
+pub fn find_sensitive(text: &str) -> Vec<(&'static str, Range<usize>)> {
+    let set = patterns();
+    let mut found = Vec::new();
+    for regex in [&set.telegram_bot, &set.telegram_bare] {
+        let places = regex.find_iter(text).flatten();
+        found.extend(places.map(|place| ("secret", place.range())));
+    }
+    for (index, regex) in set.secrets.iter().enumerate() {
+        let value = if index == TWO_GROUP_PATTERN { 2 } else { 0 };
+        for captures in regex.captures_iter(text).flatten() {
+            found.extend(captures.get(value).map(|place| ("secret", place.range())));
+        }
+    }
+    for (kind, regex) in &set.pii {
+        let places = regex.find_iter(text).flatten();
+        found.extend(places.map(|place| (*kind, place.range())));
+    }
+    found.sort_by_key(|(_, place)| (place.start, place.end));
+    found
 }
 
 pub fn redact_pii_text(text: &str) -> String {
@@ -245,6 +269,23 @@ mod tests {
         assert_eq!(
             redact_secret_text("url https://t/1234567:ABCDEFGH_ijkl end"),
             "url https://t/bot1234567:REDACTED end"
+        );
+    }
+
+    #[test]
+    fn finds_where_personal_data_and_secrets_stand() {
+        let text = "문의 010-1234-5678, hong@example.com password: hunter2hunter2 끝";
+        let found: Vec<_> = find_sensitive(text)
+            .into_iter()
+            .map(|(kind, place)| (kind, &text[place]))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("phone", "010-1234-5678"),
+                ("email", "hong@example.com"),
+                ("secret", "hunter2hunter2"),
+            ]
         );
     }
 

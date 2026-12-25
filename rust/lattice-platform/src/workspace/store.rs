@@ -152,7 +152,7 @@ impl WorkspaceOsStore {
     }
 
     fn import_json_state_once(&self, default: &Value) -> Value {
-        let Ok(text) = std::fs::read_to_string(&self.state_path) else {
+        let Ok(text) = lattice_vault::files::read_to_string(&self.state_path) else {
             return default.clone();
         };
         let Ok(loaded) = serde_json::from_str::<Value>(&text) else {

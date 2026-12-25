@@ -15,6 +15,8 @@ use lattice_search::hnsw::upkeep::{discard_stored_snapshots, holds_stored_snapsh
 use lattice_search::state::shared::now_iso;
 use tokio::task::JoinHandle;
 
+use super::kept_prompts::KeptPrompts;
+
 const CHECK: Duration = Duration::from_secs(30);
 const SLICE_REST: Duration = Duration::from_millis(200);
 
@@ -46,7 +48,11 @@ pub(super) struct Upkeep {
 }
 
 impl Upkeep {
-    pub(super) fn start(graph: Option<GraphWriter>, answers: Option<Arc<AnswerCache>>) -> Self {
+    pub(super) fn start(
+        graph: Option<GraphWriter>,
+        answers: Option<Arc<AnswerCache>>,
+        prompts: Option<KeptPrompts>,
+    ) -> Self {
         EcoScheduler::process().follow_system();
         let mut tasks = vec![spawn_service(
             "host.system_state",
@@ -63,7 +69,7 @@ impl Upkeep {
         tasks.push(spawn_service(
             "host.index_maintenance",
             WorkClass::Maintenance,
-            indexes(graph, answers, SCHEDULE),
+            indexes(graph, answers, prompts, SCHEDULE),
         ));
         Self { tasks }
     }
@@ -132,6 +138,7 @@ fn maintenance_window() -> bool {
 async fn indexes(
     graph: Option<GraphWriter>,
     answers: Option<Arc<AnswerCache>>,
+    prompts: Option<KeptPrompts>,
     schedule: Schedule,
 ) {
     let mut last = Instant::now();
@@ -158,6 +165,11 @@ async fn indexes(
         }
         if let Some(answers) = answers.clone() {
             sweep(answers).await;
+        }
+        if let Some(prompts) = prompts.clone() {
+            if let Err(error) = tokio::task::spawn_blocking(move || prompts.tidy()).await {
+                tracing::warn!("the sweep of kept prompts stopped: {error}");
+            }
         }
     }
 }
@@ -339,7 +351,7 @@ mod tests {
             quiet: often,
             latest: often,
         };
-        let upkeep = tokio::spawn(indexes(Some(graph.clone()), None, schedule));
+        let upkeep = tokio::spawn(indexes(Some(graph.clone()), None, None, schedule));
         for _ in 0..200 {
             tokio::time::sleep(often).await;
             if rows(&graph) == 1 {
@@ -418,7 +430,7 @@ mod tests {
                 .unwrap()
         };
         assert!(checkpoints_itself(&graph));
-        let upkeep = Upkeep::start(Some(graph.clone()), None);
+        let upkeep = Upkeep::start(Some(graph.clone()), None, None);
         for _ in 0..200 {
             if !checkpoints_itself(&graph) {
                 break;

@@ -63,6 +63,27 @@ read once at the start and cannot be turned off from inside.
 - API key, token, and password patterns are automatically masked before saving
   chat history
 
+## Data at Rest
+
+Off by default; see [Encryption, Security Keys and Backups](OPERATIONS.md#611-encryption-security-keys-and-backups-unreleased).
+
+- **Databases**: SQLCipher 4 (AES-256 with an HMAC-SHA256 on every page). Temporary data
+  stays in memory and memory mapping is off.
+- **Other files with content**: XChaCha20-Poly1305 in frames of 1 MiB, bound to
+  their place in the folder.
+- **Keys**: a random master key opens the key ring, which holds the database key
+  and one key for each workspace. The recovery code has 160 random bits and is
+  stretched with Argon2id. Keys are kept out of swap and core dumps where the
+  operating system allows it.
+- **Protects against**: a stolen disk, a copied data folder without its device,
+  and backups in the wrong hands.
+- **Does not protect against**: a program that runs as the same user while the
+  app is open, or a copy of the whole folder when the settings name the keystore
+  as a file.
+- **Security keys**: WebAuthn signatures bound to the method, address and body of
+  one request, valid once and for two minutes. They stop a request that a page or
+  another program sends in your name.
+
 ## CORS
 
 ```python

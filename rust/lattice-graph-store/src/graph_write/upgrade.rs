@@ -4,10 +4,10 @@
 //! process can fall between the copy and the upgrade. Without a verified copy there is no upgrade.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use lattice_base::store::sealed::{connect_to_write, copy_pages};
 use lattice_base::store::{open_read_only, CoreError};
-use rusqlite::backup::{Backup, StepResult};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -102,26 +102,14 @@ fn copy(source: &Path, destination: &Path, sound: bool) -> Result<(), CoreError>
     let copied = (|| {
         let _ = std::fs::remove_file(&partial);
         let from = open_read_only(source)?;
-        let mut to = Connection::open(&partial)?;
+        let mut to = connect_to_write(&partial)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o600))
                 .map_err(io("protect", &partial))?;
         }
-        let started = Instant::now();
-        {
-            let backup = Backup::new(&from, &mut to)?;
-            loop {
-                match backup.step(-1)? {
-                    StepResult::Done => break,
-                    _ if started.elapsed() >= COPY_PATIENCE => {
-                        return Err(CoreError::Runtime("the store stayed busy".into()));
-                    }
-                    _ => std::thread::sleep(Duration::from_millis(25)),
-                }
-            }
-        }
+        copy_pages(&from, &mut to, COPY_PATIENCE)?;
         if sound {
             let verdict: String = to.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
             if verdict != "ok" {
@@ -306,7 +294,7 @@ pub fn upgrade_backups(db: &Path) -> Result<Vec<UpgradeBackup>, CoreError> {
 
 /// Fails unless no other connection to the store is open anywhere.
 pub(crate) fn hold_alone(db: &Path) -> Result<(), CoreError> {
-    let conn = Connection::open(db)?;
+    let conn = connect_to_write(db)?;
     conn.busy_timeout(Duration::from_millis(500))?;
     let alone = conn
         .query_row("PRAGMA locking_mode=EXCLUSIVE", [], |_| Ok(()))
@@ -361,7 +349,7 @@ pub fn restore_upgrade_backup(db: &Path, name: Option<&str>) -> Result<RestoredU
 
 fn place(db: &Path, incoming: &Path, chosen: &UpgradeBackup) -> Result<RestoredUpgrade, CoreError> {
     let format = {
-        let conn = Connection::open(incoming)?;
+        let conn = connect_to_write(incoming)?;
         let format = format_of(&conn)?;
         if format != chosen.from_format {
             return Err(CoreError::InvalidRequest(format!(

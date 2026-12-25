@@ -10,6 +10,8 @@ publish.workspace = true
 tracing = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-base = { workspace = true }
+lattice-sys = { workspace = true }
+lattice-vault = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-control-core = { workspace = true }
 lattice-text = { workspace = true }
@@ -17,10 +19,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 sha2 = { workspace = true }
+tempfile = { workspace = true }
 rusqlite = { workspace = true }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints.clippy]

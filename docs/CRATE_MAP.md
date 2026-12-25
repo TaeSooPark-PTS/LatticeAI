@@ -12,7 +12,7 @@ Dependency direction is strictly enforced by [`rust/lattice-xtask/layers.json`](
 
 ```mermaid
 flowchart TB
-    L0["L0 Foundations (10 crates)<br/>harness-api · sys · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
+    L0["L0 Foundations (11 crates)<br/>harness-api · sys · vault · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
     L1["L1 Storage & Policy (5 crates)<br/>auth · egress · knowledge · graph-store · control-core"]
     L2["L2 Engines & Capabilities (14 crates)<br/>search · ipc · agent · desktop-macos · ingest-pipeline<br/>backends · harness · sandbox · engine · sync · inferd<br/>desktop-windows · desktop-linux"]
     L3["L3 Domain Services & HTTP Surfaces (7 crates)<br/>platform · chat · computer<br/>ingest · rag · retrieval · packs"]
@@ -47,6 +47,7 @@ Blast radius counts all workspace crates that directly or transitively depend on
 | L0 | `lattice-harness-api` | Shared contracts, `ExecContext`, `ActionableError`, sandbox & model traits | 0 | 23 | **31 crates** | `rust-core`, `rust-windows` |
 | L0 | `lattice-sys` | OS hardware probes, unified/GPU memory, CPU, disk & process telemetry | 0 | 10 | **27 crates** | `rust-core`, `rust-macos`, `rust-windows` |
 | L0 | `lattice-base` | SQLite store runtime and table ownership, memory ledger, pressure ladder, energy scheduler, task registry | 2 | 23 | **23 crates** | `rust-core`, `rust-windows` |
+| L0 | `lattice-vault` | Keys of an encrypted data folder: key file, device keystores, recovery code, sealed files | 1 | 12 | **25 crates** | `rust-core`, `rust-macos`, `rust-windows` |
 | L0 | `lattice-text` | Deterministic LLM action parser, write sanitization, untrusted text handling | 1 | 10 | **15 crates** | `rust-core`, `rust-windows` |
 | L0 | `lattice-store-api` | What the graph store promises: records, typed mutations, epochs and answer reuse, with no storage engine | 0 | 11 | **14 crates** | `rust-core`, `rust-windows` |
 | L0 | `lattice-ipc-proto` | Wire protocol & framing for local role IPC and native engine sidecar | 1 | 8 | **17 crates** | `rust-runtime`, `rust-windows` |
@@ -126,6 +127,14 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Transitive blast radius (23 crates)**: the direct dependents.
 - **Impacted surfaces**: Every SQLite database handle, memory admission, background work timing, and `/host/metrics` task counters.
 - **Verify with**: `cargo test -p lattice-base` and `cargo test --workspace` + `cargo xtask harness-boundary`.
+
+#### `lattice-vault`
+- **Role**: The keys of an encrypted data folder (`vault`, `keyring`, `keyfile`), the keystores that hold the key of the device (`device`), the recovery code (`recovery`), and the sealed form of files that are not databases (`sealed`, `files`). `files::read` and `files::write` replace `std::fs` for every path that `files::holds_content` names.
+- **Direct deps**: `lattice-sys`.
+- **Direct dependents (12)**: `lattice-agent`, `lattice-auth`, `lattice-base`, `lattice-chat`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-platform`, `lattice-sandbox`, `lattice-search`, `lattice-sync`.
+- **Transitive blast radius (25 crates)**: everything that depends on `lattice-base`, and `lattice-base` itself.
+- **Impacted surfaces**: Every file with content in the data folder, `/api/vault/*`, backups, erasing a workspace. A change of format must still read folders and backups written before.
+- **Verify with**: `cargo test -p lattice-vault -p lattice-base` and `cargo test -p lattice-host --test vault`; the keystores need a real macOS, Windows and Linux session.
 
 #### `lattice-text`
 - **Role**: Deterministic LLM output parsing (`parse::action::extract_action_details` with think-block stripping, fence slicing, trailing-comma/Python-literal repair), prompt/response profiling (`profile`, `probe`), write sanitization (`sanitize`), untrusted document fencing (`untrusted`), and diff helpers (`pydiff`).

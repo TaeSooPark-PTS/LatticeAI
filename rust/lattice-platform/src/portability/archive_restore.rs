@@ -1,4 +1,3 @@
-use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::PathBuf;
 
@@ -13,8 +12,8 @@ use super::archive_tables::{
     check_sqlite_integrity, query_live_counts, restore_tables_transactionally,
     verify_post_restore_counts, LiveTableCounts,
 };
-use super::bounded_io::{copy_entry, read_entry};
-use super::graph::{blobs_dir, sha256_file, snapshot_live_db, write_backup_snapshot};
+use super::bounded_io::read_entry;
+use super::graph::{blobs_dir, place_database, snapshot_live_db, write_backup_snapshot};
 use super::PortabilityState;
 
 /// Refuses a graph that a newer build wrote, before anything of this installation is replaced.
@@ -31,6 +30,7 @@ pub(super) fn refuse_newer_graph(format: i64) -> Result<(), String> {
 pub(super) struct PreparedRestore {
     stage: tempfile::TempDir,
     sqlite: Option<PathBuf>,
+    sqlite_sha: String,
     json: Option<Value>,
     blobs: StagedBlobs,
 }
@@ -53,13 +53,10 @@ impl PreparedRestore {
     ) -> Result<Self, String> {
         let stage = tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;
         let has = |wanted| names.iter().any(|name| name == wanted);
+        let mut sqlite_sha = String::new();
         let sqlite = if mode == ArchiveMode::Replace && has(SQLITE_ENTRY) {
             let path = stage.path().join("replacement.sqlite");
-            let file = File::create(&path).map_err(|err| err.to_string())?;
-            let entry = archive
-                .by_name(SQLITE_ENTRY)
-                .map_err(|err| err.to_string())?;
-            copy_entry(entry, file, MAX_ENTRY_BYTES)?;
+            sqlite_sha = place_database(archive, SQLITE_ENTRY, &path)?;
             check_sqlite_integrity(&path)?;
             let conn = lattice_base::store::open_read_only(&path).map_err(|err| err.to_string())?;
             refuse_newer_graph(
@@ -129,10 +126,16 @@ impl PreparedRestore {
         } else {
             None
         };
-        let blobs = StagedBlobs::extract(archive, names, stage.path().join("attachments"))?;
+        let blobs = StagedBlobs::extract(
+            archive,
+            names,
+            stage.path().join("attachments"),
+            &blobs_dir(state),
+        )?;
         Ok(Self {
             stage,
             sqlite,
+            sqlite_sha,
             json: data,
             blobs,
         })
@@ -142,11 +145,10 @@ impl PreparedRestore {
         if expected.is_empty() {
             return Ok(());
         }
-        let snapshot = self
-            .sqlite
-            .as_deref()
-            .ok_or("Backup SQLite snapshot is missing.")?;
-        if super::crypto::ct_eq(sha256_file(snapshot)?.as_bytes(), expected.as_bytes()) {
+        if self.sqlite.is_none() {
+            return Err("Backup SQLite snapshot is missing.".into());
+        }
+        if super::crypto::ct_eq(self.sqlite_sha.as_bytes(), expected.as_bytes()) {
             Ok(())
         } else {
             Err("Backup SQLite snapshot checksum does not match the manifest.".into())

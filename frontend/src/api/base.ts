@@ -114,9 +114,17 @@ export async function apiBase() {
   return sameOriginBase();
 }
 
+export async function signedFetch(input: Request | string, init?: RequestInit): Promise<Response> {
+  const again = input instanceof Request ? input.clone() : null;
+  const response = await fetch(input, init);
+  if (response.status !== 428) return response;
+  const { sendSigned } = await import("./signing");
+  return sendSigned(again ?? new Request(new URL(String(input), window.location.href), { ...init, signal: null }));
+}
+
 function clientFor(baseUrl: string) {
   if (!clients.has(baseUrl)) {
-    clients.set(baseUrl, createClient<paths>({ baseUrl, credentials: "include" }));
+    clients.set(baseUrl, createClient<paths>({ baseUrl, credentials: "include", fetch: signedFetch }));
   }
   return clients.get(baseUrl)!;
 }

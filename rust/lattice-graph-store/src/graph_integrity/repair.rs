@@ -335,16 +335,16 @@ pub fn execute_integrity_repair(
             IntegrityIssueKind::IndexDriftFts => {
                 if let Some(w) = ws_scope {
                     let sql = if table_exists(&tx, "nodes_v2") {
-                        "INSERT INTO node_fts(node_id, title, summary)
-                         SELECT n.id, COALESCE(n.title, ''), COALESCE(n.summary, '')
+                        "INSERT INTO node_fts(node_id, title, summary, metadata)
+                         SELECT n.id, COALESCE(n.title, ''), COALESCE(n.summary, ''), n.metadata_json
                          FROM nodes n
                          LEFT JOIN nodes_v2 v ON v.id = n.id
                          LEFT JOIN node_fts f ON f.node_id = n.id
                          WHERE f.node_id IS NULL
                            AND COALESCE(NULLIF(TRIM(v.workspace_id), ''), NULLIF(TRIM(json_extract(n.metadata_json, '$.workspace_id')), ''), 'personal') = ?1"
                     } else {
-                        "INSERT INTO node_fts(node_id, title, summary)
-                         SELECT n.id, COALESCE(n.title, ''), COALESCE(n.summary, '')
+                        "INSERT INTO node_fts(node_id, title, summary, metadata)
+                         SELECT n.id, COALESCE(n.title, ''), COALESCE(n.summary, ''), n.metadata_json
                          FROM nodes n
                          LEFT JOIN node_fts f ON f.node_id = n.id
                          WHERE f.node_id IS NULL
@@ -353,8 +353,8 @@ pub fn execute_integrity_repair(
                     tx.execute(sql, params![w])?
                 } else {
                     tx.execute(
-                        "INSERT INTO node_fts(node_id, title, summary)
-                         SELECT n.id, COALESCE(n.title, ''), COALESCE(n.summary, '')
+                        "INSERT INTO node_fts(node_id, title, summary, metadata)
+                         SELECT n.id, COALESCE(n.title, ''), COALESCE(n.summary, ''), n.metadata_json
                          FROM nodes n
                          LEFT JOIN node_fts f ON f.node_id = n.id
                          WHERE f.node_id IS NULL",

@@ -477,7 +477,7 @@ fn nearest_rows(
         let found =
             crate::vector_hnsw::candidates(conn, model_id, dim, query_vector, count as i64, scope)?;
         let placeholders = vec!["?"; found.ids.len()].join(",");
-        let sql = format!("{select_sql} AND ve.item_id IN ({placeholders})");
+        let sql = crate::vector_hnsw::by_item(select_sql, &placeholders);
         let ids = found.ids.into_iter().map(SqlValue::Text);
         let rows = conn
             .prepare(&sql)
