@@ -438,6 +438,9 @@ fn export(conn: &Connection, destination: &Path, form: &Form<'_>) -> Result<(), 
             "PRAGMA foreign_keys=OFF; PRAGMA temp_store=MEMORY; PRAGMA copy.auto_vacuum={};",
             pragma("auto_vacuum")?
         ))?;
+        // WHY: every table and index is a transaction of its own, and the finished file is stored on disk once below.
+        conn.execute_batch("PRAGMA copy.synchronous=OFF;")?;
+        conn.query_row("PRAGMA copy.journal_mode=MEMORY", [], |_| Ok(()))?;
         conn.query_row("SELECT sqlcipher_export('copy')", [], |_| Ok(()))?;
         conn.execute_batch(&format!(
             "PRAGMA copy.user_version={}; PRAGMA copy.application_id={};",

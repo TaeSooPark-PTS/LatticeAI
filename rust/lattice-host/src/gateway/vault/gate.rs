@@ -54,6 +54,11 @@ impl Door {
         *self.now.lock().unwrap_or_else(PoisonError::into_inner) = now;
     }
 
+    fn lock(&self, reason: &VaultError) {
+        tracing::warn!("the data folder stays closed: {reason}");
+        self.set(Now::Locked(reason.to_string()));
+    }
+
     fn now(&self) -> Now {
         self.now
             .lock()
@@ -94,7 +99,7 @@ pub async fn pass(
     if let Ok(done) = first {
         match finished(done)? {
             Ok(()) => return Ok((listener, Passed::Open)),
-            Err(error) => door.set(Now::Locked(error.to_string())),
+            Err(error) => door.lock(&error),
         }
         start = None;
     }
@@ -121,7 +126,7 @@ pub async fn pass(
             done = end_of(&mut start) => match finished(done)? {
                 Ok(()) => break Passed::Open,
                 Err(error) => {
-                    door.set(Now::Locked(error.to_string()));
+                    door.lock(&error);
                     start = None;
                 }
             },

@@ -128,20 +128,19 @@ impl Home {
 
 impl Running {
     pub async fn product(&mut self) {
+        let mut last = String::new();
         for _ in 0..400 {
             let health = self.http.get(format!("{}/host/health", self.base));
-            if health
-                .send()
-                .await
-                .is_ok_and(|answer| answer.status() == 200)
-            {
-                return;
-            }
+            last = match health.send().await {
+                Ok(answer) if answer.status() == 200 => return,
+                Ok(answer) => answer.text().await.unwrap_or_default(),
+                Err(error) => error.to_string(),
+            };
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let said = std::fs::read(&self.log).unwrap_or_default();
         panic!(
-            "the product never answered on {}, its state is {:?}, and it said:\n{}",
+            "the product never answered on {} but {last}, its state is {:?}, and it said:\n{}",
             self.base,
             self.child.try_wait(),
             String::from_utf8_lossy(&said)
