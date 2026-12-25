@@ -150,6 +150,14 @@ impl PacksState {
         Self { sign_ins, ..self }
     }
 
+    /// Installs a bundle that lies on this machine. Its own signature has to be trusted too.
+    pub(super) fn install_file(
+        &self,
+        bundle: &Path,
+    ) -> PackResult<lattice_plugin_api::store::Receipt> {
+        self.open()?.packs.install(bundle, false)
+    }
+
     fn open(&self) -> PackResult<&Arc<Open>> {
         self.open
             .as_ref()

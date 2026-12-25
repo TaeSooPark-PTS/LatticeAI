@@ -29,10 +29,12 @@ pub enum HttpPurpose {
     PackStream,
     /// A relay that passes sealed frames between two paired devices.
     DeviceRelay,
+    /// The collector that an organization's signed policy names for audit events.
+    AuditCollector,
 }
 
 impl HttpPurpose {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::ModelProvider,
         Self::LocalWorker,
         Self::LocalService,
@@ -45,6 +47,7 @@ impl HttpPurpose {
         Self::PackStream,
         Self::PairedDevice,
         Self::DeviceRelay,
+        Self::AuditCollector,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -61,6 +64,7 @@ impl HttpPurpose {
             Self::PackStream => "pack stream",
             Self::PairedDevice => "paired device",
             Self::DeviceRelay => "device relay",
+            Self::AuditCollector => "audit collector",
         }
     }
 }

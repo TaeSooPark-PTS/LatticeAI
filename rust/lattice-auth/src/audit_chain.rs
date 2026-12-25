@@ -10,6 +10,15 @@ CREATE TABLE IF NOT EXISTS audit_chain_head (
     events INTEGER NOT NULL,
     event_hash TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS audit_chain_base (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    events INTEGER NOT NULL,
+    event_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_forward (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sent_until INTEGER NOT NULL
+);
 CREATE TRIGGER IF NOT EXISTS audit_events_no_update BEFORE UPDATE ON audit_events
 BEGIN SELECT RAISE(ABORT, 'audit_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_events_no_delete BEFORE DELETE ON audit_events
@@ -109,6 +118,27 @@ fn store_head(conn: &Connection, events: i64, hash: &str) -> rusqlite::Result<()
     Ok(())
 }
 
+/// The number of events removed from the start of the chain and the hash of the last of them.
+pub(crate) fn base(conn: &Connection) -> rusqlite::Result<(i64, String)> {
+    let stored = conn
+        .query_row(
+            "SELECT events, event_hash FROM audit_chain_base WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(stored.unwrap_or_else(|| (0, GENESIS_HASH.to_string())))
+}
+
+pub(crate) fn store_base(conn: &Connection, events: i64, hash: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO audit_chain_base(id, events, event_hash) VALUES (1, ?1, ?2)
+         ON CONFLICT(id) DO UPDATE SET events = excluded.events, event_hash = excluded.event_hash",
+        params![events, hash],
+    )?;
+    Ok(())
+}
+
 /// Adds the chain columns and append-only triggers, sealing any existing events as they stand.
 ///
 /// Runs inside the caller's transaction and is safe to repeat.
@@ -174,6 +204,12 @@ pub fn append_row(conn: &Connection, row: &AuditRow) -> rusqlite::Result<String>
     Ok(hash)
 }
 
+fn names_start(row: &AuditRow, start: &str) -> bool {
+    row.action == crate::audit_keep::PRUNED
+        && serde_json::from_str::<serde_json::Value>(&row.detail_json)
+            .is_ok_and(|detail| detail["removed_through"] == start)
+}
+
 /// Recomputes every hash and compares the result with the stored chain head.
 ///
 /// This detects edits, deletions, insertions and truncation. It cannot detect an attacker who
@@ -183,7 +219,10 @@ pub fn verify_chain(conn: &Connection) -> rusqlite::Result<AuditChainReport> {
         "SELECT {COLUMNS}, prev_hash, event_hash FROM audit_events ORDER BY rowid"
     ))?;
     let mut rows = statement.query([])?;
-    let mut previous = GENESIS_HASH.to_string();
+    let (removed, mut previous) = base(conn)?;
+    let removed = u64::try_from(removed).unwrap_or(0);
+    let start = previous.clone();
+    let mut named = removed == 0;
     let mut events = 0u64;
     let mut broken_at = None;
     while let Some(raw) = rows.next()? {
@@ -201,15 +240,23 @@ pub fn verify_chain(conn: &Connection) -> rusqlite::Result<AuditChainReport> {
         if let Some(reason) = reason {
             broken_at.get_or_insert(AuditChainBreak {
                 position: events,
-                event_id: row.event_id,
+                event_id: row.event_id.clone(),
                 reason,
             });
         }
+        named = named || names_start(&row, &start);
         previous = event_hash;
+    }
+    if !named {
+        broken_at.get_or_insert(AuditChainBreak {
+            position: 0,
+            event_id: String::new(),
+            reason: "no event says why the start of the chain is missing",
+        });
     }
     let stored = head(conn)?;
     let matches_head = stored.as_ref().is_some_and(|(count, hash)| {
-        u64::try_from(*count).ok() == Some(events) && *hash == previous
+        u64::try_from(*count).ok() == Some(removed + events) && *hash == previous
     });
     if !matches_head {
         broken_at.get_or_insert(AuditChainBreak {

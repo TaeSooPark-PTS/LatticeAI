@@ -664,6 +664,10 @@ async fn spawn_retrying_etxtbsy(cmd: &mut Command) -> std::io::Result<tokio::pro
 }
 
 pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result<String, String> {
+    let limits = lattice_base::runtime::org_limits::current();
+    if !limits.cloud_models || !limits.outside_network || !limits.allows_model(model) {
+        return Err("your organization's policy forbids this cloud model".into());
+    }
     let cwd = tempfile::tempdir().map_err(|error| format!("cloud CLI temp dir: {error}"))?;
     let args: Vec<String> = spec
         .args

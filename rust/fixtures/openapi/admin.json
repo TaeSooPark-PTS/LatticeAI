@@ -87,6 +87,77 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "OfflineBundleInstall": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrgKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "OfflineBundleInstall",
+        "type": "object"
+      },
+      "OrgKey": {
+        "properties": {
+          "organization_id": {
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "public_key"
+        ],
+        "title": "OrgKey",
+        "type": "object"
+      },
+      "OrgPolicyOffer": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrgKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "payload": {
+            "title": "Payload",
+            "type": "string"
+          },
+          "signature": {
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payload",
+          "signature"
+        ],
+        "title": "OrgPolicyOffer",
+        "type": "object"
+      },
       "SetFeatureRequest": {
         "description": "One switch move. ``value`` is a bool for a toggle, a string for a choice.",
         "properties": {
@@ -365,7 +436,7 @@
     "DELETE /admin/users/{email}": "email",
     "PATCH /admin/users/{email}": "email"
   },
-  "operation_count": 41,
+  "operation_count": 45,
   "operation_order": [
     "GET /admin/audit",
     "GET /admin/enterprise",
@@ -373,6 +444,10 @@
     "GET /admin/health-summary",
     "GET /admin/invite-link",
     "GET /admin/log-retention",
+    "GET /admin/offline-bundle",
+    "POST /admin/offline-bundle",
+    "GET /admin/org-policy",
+    "POST /admin/org-policy",
     "GET /admin/policies",
     "GET /admin/product-hardening",
     "GET /admin/roles",
@@ -409,7 +484,7 @@
     "GET /setup/scan",
     "GET /vpc/status"
   ],
-  "path_count": 37,
+  "path_count": 39,
   "path_order": [
     "/admin/audit",
     "/admin/enterprise",
@@ -417,6 +492,8 @@
     "/admin/health-summary",
     "/admin/invite-link",
     "/admin/log-retention",
+    "/admin/offline-bundle",
+    "/admin/org-policy",
     "/admin/policies",
     "/admin/product-hardening",
     "/admin/roles",
@@ -664,6 +741,110 @@
           }
         },
         "summary": "Admin Log Retention"
+      }
+    },
+    "/admin/offline-bundle": {
+      "get": {
+        "description": "The network profile of this machine and how the last offline installation went.",
+        "operationId": "offline_bundle_admin_offline_bundle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Offline Bundle"
+      },
+      "post": {
+        "description": "Starts installing a signed offline bundle that lies on this machine.",
+        "operationId": "install_offline_bundle_admin_offline_bundle_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineBundleInstall"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install Offline Bundle"
+      }
+    },
+    "/admin/org-policy": {
+      "get": {
+        "description": "The signed organization policy in force on this machine.",
+        "operationId": "org_policy_admin_org_policy_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Org Policy"
+      },
+      "post": {
+        "description": "Takes a newer policy signed by the organization that manages this machine.",
+        "operationId": "accept_org_policy_admin_org_policy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrgPolicyOffer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Org Policy"
       }
     },
     "/admin/policies": {

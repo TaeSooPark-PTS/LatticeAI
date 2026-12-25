@@ -781,6 +781,10 @@ impl ModelRuntime {
         if model_id.is_empty() {
             return Err(RuntimeError::new(400, "모델 식별자가 비어 있습니다."));
         }
+        super::allowed_by_organization(&model_id)?;
+        if let Some(draft) = &request.draft_model_id {
+            super::allowed_by_organization(draft)?;
+        }
         let parsed = parse_model_ref(&model_id);
         let provider = if parsed.is_mlx() {
             "local_mlx".to_string()

@@ -352,8 +352,13 @@ impl HarnessRuntime {
         match &self.router_override {
             Some(router) => Some(Arc::clone(router)),
             None => {
-                let lanes = models::configured_lanes(&self.settings.data_dir, &|name| {
+                let mut lanes = models::configured_lanes(&self.settings.data_dir, &|name| {
                     std::env::var(name).ok()
+                });
+                let limits = lattice_base::runtime::org_limits::current();
+                lanes.retain(|lane| {
+                    limits.allows_model(&lane.model)
+                        && (limits.cloud_models || lane.location.is_local())
                 });
                 self.policy.declare_backends(
                     "lanes",

@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use lattice_base::runtime::sovereign::{self, NETWORK_MODE_ENV};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION};
 use reqwest::{IntoUrl, Method, Response, Url};
 use serde::Serialize;
@@ -16,11 +17,11 @@ use crate::proxy::{
 };
 use crate::stream::StreamProtocol;
 
-pub const NETWORK_MODE_ENV: &str = "LATTICEAI_NETWORK_MODE";
-
 /// Whether the operator turned every outside connection off.
 pub fn offline() -> bool {
-    std::env::var(NETWORK_MODE_ENV).is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("offline"))
+    sovereign::is_on()
+        || std::env::var(NETWORK_MODE_ENV)
+            .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("offline"))
 }
 
 /// An HTTP client that judges every request before it opens a connection.

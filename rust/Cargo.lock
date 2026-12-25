@@ -2354,6 +2354,7 @@ dependencies = [
  "hmac",
  "lattice-base",
  "lattice-harness-api",
+ "lattice-plugin-api",
  "reqwest",
  "rusqlite",
  "scrypt",

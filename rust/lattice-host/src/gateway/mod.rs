@@ -9,7 +9,10 @@ pub mod isolation;
 pub mod metrics;
 pub mod mounts;
 pub mod observation;
+pub mod offline_bundle;
 pub mod onedoor;
+pub mod org_duty;
+pub mod org_guard;
 pub mod packs;
 pub mod posture;
 pub mod product;
@@ -502,6 +505,10 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
     let mut app = metrics::router(app, state);
     if let Some(auth) = token_gate {
         app = app.layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&auth),
+            org_guard::enforce_org_policy,
+        ));
+        app = app.layer(axum::middleware::from_fn_with_state(
             auth,
             host_guard::enforce_local_token,
         ));
@@ -593,6 +600,13 @@ where
             Arc::clone(&product.devices).run(),
         )
     });
+    let duty = state.product.as_ref().map(|product| {
+        lattice_base::resource::tasks::spawn_service(
+            "host.organization_duty",
+            lattice_base::resource::WorkClass::Background,
+            org_duty::OrgDuty::new(Arc::clone(&product.auth)).run(),
+        )
+    });
     let noticing = state.product.as_ref().map(|product| {
         [
             lattice_base::resource::tasks::spawn_service(
@@ -622,7 +636,7 @@ where
         // WHY: an aborted task ends with an error by design, and the ports are free after it.
         let _ = devices.await;
     }
-    for task in noticing.into_iter().flatten() {
+    for task in noticing.into_iter().flatten().chain(duty) {
         task.abort();
         // WHY: an aborted task ends with an error by design.
         let _ = task.await;

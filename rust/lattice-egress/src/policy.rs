@@ -115,6 +115,7 @@ impl Rule {
             }
             HttpPurpose::PairedDevice => sends(Hosts::Nearby, 1),
             HttpPurpose::DeviceRelay => sends(Hosts::Configured, 1),
+            HttpPurpose::AuditCollector => sends(Hosts::Configured, 8),
             HttpPurpose::WebFetch => Self {
                 hosts: Hosts::Any,
                 writes: false,
@@ -157,6 +158,8 @@ pub enum Refusal {
     TaintedPrivate,
     /// The record of the request could not be kept.
     Unrecorded,
+    /// The signed policy of the user's organization forbids it.
+    Organization,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,6 +182,7 @@ impl fmt::Display for EgressDenied {
             Refusal::Unscannable => "its content cannot be searched for secrets",
             Refusal::TaintedPrivate => "it joins private data with untrusted input",
             Refusal::Unrecorded => "it could not be recorded",
+            Refusal::Organization => "your organization's policy forbids it",
         };
         write!(
             formatter,

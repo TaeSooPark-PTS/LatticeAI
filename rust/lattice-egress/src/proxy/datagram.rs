@@ -137,7 +137,8 @@ impl PairedSocket {
 
     /// The same, on this proxy instead of the installed one.
     pub fn open_on(bind: SocketAddr, proxy: Arc<OutboundProxy>) -> io::Result<Self> {
-        if offline() || proxy.desk.is_local_only() {
+        let limits = lattice_base::runtime::org_limits::current();
+        if offline() || proxy.desk.is_local_only() || !limits.outside_network {
             return Err(refused(PermitRefusal::LocalOnly));
         }
         let bindable =

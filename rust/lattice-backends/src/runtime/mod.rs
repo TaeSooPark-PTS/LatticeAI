@@ -14,6 +14,7 @@ pub mod image;
 pub mod llama_server;
 pub mod load;
 pub mod mlx;
+pub mod offline;
 pub mod progress;
 pub mod prompt;
 pub mod providers;
@@ -45,6 +46,23 @@ pub type ReadyProbe = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct RuntimeError {
     pub status: u16,
     pub detail: Value,
+}
+
+/// Refuses a model that the signed policy of the organization does not list.
+fn allowed_by_organization(model: &str) -> Result<(), RuntimeError> {
+    if lattice_base::runtime::org_limits::current().allows_model(model) {
+        return Ok(());
+    }
+    let model = model.split("::").next().unwrap_or(model);
+    Err(RuntimeError::structured(
+        403,
+        json!({
+            "status": "refused",
+            "capability": "model",
+            "model": model,
+            "reason": "Your organization's policy does not allow this model.",
+        }),
+    ))
 }
 
 impl RuntimeError {
@@ -530,9 +548,14 @@ impl ModelRuntime {
         &self,
         requested: Option<&str>,
     ) -> Result<Option<(String, LoadedModel)>, RuntimeError> {
-        self.registry
+        let found = self
+            .registry
             .resolve(requested)
-            .map_err(|error| RuntimeError::new(400, error.to_string()))
+            .map_err(|error| RuntimeError::new(400, error.to_string()))?;
+        if let Some((key, _)) = &found {
+            allowed_by_organization(key)?;
+        }
+        Ok(found)
     }
 
     fn mlx_prompt(model_id: &str, request: &Generation, image_path: Option<String>) -> MlxPrompt {

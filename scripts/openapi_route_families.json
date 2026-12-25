@@ -277,6 +277,14 @@
       "family": "admin",
       "module": "latticeai.api.admin"
     },
+    "GET /admin/offline-bundle": {
+      "family": "admin",
+      "module": "latticeai.api.admin"
+    },
+    "GET /admin/org-policy": {
+      "family": "admin",
+      "module": "latticeai.api.admin"
+    },
     "GET /admin/policies": {
       "family": "admin",
       "module": "latticeai.api.admin"
@@ -1288,6 +1296,14 @@
     "POST /account/change-password": {
       "family": "auth",
       "module": "latticeai.api.auth"
+    },
+    "POST /admin/offline-bundle": {
+      "family": "admin",
+      "module": "latticeai.api.admin"
+    },
+    "POST /admin/org-policy": {
+      "family": "admin",
+      "module": "latticeai.api.admin"
     },
     "POST /admin/security/export": {
       "family": "admin",

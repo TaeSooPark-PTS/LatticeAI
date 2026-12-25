@@ -11,6 +11,7 @@ pub(crate) mod enterprise;
 pub(crate) mod handlers;
 pub(crate) mod http;
 pub(crate) mod internal;
+pub(crate) mod org;
 
 pub use config::{
     default_sso_redirect, default_vpc_config, load_chat_history, load_sso_config, load_vpc_config,
@@ -39,6 +40,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/admin/health-summary"),
     ("GET", "/admin/invite-link"),
     ("GET", "/admin/log-retention"),
+    ("GET", "/admin/org-policy"),
+    ("POST", "/admin/org-policy"),
     ("GET", "/admin/policies"),
     ("GET", "/admin/product-hardening"),
     ("GET", "/admin/roles"),
@@ -120,6 +123,10 @@ pub fn router(state: AdminState) -> Router {
         .route("/admin/audit", get(admin_audit))
         .route("/admin/roles", get(admin_roles))
         .route("/admin/policies", get(admin_policies))
+        .route(
+            "/admin/org-policy",
+            get(org::admin_org_policy).post(org::admin_accept_org_policy),
+        )
         .route("/admin/log-retention", get(admin_log_retention))
         .route("/admin/product-hardening", get(admin_product_hardening))
         .route("/vpc/status", get(vpc_status))

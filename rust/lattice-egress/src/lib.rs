@@ -26,5 +26,5 @@ pub mod stream;
 pub mod text_models;
 pub mod worker;
 
-pub use client::{offline, Client, Error, RequestBuilder, NETWORK_MODE_ENV};
+pub use client::{offline, Client, Error, RequestBuilder};
 pub use reqwest::{header, Body, Method, Response, StatusCode, Url};
