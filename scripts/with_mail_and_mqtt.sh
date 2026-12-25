@@ -152,6 +152,9 @@ cat >"$place/broker.conf" <<CONF
 user root
 allow_anonymous false
 password_file $place/broker.people
+log_type error
+log_type warning
+log_type subscribe
 listener 1883 127.0.0.1
 listener 8883 127.0.0.1
 certfile $place/tls/server.pem
@@ -174,5 +177,6 @@ for port in 143 993 587 465 1883 8883; do
   exit 1
 done
 
+export LATTICE_TEST_BROKER_LOG="$place/broker.log"
 export LATTICE_TEST_SERVERS="$name" LATTICE_TEST_SECRET="$secret" SSL_CERT_FILE="$place/tls/authority.pem"
 "$@"

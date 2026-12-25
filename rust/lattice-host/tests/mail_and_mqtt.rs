@@ -425,9 +425,9 @@ fn put_all(topic: &str, lines: &[String]) {
     assert!(child.wait().unwrap().success());
 }
 
-/// Hears a topic until nothing was said for three seconds.
+/// Hears a topic for eight seconds.
 fn hear(topic: &str) -> Child {
-    let mut command = client("mosquitto_sub", &["-t", topic, "-F", "%t %p", "-W", "3"]);
+    let mut command = client("mosquitto_sub", &["-t", topic, "-F", "%t %p", "-W", "8"]);
     command
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -448,10 +448,30 @@ async fn allow(desk: &Desk, broker: &str, address: &str, topics: &Value) {
     output(&desk.run_asked(MQTT, "allow", input, true).await);
 }
 
-async fn listening(desk: &Desk, broker: &str, seconds: u64) -> String {
+/// How often the MQTT server wrote down that somebody subscribed to a topic.
+fn subscribed(topic: &str) -> usize {
+    let log = std::fs::read_to_string(given("LATTICE_TEST_BROKER_LOG")).unwrap();
+    let end = format!(" {topic}");
+    log.lines().filter(|line| line.ends_with(&end)).count()
+}
+
+/// Waits until the MQTT server has one more subscription to a topic.
+async fn until_subscribed(topic: &str, before: usize) {
+    for _ in 0..400 {
+        if subscribed(topic) > before {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("nobody subscribed to {topic}");
+}
+
+/// Starts collecting and returns once the server has the subscription.
+async fn listening(desk: &Desk, broker: &str, topic: &str, seconds: u64) -> String {
+    let before = subscribed(topic);
     let input = json!({"broker": broker, "seconds": seconds, "max_messages": 5_000});
     let run = desk.start(MQTT, "collect", input).await;
-    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    until_subscribed(topic, before).await;
     run
 }
 
@@ -492,7 +512,7 @@ fn only_named_topics_are_read_and_written() {
                 "read": [format!("{broker}/+/temperature")], "write": [format!("{broker}/lamp")],
             });
             allow(&desk, broker, &address, &topics).await;
-            let run = listening(&desk, broker, 4).await;
+            let run = listening(&desk, broker, &format!("{broker}/+/temperature"), 4).await;
             for degrees in ["21.5", "22.5", "26"] {
                 put(&format!("{broker}/kitchen/temperature"), degrees, false);
             }
@@ -514,8 +534,10 @@ fn only_named_topics_are_read_and_written() {
 
             let message = |topic: &str| json!({"broker": broker, "messages": [{"topic": topic, "text": "켜기"}]});
             let lamp = format!("{broker}/lamp");
-            let ear = hear(&format!("{broker}/#"));
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            let all = format!("{broker}/#");
+            let before = subscribed(&all);
+            let ear = hear(&all);
+            until_subscribed(&all, before).await;
             let other = desk.run(MQTT, "publish", message(&topic)).await;
             assert_eq!(other["error"]["code"], "denied", "{other}");
             for _ in 0..10 {
@@ -550,7 +572,7 @@ fn stored_and_repeated_commands_are_never_accepted() {
         let command = |id: &str| json!({"id": id, "do": "open"}).to_string();
 
         put(topic, &command("stored"), true);
-        let run = listening(&desk, "yard", 6).await;
+        let run = listening(&desk, "yard", topic, 6).await;
         put_all(topic, &vec![command("again"); 500]);
         put(topic, "open", false);
         let run = desk.end(&run).await;
@@ -560,14 +582,14 @@ fn stored_and_repeated_commands_are_never_accepted() {
         assert_eq!(count("duplicate"), 499);
         assert_eq!(count("no_id"), 1);
 
-        let run = listening(&desk, "yard", 4).await;
+        let run = listening(&desk, "yard", topic, 4).await;
         put_all(topic, &vec![command("again"); 20]);
         let run = desk.end(&run).await;
         assert_eq!(verdicts(&run, "retained"), 1);
         assert_eq!(verdicts(&run, "accepted"), 0);
 
-        let first = listening(&desk, "yard", 5).await;
-        let second = listening(&desk, "yard", 5).await;
+        let first = listening(&desk, "yard", topic, 5).await;
+        let second = listening(&desk, "yard", topic, 5).await;
         let each: Vec<String> = (0..100)
             .map(|id| command(&format!("shared {id}")))
             .collect();
