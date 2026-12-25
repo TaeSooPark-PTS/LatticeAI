@@ -206,6 +206,10 @@ impl Session {
         {
             self.go_on(socket).await?;
         }
+        if self.listening.is_some() && self.brake.is_pulled_by_hand() {
+            self.deafen().await;
+            tell(socket, &json!({"event": "deafened", "reason": "stopped"})).await?;
+        }
         if self.grants.is_empty() {
             return Ok(());
         }
@@ -266,8 +270,13 @@ impl Session {
         tell(socket, &json!({"event": "released"})).await
     }
 
+    async fn deafen(&mut self) {
+        self.listening = None;
+        self.engine.tell("deafen", Value::Null).await;
+    }
+
     async fn sound(&mut self, bytes: &[u8]) {
-        if bytes.len() > MOST_SOUND_BYTES {
+        if bytes.len() > MOST_SOUND_BYTES || self.brake.is_pulled_by_hand() {
             return;
         }
         let Some((source, rest)) = bytes.split_first() else {
@@ -301,10 +310,7 @@ impl Session {
                 self.call("listen", json!(listen), socket).await?;
             }
             Ask::TalkKey { down } => self.engine.tell("talk_key", json!({ "down": down })).await,
-            Ask::Deafen => {
-                self.listening = None;
-                self.engine.tell("deafen", Value::Null).await;
-            }
+            Ask::Deafen => self.deafen().await,
             Ask::Silence => {
                 self.grants.clear();
                 if self.engine.is_running() {

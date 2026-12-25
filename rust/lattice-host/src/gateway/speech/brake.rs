@@ -40,6 +40,11 @@ impl Brake {
         self.switch.activity()
     }
 
+    /// Whether a person stopped everything, and not only somebody who speaks.
+    pub fn is_pulled_by_hand(&self) -> bool {
+        self.switch.is_stopped()
+    }
+
     fn pull(&mut self) {
         self.interruptions.interrupt(&self.user);
         if let Some(hold) = self.switch.hold("speech") {

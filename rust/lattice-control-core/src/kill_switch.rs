@@ -15,6 +15,8 @@ type Hook = Arc<dyn Fn(&str) + Send + Sync>;
 struct State {
     engaged: AtomicBool,
     abort_epoch: AtomicU64,
+    /// The last engagement that was only a hold.
+    held: AtomicU64,
     reason: Mutex<Option<String>>,
     hooks: Mutex<Vec<Hook>>,
     activity: Activity,
@@ -57,6 +59,11 @@ impl AtomicKillSwitch {
         self.engaged() || self.engagements() != epoch
     }
 
+    /// Whether somebody stopped the work, and not only a hold that ends by itself.
+    pub fn is_stopped(&self) -> bool {
+        self.engaged() && self.engagements() != self.state.held.load(Ordering::SeqCst)
+    }
+
     /// Engages for `reason` and returns the engagement that [`Self::release`] can take back.
     /// Nothing changes, and nothing is returned, when the switch was engaged already.
     pub fn hold(&self, reason: &str) -> Option<u64> {
@@ -65,7 +72,9 @@ impl AtomicKillSwitch {
             return None;
         }
         self.state.engaged.store(true, Ordering::SeqCst);
-        let epoch = self.state.abort_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        let epoch = self.engagements() + 1;
+        self.state.held.store(epoch, Ordering::SeqCst);
+        self.state.abort_epoch.store(epoch, Ordering::SeqCst);
         slot.replace(reason.to_string());
         drop(slot);
         self.tell(reason);
@@ -80,6 +89,8 @@ impl AtomicKillSwitch {
         }
         self.state.engaged.store(false, Ordering::SeqCst);
         slot.take();
+        drop(slot);
+        self.state.activity.tell();
         true
     }
 
@@ -100,6 +111,7 @@ impl AtomicKillSwitch {
         for hook in hooks {
             hook(reason);
         }
+        self.state.activity.tell();
     }
 
     /// Runs `hook` on every engagement, on the thread that engaged.
@@ -133,6 +145,9 @@ impl KillSwitch for AtomicKillSwitch {
         self.state.engaged.store(true, Ordering::SeqCst);
         {
             let mut slot = self.lock_reason();
+            if self.engagements() == self.state.held.load(Ordering::SeqCst) {
+                slot.take();
+            }
             self.state.abort_epoch.fetch_add(1, Ordering::SeqCst);
             self.state.engaged.store(true, Ordering::SeqCst);
             slot.get_or_insert_with(|| reason.to_string());
@@ -144,6 +159,8 @@ impl KillSwitch for AtomicKillSwitch {
         let mut slot = self.lock_reason();
         self.state.engaged.store(false, Ordering::SeqCst);
         slot.take();
+        drop(slot);
+        self.state.activity.tell();
     }
 }
 
@@ -175,15 +192,32 @@ mod tests {
         let switch = AtomicKillSwitch::new();
         let plan = switch.engagements();
         let hold = switch.hold("speech").expect("free");
-        assert!(switch.engaged() && switch.hold("again").is_none());
+        assert!(switch.engaged() && switch.hold("again").is_none() && !switch.is_stopped());
         assert!(switch.release(hold) && !switch.engaged());
         assert!(switch.aborted(plan) && !switch.release(hold));
         let hold = switch.hold("speech").expect("free");
         switch.engage("hotkey");
-        assert!(!switch.release(hold) && switch.engaged());
+        assert!(!switch.release(hold) && switch.engaged() && switch.is_stopped());
+        assert_eq!(switch.reason().as_deref(), Some("hotkey"));
         switch.reset();
+        assert!(!switch.is_stopped());
         switch.engage("hotkey");
         assert!(switch.hold("speech").is_none());
+    }
+
+    #[test]
+    fn the_light_hears_of_a_stop_and_of_its_end() {
+        let switch = AtomicKillSwitch::new();
+        let told = Arc::new(AtomicU64::new(0));
+        let count = told.clone();
+        switch.activity().on_change(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        switch.engage("menu");
+        switch.reset();
+        let hold = switch.hold("speech").expect("free");
+        switch.release(hold);
+        assert_eq!(told.load(Ordering::SeqCst), 4);
     }
 
     #[test]

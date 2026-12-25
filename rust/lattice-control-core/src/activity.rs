@@ -114,7 +114,7 @@ impl Activity {
         held(&self.0.hooks).push(Arc::new(hook));
     }
 
-    fn tell(&self) {
+    pub(crate) fn tell(&self) {
         let hooks = held(&self.0.hooks).clone();
         for hook in hooks {
             hook();
@@ -185,7 +185,7 @@ mod tests {
         });
         assert!(!activity.shown().is_anything());
         let one = activity.begin(Doing::Capture);
-        let two = activity.clone().begin(Doing::Capture);
+        let two = activity.begin(Doing::Capture);
         assert_eq!(told.load(Ordering::SeqCst), 1);
         assert_eq!(activity.fades_in(), None);
         drop(one);

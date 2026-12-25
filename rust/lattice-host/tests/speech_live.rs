@@ -321,6 +321,31 @@ async fn speaking_silences_the_voice_and_stops_the_work() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_stop_by_hand_turns_the_microphone_off() {
+    let desk = Desk::new().await;
+    let mut socket = desk.talk(0).await;
+    say(&mut socket, listen("chat")).await;
+    event(&mut socket, "done").await;
+    sound(&mut socket, 0, 0, 5).await;
+    let lit = async {
+        while !desk.switch.activity().shown().microphone {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, lit).await.expect("a light");
+    desk.switch.engage("stopped by a person");
+    let off = event(&mut socket, "deafened").await;
+    assert_eq!(off["reason"], "stopped");
+    let heard = desk.heard.load(Ordering::Relaxed);
+    sound(&mut socket, 0, 9_000, 40).await;
+    sound(&mut socket, 0, 0, 120).await;
+    say(&mut socket, speak("a", "c1")).await;
+    is_sound(&mut socket).await;
+    assert_eq!(desk.heard.load(Ordering::Relaxed), heard);
+    assert!(desk.switch.engaged(), "a word does not end the stop");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_revoked_conversation_is_silent_at_once() {
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
