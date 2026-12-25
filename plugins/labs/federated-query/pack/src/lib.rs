@@ -209,8 +209,7 @@ fn publish(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         if place == people_place {
             people.extend(others);
         } else if !people.is_disjoint(&others) {
-            // WHY: two tables about the same people would give a partner two budgets for them, so
-            // the marks stay even after a table is taken back.
+            // WHY: a second table about them would be a second budget, even after the first is gone.
             return Err(PackError::new(
                 ErrorCode::Conflict,
                 format!(

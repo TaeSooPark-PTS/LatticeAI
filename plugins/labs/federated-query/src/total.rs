@@ -100,8 +100,7 @@ impl Total {
                 .collect(),
             Measure::Sum { .. } => {
                 let sums = people.values().map(|cells| {
-                    // WHY: a cell that is no number counts as zero, since an error would show that
-                    // this person is there.
+                    // WHY: no number counts as zero, since an error would give this person away.
                     cells
                         .iter()
                         .map(|cell| cell.parse::<i64>().unwrap_or(0).clamp(0, most))
