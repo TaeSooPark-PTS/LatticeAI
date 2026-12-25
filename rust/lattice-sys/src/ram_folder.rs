@@ -96,7 +96,7 @@ fn stats(path: &Path) -> io::Result<libc::statfs> {
 #[cfg(unix)]
 fn free(path: &Path) -> u64 {
     stats(path).map_or(0, |stats| {
-        let block = u64::try_from(stats.f_bsize).unwrap_or(0);
+        let block = u64::try_from(i128::from(stats.f_bsize)).unwrap_or(0);
         stats.f_bavail.saturating_mul(block)
     })
 }
