@@ -410,7 +410,7 @@ fn an_attached_host_is_paired_from_its_discovery_record() {
     assert_eq!(shell.access_token().as_deref(), Some("abc123"));
     assert_eq!(
         shell.app_url(),
-        "http://127.0.0.1:9100/app?lattice_token=abc123"
+        "http://127.0.0.1:9100/app?lattice_token=abc123&lattice_window=1"
     );
 
     discovery::write(&path, &discovered(9200, "other")).expect("rewrite discovery");
@@ -440,7 +440,7 @@ fn the_owned_gateway_pairs_its_webview_with_its_own_token() {
     *shell.access_token.lock().expect("token lock") = Some("fresh".into());
     assert_eq!(
         shell.app_url(),
-        "http://127.0.0.1:41846/app?lattice_token=fresh"
+        "http://127.0.0.1:41846/app?lattice_token=fresh&lattice_window=1"
     );
     let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
 }

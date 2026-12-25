@@ -332,6 +332,27 @@ async fn the_access_link_pairs_a_browser_with_a_strict_cookie() {
     assert_eq!(root.status(), 303);
     assert_eq!(root.headers()["location"], "/app");
 
+    let window = no_redirect()
+        .get(gateway.url(&format!(
+            "/app?lattice_token={}&lattice_window=1",
+            token.expose()
+        )))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(window.status(), 200);
+    assert_eq!(window.headers()["set-cookie"], cookie.as_str());
+    let page = window.text().await.expect("body");
+    assert!(page.contains("location.replace") && !page.contains(token.expose()));
+
+    let stranger = no_redirect()
+        .get(gateway.url("/app?lattice_token=nope&lattice_window=1"))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(stranger.status(), 401);
+    assert!(stranger.headers().get("set-cookie").is_none());
+
     let response = client()
         .get(gateway.url("/api/network-boundary"))
         .header("cookie", &pair)

@@ -362,7 +362,8 @@ Enclave나 키체인, Windows에서는 TPM이나 DPAPI, Linux에서는 Secret Se
 없으면 데이터 폴더 안의 파일에 두며, 이때는 폴더 전체를 복사할 수 있는 사람을 막지
 못합니다. 어느 것을 쓰는지는 설정에 나옵니다. `LATTICEAI_VAULT_KEYSTORE`로 `secure_enclave`,
 `tpm`, `system_keystore`, `software` 중 하나를 지정할 수 있습니다. Secure
-Enclave, TPM, Secret Service는 아직 실제 기기에서 시험하지 않았습니다. 폴더를 열 수 없는
+Enclave는 M5 맥에서 시험했습니다. 개발자 팀 서명이 없는 빌드는 칩이 봉한 키를 키체인에 두며,
+이 키는 같은 칩에서만 쓸 수 있습니다. TPM과 Secret Service는 아직 실제 기기에서 시험하지 않았습니다. 폴더를 열 수 없는
 컴퓨터에서는 복구 코드나 보안 키를 묻는 화면이 먼저 나옵니다.
 
 **암호화하지 않는 것.** 직접 내보낸 파일, 로그 파일, 내려받은 모델, 팩과 에이전트가
