@@ -1,17 +1,19 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use lattice_egress::header::{COOKIE, ORIGIN};
 use lattice_host::supervisor::proxy_client;
 use serde_json::Value;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::backend::DesktopBackend;
+use crate::light::{self, Face, Light};
 use crate::{deeplink, topology};
 
 #[derive(Default)]
@@ -19,6 +21,7 @@ pub(crate) struct TrayState {
     resident: AtomicBool,
     quitting: AtomicBool,
     paused: tokio::sync::Mutex<BTreeSet<String>>,
+    light: OnceLock<Arc<Light>>,
 }
 
 pub(crate) fn minimize_on_close(resident: bool, quitting: bool) -> bool {
@@ -46,6 +49,16 @@ fn notify(app: &AppHandle, text: impl Into<String>) {
 }
 
 pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
+    let now = MenuItem::with_id(app, "now", "Not running yet", false, None::<&str>)?;
+    let stop = MenuItem::with_id(
+        app,
+        "stop",
+        "Stop Screen and Microphone",
+        false,
+        None::<&str>,
+    )?;
+    let go_on = MenuItem::with_id(app, "go_on", "Let It Go On", false, None::<&str>)?;
+    let line = PredefinedMenuItem::separator(app)?;
     let open = MenuItem::with_id(app, "brain", "Open Brain", true, None::<&str>)?;
     let capture = MenuItem::with_id(app, "capture", "Quick Capture", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "Pause Watchers", true, None::<&str>)?;
@@ -61,13 +74,24 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&open, &capture, &pause, &resume, &status, &restart, &quit],
+        &[
+            &now, &stop, &go_on, &line, &open, &capture, &pause, &resume, &status, &restart, &quit,
+        ],
     )?;
     let tray = TrayIconBuilder::new()
         .menu(&menu)
         .tooltip("Lattice AI")
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id().as_ref() {
+            "stop" | "go_on" => {
+                if let Some(light) = app.state::<TrayState>().light.get() {
+                    if event.id().as_ref() == "stop" {
+                        light.stop();
+                    } else {
+                        light.resume();
+                    }
+                }
+            }
             "brain" => deeplink::open(app, "/brain".into()),
             "capture" => deeplink::open(app, "/capture".into()),
             "pause" | "resume" => {
@@ -110,7 +134,25 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
     } else {
         tray
     };
-    tray.build(app)?;
+    let tray = tray.build(app)?;
+    let handle = app.clone();
+    let light = Light::new(move |face| {
+        let (tray, now, stop, go_on) = (tray.clone(), now.clone(), stop.clone(), go_on.clone());
+        let icon = icon_of(&handle, &face);
+        let shown = handle.run_on_main_thread(move || {
+            let _ = now.set_text(&face.line);
+            let _ = stop.set_enabled(!face.stopped);
+            let _ = go_on.set_enabled(face.stopped);
+            show(&tray, &face, icon);
+        });
+        if let Err(error) = shown {
+            tracing::warn!("the screen light could not change: {error}");
+        }
+    });
+    let follower = Arc::clone(&light);
+    app.state::<Arc<DesktopBackend>>()
+        .on_switch(move |switch| follower.follow(switch));
+    let _ = app.state::<TrayState>().light.set(light);
     let requested = std::env::var("LATTICEAI_DESKTOP_RESIDENT").ok();
     app.state::<TrayState>().resident.store(
         requested
@@ -119,6 +161,25 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
         Ordering::Relaxed,
     );
     Ok(())
+}
+
+fn icon_of(app: &AppHandle, face: &Face) -> Option<Image<'static>> {
+    let plain = app.default_window_icon()?;
+    let (width, height) = (plain.width(), plain.height());
+    let rgba = match face.mark {
+        Some(mark) => light::dotted(plain.rgba(), width, height, mark),
+        None => plain.rgba().to_vec(),
+    };
+    Some(Image::new_owned(rgba, width, height))
+}
+
+fn show(tray: &TrayIcon, face: &Face, icon: Option<Image<'static>>) {
+    let done = tray
+        .set_icon(icon)
+        .and_then(|()| tray.set_tooltip(Some(format!("Lattice AI. {}", face.line))));
+    if let Err(error) = done {
+        tracing::warn!("the screen light could not change: {error}");
+    }
 }
 
 fn backend_action(app: &AppHandle, restart: bool) {

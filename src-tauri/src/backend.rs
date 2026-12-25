@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use lattice_control_core::kill_switch::AtomicKillSwitch;
 use lattice_host::gateway::discovery::{self, Publication};
 use lattice_host::gateway::{bind_loopback, mounts, serve_gateway, GatewayState};
 use lattice_host::supervisor::{
@@ -43,6 +44,15 @@ struct RunningGateway {
     _publication: Option<Publication>,
 }
 
+type OnSwitch = Box<dyn Fn(&AtomicKillSwitch) + Send + Sync>;
+
+/// The switch of the gateway that runs in this process, and who wants to know of a new one.
+#[derive(Default)]
+struct SwitchInUse {
+    switch: Option<AtomicKillSwitch>,
+    hook: Option<OnSwitch>,
+}
+
 pub struct DesktopBackend {
     plan: Plan,
     port_policy: PortPolicy,
@@ -55,6 +65,7 @@ pub struct DesktopBackend {
     gateway_error: Mutex<Option<String>>,
     access_token: Mutex<Option<String>>,
     discovery: Option<std::path::PathBuf>,
+    switch: Mutex<SwitchInUse>,
 }
 
 fn discovery_file(probe: &dyn HostProbe) -> Option<std::path::PathBuf> {
@@ -274,6 +285,7 @@ impl DesktopBackend {
             gateway_error: Mutex::new(None),
             access_token: Mutex::new(None),
             discovery: discovery_file(&*probe),
+            switch: Mutex::default(),
         })
     }
 
@@ -310,6 +322,23 @@ impl DesktopBackend {
             .and_then(discovery::read)
             .filter(|record| record.port == port)
             .and_then(|record| record.token)
+    }
+
+    /// Calls `hook` with the switch that stops all work on the screen, now and after each restart.
+    pub fn on_switch(&self, hook: impl Fn(&AtomicKillSwitch) + Send + Sync + 'static) {
+        let mut used = self.switch.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(switch) = &used.switch {
+            hook(switch);
+        }
+        used.hook = Some(Box::new(hook));
+    }
+
+    fn use_switch(&self, switch: &AtomicKillSwitch) {
+        let mut used = self.switch.lock().unwrap_or_else(|e| e.into_inner());
+        used.switch = Some(switch.clone());
+        if let Some(hook) = &used.hook {
+            hook(switch);
+        }
     }
 
     pub fn supervised(&self) -> bool {
@@ -428,6 +457,9 @@ impl DesktopBackend {
             }
         };
         state = self.attach_product_scheduler(state);
+        if let Some(product) = state.product() {
+            self.use_switch(product.pointer.kill_switch());
+        }
         let auth = state.product().map(|product| Arc::clone(&product.auth));
         let token = auth
             .as_deref()

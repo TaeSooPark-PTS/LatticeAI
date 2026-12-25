@@ -1,6 +1,7 @@
 mod backend;
 mod deeplink;
 mod folder;
+mod light;
 mod shortcuts;
 mod topology;
 mod tray;
