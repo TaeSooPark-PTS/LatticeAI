@@ -17,7 +17,7 @@ pub use events::{SystemChange, SystemEvents};
 pub use process::{
     current_process_memory, process_footprint, MemoryMetric, ProcessFootprint, ProcessMemorySample,
 };
-pub use qos::{set_current_thread_qos, trim_allocator_memory, ThreadQos};
+pub use qos::{return_large_allocations, set_current_thread_qos, trim_allocator_memory, ThreadQos};
 pub use ram_folder::RamFolder;
 pub use secret_page::{disable_core_dumps, SecretPage};
 pub use slack::sleep_with_slack;

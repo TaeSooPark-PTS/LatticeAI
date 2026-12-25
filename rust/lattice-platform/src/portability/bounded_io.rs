@@ -12,6 +12,8 @@ use lattice_auth::http_reply::detail;
 
 static ARCHIVE_LANE: Semaphore = Semaphore::const_new(2);
 
+/// Runs archive work, two pieces at most at the same time. An archive passes the whole graph
+/// through memory in small pieces, so what is free afterwards goes back to the system here.
 pub(super) async fn archive_job(work: impl FnOnce() -> Response + Send + 'static) -> Response {
     let Ok(permit) = ARCHIVE_LANE.acquire().await else {
         return detail(
@@ -21,7 +23,9 @@ pub(super) async fn archive_job(work: impl FnOnce() -> Response + Send + 'static
     };
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        work()
+        let response = work();
+        let _ = lattice_sys::trim_allocator_memory();
+        response
     })
     .await
     .unwrap_or_else(|_| {
