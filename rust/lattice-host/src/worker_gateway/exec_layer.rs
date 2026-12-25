@@ -128,6 +128,11 @@ impl RequestExecState {
     }
 
     pub fn bind_auth(&self, auth: Arc<AuthState>) {
+        let accounts = Arc::downgrade(&auth);
+        lattice_base::resource::tenants::look_up_with(move |person| {
+            let accounts = accounts.upgrade()?.users().load();
+            accounts.get(person).and_then(lattice_auth::tenant_of_user)
+        });
         let _ = self.auth.set(auth);
     }
 

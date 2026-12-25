@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::transport::{connect, Stream};
 use lattice_base::runtime::now_ms;
+use lattice_harness_api::contract::IPC;
 use lattice_harness_api::ids::RunId;
 use lattice_harness_api::security::{IpcEnvelope, IpcReply, IpcTransport, ProcessRole};
 use lattice_harness_api::{BoxFuture, ErrorClass, HarnessError, HarnessResult, API_VERSION};
@@ -58,6 +59,7 @@ impl IpcClient {
         let millis = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
         IpcEnvelope {
             version: API_VERSION,
+            minor: IPC.current.minor,
             sequence: 0,
             sender: self.sender,
             target: self.target,

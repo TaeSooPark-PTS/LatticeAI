@@ -1,7 +1,7 @@
 mod preparation;
 use preparation::{prepare_model, prepare_model_stream};
 mod generation;
-use generation::{agent_llm, worker_llm_stream};
+use generation::{agent_llm, person_of, worker_llm_stream};
 mod perception;
 use perception::{worker_asr, worker_extract, worker_parse};
 use std::convert::Infallible;
@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use base64::Engine as _;
-use lattice_auth::AuthState;
+use lattice_auth::{AuthState, Identity};
 use lattice_backends::pdf::PdfiumParser;
 use lattice_backends::runtime::fit_api::FitApiRequest;
 use lattice_backends::runtime::load::LoadRequest;
@@ -27,6 +27,7 @@ use lattice_backends::runtime::{
     Generation, ModelRuntime, ReadyProbe, RuntimeConfig, RuntimeError, SharedEnv,
 };
 use lattice_backends::speech::{selected_whisper_model, whisper_dir, WhisperTranscriber};
+use lattice_base::resource::tenants;
 use lattice_harness_api::perception::{
     DocumentParseOptions, DocumentParseRequest, DocumentParser, Transcriber, TranscriptionRequest,
 };

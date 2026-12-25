@@ -78,7 +78,7 @@ pub(crate) fn event_nonce() -> String {
     )
 }
 
-fn seal_event(
+pub(crate) fn seal_event(
     event_type: &str,
     payload: Map<String, Value>,
 ) -> Result<(String, Map<String, Value>), String> {
@@ -192,6 +192,14 @@ pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Va
 
 pub fn audit_log_path(data_dir: &Path) -> PathBuf {
     data_dir.join(state_files::AUDIT_LOG)
+}
+
+/// The time stamp that an event got `ago` seconds before `now`, in the form of the log.
+pub fn iso_before(now: i64, ago: i64) -> String {
+    format!(
+        "{}+00:00",
+        lattice_base::pytime::iso_seconds_for(now.saturating_sub(ago))
+    )
 }
 
 pub fn try_prune_audit_events_before(

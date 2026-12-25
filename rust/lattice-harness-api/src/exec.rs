@@ -819,10 +819,6 @@ impl ExecContext {
 }
 
 #[cfg(test)]
-#[path = "exec_scope_tests.rs"]
-mod scope_tests;
-
-#[cfg(test)]
 mod tests {
     use super::*;
 

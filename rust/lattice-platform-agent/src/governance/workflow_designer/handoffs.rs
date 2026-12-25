@@ -122,7 +122,7 @@ fn with_waiting_run<T>(
         return Err(RunError::Conflict.into());
     }
     let done = work(&mut record)?;
-    save(store, &record)?;
+    save(store, &mut record)?;
     Ok(done)
 }
 

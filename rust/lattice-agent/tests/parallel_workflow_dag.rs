@@ -49,7 +49,7 @@ async fn parallel_waves_sqlite_recovery_approval_and_rollback_hold() {
     let rollback_target = dir.path().join("mutable.txt");
     std::fs::write(&rollback_target, "before").unwrap();
     record.steps.get_mut("gate").unwrap().spec.rollback_path = Some(rollback_target.clone());
-    store.create_checkpoint(&record).unwrap();
+    store.create_checkpoint(&mut record).unwrap();
 
     let count = Arc::new(AtomicUsize::new(0));
     let barrier = Arc::new(tokio::sync::Barrier::new(4));
@@ -101,7 +101,7 @@ async fn parallel_waves_sqlite_recovery_approval_and_rollback_hold() {
     paused
         .consume_step_approval("gate", &token, Some("owner@lattice.test"), 102.0)
         .unwrap();
-    reloaded.save(&paused).unwrap();
+    reloaded.save(&mut paused).unwrap();
 
     let done = reloaded
         .run_until_yield_parallel("wf-parallel-1", 103.0, |_| async {
@@ -139,7 +139,7 @@ async fn parallel_waves_sqlite_recovery_approval_and_rollback_hold() {
         .unwrap()
         .spec
         .rollback_path = Some(rollback_target.clone());
-    cancel_store.create_checkpoint(&rb_record).unwrap();
+    cancel_store.create_checkpoint(&mut rb_record).unwrap();
 
     let failed = cancel_store
         .run_until_yield("wf-rollback-1", 201.0, |spec| {

@@ -1,4 +1,5 @@
 mod backup;
+mod bundle;
 mod chat;
 mod doctor;
 mod doctor_repair;
@@ -6,6 +7,7 @@ mod ingest;
 mod mcp_stdio;
 mod models;
 mod open;
+mod org;
 mod search;
 mod serve;
 mod stream;
@@ -194,17 +196,6 @@ impl Gateway {
                 ),
             ));
         }
-        if matches!(status.as_u16(), 401 | 403) {
-            let detail = if self.token.is_some() {
-                "the access token was rejected"
-            } else {
-                "Set LATTICEAI_API_TOKEN, or start the host with `ltcai serve` so ~/.ltcai/host.json names its token"
-            };
-            return Err(Error(
-                4,
-                format!("Authentication failed (HTTP {}). {detail}", status.as_u16()),
-            ));
-        }
         let detail = response
             .bytes()
             .await
@@ -219,6 +210,21 @@ impl Gateway {
                 })
             })
             .unwrap_or_default();
+        if matches!(status.as_u16(), 401 | 403) {
+            let hint = if self.token.is_some() {
+                "the access token was rejected"
+            } else {
+                "Set LATTICEAI_API_TOKEN, or start the host with `ltcai serve` so ~/.ltcai/host.json names its token"
+            };
+            let detail = self.redact(&detail);
+            return Err(Error(
+                4,
+                format!(
+                    "Authentication failed (HTTP {}). {hint}. {detail}",
+                    status.as_u16()
+                ),
+            ));
+        }
         Err(failure(format!(
             "Lattice AI request failed (HTTP {}): {}",
             status.as_u16(),
@@ -309,6 +315,8 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
             &["--json", "--repair", "--apply", "--backups"],
             &["--restore-upgrade"],
         ),
+        "org" => (org::USAGE, &[], &["--key", "--public-key"]),
+        "bundle" => (bundle::USAGE, &[], &["--key", "--public-key"]),
         "mcp-stdio" => ("mcp-stdio", &[], &[]),
         "stream" => (stream::USAGE, &[], &[]),
         _ => {
@@ -348,6 +356,8 @@ async fn dispatch(command: &str, args: Result<Args>) -> Result {
         "index" => models::index(&gateway, &args).await,
         "backup" => backup::run(&gateway, &args).await,
         "doctor" => doctor::run(&gateway, &args).await,
+        "org" => org::run(&gateway, &args).await,
+        "bundle" => bundle::run(&gateway, &args).await,
         "mcp-stdio" => mcp_stdio::run(&gateway, &args).await,
         "stream" => stream::run(&gateway, &args).await,
         _ => unreachable!(),

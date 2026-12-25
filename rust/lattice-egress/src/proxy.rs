@@ -11,6 +11,7 @@ mod datagram;
 mod inspect;
 mod journal;
 mod open;
+mod org;
 mod socket;
 mod tunnel;
 mod wire;
@@ -349,6 +350,8 @@ impl OutboundProxy {
         if self.desk.is_local_only() {
             return Err(subject.denied(Refusal::LocalOnly).into());
         }
+        org::check(&passage.request, passage.shape.purpose)
+            .map_err(|refusal| subject.denied(refusal))?;
         if passage.carried.private_data && passage.carried.tainted_input {
             return Err(subject.denied(Refusal::TaintedPrivate).into());
         }

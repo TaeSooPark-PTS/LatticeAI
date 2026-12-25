@@ -69,6 +69,11 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     (
+        "/admin/org-policy",
+        "lattice-host/src/gateway/org_guard.rs",
+        "the route of this program that a signed policy never closes to administrators",
+    ),
+    (
         "/opt/homebrew/Cellar",
         "lattice-packs/src/child.rs",
         "the folder where Homebrew keeps its programs",

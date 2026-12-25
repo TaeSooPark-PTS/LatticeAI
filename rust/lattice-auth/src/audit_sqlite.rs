@@ -29,7 +29,7 @@ fn text<'a>(event: &'a Map<String, Value>, keys: &[&str], default: &'a str) -> &
         .unwrap_or(default)
 }
 
-fn audit_row(event: &Map<String, Value>) -> Result<AuditRow, String> {
+pub(crate) fn audit_row(event: &Map<String, Value>) -> Result<AuditRow, String> {
     let event_id = text(event, &["event_id"], "");
     if event_id.is_empty() {
         return Err("an audit event without an event_id cannot be stored".into());
@@ -87,7 +87,7 @@ impl AuditStore {
         &self.path
     }
 
-    fn with_conn<T>(
+    pub(crate) fn with_conn<T>(
         &self,
         work: impl FnOnce(&Connection) -> rusqlite::Result<T>,
     ) -> Result<T, String> {
@@ -240,7 +240,7 @@ pub fn verify_audit_chain(data_dir: &Path) -> Result<AuditChainReport, String> {
     store_for(data_dir)?.verify_audit_chain()
 }
 
-fn flush(data_dir: &Path) -> Result<(), String> {
+pub(crate) fn flush(data_dir: &Path) -> Result<(), String> {
     let sink = crate::audit_sink::sink_for(data_dir).map_err(|error| error.to_string())?;
     sink.flush();
     Ok(())

@@ -15,18 +15,30 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
+use lattice_base::runtime::org_limits;
 use reqwest::Url;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 
-use crate::client::Client;
+use crate::client::{offline, Client};
 use crate::http_client::{HttpClientSpec, HttpPurpose};
 use crate::proxy::{carried_here, Carried, EgressTunnel, OutboundProxy};
 
 const LONGEST_HEAD: usize = 8 * 1024;
 const HEAD_LIMIT: Duration = Duration::from_secs(10);
 const USER: &str = "lattice";
+/// Keeps well-known tools from asking for updates or sending statistics on their own.
+const QUIET: [(&str, &str); 8] = [
+    ("DO_NOT_TRACK", "1"),
+    ("HF_HUB_DISABLE_TELEMETRY", "1"),
+    ("HF_HUB_OFFLINE", "1"),
+    ("TRANSFORMERS_OFFLINE", "1"),
+    ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
+    ("PIP_NO_INDEX", "1"),
+    ("HOMEBREW_NO_AUTO_UPDATE", "1"),
+    ("npm_config_offline", "true"),
+];
 const PROXY_VARIABLES: [&str; 6] = [
     "HTTPS_PROXY",
     "https_proxy",
@@ -70,6 +82,9 @@ pub fn confine(
                 command.env_remove(name);
             }
         }
+    }
+    if offline() || !org_limits::current().outside_network {
+        command.envs(QUIET);
     }
     command
 }

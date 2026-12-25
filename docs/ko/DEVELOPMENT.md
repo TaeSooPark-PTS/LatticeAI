@@ -104,6 +104,36 @@ cargo +nightly fuzz run gguf_header -- -max_total_time=600
 
 나머지 대상은 `safetensors_header`와 `model_config`입니다. CI는 대상마다 60초씩 돌립니다. 풀 리퀘스트마다 `rust/lattice-model-manifest/tests/mutation.rs`의 안정 툴체인 변이 시험도 돕니다. 충돌 입력은 `rust/fuzz/artifacts/<대상>/`에 남습니다. 파서를 고치기 전에 그 입력을 이 시험의 사례로 옮기세요.
 
+### 증명과 모델 검사
+
+비서가 행동해도 되는지, 답변을 아직 보여 줘도 되는지를 정하는 코드는 세 가지로 확인합니다.
+
+- **모델 검사:** Loom이 실제 제어 허가, 입력 기록, 답변 공개 차단 코드에서 스레드 두세 개를 가능한 모든 순서로 실행합니다. `cargo test`에 들어 있습니다.
+- **워크플로 저장소의 순서:** 직접 만든 시험이 실제 데이터베이스에서 쓰기 작업을 모든 순서로 실행합니다. 역시 `cargo test`에 들어 있습니다.
+- **증명:** [Kani](https://model-checking.github.io/kani/)는 예시 대신 모든 값을 확인합니다. 증명은 `proofs.rs` 파일에 있고 Kani로 돌릴 때만 컴파일됩니다.
+
+이 파일들이 다루는 코드를 바꾸면 증명을 다시 돌립니다. 몇 분과 메모리 몇 GB가 듭니다.
+
+```bash
+cargo install --locked kani-verifier --version 0.69.0
+cargo kani setup
+cd rust
+(cd lattice-control-core && cargo kani -Z stubbing)
+(cd lattice-chat && cargo kani -Z stubbing)
+(cd lattice-agent && cargo kani -Z stubbing)
+```
+
+| 부분 | 증명한 것 | 증명의 한계 |
+| --- | --- | --- |
+| 제어 허가 값 | 2^64개 값 어디에서 시작해 몇 단계를 거쳐도 한 행동을 두 번 쓰지 않고, 철회 뒤에는 아무것도 돌아오지 않음 | 한 허가를 16,777,216번 철회하면 세대 번호가 처음으로 돌아감 |
+| 행동 허가증 | 많아야 한 번, 받을 때와 같은 상태에서만 실행됨 | 행동의 해시는 맞다고 가정함 |
+| 허가 범위와 기한 | 상한을 넘는 허가는 유효하지 않고, 기한은 재부팅하면 끝남 | 대상 6개까지, 이름은 한 글자 |
+| 누르고 있는 입력 | 작업 프로세스와 감시 프로세스가 둘 다 놓는 일이 없고, 사람이 누르고 있는 것은 건드리지 않음 | 칸 8개 전부. 감시 프로세스의 전체 실행은 정해 둔 칸 상태 조합 하나로 증명함 |
+| 답변 공개 차단 | 철회, 닫기, 다시 열기 뒤에는 이전 허가가 통하지 않음 | 범위 3개, 답변 하나가 쓰는 최대치 |
+| 워크플로 승인 | 기한 안에 한 번만 쓰이고, 취소된 실행에는 닿지 않음 | 단계 1개. 토큰 비교는 어떤 답이든 나올 수 있다고 봄 |
+
+Kani는 한 번에 스레드 하나만 봅니다. 스레드끼리 서로의 변경을 제때 보는지는 모델 검사로만, 두 쓰기 작업을 갈라놓는 데이터베이스 문장은 시험으로만 확인합니다.
+
 ### 문서 검사
 
 영문과 한국어 문서를 함께 수정한 뒤 `npm run docs:check-links`와 `npm run docs:check-languages`를 실행합니다. 릴리스 노트와 배포 파일, README 스크린샷과 GIF는 `npm run docs:check-current`로 확인합니다.

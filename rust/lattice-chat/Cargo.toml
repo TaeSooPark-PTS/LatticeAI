@@ -47,6 +47,8 @@ bytes = "1"
 tempfile = { workspace = true }
 
 [dev-dependencies]
+loom = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 lattice-harness = { workspace = true }
 # Test-only: the scripted worker answers `POST /worker/render/{kind}` with
@@ -54,6 +56,9 @@ lattice-harness = { workspace = true }
 # `worker_compute._render`). Encoding it by hand in two test files would be two
 # copies of an encoder whose bugs would look like product bugs.
 base64 = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

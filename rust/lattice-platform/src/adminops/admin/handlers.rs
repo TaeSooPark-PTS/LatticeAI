@@ -445,7 +445,13 @@ pub(crate) async fn admin_log_retention(
     require_admin(&state, &headers)?;
     let events = scoped_audit(&state, &headers);
     let now_secs = state.auth.clock().now().max(0.0) as u64;
-    let cutoff = now_secs.saturating_sub(90 * 24 * 3600);
+    let signed_days = state
+        .auth
+        .org()
+        .policy()
+        .and_then(|policy| policy.audit_retention_days);
+    let days = signed_days.unwrap_or(90);
+    let cutoff = now_secs.saturating_sub(u64::from(days) * 24 * 3600);
     let mut retained = 0u64;
     let mut prune = 0u64;
     for event in &events {
@@ -465,7 +471,7 @@ pub(crate) async fn admin_log_retention(
     }
     let mut out = OrderedMap::new();
     out.insert("mode", json!("local-first"));
-    out.insert("retention_days", json!(90));
+    out.insert("retention_days", json!(days));
     out.insert("total_events", json!(events.len()));
     out.insert("retained_events", json!(retained));
     out.insert("prune_candidates", json!(prune));
@@ -473,7 +479,10 @@ pub(crate) async fn admin_log_retention(
     out.insert("editable", json!(false));
     out.insert(
         "reason",
-        json!("Retention is reported in Community mode; destructive pruning requires an explicit export workflow."),
+        json!(match signed_days {
+            None => "Retention is reported in Community mode; destructive pruning requires an explicit export workflow.",
+            Some(_) => "Set by your organization's signed policy. Older events are removed after they were forwarded.",
+        }),
     );
     Ok(json_ok(&out))
 }
@@ -722,7 +731,14 @@ pub(crate) async fn admin_enterprise(
     headers: HeaderMap,
 ) -> Result<Response, Response> {
     require_admin(&state, &headers)?;
-    Ok(json_ok(&poc_overview()))
+    match state.auth.org().policy() {
+        None => Ok(json_ok(&poc_overview())),
+        Some(policy) => {
+            let mut overview = super::json_from_ordered(&poc_overview());
+            super::org::mark_enforced(&mut overview, &policy);
+            Ok(super::json_ok_value(&overview))
+        }
+    }
 }
 
 pub(crate) async fn admin_enterprise_siem(

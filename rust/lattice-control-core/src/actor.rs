@@ -1,14 +1,14 @@
 //! The single owner of a lease.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
 
 use crate::action::{ActionGrade, PreparedAction};
 use crate::clock::BootMs;
 use crate::lease::{ActionLease, LeaseFault};
 use crate::permit::{ActuationPermit, BudgetReservation, PERMIT_TTL_MS};
 use crate::predicates::{check, Grounding, Predicate};
+use crate::sync::atomic::{AtomicU64, Ordering};
+use crate::sync::Arc;
 use crate::word::{LeaseWord, ReserveError};
 
 const MAX_INFLIGHT: u16 = 1;
@@ -182,3 +182,7 @@ impl LeaseActor {
         Ok((permit, grade))
     }
 }
+
+#[cfg(kani)]
+#[path = "actor/proofs.rs"]
+mod proofs;

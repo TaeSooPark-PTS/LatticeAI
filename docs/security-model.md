@@ -16,6 +16,10 @@ opt-in.
 | `LATTICEAI_HOST=0.0.0.0` | `0.0.0.0:4825` | Allow devices on the same Wi-Fi/LAN |
 | Public deployment | Behind nginx/Caddy | HTTPS termination + reverse proxy |
 
+`LATTICEAI_NETWORK_MODE=sovereign`, or a file named `sovereign` in the folder of the
+computer's administrator, keeps the application from reaching any other machine. It is
+read once at the start and cannot be turned off from inside.
+
 ## Authentication
 
 ### Passwords
@@ -158,6 +162,9 @@ Automatically skips `node_modules`, `.git`, `venv`, `dist`, and `__pycache__`.
 - Logs admin session handoff events
 - Logs plaintext password migration events: `password_migrated_from_plaintext`
 - Records all requests in `server.log`
+- Records what a signed organization policy refused: `org_policy_denied`
+- A signed organization policy sets how long records stay. Removing old ones keeps the
+  hash chain verifiable from the point where it was cut
 
 ## Telegram and Permission Notifications
 
@@ -176,8 +183,9 @@ Automatically skips `node_modules`, `.git`, `venv`, `dist`, and `__pycache__`.
 
 **None.** All data stays local. No usage telemetry is sent to external servers.
 
-Exception: prompts sent to user-configured cloud APIs (OpenAI, Groq, etc.) are
-subject to those providers' policies.
+Exceptions: prompts sent to user-configured cloud APIs (OpenAI, Groq, etc.) are
+subject to those providers' policies. An organization that manages the machine can
+have audit events sent to its own collector, and `ltcai org status` shows where.
 
 ## Public Deployment Checklist
 

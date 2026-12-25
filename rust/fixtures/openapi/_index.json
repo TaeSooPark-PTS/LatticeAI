@@ -8,10 +8,10 @@
     {
       "family": "admin",
       "file": "admin.json",
-      "operations": 41,
-      "paths": 37,
-      "schemas": 9,
-      "sha256": "3a9241fecc260ca2972fe97f1f451394edc71e2f3594e42785fbe87b8ced1170"
+      "operations": 43,
+      "paths": 38,
+      "schemas": 11,
+      "sha256": "fd8956f2bc16b7fe3e4c2b4ff0f8c7033f91332f900383f1fcc3b6f87c58a999"
     },
     {
       "family": "agent_learning",
@@ -92,6 +92,14 @@
       "paths": 9,
       "schemas": 12,
       "sha256": "d3fcf05ee5a6c50971d8565ab66c87decad143f0ce7a21d52192e9f0540f6d7c"
+    },
+    {
+      "family": "offline_bundle",
+      "file": "offline_bundle.json",
+      "operations": 2,
+      "paths": 1,
+      "schemas": 3,
+      "sha256": "a1c967f488aecf794d01a42a770de972cb08fc7d8c2de60ca4e321b45c9e45aa"
     },
     {
       "family": "packs",
@@ -184,9 +192,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 20,
-    "operations": 647,
-    "paths": 581,
-    "schemas": 376
+    "families": 21,
+    "operations": 651,
+    "paths": 583,
+    "schemas": 381
   }
 }

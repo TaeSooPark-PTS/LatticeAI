@@ -18,6 +18,7 @@ pub mod routes;
 pub mod sse;
 pub mod state;
 pub mod stream;
+mod sync;
 pub mod turn;
 pub mod worker;
 

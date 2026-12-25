@@ -277,10 +277,7 @@ pub fn validate_web_url(raw: &str) -> Result<String, ToolError> {
         .unwrap_or_default()
         .trim()
         == "1";
-    let offline_mode = std::env::var("LATTICEAI_NETWORK_MODE")
-        .unwrap_or_default()
-        .trim()
-        .eq_ignore_ascii_case("offline");
+    let offline_mode = lattice_egress::offline();
 
     let is_loopback = if host == "localhost" || host.ends_with(".localhost") {
         if !allow_loopback {

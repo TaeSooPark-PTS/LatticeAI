@@ -121,7 +121,7 @@ impl WorkflowDesignerState {
             history,
         };
         record.mark_cancelled(MOVED, now_epoch());
-        save(&self.store, &record).map_err(|_| TransferError::Storage)?;
+        save(&self.store, &mut record).map_err(|_| TransferError::Storage)?;
         self.note_moved(id, workspace)?;
         Ok(moved)
     }
@@ -142,7 +142,9 @@ impl WorkflowDesignerState {
         if here.cancel_reason.as_deref() != Some(MOVED) {
             return Err(TransferError::NotWaiting);
         }
-        save(&self.store, &run.record).map_err(|_| TransferError::Storage)
+        let mut record = run.record.clone();
+        record.succeed_to(Some(&here));
+        save(&self.store, &mut record).map_err(|_| TransferError::Storage)
     }
 
     /// Takes over a run for `owner` in one workspace of this device. Taking over the same run
@@ -167,6 +169,7 @@ impl WorkflowDesignerState {
         let mut record = run.record.clone();
         record.spec.workspace_id = Some(workspace.to_owned());
         record.spec.user_email = owner.map(str::to_owned);
+        record.succeed_to(known.as_ref());
         let mut history = run.history.clone();
         history["workspace_id"] = json!(workspace);
         history["user_email"] = json!(owner);
@@ -176,7 +179,7 @@ impl WorkflowDesignerState {
         } else if !self.store.adopt_workflow_run(history) {
             return Err(TransferError::Storage);
         }
-        save(&self.store, &record).map_err(|_| TransferError::Storage)
+        save(&self.store, &mut record).map_err(|_| TransferError::Storage)
     }
 }
 

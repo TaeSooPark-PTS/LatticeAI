@@ -10,6 +10,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use lattice_base::pyjson::OrderedMap;
+use lattice_harness_api::contract::{Version, ARCHIVE};
 use serde_json::{json, Value};
 
 use crate::device_identity::DeviceIdentity;
@@ -23,7 +24,7 @@ pub(super) use super::x25519::{
 };
 
 pub(crate) const ARCHIVE_FORMAT: &str = "latticeai.kg.archive";
-pub(crate) const ARCHIVE_FORMAT_VERSION: u64 = 1;
+pub(crate) const ARCHIVE_FORMAT_VERSION: u32 = ARCHIVE.current.major;
 pub(crate) const ARCHIVE_CIPHER: &str = "sha256-ctr-hmac-sha256";
 pub(crate) const SCRYPT_N_V1_LEGACY: u32 = 4096;
 pub(crate) const SCRYPT_N: u32 = 16384;
@@ -388,11 +389,10 @@ pub(crate) fn read_archive_envelope(
         .get("format_version")
         .and_then(Value::as_u64)
         .ok_or_else(|| "Missing archive format_version.".to_string())?;
-    if version != ARCHIVE_FORMAT_VERSION {
-        return Err(format!(
-            "Unsupported .latticebrain archive format version: {version}"
-        ));
-    }
+    let major = u32::try_from(version).unwrap_or(u32::MAX);
+    ARCHIVE
+        .agree(Version::new(major, 0))
+        .map_err(|mismatch| mismatch.to_string())?;
 
     let expected_manifest_sha = header
         .get("manifest_sha256")

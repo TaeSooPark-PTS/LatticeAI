@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, message_detail, parse_json_object};
 
-use super::archive_restore::PreparedRestore;
+use super::archive_restore::{refuse_newer_graph, PreparedRestore};
 use super::archive_tables::{check_sqlite_integrity, export_counts_json, export_full_tables};
 use super::bounded_io::{archive_job, copy_entry, destination, open_zip, read_entry, unique_stamp};
 use super::crypto::{
@@ -656,6 +656,8 @@ fn execute_archive_restore(
     if decrypted.header.get("kind").and_then(Value::as_str) != Some("full") {
         return Err("Expected a full Knowledge Graph archive.".into());
     }
+    let format = decrypted.manifest.get("db_format_version");
+    refuse_newer_graph(format.and_then(Value::as_i64).unwrap_or_default())?;
     let names = validate_zip_entries(&mut archive)?;
     let sidecar_stage =
         tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;

@@ -7,7 +7,7 @@ use tokio::sync::broadcast;
 use super::dag::{WorkflowSpec, WorkflowStatus, WorkflowStepStatus};
 use super::executor::WorkflowRunEvent;
 use super::recovery::WorkflowRunRecord;
-use super::sqlite_store::{database_for, SqliteRuns, WorkflowRunSummary};
+use super::sqlite_store::{database_for, SaveError, SqliteRuns, WorkflowRunSummary};
 
 const EVENT_CAPACITY: usize = 512;
 
@@ -61,12 +61,13 @@ impl DurableWorkflowStore {
         let _ = self.events.send(event);
     }
 
-    pub fn save(&self, record: &WorkflowRunRecord) -> Result<(), String> {
-        self.runs.write(record, false)
+    /// Writes `record` unless the stored run changed since `record` was read.
+    pub fn save(&self, record: &mut WorkflowRunRecord) -> Result<(), SaveError> {
+        self.runs.write(record)
     }
 
-    pub fn create_checkpoint(&self, record: &WorkflowRunRecord) -> Result<(), String> {
-        self.runs.write(record, true)
+    pub fn create_checkpoint(&self, record: &mut WorkflowRunRecord) -> Result<(), String> {
+        self.runs.create(record)
     }
 
     pub fn read_checkpoint(&self, workflow_id: &str) -> Result<Option<WorkflowRunRecord>, String> {
@@ -82,17 +83,57 @@ impl DurableWorkflowStore {
         workflow_id: &str,
         now_secs: f64,
     ) -> Result<Option<WorkflowRunRecord>, String> {
+        loop {
+            let Some((mut record, recovered)) = self.recovered(workflow_id, now_secs)? else {
+                return Ok(None);
+            };
+            if recovered {
+                match self.save(&mut record) {
+                    Err(SaveError::Superseded) => continue,
+                    saved => saved?,
+                }
+            }
+            return Ok(Some(record));
+        }
+    }
+
+    fn recovered(
+        &self,
+        workflow_id: &str,
+        now_secs: f64,
+    ) -> Result<Option<(WorkflowRunRecord, bool)>, String> {
         let Some(mut record) = self.read_checkpoint(workflow_id)? else {
             return Ok(None);
         };
+        let recoveries = record.crash_recoveries;
         if record.designer_context.is_none() {
-            let prev_recoveries = record.crash_recoveries;
             record.recover_after_crash(now_secs);
-            if record.crash_recoveries != prev_recoveries {
-                self.save(&record)?;
+        }
+        let recovered = record.crash_recoveries != recoveries;
+        Ok(Some((record, recovered)))
+    }
+
+    /// Decides on the run as it is stored and writes the decision. When somebody else wrote in
+    /// between, the decision is made again on what they left.
+    fn change<T>(
+        &self,
+        workflow_id: &str,
+        now_secs: f64,
+        mut decide: impl FnMut(&mut WorkflowRunRecord) -> Result<T, String>,
+    ) -> Result<(WorkflowRunRecord, T), String> {
+        loop {
+            let (mut record, _) = self
+                .recovered(workflow_id, now_secs)?
+                .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
+            let decided = decide(&mut record)?;
+            match self.save(&mut record) {
+                Err(SaveError::Superseded) => {}
+                saved => {
+                    saved?;
+                    return Ok((record, decided));
+                }
             }
         }
-        Ok(Some(record))
     }
 
     pub fn load_scoped(
@@ -104,19 +145,7 @@ impl DurableWorkflowStore {
         let Some(record) = self.load(workflow_id, now_secs)? else {
             return Ok(None);
         };
-        let record_ws = record
-            .spec
-            .workspace_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("personal");
-        let caller_ws = workspace_id.trim();
-        if !caller_ws.is_empty() && record_ws != caller_ws {
-            return Err(format!(
-                "workspace isolation violation: workflow '{workflow_id}' belongs to '{record_ws}', not '{caller_ws}'"
-            ));
-        }
+        within(&record, workspace_id)?;
         Ok(Some(record))
     }
 
@@ -127,12 +156,11 @@ impl DurableWorkflowStore {
         from_model: &str,
         now_secs: f64,
     ) -> Result<super::HandoffCheckpoint, String> {
-        let mut record = self
-            .load_scoped(workflow_id, workspace_id, now_secs)?
-            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        let checkpoint = record.issue_handoff(from_model, None, now_secs);
-        self.save(&record)?;
-        Ok(checkpoint)
+        let issued = self.change(workflow_id, now_secs, |record| {
+            within(record, workspace_id)?;
+            Ok(record.issue_handoff(from_model, None, now_secs))
+        })?;
+        Ok(issued.1)
     }
 
     pub fn accept_handoff(
@@ -141,20 +169,18 @@ impl DurableWorkflowStore {
         workspace_id: &str,
         now_secs: f64,
     ) -> Result<Vec<String>, String> {
-        let workflow_id = &checkpoint.body.workflow_id;
-        let mut record = self
-            .load_scoped(workflow_id, workspace_id, now_secs)?
-            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        let remaining = record
-            .accept_handoff(checkpoint, None, now_secs)
-            .map_err(|refusal| refusal.to_string())?;
-        self.save(&record)?;
-        Ok(remaining)
+        let accepted = self.change(&checkpoint.body.workflow_id, now_secs, |record| {
+            within(record, workspace_id)?;
+            record
+                .accept_handoff(checkpoint, None, now_secs)
+                .map_err(|refusal| refusal.to_string())
+        })?;
+        Ok(accepted.1)
     }
 
     pub fn create(&self, spec: WorkflowSpec, now_secs: f64) -> Result<WorkflowRunRecord, String> {
-        let record = WorkflowRunRecord::from_spec(spec, now_secs)?;
-        self.create_checkpoint(&record)?;
+        let mut record = WorkflowRunRecord::from_spec(spec, now_secs)?;
+        self.create_checkpoint(&mut record)?;
         Ok(record)
     }
 
@@ -166,12 +192,10 @@ impl DurableWorkflowStore {
         user_email: Option<&str>,
         now_secs: f64,
     ) -> Result<WorkflowRunRecord, String> {
-        let mut record = self
-            .load(workflow_id, now_secs)?
-            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        record.consume_step_approval(step_id, presented_token, user_email, now_secs)?;
-        self.save(&record)?;
-        Ok(record)
+        let approved = self.change(workflow_id, now_secs, |record| {
+            record.consume_step_approval(step_id, presented_token, user_email, now_secs)
+        })?;
+        Ok(approved.0)
     }
 
     pub fn cancel(
@@ -180,26 +204,16 @@ impl DurableWorkflowStore {
         reason: &str,
         now_secs: f64,
     ) -> Result<WorkflowRunRecord, String> {
-        let mut record = self
-            .load(workflow_id, now_secs)?
-            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        record.status = WorkflowStatus::Cancelled;
-        record.cancel_reason = Some(reason.to_string());
-        record.pending_approval = None;
-        for st in record.steps.values_mut() {
-            if matches!(
-                st.status,
-                WorkflowStepStatus::Pending
-                    | WorkflowStepStatus::Running
-                    | WorkflowStepStatus::WaitingApproval
-            ) {
-                st.status = WorkflowStepStatus::Cancelled;
-                st.updated_at = now_secs;
+        let cancelled = self.change(workflow_id, now_secs, |record| {
+            for step in record.steps.values_mut() {
+                if step.status == WorkflowStepStatus::Running {
+                    step.status = WorkflowStepStatus::Pending;
+                }
             }
-        }
-        record.updated_at = now_secs;
-        self.save(&record)?;
-        Ok(record)
+            record.mark_cancelled(reason, now_secs);
+            Ok(())
+        })?;
+        Ok(cancelled.0)
     }
 
     pub fn retry_failed_step(
@@ -208,28 +222,44 @@ impl DurableWorkflowStore {
         step_id: &str,
         now_secs: f64,
     ) -> Result<WorkflowRunRecord, String> {
-        let mut record = self
-            .load(workflow_id, now_secs)?
-            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        let st = record
-            .steps
-            .get_mut(step_id)
-            .ok_or_else(|| format!("unknown step '{step_id}'"))?;
-        if st.status != WorkflowStepStatus::Failed {
-            return Err(format!("step '{step_id}' is not in failed state"));
-        }
-        if st.attempts > st.spec.max_retries {
-            return Err(format!(
-                "step '{step_id}' exhausted max_retries ({})",
-                st.spec.max_retries
-            ));
-        }
-        st.status = WorkflowStepStatus::Pending;
-        st.last_error = None;
-        st.updated_at = now_secs;
-        record.status = WorkflowStatus::Pending;
-        record.updated_at = now_secs;
-        self.save(&record)?;
-        Ok(record)
+        let retried = self.change(workflow_id, now_secs, |record| {
+            record.retry(step_id, now_secs)
+        })?;
+        Ok(retried.0)
     }
+
+    /// Records what `record` has finished on a run that somebody else changed meanwhile, and
+    /// answers why the run was cancelled if that is what happened.
+    pub(super) fn hand_in(&self, record: &WorkflowRunRecord) -> Result<Option<String>, String> {
+        loop {
+            let Some(mut stored) = self.read_checkpoint(&record.spec.workflow_id)? else {
+                return Err(SaveError::Superseded.into());
+            };
+            for (key, receipt) in &record.idempotency_ledger {
+                let ledger = stored.idempotency_ledger.entry(key.clone());
+                ledger.or_insert_with(|| receipt.clone());
+            }
+            match self.save(&mut stored) {
+                Err(SaveError::Superseded) => {}
+                saved => {
+                    saved?;
+                    let cancelled = stored.status == WorkflowStatus::Cancelled;
+                    return Ok(cancelled.then(|| stored.cancel_reason.unwrap_or_default()));
+                }
+            }
+        }
+    }
+}
+
+fn within(record: &WorkflowRunRecord, workspace_id: &str) -> Result<(), String> {
+    let workspace = record.spec.workspace_id.as_deref().map(str::trim);
+    let workspace = workspace.filter(|id| !id.is_empty()).unwrap_or("personal");
+    let caller = workspace_id.trim();
+    if caller.is_empty() || workspace == caller {
+        return Ok(());
+    }
+    let workflow_id = &record.spec.workflow_id;
+    Err(format!(
+        "workspace isolation violation: workflow '{workflow_id}' belongs to '{workspace}', not '{caller}'"
+    ))
 }

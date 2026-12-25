@@ -9,6 +9,7 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::AuthState;
+use lattice_base::runtime::org_limits;
 use lattice_base::store::{tables, RuntimeConfig};
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::text_models::TextModels;
@@ -462,6 +463,10 @@ pub fn resolve_public(url: &str) -> Result<Vec<IpAddr>, String> {
             return Err("Local and private network URLs are not allowed.".into());
         }
         return Ok(vec![ip]);
+    }
+    // WHY: looking a name up already tells a server outside which page was asked for.
+    if lattice_egress::offline() || !org_limits::current().allows_host(hostname) {
+        return Err("This device may not reach other machines.".into());
     }
     let port = parsed.port_or_known_default().unwrap_or(80);
     let records = (hostname, port)

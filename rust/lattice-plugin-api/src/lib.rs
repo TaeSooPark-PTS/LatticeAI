@@ -14,6 +14,7 @@ pub mod client;
 pub mod daemon;
 pub mod host;
 pub mod manifest;
+pub mod offline;
 pub mod registry;
 pub mod schema;
 pub mod signature;

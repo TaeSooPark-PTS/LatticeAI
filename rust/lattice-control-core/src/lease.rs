@@ -101,3 +101,7 @@ impl ActionLease {
         Ok(())
     }
 }
+
+#[cfg(kani)]
+#[path = "lease/proofs.rs"]
+mod proofs;

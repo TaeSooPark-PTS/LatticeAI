@@ -70,3 +70,7 @@ mod tests {
         assert_eq!(deadline.min_same_boot(BootMs::new([2; 16], 40)), deadline);
     }
 }
+
+#[cfg(kani)]
+#[path = "clock/proofs.rs"]
+mod proofs;

@@ -32,6 +32,7 @@ pub mod predicates;
 pub mod protocol;
 pub mod screen;
 pub mod sink;
+mod sync;
 pub mod target;
 pub mod verify;
 pub mod word;

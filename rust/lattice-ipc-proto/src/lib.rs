@@ -17,11 +17,12 @@ pub fn current_uid() -> u32 {
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use lattice_harness_api::contract::{Version, IPC};
 use lattice_harness_api::security::{
     ActionKind, ActionRequest, AutonomyMode, IpcEnvelope, IpcPeer, PeerAuthenticator, PolicyEngine,
     ProcessRole,
 };
-use lattice_harness_api::{HarnessError, HarnessResult, API_VERSION};
+use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -180,12 +181,8 @@ impl IpcGuard {
     }
 
     pub fn admit(&self, peer: &IpcPeer, envelope: &IpcEnvelope, now_ms: u64) -> HarnessResult<()> {
-        if envelope.version != API_VERSION {
-            return Err(HarnessError::ipc(format!(
-                "protocol version {} is not {API_VERSION}",
-                envelope.version
-            )));
-        }
+        IPC.agree(Version::new(envelope.version, envelope.minor))
+            .map_err(|mismatch| HarnessError::ipc(mismatch.to_string()))?;
         if peer.uid != self.own_uid {
             return Err(HarnessError::denied(
                 "ipc",
@@ -306,6 +303,7 @@ impl PeerAuthenticator for UidPeerAuthenticator {
 mod tests {
     use super::*;
     use lattice_harness_api::security::{PolicyDecision, PrivilegeManifest};
+    use lattice_harness_api::API_VERSION;
     use serde_json::json;
 
     struct AllowAllPolicy;
@@ -323,6 +321,7 @@ mod tests {
     fn envelope(sequence: u64, sender: ProcessRole, method: &str) -> IpcEnvelope {
         IpcEnvelope {
             version: API_VERSION,
+            minor: IPC.current.minor,
             sequence,
             sender,
             target: ProcessRole::Orchestrator,
@@ -388,6 +387,52 @@ mod tests {
         assert!(guard
             .admit(&stranger, &envelope(1, ProcessRole::Ui, "run.start"), 0)
             .is_err());
+    }
+
+    #[test]
+    fn a_frame_of_16_0_0_is_admitted_and_so_is_one_with_later_additions() {
+        const RELEASED: &str = r#"{"version":1,"sequence":7,"sender":"ui","target":"orchestrator","method":"run.start","run_id":null,"deadline_ms":0,"payload":{"ok":true}}"#;
+        let peer = IpcPeer {
+            pid: 42,
+            uid: 501,
+            role: ProcessRole::Ui,
+        };
+        let admit = |body: &str| {
+            let mut frame = u32::try_from(body.len())
+                .expect("short")
+                .to_be_bytes()
+                .to_vec();
+            frame.extend_from_slice(body.as_bytes());
+            let (envelope, _): (IpcEnvelope, usize) =
+                decode_frame(&frame).expect("decode").expect("complete");
+            guard().admit(&peer, &envelope, 0)
+        };
+        assert_eq!(admit(RELEASED), Ok(()));
+        let later = RELEASED.replace(r#""version":1"#, r#""version":1,"minor":9,"added":[]"#);
+        assert_eq!(admit(&later), Ok(()));
+        let next = admit(&RELEASED.replace(r#""version":1"#, r#""version":2"#));
+        assert!(next
+            .expect_err("a newer protocol")
+            .to_string()
+            .contains("update Lattice AI"));
+        assert!(admit(&RELEASED.replace(r#""version":1"#, r#""version":0"#)).is_err());
+    }
+
+    #[test]
+    fn a_receiver_of_16_0_0_reads_what_this_build_sends() {
+        #[derive(serde::Deserialize)]
+        struct Released {
+            version: u32,
+            sequence: u64,
+            method: String,
+        }
+        let frame = encode_frame(&envelope(3, ProcessRole::Ui, "run.start")).expect("encode");
+        let (released, _): (Released, usize) =
+            decode_frame(&frame).expect("decode").expect("complete");
+        assert_eq!(
+            (released.version, released.sequence, &*released.method),
+            (1, 3, "run.start")
+        );
     }
 
     #[test]

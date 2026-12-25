@@ -3,6 +3,7 @@
 pub mod atomic;
 pub mod audit;
 pub mod audit_chain;
+pub mod audit_keep;
 pub mod audit_sink;
 pub mod audit_sqlite;
 pub mod body;
@@ -18,6 +19,7 @@ pub mod http_reply;
 pub mod install_token;
 pub mod messages;
 pub mod middleware;
+pub mod org;
 pub mod org_policy;
 pub mod origin;
 pub mod password;

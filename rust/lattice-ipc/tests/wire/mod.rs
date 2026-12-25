@@ -13,6 +13,7 @@ use crate as lattice_ipc;
 #[cfg(windows)]
 use crate::transport::{connect as connect_stream, Stream};
 use common::policy;
+use lattice_harness_api::contract::IPC;
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, IpcEnvelope, IpcHandler, IpcPeer, IpcReply, IpcTransport, ProcessRole,
 };
@@ -129,6 +130,7 @@ async fn start(
 fn raw_envelope(sequence: u64, sender: ProcessRole) -> IpcEnvelope {
     IpcEnvelope {
         version: API_VERSION,
+        minor: IPC.current.minor,
         sequence,
         sender,
         target: ProcessRole::Orchestrator,
