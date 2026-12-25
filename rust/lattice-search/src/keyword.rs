@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
+#[cfg(test)]
 use lattice_graph_store::node_terms;
 use lattice_graph_store::read::{filter_scoped_nodes, node_row_from, read_tables, NodeRow};
 use lattice_text::korean::forms::{folded, other_names, read_aloud};
@@ -243,33 +244,16 @@ fn distinct(rows: impl Iterator<Item = NodeRow>) -> Vec<NodeRow> {
     rows.filter(|row| known.insert(row.id.clone())).collect()
 }
 
-/// Nodes that share analyzed words with a Korean question, the best match first.
-///
-/// Empty for a question in plain English without a Korean short form, and for a store that has no word index yet.
+/// The visible nodes behind the best of `scored`, which holds every match by its score.
 fn worded_nodes(
     conn: &Connection,
-    query: &str,
+    scored: &[(f64, i64)],
     source: &NodeSource<'_>,
     limit: i64,
 ) -> Result<Vec<NodeRow>, CoreError> {
-    if query.is_ascii() && !has_other_name(query) || !node_terms::exists(conn) {
-        return Ok(Vec::new());
-    }
-    let Some(expression) = node_terms::expression(query) else {
-        return Ok(Vec::new());
-    };
-    let mut statement = conn.prepare(&format!(
-        "SELECT bm25(node_terms, {TITLE_WEIGHT:?}, {TAGS_WEIGHT:?}, {SUMMARY_WEIGHT:?}), rowid \
-         FROM node_terms WHERE node_terms MATCH ?"
-    ))?;
-    let mut scored: Vec<(f64, i64)> = statement
-        .query_map([expression], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<Result<_, _>>()?;
-    scored.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-
     let wanted = limit.max(0) as usize;
     let mut found: Vec<NodeRow> = Vec::new();
-    let mut rest = scored.as_slice();
+    let mut rest = scored;
     let mut step = wanted.max(1);
     while found.len() < wanted && !rest.is_empty() {
         let mut end = step.min(rest.len());
@@ -390,7 +374,10 @@ pub(crate) struct Words {
 
 /// The nodes that share words with a query, for searches that ask for them at the same time.
 #[derive(Default)]
-pub(crate) struct SharedWords(OnceLock<Option<Vec<NodeRow>>>);
+pub(crate) struct SharedWords {
+    scores: Scores,
+    nodes: OnceLock<Option<Vec<NodeRow>>>,
+}
 
 /// A query over the nodes that its caller may see.
 pub(crate) struct Asked {
@@ -426,6 +413,11 @@ impl Asked {
         clause.strip_prefix("WHERE ").unwrap_or("")
     }
 
+    /// Takes over a part of a search for words that another thread waits for.
+    pub(crate) fn help(&self, conn: &Connection, shared: &SharedWords) {
+        shared.scores.help(conn, &self.query);
+    }
+
     /// Looks the words up, or waits for the search that is already doing so.
     pub(crate) fn worded(
         &self,
@@ -438,8 +430,12 @@ impl Asked {
             condition: self.condition(),
             params: &self.scope.params,
         };
-        let look_up = || worded_nodes(conn, &self.query, &source, self.limit * 3);
-        let found = shared.0.get_or_init(|| look_up().ok());
+        let look_up = || {
+            let scored = shared.scores.all(conn, &self.query)?;
+            worded_nodes(conn, &scored, &source, self.limit * 3)
+        };
+        self.help(conn, shared);
+        let found = shared.nodes.get_or_init(|| look_up().ok());
         found.clone().map_or_else(look_up, Ok)
     }
 }
@@ -582,6 +578,10 @@ pub(crate) fn find(
         absent,
     })
 }
+
+mod scores;
+
+use scores::Scores;
 
 #[cfg(test)]
 mod same_answer_tests;

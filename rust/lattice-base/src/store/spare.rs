@@ -96,3 +96,100 @@ pub fn spare_reader(conn: &Connection) -> Option<SpareReader> {
         home: None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::Store;
+    use super::*;
+
+    fn store(readers: usize) -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open_with_sizes(&dir.path().join("brain.sqlite"), readers, 1).unwrap();
+        store
+            .with_write_txn(|txn| {
+                Ok(txn.execute_batch("CREATE TABLE t(v); INSERT INTO t VALUES (7)")?)
+            })
+            .unwrap();
+        (dir, store)
+    }
+
+    fn value(conn: &Connection) -> i64 {
+        conn.query_row("SELECT v FROM t", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_query_borrows_idle_readers_and_leaves_the_last_one() {
+        let (_dir, store) = store(4);
+        for _ in 0..3 {
+            store
+                .with_read_conn(|conn| {
+                    let readers: Vec<_> = (0..3).map(|_| spare_reader(conn).unwrap()).collect();
+                    let borrowed: Vec<bool> =
+                        readers.iter().map(SpareReader::is_borrowed).collect();
+                    assert_eq!(borrowed, [true, true, false]);
+                    assert!(readers.iter().all(|reader| value(reader) == 7));
+                    store.with_read_conn(|other| {
+                        assert_eq!(value(other), 7);
+                        Ok(())
+                    })
+                })
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn a_reader_from_before_a_restore_is_not_lent_again() {
+        let (_dir, store) = store(3);
+        store
+            .with_read_conn(|conn| {
+                let reader = spare_reader(conn).unwrap();
+                assert!(reader.is_borrowed());
+                store.bump_generation();
+                drop(reader);
+                assert!(!spare_reader(conn).unwrap().is_borrowed());
+                Ok(())
+            })
+            .unwrap();
+        store
+            .with_read_conn(|conn| {
+                assert_eq!(value(conn), 7);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_connection_of_another_store_gets_a_reader_of_its_own_store() {
+        let (_dir, first) = store(4);
+        let (_other, second) = store(4);
+        second
+            .with_write_txn(|txn| Ok(txn.execute("UPDATE t SET v = 8", [])?))
+            .unwrap();
+        first
+            .with_read_conn(|outer| {
+                second.with_read_conn(|inner| {
+                    assert_eq!(value(&spare_reader(inner).unwrap()), 8);
+                    let reader = spare_reader(outer).unwrap();
+                    assert!(!reader.is_borrowed());
+                    assert_eq!(value(&reader), 7);
+                    Ok(())
+                })?;
+                assert!(spare_reader(outer).unwrap().is_borrowed());
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_writer_and_a_store_in_memory_have_no_second_reader() {
+        let (_dir, store) = store(2);
+        store
+            .with_write_txn(|txn| {
+                assert!(spare_reader(txn).is_none());
+                Ok(())
+            })
+            .unwrap();
+        assert!(spare_reader(&Connection::open_in_memory().unwrap()).is_none());
+    }
+}

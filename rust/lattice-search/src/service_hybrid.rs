@@ -228,7 +228,7 @@ pub fn service_hybrid_search(
     };
 
     let scope = &options.scope;
-    let vector_channel = |conn: &Connection| {
+    let find_near = |conn: &Connection| {
         if let Some(ovr) = options.query_embedding.as_ref() {
             crate::service::vector_search_aligned_service(
                 conn,
@@ -287,11 +287,20 @@ pub fn service_hybrid_search(
         let words = words(conn, options.keyword_limit)?;
         keyword_answer(conn, &search_query, &words.found, scope)
     };
+    let asked = |conn: &Connection| {
+        let (limit, legacy) = (graph_options.word_limit(), scope.include_legacy_global);
+        Asked::new(conn, &search_query, limit, scope.allowed(), legacy)
+    };
+    let vector_channel = |conn: &Connection| {
+        let near = find_near(conn)?;
+        if same_words {
+            asked(conn)?.help(conn, &ahead);
+        }
+        Ok(near)
+    };
     let graph_channel = |conn: &Connection| {
         if same_words {
-            let (limit, legacy) = (graph_options.word_limit(), scope.include_legacy_global);
-            Asked::new(conn, &search_query, limit, scope.allowed(), legacy)?
-                .worded(conn, &ahead)?;
+            asked(conn)?.worded(conn, &ahead)?;
         }
         let words = words(conn, graph_options.word_limit())?;
         graph_answer(conn, &search_query, &graph_options, &words)

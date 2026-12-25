@@ -313,7 +313,10 @@ pip install --upgrade ltcai
   differ in polite endings, particles and fillers, never in a name, a number, a
   negation or a condition. Requests for new writing are always answered anew.
   An answer ends when a record that was in its prompt is changed, deleted or
-  no longer readable.
+  no longer readable. Questions about stored records are reused as long as
+  those records stay the same. A general question is reused only when the search
+  finds exactly the same knowledge again. Earlier chats that only repeat the
+  question or its answer are left out of that search.
 - Plain HTTP to Internet hosts is refused for model providers, MCP servers,
   and the worker. Use HTTPS; loopback and private-network addresses still work
   where the setting allows them.

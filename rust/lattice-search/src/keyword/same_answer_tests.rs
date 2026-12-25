@@ -221,7 +221,10 @@ fn searches_that_read_less_answer_the_same() {
                         params: &parts.params,
                     };
                     if !query.is_ascii() {
-                        let rows = worded_nodes(conn, &query, &source, limit)?;
+                        let rows = {
+                            let scored = Scores::default().all(conn, &query)?;
+                            worded_nodes(conn, &scored, &source, limit)?
+                        };
                         let ids: Vec<String> = rows.into_iter().map(|row| row.id).collect();
                         let expected = worded_in_full(conn, &query, &source, limit);
                         assert_eq!(ids, expected, "{round} {query} {scope:?} {limit}");
