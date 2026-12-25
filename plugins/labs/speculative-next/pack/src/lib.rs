@@ -158,14 +158,18 @@ fn ask(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         }
     });
     let shape = way.shape(&shape(&input.tree, floor));
-    let told = answer(
+    let ends = |word: &u32| large.ends.contains(word);
+    let mut told = answer(
         &large.model,
         &small.model,
         &asked,
         input.most,
         &shape,
-        || host.cancelled(),
+        |words| words.iter().any(ends) || host.cancelled(),
     );
+    let last = told.words.iter().position(ends);
+    told.words
+        .truncate(last.map_or(told.words.len(), |last| last + 1));
     Ok(Outcome::json(json!({
         "answer": large.words.text(&told.words)?,
         "way": way,

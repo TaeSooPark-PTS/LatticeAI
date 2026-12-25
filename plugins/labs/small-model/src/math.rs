@@ -1,5 +1,8 @@
 //! Matrices as rows one after the other.
 
+/// Numbers from which one row is worth several threads.
+const SHARED: usize = 1 << 19;
+
 /// `out += a * b`, where each matrix is given as rows, or as columns when it is turned.
 #[derive(Clone, Copy)]
 pub struct Matrix<'a> {
@@ -47,6 +50,9 @@ pub fn multiply(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
     if out.is_empty() {
         return;
     }
+    if a.rows == 1 && b.turned {
+        return single(a.data, b.data, scale, keep, out);
+    }
     let ((down_a, right_a), (down_b, right_b)) = (a.strides(), b.strides());
     let width = b.columns as isize;
     // SAFETY: the lengths were checked above, and `out` is borrowed alone.
@@ -70,6 +76,27 @@ pub fn multiply(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
     }
 }
 
+/// One row against many. The general way would first put all of `many` in another order, which
+/// takes longer than the work itself.
+fn single(row: &[f32], many: &[f32], scale: f32, keep: f32, out: &mut [f32]) {
+    let work = |many: &[f32], out: &mut [f32]| {
+        for (value, other) in out.iter_mut().zip(many.chunks_exact(row.len())) {
+            let before = if keep == 0.0 { 0.0 } else { keep * *value };
+            *value = before + scale * dot(row, other);
+        }
+    };
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    if many.len() < SHARED || threads == 1 {
+        return work(many, out);
+    }
+    let part = out.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (many, out) in many.chunks(part * row.len()).zip(out.chunks_mut(part)) {
+            scope.spawn(move || work(many, out));
+        }
+    });
+}
+
 pub fn softmax(row: &mut [f32]) {
     let most = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let mut sum = 0.0;
@@ -86,7 +113,16 @@ pub fn largest(row: &[f32]) -> usize {
 }
 
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(a, b)| a * b).sum()
+    let (left, rest) = a.as_chunks::<16>();
+    let (right, others) = b.as_chunks::<16>();
+    let mut sums = [0.0; 16];
+    for (one, other) in left.iter().zip(right) {
+        for at in 0..16 {
+            sums[at] += one[at] * other[at];
+        }
+    }
+    let rest = rest.iter().zip(others).map(|(a, b)| a * b);
+    sums.iter().sum::<f32>() + rest.sum::<f32>()
 }
 
 pub fn add(out: &mut [f32], other: &[f32], scale: f32) {

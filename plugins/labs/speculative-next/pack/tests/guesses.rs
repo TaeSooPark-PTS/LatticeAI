@@ -52,7 +52,7 @@ fn an_answer_is_the_same_with_any_guesses() -> Checked {
         for question in ASKED {
             let question = asked(question);
             let ask = |shape: &Shape, most: usize| {
-                answer(&large, &small, &question, most, shape, || false)
+                answer(&large, &small, &question, most, shape, |_| false)
             };
             let plain = ask(&Kind::Plain.shape(&TREE), 40);
             assert_eq!((plain.words.len(), plain.calls, plain.guessed), (40, 39, 0));
@@ -76,7 +76,7 @@ fn a_tree_needs_fewer_calls_than_a_line_when_the_small_model_is_unsure() -> Chec
     let (large, small) = (toy()?, worse(0.05)?);
     let calls = |kind: Kind| -> usize {
         let shape = kind.shape(&TREE);
-        let count = |text: &str| answer(&large, &small, &asked(text), 40, &shape, || false).calls;
+        let count = |text: &str| answer(&large, &small, &asked(text), 40, &shape, |_| false).calls;
         ASKED.iter().map(|text| count(text)).sum()
     };
     let (plain, line, tree) = (calls(Kind::Plain), calls(Kind::Line), calls(Kind::Tree));

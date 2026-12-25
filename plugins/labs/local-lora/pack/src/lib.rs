@@ -319,9 +319,12 @@ fn ask(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     chosen.on(&mut base)?;
     base.model.fold();
     let asked = base.words.numbers(&input.prompt)?;
+    let done = |words: &[u32]| words.last().is_some_and(|last| base.ends.contains(last));
     let answer = base
         .model
-        .answer(&asked, input.most, &mut Pick::Best, |_| host.cancelled());
+        .answer(&asked, input.most, &mut Pick::Best, |words| {
+            done(words) || host.cancelled()
+        });
     Ok(Outcome::json(json!({
         "answer": base.words.text(&answer)?,
         "label": chosen.entry.card.label,

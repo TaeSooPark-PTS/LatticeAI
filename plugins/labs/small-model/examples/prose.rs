@@ -39,7 +39,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         inner: width * 5 / 2,
         layers,
         heads,
-        groups: heads.div_ceil(2),
+        groups: if heads.is_multiple_of(2) {
+            heads / 2
+        } else {
+            heads
+        },
         head: HEAD,
         eps: 1e-5,
         theta: 10_000.0,

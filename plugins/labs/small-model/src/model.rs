@@ -105,6 +105,29 @@ impl Cache {
         self.loose.clear();
     }
 
+    /// The kept keys and values of a layer, one row for each word with all groups in it.
+    pub fn rows(&self, layer: usize, head: usize) -> [Vec<f32>; 2] {
+        let groups = self.layers.get(&layer);
+        [0, 1].map(|side| {
+            (0..self.kept)
+                .flat_map(|word| {
+                    let groups = groups.into_iter().flatten();
+                    groups.flat_map(move |both| &both[side][word * head..(word + 1) * head])
+                })
+                .copied()
+                .collect()
+        })
+    }
+
+    /// Takes the keys and values of a layer that ran elsewhere.
+    pub fn fill(&mut self, layer: usize, rows: &[Vec<f32>; 2], (groups, head): (usize, usize)) {
+        let known = (0..groups)
+            .map(|group| [0, 1].map(|side: usize| head_of(&rows[side], groups, head, group)));
+        self.layers.insert(layer, known.collect());
+        self.kept = rows[0].len() / (groups * head);
+        self.loose.clear();
+    }
+
     /// Goes back to the first words.
     pub fn shorten(&mut self, count: usize, head: usize) {
         for side in self.layers.values_mut().flatten().flatten() {

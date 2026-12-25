@@ -20,6 +20,8 @@ const MOST_TEXT: u64 = 256 << 20;
 pub struct Base {
     pub model: Model,
     pub words: Words,
+    /// Words that end an answer.
+    pub ends: Vec<u32>,
     /// Tells this model from every other. Its files may come in any order.
     pub sha256: String,
 }
@@ -164,6 +166,7 @@ pub fn base(host: &dyn Host, request: &Request, slot: &str) -> PackResult<Base> 
     Ok(Base {
         model: Model::read(files.config.clone(), &files)?,
         words: files.words,
+        ends: files.ends,
         sha256: files.sha256,
     })
 }

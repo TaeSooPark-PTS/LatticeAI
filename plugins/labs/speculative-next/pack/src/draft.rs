@@ -123,14 +123,15 @@ fn guess(small: &mut Reader, next: Vec<f32>, shape: &Shape) -> Vec<Guess> {
     }
 }
 
-/// Continues a text by `most` words, each the likeliest for the large model.
+/// Continues a text by at most `most` words, each the likeliest for the large model. `stop` sees
+/// the last words and may end the answer.
 pub fn answer(
     large: &Model,
     small: &Model,
     asked: &[u32],
     most: usize,
     shape: &Shape,
-    mut stop: impl FnMut() -> bool,
+    mut stop: impl FnMut(&[u32]) -> bool,
 ) -> Told {
     let mut told = Told::default();
     if asked.is_empty() || most == 0 {
@@ -139,7 +140,9 @@ pub fn answer(
     let (mut large, mut small) = (Reader::new(large), Reader::new(small));
     let mut unread = asked.to_vec();
     told.words.push(largest(&large.read(asked)) as u32);
-    while told.words.len() < most && !stop() {
+    let mut seen = 0;
+    while told.words.len() < most && !stop(&told.words[seen..]) {
+        seen = told.words.len();
         let last = told.words[told.words.len() - 1];
         unread.push(last);
         let next = small.read(&unread);

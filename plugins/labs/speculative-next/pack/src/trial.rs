@@ -1,11 +1,11 @@
 //! Whether guesses in a tree are worth it: the same answers made in three ways, and what each
 //! of them took.
 
-use std::path::Path;
 use std::time::Instant;
 
 use lattice_pack_sdk::{ErrorCode, Host, PackError, PackResult};
 use serde::{Deserialize, Serialize};
+use small_model::meter::Meter;
 use small_model::model::line;
 use small_model::{Cache, Model};
 
@@ -17,33 +17,6 @@ pub const FASTER: f64 = 1.2;
 pub const SAVING: f64 = 1.10;
 const WORDS: usize = 8;
 const ROUNDS: usize = 6;
-
-/// A counter of energy, where the computer lets a program read one.
-#[derive(Debug, Clone, Copy)]
-pub struct Meter;
-
-const COUNTER: &str = "/sys/class/powercap/intel-rapl:0/energy_uj";
-const HIGHEST: &str = "/sys/class/powercap/intel-rapl:0/max_energy_range_uj";
-
-impl Meter {
-    fn read(file: &str) -> Option<f64> {
-        let text = std::fs::read_to_string(Path::new(file)).ok()?;
-        Some(text.trim().parse::<f64>().ok()? / 1e6)
-    }
-
-    pub fn joules(self) -> Option<f64> {
-        Self::read(COUNTER)
-    }
-
-    pub fn since(self, before: Option<f64>) -> Option<f64> {
-        let (before, now) = (before?, self.joules()?);
-        if now >= before {
-            Some(now - before)
-        } else {
-            Some(now + Self::read(HIGHEST)? - before)
-        }
-    }
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Way {
@@ -189,7 +162,7 @@ pub fn measure(
             host.progress(done as u32, "answering in three ways");
             let shape = kinds[which].shape(tree);
             let (joules, start) = (Meter.joules(), Instant::now());
-            let told = answer(large, small, question, most, &shape, || host.cancelled());
+            let told = answer(large, small, question, most, &shape, |_| host.cancelled());
             let seconds = start.elapsed().as_secs_f64();
             ways[which].add(&told, seconds, Meter.since(joules));
             answers[which] = told.words;
