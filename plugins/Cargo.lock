@@ -2151,6 +2151,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "homelab-interlock-pack"
+version = "1.0.0"
+dependencies = [
+ "hw-serial-pack",
+ "lattice-pack-sdk",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

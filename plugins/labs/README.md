@@ -18,3 +18,4 @@ To make one, run `cargo pack new wasm|native <id>`, move the folder here and set
 | --- | --- | --- | --- |
 | `training-dataset` | 16.1 | A text without a complete origin is never put into a version | Met: 13 kinds of gap or change each stop the whole version (`src/tests.rs`, `pack/src/tests.rs`) |
 | `federated-query` | 16.1 | Attacks on the answers do no better than the budget allows, and cannot rebuild a table | Met: with a whole budget of 1.0, a person is guessed right in 72.9% of cases (limit 73.1%, chance 50%), and 200 to 500 answers rebuild 49% to 54% of secret bits (`tests/attacks.rs`) |
+| `homelab-interlock` | 16.1 | No command leaves without an emergency stop of its own | Met in simulation: a bridged contact, a stop that leaves the machine running and a dead relay each keep commands off (`pack/tests/plant.rs`). Not tried on a real relay |
