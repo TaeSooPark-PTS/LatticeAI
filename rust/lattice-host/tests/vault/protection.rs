@@ -152,6 +152,7 @@ async fn a_data_folder_is_encrypted_locked_opened_and_made_plain_again() {
 async fn a_closed_program_leaves_the_door() {
     let home = Home::new().await;
     std::fs::create_dir_all(home.data()).unwrap();
+    std::env::set_var(lattice_vault::device::KEYSTORE_ENV, "software");
     drop(lattice_vault::Vault::create(&home.data(), "2026-12-25T00:00:00+09:00").unwrap());
     home.forget_this_device();
     let locked = home.launch();

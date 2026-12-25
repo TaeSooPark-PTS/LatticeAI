@@ -71,6 +71,7 @@ fn tidy(base: &Path) {
         };
         if turn.try_lock().is_ok() {
             sweep(&base);
+            sweep_disks();
         }
     };
     // WHY: without a thread the disks stay until the next start, which harms nothing.
@@ -204,9 +205,62 @@ fn run(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<String> {
     }
 }
 
+/// The sizes of RAM disks differ from whole multiples of this by what names their maker.
+#[cfg(target_os = "macos")]
+const SIZE_STEP: u64 = 1 << 21;
+
+/// A size of at least `sectors` that names the process, since a RAM disk carries nothing else
+/// before it has a file system. A size in whole multiples of 8 KiB never looks like one of these.
+#[cfg(target_os = "macos")]
+fn tagged(sectors: u64, pid: u32) -> u64 {
+    sectors.next_multiple_of(SIZE_STEP) + u64::from(pid) * 16 + 8
+}
+
+/// The process that a RAM disk of this size names.
+#[cfg(target_os = "macos")]
+fn maker(sectors: u64) -> Option<u32> {
+    let tag = sectors % SIZE_STEP;
+    (sectors > SIZE_STEP && tag % 16 == 8)
+        .then(|| u32::try_from(tag / 16).ok())
+        .flatten()
+        .filter(|pid| *pid > 0)
+}
+
+/// Our RAM disks that aren't mounted, with the process that made each, from what `hdiutil` lists.
+#[cfg(target_os = "macos")]
+fn unmounted(listed: &str) -> Vec<(u32, String)> {
+    let one = |image: &str| {
+        let size = image.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            (name.trim() == "image-path").then(|| value.trim().strip_prefix("ram://"))?
+        })?;
+        let mut disks = image.lines().filter(|line| line.starts_with("/dev/disk"));
+        let mut parts = disks.next()?.split('\t');
+        let disk = parts.next()?.trim().to_string();
+        let is_bare = parts.all(|part| part.trim().is_empty()) && disks.next().is_none();
+        let pid = maker(size.parse().ok()?)?;
+        is_bare.then_some((pid, disk))
+    };
+    listed.split("================").filter_map(one).collect()
+}
+
+/// Detaches the disks of programs that ended before they mounted them.
+#[cfg(target_os = "macos")]
+fn sweep_disks() {
+    let Ok(listed) = run("/usr/bin/hdiutil", &["info".as_ref()]) else {
+        return;
+    };
+    for (_, disk) in unmounted(&listed).iter().filter(|(pid, _)| !lives(*pid)) {
+        let _ = run(
+            "/usr/bin/hdiutil",
+            &["detach".as_ref(), "-force".as_ref(), disk.as_ref()],
+        );
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn platform(path: &Path, bytes: u64) -> io::Result<RamFolder> {
-    let image = format!("ram://{}", bytes.div_ceil(512));
+    let image = format!("ram://{}", tagged(bytes.div_ceil(512), std::process::id()));
     let attached = run(
         "/usr/bin/hdiutil",
         &["attach".as_ref(), "-nomount".as_ref(), image.as_ref()],
@@ -374,6 +428,63 @@ mod mac_tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert!(!left.exists());
+    }
+
+    #[test]
+    fn a_size_names_the_process_that_made_the_disk() {
+        for (sectors, pid) in [(1, 1), (SIZE_STEP, 99_998), (3 * SIZE_STEP + 5, 4242)] {
+            let size = tagged(sectors, pid);
+            assert!(size >= sectors);
+            assert_eq!(maker(size), Some(pid));
+        }
+        let of_others = [8, 40, 2048, SIZE_STEP, SIZE_STEP + 8, SIZE_STEP + 2048];
+        assert!(of_others.iter().all(|sectors| maker(*sectors).is_none()));
+    }
+
+    #[test]
+    fn only_bare_disks_of_ours_are_listed() {
+        let image = |path: &str, lines: &str| {
+            format!("\n================\nimage-path      : {path}\nblocksize       : 512\n{lines}")
+        };
+        let ours = format!("ram://{}", tagged(1, 77));
+        let listed = [
+            image(&ours, "/dev/disk4\t\t\n"),
+            image(&ours, "/dev/disk5\t\t/private/tmp/held\n"),
+            image(
+                &ours,
+                "/dev/disk6\tGUID_partition_scheme\t\n/dev/disk6s1\t\t\n",
+            ),
+            image("ram://2097152", "/dev/disk7\t\t\n"),
+            image("/Users/a/ram://4.dmg", "/dev/disk8\t\t\n"),
+            image(&ours, ""),
+        ];
+        let found = unmounted(&format!("framework : 1\n{}", listed.concat()));
+        assert_eq!(found, [(77, "/dev/disk4".to_string())]);
+        assert!(unmounted("").is_empty());
+    }
+
+    #[test]
+    fn a_disk_that_its_maker_never_mounted_is_removed() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let dead = child.id();
+        child.wait().unwrap();
+        let attach = |pid| {
+            let image = format!("ram://{}", tagged(1, pid));
+            let arguments = ["attach".as_ref(), "-nomount".as_ref(), image.as_ref()];
+            run("/usr/bin/hdiutil", &arguments).unwrap()
+        };
+        let (left, held) = (attach(dead), attach(std::process::id()));
+        let holds = |pid, disk: &String| {
+            let listed = run("/usr/bin/hdiutil", &["info".as_ref()]).unwrap();
+            unmounted(&listed).contains(&(pid, disk.clone()))
+        };
+        assert!(holds(std::process::id(), &held));
+        sweep_disks();
+        let is_left = holds(dead, &left);
+        let is_held = holds(std::process::id(), &held);
+        let detach = ["detach".as_ref(), "-force".as_ref(), held.as_ref()];
+        run("/usr/bin/hdiutil", &detach).unwrap();
+        assert!(!is_left && is_held);
     }
 
     #[test]
