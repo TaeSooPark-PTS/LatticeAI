@@ -165,6 +165,7 @@ async fn product_gateway(
         external: None,
         pointer: None,
         formats: None,
+        sources: None,
         code: Default::default(),
         completion: None,
         interruptions: Default::default(),

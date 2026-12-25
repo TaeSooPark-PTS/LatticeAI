@@ -255,7 +255,10 @@ impl OneDoorState {
             .with_pointer(pointer.clone())
             .with_formats(Arc::new(
                 lattice_platform_agent::governance::document_edits::PipelineFormats,
-            ));
+            ))
+            .with_sources(Arc::new(super::document_sources::GraphSources(
+                graph.clone(),
+            )));
         let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));
         let text_models = retrieval_models::text_models(&retrieval_models);
         let devices = Arc::new(super::devices::Devices::new(super::devices::Parts {

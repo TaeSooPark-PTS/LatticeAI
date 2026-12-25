@@ -3,6 +3,7 @@ pub mod agent_catalog;
 pub mod agent_inference;
 pub mod devices;
 pub mod discovery;
+pub mod document_sources;
 pub mod harness;
 pub mod host_guard;
 pub mod isolation;

@@ -128,6 +128,7 @@ pub struct Slide {
     pub bullets: Vec<String>,
 }
 
+pub mod deck;
 mod office;
 mod pdf;
 mod presentation;

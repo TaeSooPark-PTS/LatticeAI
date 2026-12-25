@@ -107,6 +107,11 @@ export class Board {
     if (removed.length) this.commit(change({ removed, cut: [...cut].map((id) => this.links.get(id)!) }));
   }
 
+  rewrite(id: string, content: CardContent) {
+    const card = this.cards.get(id);
+    if (card && cardId(content) === id) this.commit(change({ removed: [card], added: [{ ...card, content }] }));
+  }
+
   shift(ids: Iterable<string>, dx: number, dy: number): Card[] {
     const removed = this.pick(ids);
     this.apply(change({

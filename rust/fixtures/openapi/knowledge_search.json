@@ -925,7 +925,7 @@
         "type": "object"
       },
       "InteropIngestRequest": {
-        "description": "Read one local interop source through the one ingestion gate (v11.2.0).\n\n``source`` picks the bridge \u2014 ``notion`` (an export directory or ``.zip``),\n``git`` (a local repository), ``mail`` (``.eml``/``.ics`` files or a folder\nof them). Every one of them reads a path the user approves through the same\nlocal-read dance as ``/api/ingestion/folder``, and ``dry_run`` reports what\na real run would touch without writing anything.",
+        "description": "Read one local interop source through the one ingestion gate (v11.2.0).\n\n``source`` picks the bridge — ``notion`` (an export directory or ``.zip``),\n``git`` (a local repository), ``mail`` (``.eml``/``.ics`` files or a folder\nof them). Every one of them reads a path the user approves through the same\nlocal-read dance as ``/api/ingestion/folder``, and ``dry_run`` reports what\na real run would touch without writing anything.",
         "properties": {
           "approval_token": {
             "anyOf": [
@@ -1370,6 +1370,52 @@
         "title": "ReadUrlRequest",
         "type": "object"
       },
+      "ReferencesForgetRequest": {
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "document_id"
+        ],
+        "title": "ReferencesForgetRequest",
+        "type": "object"
+      },
+      "ReferencesKeepRequest": {
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "document_id",
+          "version"
+        ],
+        "title": "ReferencesKeepRequest",
+        "type": "object"
+      },
       "RelationshipSearchRequest": {
         "properties": {
           "limit": {
@@ -1627,7 +1673,7 @@
   "greedy_path_params": {
     "GET /knowledge-graph/neighbors/{node_id}": "node_id"
   },
-  "operation_count": 78,
+  "operation_count": 82,
   "operation_order": [
     "POST /api/browser/ingest-current-tab",
     "POST /api/browser/read-url",
@@ -1697,6 +1743,10 @@
     "POST /knowledge-graph/promotions/apply",
     "POST /knowledge-graph/promotions/reject",
     "GET /knowledge-graph/provenance/coverage",
+    "GET /knowledge-graph/references",
+    "POST /knowledge-graph/references/forget",
+    "POST /knowledge-graph/references/keep",
+    "GET /knowledge-graph/references/stale",
     "GET /knowledge-graph/schema",
     "GET /knowledge-graph/search",
     "GET /knowledge-graph/spatial",
@@ -1708,7 +1758,7 @@
     "POST /local/write",
     "POST /upload/document"
   ],
-  "path_count": 64,
+  "path_count": 68,
   "path_order": [
     "/api/browser/ingest-current-tab",
     "/api/browser/read-url",
@@ -1765,6 +1815,10 @@
     "/knowledge-graph/promotions/apply",
     "/knowledge-graph/promotions/reject",
     "/knowledge-graph/provenance/coverage",
+    "/knowledge-graph/references",
+    "/knowledge-graph/references/forget",
+    "/knowledge-graph/references/keep",
+    "/knowledge-graph/references/stale",
     "/knowledge-graph/schema",
     "/knowledge-graph/search",
     "/knowledge-graph/spatial",
@@ -3009,7 +3063,7 @@
     },
     "/api/local-agent/status": {
       "get": {
-        "description": "Real on-device runtime status \u2014 the 'Local Agent' is the Lattice\nserver running on this machine. Every field below is *probed*, not\nhardcoded: filesystem access is a real write/read/delete; the graph and\nwatcher are reached live; the mode/handshake are derived from those\nprobes. A failing subsystem yields ``degraded``/``error`` honestly.\n\nAllowed modes: offline \u00b7 starting \u00b7 online \u00b7 degraded \u00b7 error.",
+        "description": "Real on-device runtime status — the 'Local Agent' is the Lattice\nserver running on this machine. Every field below is *probed*, not\nhardcoded: filesystem access is a real write/read/delete; the graph and\nwatcher are reached live; the mode/handshake are derived from those\nprobes. A failing subsystem yields ``degraded``/``error`` honestly.\n\nAllowed modes: offline · starting · online · degraded · error.",
         "operationId": "local_agent_status_api_local_agent_status_get",
         "responses": {
           "200": {
@@ -3154,7 +3208,7 @@
     },
     "/api/search/graph": {
       "post": {
-        "description": "Relationship-aware search: direct matches plus what they connect to.\n\nThe third retrieval channel. It was in ``_ScopedSearchService._SCOPED``\nfrom the start \u2014 so the workspace guard was ready for it \u2014 but no\nhandler ever called it, which made the allow-list entry the only\nevidence the channel was supposed to be reachable at all.",
+        "description": "Relationship-aware search: direct matches plus what they connect to.\n\nThe third retrieval channel. It was in ``_ScopedSearchService._SCOPED``\nfrom the start — so the workspace guard was ready for it — but no\nhandler ever called it, which made the allow-list entry the only\nevidence the channel was supposed to be reachable at all.",
         "operationId": "graph_search_api_search_graph_post",
         "requestBody": {
           "content": {
@@ -4119,7 +4173,7 @@
     },
     "/knowledge-graph/documents": {
       "get": {
-        "description": "Ingested documents (uploads + indexed local docs) with index state.\n\nBacks the Files view so uploaded content is visible end-to-end:\nupload \u2192 Files \u2192 Knowledge Graph \u2192 Hybrid Search \u2192 Chat.",
+        "description": "Ingested documents (uploads + indexed local docs) with index state.\n\nBacks the Files view so uploaded content is visible end-to-end:\nupload → Files → Knowledge Graph → Hybrid Search → Chat.",
         "operationId": "knowledge_graph_documents_knowledge_graph_documents_get",
         "parameters": [
           {
@@ -4417,7 +4471,7 @@
     },
     "/knowledge-graph/local/health": {
       "get": {
-        "description": "Per-folder memory state (v9.9.7): indexing coverage, failures with\ntheir stored reasons, and watch state.\n\nVector freshness rides along as an explicitly **global** figure \u2014 the\nvector index is not per-folder, and claiming otherwise would invent a\nnumber.",
+        "description": "Per-folder memory state (v9.9.7): indexing coverage, failures with\ntheir stored reasons, and watch state.\n\nVector freshness rides along as an explicitly **global** figure — the\nvector index is not per-folder, and claiming otherwise would invent a\nnumber.",
         "operationId": "knowledge_graph_local_health_knowledge_graph_local_health_get",
         "parameters": [
           {
@@ -4649,7 +4703,7 @@
     },
     "/knowledge-graph/pipeline/status": {
       "get": {
-        "description": "Per-stage counts + status for the Capture 3-step journey ribbon.\n\nAggregates existing store data only \u2014 no schema change. Top-level\n``received`` / ``extracted`` / ``connected`` stay for simple clients;\n``stages`` is the single source of truth for count, pending, and\nstatus (``done`` / ``working`` / ``waiting``). Keys are omitted when\na value cannot be computed (never faked as 0 when the underlying\nsource is unavailable).",
+        "description": "Per-stage counts + status for the Capture 3-step journey ribbon.\n\nAggregates existing store data only — no schema change. Top-level\n``received`` / ``extracted`` / ``connected`` stay for simple clients;\n``stages`` is the single source of truth for count, pending, and\nstatus (``done`` / ``working`` / ``waiting``). Keys are omitted when\na value cannot be computed (never faked as 0 when the underlying\nsource is unavailable).",
         "operationId": "knowledge_graph_pipeline_status_knowledge_graph_pipeline_status_get",
         "responses": {
           "200": {
@@ -4769,6 +4823,166 @@
           }
         },
         "summary": "Knowledge Graph Provenance Coverage"
+      }
+    },
+    "/knowledge-graph/references": {
+      "get": {
+        "operationId": "document_references_knowledge_graph_references_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document References"
+      }
+    },
+    "/knowledge-graph/references/forget": {
+      "post": {
+        "operationId": "forget_references_knowledge_graph_references_forget_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferencesForgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget References"
+      }
+    },
+    "/knowledge-graph/references/keep": {
+      "post": {
+        "operationId": "keep_references_knowledge_graph_references_keep_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferencesKeepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Keep References"
+      }
+    },
+    "/knowledge-graph/references/stale": {
+      "get": {
+        "operationId": "stale_references_knowledge_graph_references_stale_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stale References"
       }
     },
     "/knowledge-graph/schema": {
@@ -5122,7 +5336,7 @@
       }
     }
   },
-  "schema_count": 42,
+  "schema_count": 44,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",

@@ -37,6 +37,16 @@ pub(super) fn native_args(tool: &str) -> Vec<ArgSpec> {
             ArgSpec::line_defaulting("title", "the note's title", ""),
             ArgSpec::text("content", "the note's body"),
         ],
+        "create_pptx" => vec![
+            ArgSpec::line_defaulting("title", "the title of the presentation", ""),
+            ArgSpec::text(
+                "slides",
+                "a JSON list of slides, e.g. [{\"title\": \"Sales\", \"bullets\": [{\"text\": \
+                 \"Sales rose to 120\", \"sources\": [\"an id or a file path\"]}], \"chart\": \
+                 {\"type\": \"bar\", \"title\": \"Sales\", \"categories\": [\"Q1\", \"Q2\"], \
+                 \"series\": [{\"name\": \"2026\", \"values\": [100, 120]}]}}]",
+            ),
+        ],
         "code_usages" => vec![ArgSpec::line(
             "name",
             "a function, type or method name, e.g. parse or Store.open",
@@ -341,6 +351,12 @@ pub(super) fn native_summary(tool: &str) -> &'static str {
         }
         "read_document" => {
             "extract the text of a PDF, DOCX, XLSX, PPTX, HWP or HWPX file, with a formula check for workbooks"
+        }
+        "create_pptx" => {
+            "make a PowerPoint file; name for each bullet and chart the sources it rests on, as ids from knowledge_search or paths of workspace files, and tell the user which numbers came back as undecided"
+        }
+        "create_docx" | "create_pdf" | "create_xlsx" => {
+            "make a document; an optional sources list of ids from knowledge_search warns the user when one of them changes later"
         }
         "code_usages" => "find where code is defined, who uses it and which documents name it",
         "code_impact" => "list what uncommitted changes affect and the tests that cover them",

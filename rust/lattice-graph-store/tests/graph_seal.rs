@@ -16,6 +16,9 @@ use lattice_store_api::epoch::GraphEpoch;
 use lattice_store_api::graph::NodeSpec;
 use rusqlite::Connection;
 
+/// Three changes of each table that holds the words of a source.
+const REFERENCE_TRIGGERS: usize = 9;
+
 const ROWS: [(&str, &str); 8] = [
     ("nodes_v2", "INSERT INTO nodes_v2(id,type,label,workspace_id,created_at,updated_at) VALUES('n','T','L','w1','t','t')"),
     ("edges_v2", "INSERT INTO edges_v2(id,source,target,type,created_at) VALUES('e','n','n','R','t')"),
@@ -280,7 +283,10 @@ fn doctor_removes_the_guards_and_the_next_open_restores_them() {
     let before = epoch(&writer);
     drop(writer);
     let raw = Connection::open(&path).unwrap();
-    assert_eq!(remove_touch_guards(&raw).unwrap().len(), ROWS.len() * 3);
+    assert_eq!(
+        remove_touch_guards(&raw).unwrap().len(),
+        ROWS.len() * 3 + REFERENCE_TRIGGERS
+    );
     assert!(remove_touch_guards(&raw).unwrap().is_empty());
     raw.execute("UPDATE nodes_v2 SET label='repaired'", [])
         .unwrap();
@@ -388,7 +394,10 @@ fn only_the_exact_trigger_bodies_are_recognised() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(triggers.len(), TRACKED_TABLES.len() * 3);
+    assert_eq!(
+        triggers.len(),
+        TRACKED_TABLES.len() * 3 + REFERENCE_TRIGGERS
+    );
     for (name, sql) in &triggers {
         assert!(is_touch_trigger(name, sql), "{name}");
         let forged = sql.replace("; END", "; DELETE FROM nodes_v2; END");

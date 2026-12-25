@@ -1,8 +1,12 @@
 //! Boards of the knowledge canvas, kept per person and workspace.
 
+use lattice_base::runtime::sha256_text;
 use lattice_base::store::CoreError;
 use rusqlite::{params, OptionalExtension, Row, Transaction};
+use serde::Deserialize;
+use serde_json::{json, Value};
 
+use super::references::{self, ReferenceAsk, MAX_REFERENCES};
 use super::spatial::Partition;
 use super::GraphWriter;
 
@@ -45,6 +49,9 @@ fn is_board_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
+/// Names what a card shows, so that a card with other words is looked at anew.
+const REVISION_CHARS: usize = 24;
+
 fn board(row: &Row<'_>) -> rusqlite::Result<Board> {
     Ok(Board {
         id: row.get(0)?,
@@ -53,6 +60,50 @@ fn board(row: &Row<'_>) -> rusqlite::Result<Board> {
         updated_at: row.get(3)?,
         content: row.get(4)?,
     })
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Cards {
+    cards: Vec<Value>,
+}
+
+/// What the cards of a board show from elsewhere. The place is the id of the card on the screen.
+fn shown(content: &str) -> Vec<ReferenceAsk> {
+    let board: Cards = serde_json::from_str(content).unwrap_or_default();
+    let mut found = Vec::new();
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    for card in &board.cards {
+        let mut ask = ReferenceAsk::default();
+        match card["kind"].as_str() {
+            Some("node") => {
+                ask.source_id = text(&card["nodeId"]);
+                ask.place = format!("node:{}", ask.source_id);
+                let copied = (text(&card["title"]), text(&card["detail"]));
+                let shown = sha256_text(&json!([copied.0, copied.1]).to_string());
+                ask.revision = shown.chars().take(REVISION_CHARS).collect();
+                ask.copied = Some(copied);
+            }
+            Some("media") => {
+                ask.source_id = text(&card["assetId"]);
+                ask.place = format!("media:{}", ask.source_id);
+            }
+            Some("segment") => {
+                let shown = &card["ref"];
+                ask.source_id = text(&shown["document_id"]);
+                ask.revision = text(&shown["revision"]);
+                ask.segment_id = text(&shown["segment_id"]);
+                let key = json!([ask.source_id, ask.revision, ask.segment_id]);
+                ask.place = format!("segment:{key}");
+            }
+            _ => {}
+        }
+        if !ask.source_id.is_empty() {
+            found.push(ask);
+        }
+    }
+    found.truncate(MAX_REFERENCES);
+    found
 }
 
 impl GraphWriter {
@@ -97,6 +148,7 @@ impl GraphWriter {
             return Err(CoreError::InvalidRequest("invalid canvas board".into()));
         }
         let now = self.clock.now_iso();
+        let shown = shown(content);
         self.write_txn(|txn| {
             let current: i64 = txn
                 .query_row(
@@ -129,6 +181,7 @@ impl GraphWriter {
                  updated_at = excluded.updated_at",
                 params![owner.owner, owner.workspace, id, name, version, content, now],
             )?;
+            references::replace(txn, &now, owner, references::CANVAS, id, name, &shown, true)?;
             Ok(BoardSave::Saved(Board {
                 id: id.into(),
                 name: name.into(),
@@ -141,6 +194,7 @@ impl GraphWriter {
 
     pub fn delete_canvas_board(&self, owner: &Partition, id: &str) -> Result<bool, CoreError> {
         self.write_txn(|txn| {
+            references::release(txn, owner, references::CANVAS, id)?;
             Ok(txn.execute(
                 "DELETE FROM canvas_boards WHERE owner = ?1 AND workspace = ?2 AND id = ?3",
                 params![owner.owner, owner.workspace, id],

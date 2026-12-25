@@ -41,6 +41,7 @@ async fn twenty_five_readonly_tools_run_natively_and_block_symlink_escape() {
         user_email: Some("owner@lattice.test".into()),
         workspace_id: Some("personal".into()),
         formats: None,
+        sources: None,
         code: Default::default(),
     };
 

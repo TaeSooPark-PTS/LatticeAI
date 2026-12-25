@@ -211,6 +211,7 @@ async fn a_signed_in_user_cannot_read_another_users_conversation_from_the_shared
         external: None,
         pointer: None,
         formats: None,
+        sources: None,
         code: Default::default(),
         completion: None,
         interruptions: Default::default(),

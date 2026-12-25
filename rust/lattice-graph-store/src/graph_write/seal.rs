@@ -269,6 +269,67 @@ fn trigger_definitions(table: &str) -> [(String, String); 3] {
     })
 }
 
+/// The statements that name a changed source when a document was made from it.
+///
+/// Any other change costs one lookup in the index over the sources. The table `nodes` is also
+/// written by connections without the functions of the writer, so its changes go to a plain table.
+fn reference_trigger_definitions(table: &str) -> Vec<(String, String)> {
+    let source = match table {
+        "nodes" | "nodes_v2" => "id",
+        "chunks" => "source_node",
+        _ => return Vec::new(),
+    };
+    let (prefix, changes) = (
+        super::references::TOUCH_PREFIX,
+        super::references::CHANGES_TABLE,
+    );
+    [
+        ("ai", "INSERT", "NEW"),
+        ("au", "UPDATE", "NEW"),
+        ("ad", "DELETE", "OLD"),
+    ]
+    .map(|(suffix, operation, row)| {
+        let name = format!("{TOUCH_TRIGGER_PREFIX}reference_{table}_{suffix}");
+        let action = if table == "nodes" {
+            format!("INSERT OR IGNORE INTO {changes}(source_id) VALUES({row}.{source})")
+        } else {
+            format!(
+                "SELECT lattice_touch('{prefix}' || {row}.{source}, NULL, NULL, 0); \
+                 {APPEND_SQL}; {WIDEN_SQL}"
+            )
+        };
+        let sql = format!(
+            "CREATE TRIGGER {name} AFTER {operation} ON {table} WHEN EXISTS(\
+                 SELECT 1 FROM document_references WHERE source_id = {row}.{source}) BEGIN \
+                 {action}; END"
+        );
+        (name, sql)
+    })
+    .into()
+}
+
+pub(super) fn is_reference_trigger_name(name: &str) -> bool {
+    name.strip_prefix(TOUCH_TRIGGER_PREFIX)
+        .is_some_and(|rest| rest.starts_with("reference_"))
+}
+
+fn definitions(conn: &Connection) -> Result<Vec<(String, String)>, CoreError> {
+    let mut found = Vec::new();
+    let references = object_sql(conn, "table", super::references::REFERENCES_TABLE)?.is_some();
+    for table in ["nodes"].into_iter().chain(TRACKED_TABLES) {
+        if object_sql(conn, "table", table)?.is_none() {
+            continue;
+        }
+        if TRACKED_TABLES.contains(&table) {
+            found.extend(trigger_definitions(table));
+        }
+        if references {
+            found.extend(reference_trigger_definitions(table));
+        }
+    }
+    Ok(found)
+}
+
 /// Reports whether a trigger is exactly one this version installs, by name and by body.
 ///
 /// A check on the name alone would let an imported store carry its own code under a trusted name.
@@ -276,6 +337,11 @@ pub fn is_touch_trigger(name: &str, sql: &str) -> bool {
     TRACKED_TABLES
         .into_iter()
         .flat_map(trigger_definitions)
+        .chain(
+            ["nodes", "nodes_v2", "chunks"]
+                .into_iter()
+                .flat_map(reference_trigger_definitions),
+        )
         .any(|(known, body)| known == name && body == sql)
 }
 
@@ -287,18 +353,13 @@ pub fn install_touch_triggers(conn: &Connection) -> Result<Vec<String>, CoreErro
     if !outbox_exists(conn)? {
         return Ok(written);
     }
-    for table in TRACKED_TABLES {
-        if object_sql(conn, "table", table)?.is_none() {
+    for (name, sql) in definitions(conn)? {
+        let current = object_sql(conn, "trigger", &name)?;
+        if current.as_deref() == Some(sql.as_str()) {
             continue;
         }
-        for (name, sql) in trigger_definitions(table) {
-            let current = object_sql(conn, "trigger", &name)?;
-            if current.as_deref() == Some(sql.as_str()) {
-                continue;
-            }
-            conn.execute_batch(&format!("DROP TRIGGER IF EXISTS {name}; {sql};"))?;
-            written.push(name);
-        }
+        conn.execute_batch(&format!("DROP TRIGGER IF EXISTS {name}; {sql};"))?;
+        written.push(name);
     }
     Ok(written)
 }
@@ -320,14 +381,9 @@ impl SealReport {
 /// Reports whether a store carries the outbox, a lineage and every current trigger definition.
 pub fn inspect_seal(conn: &Connection) -> Result<SealReport, CoreError> {
     let mut missing_triggers = Vec::new();
-    for table in TRACKED_TABLES {
-        if object_sql(conn, "table", table)?.is_none() {
-            continue;
-        }
-        for (name, sql) in trigger_definitions(table) {
-            if object_sql(conn, "trigger", &name)?.as_deref() != Some(sql.as_str()) {
-                missing_triggers.push(name);
-            }
+    for (name, sql) in definitions(conn)? {
+        if object_sql(conn, "trigger", &name)?.as_deref() != Some(sql.as_str()) {
+            missing_triggers.push(name);
         }
     }
     Ok(SealReport {

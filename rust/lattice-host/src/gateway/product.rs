@@ -140,6 +140,10 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ),
         ("retrieval::canvas", lattice_retrieval::canvas_api::MOUNTED),
         (
+            "retrieval::references",
+            lattice_retrieval::references_api::MOUNTED,
+        ),
+        (
             "retrieval::collections",
             lattice_retrieval::collections_api::MOUNTED,
         ),
@@ -575,6 +579,9 @@ fn knowledge_router_with_files(
             &retrieval,
         )))
         .merge(lattice_retrieval::canvas_api::router(Arc::clone(
+            &retrieval,
+        )))
+        .merge(lattice_retrieval::references_api::router(Arc::clone(
             &retrieval,
         )))
         .merge(lattice_retrieval::collections_api::router(Arc::clone(

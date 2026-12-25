@@ -143,6 +143,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         external: None,
         pointer: None,
         formats: None,
+        sources: None,
         code: Default::default(),
         completion: None,
         interruptions: Default::default(),

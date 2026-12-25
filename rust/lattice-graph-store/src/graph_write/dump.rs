@@ -45,9 +45,13 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 16] = [
+const SKIPPED: [&str; 20] = [
     "graph_outbox",
     "canvas_boards",
+    super::references::REFERENCES_TABLE,
+    "document_references_source",
+    "document_reference_position",
+    super::references::CHANGES_TABLE,
     "meeting_records",
     "meeting_segments",
     "spatial_bookmarks",

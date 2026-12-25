@@ -21,6 +21,10 @@ fn spatial_object(name: &str) -> bool {
     matches!(
         name,
         "canvas_boards"
+            | "document_references"
+            | "document_references_source"
+            | "document_reference_position"
+            | "document_reference_changes"
             | "sqlite_autoindex_canvas_boards_1"
             | "meeting_records"
             | "sqlite_autoindex_meeting_records_1"
@@ -211,7 +215,7 @@ fn opening_a_python_built_brain_migrates_nothing() {
             .iter()
             .filter(|o| spatial_object(o["name"].as_str().unwrap()))
             .count(),
-        13
+        17
     );
     let mut before = before;
     before

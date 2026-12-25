@@ -15,6 +15,7 @@ use lattice_base::store::CoreError;
 use lattice_store_api::graph::{EdgeSpec, NodeSpec};
 
 mod evidence;
+pub(crate) use evidence::content_of;
 pub use evidence::{evidence_states, EvidenceAsk, EvidencePin, EvidenceState};
 
 pub const DECISIONS_TABLE: &str = "decision_records";
