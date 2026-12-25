@@ -165,7 +165,7 @@ def soak(host, minutes):
     print(json.dumps(result, indent=2))
     if failed:
         sys.exit(f"FAILED: {', '.join(failed)} kept growing")
-    print("ok: nothing was lost, nothing failed and nothing kept growing")
+    print("ok: nothing was lost, nothing failed, and memory, open files and threads stayed within the limits")
 
 
 def main():
