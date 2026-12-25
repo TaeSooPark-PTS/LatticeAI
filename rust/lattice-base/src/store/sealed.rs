@@ -324,7 +324,7 @@ fn digest(
     Ok((count, hash.finalize().into()))
 }
 
-fn differs(what: &str) -> CoreError {
+pub(super) fn differs(what: &str) -> CoreError {
     CoreError::Runtime(format!("the copy of the database differs: {what}"))
 }
 
@@ -393,7 +393,7 @@ fn remove_if_there(path: &Path) -> Result<(), CoreError> {
     }
 }
 
-fn remove_database(path: &Path) -> Result<(), CoreError> {
+pub(super) fn remove_database(path: &Path) -> Result<(), CoreError> {
     for suffix in ["", "-journal", "-wal", "-shm"] {
         remove_if_there(&beside(path, suffix))?;
     }
@@ -438,7 +438,7 @@ fn export(conn: &Connection, destination: &Path, form: &Form<'_>) -> Result<(), 
 }
 
 #[cfg(unix)]
-fn private_file(path: &Path) -> Result<(), CoreError> {
+pub(super) fn private_file(path: &Path) -> Result<(), CoreError> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .write(true)
@@ -450,7 +450,7 @@ fn private_file(path: &Path) -> Result<(), CoreError> {
 }
 
 #[cfg(not(unix))]
-fn private_file(path: &Path) -> Result<(), CoreError> {
+pub(super) fn private_file(path: &Path) -> Result<(), CoreError> {
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -459,7 +459,7 @@ fn private_file(path: &Path) -> Result<(), CoreError> {
         .map_err(|error| io_error("create", path, &error))
 }
 
-fn sync_file(path: &Path) -> Result<(), CoreError> {
+pub(super) fn sync_file(path: &Path) -> Result<(), CoreError> {
     std::fs::OpenOptions::new()
         .read(true)
         .write(true)

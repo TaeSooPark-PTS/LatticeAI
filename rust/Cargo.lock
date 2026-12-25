@@ -1490,6 +1490,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastcdc"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0431c3132902a1bed6fe77dcfa5d03844e083f263b81288246a2d43dd7d4b2ad"
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3116,9 +3122,11 @@ dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
  "ed25519-dalek 2.2.0",
+ "fastcdc",
  "hmac",
  "lattice-base",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-vault",
  "quinn",
  "rcgen",
@@ -3130,6 +3138,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "x509-parser",
+ "zeroize",
 ]
 
 [[package]]

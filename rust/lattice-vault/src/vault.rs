@@ -464,6 +464,12 @@ impl Vault {
         })
     }
 
+    /// The key of `scope` when it was made and not destroyed.
+    pub fn scope_key_if_any(&self, scope: &str) -> Option<Key> {
+        let state = self.read();
+        state.ring.scopes.get(scope).map(|held| held.key.clone())
+    }
+
     /// The key that a sealed file names, whichever scope it belongs to.
     pub fn key_named(&self, id: KeyId) -> Result<Key, VaultError> {
         let state = self.read();

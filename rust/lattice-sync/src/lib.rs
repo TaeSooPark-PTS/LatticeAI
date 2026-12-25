@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 
 use ed25519_dalek::VerifyingKey;
 
+pub mod capsule;
 pub mod exchange;
 pub mod handoff;
 pub mod identity;
