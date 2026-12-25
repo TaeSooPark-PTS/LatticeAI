@@ -351,6 +351,7 @@ async fn a_stop_by_hand_turns_the_microphone_off() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_by_hand_cuts_off_what_is_being_read() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
     for _ in 0..2 {
