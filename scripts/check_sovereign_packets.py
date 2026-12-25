@@ -63,7 +63,17 @@ def configure(tun_name):
     device = c_string(tun_name)
     anywhere = address("0.0.0.0")
     route = struct.pack(
-        "@Q16s16s16sHh4xQPh6xP", 0, anywhere, anywhere, anywhere, 0x1, 0, 0, 0, 0, device[1]
+        "@Q16s16s16sHh4xQPh6xP",
+        0,
+        anywhere,
+        anywhere,
+        anywhere,
+        0x1,
+        0,
+        0,
+        0,
+        0,
+        device[1],
     )
     fcntl.ioctl(control, 0x890B, route.ljust(120, b"\0"))
 
@@ -83,17 +93,29 @@ def checksum(data):
 
 
 def resolver_answer(packet, header, question):
-    source_port, = struct.unpack("!H", packet[header : header + 2])
+    (source_port,) = struct.unpack("!H", packet[header : header + 2])
     end = question.index(b"\0", 12) + 5
     kind = struct.unpack("!H", question[end - 4 : end - 2])[0]
     records = b""
     if kind == 1:
-        records = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + socket.inet_aton(ANSWER)
+        records = (
+            b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + socket.inet_aton(ANSWER)
+        )
     reply = question[:2] + struct.pack("!HHHHH", 0x8180, 1, bool(records), 0, 0)
     reply += question[12:end] + records
     datagram = struct.pack("!HHHH", 53, source_port, 8 + len(reply), 0) + reply
     top = struct.pack(
-        "!BBHHHBBH4s4s", 0x45, 0, 20 + len(datagram), 0, 0, 64, 17, 0, packet[16:20], packet[12:16]
+        "!BBHHHBBH4s4s",
+        0x45,
+        0,
+        20 + len(datagram),
+        0,
+        0,
+        64,
+        17,
+        0,
+        packet[16:20],
+        packet[12:16],
     )
     return top[:10] + struct.pack("!H", checksum(top)) + top[12:] + datagram
 
@@ -106,14 +128,18 @@ def capture(tun, seen):
                 seen["ipv6"] += 1
             continue
         header = (packet[0] & 15) * 4
-        protocol = {1: "icmp", 2: "igmp", 6: "tcp", 17: "udp"}.get(packet[9], str(packet[9]))
+        protocol = {1: "icmp", 2: "igmp", 6: "tcp", 17: "udp"}.get(
+            packet[9], str(packet[9])
+        )
         target = socket.inet_ntoa(packet[16:20])
         port = struct.unpack("!H", packet[header + 2 : header + 4])[0]
         question = packet[header + 8 :]
         if protocol == "udp" and port == 53:
             labels, at = [], 12
             while question[at]:
-                labels.append(question[at + 1 : at + 1 + question[at]].decode("ascii", "replace"))
+                labels.append(
+                    question[at + 1 : at + 1 + question[at]].decode("ascii", "replace")
+                )
                 at += question[at] + 1
             seen["dns " + ".".join(labels)] += 1
             os.write(tun, resolver_answer(packet, header, question))
@@ -195,7 +221,9 @@ def inside(program, mode):
             sys.exit((folder / "host.log").read_text()[-2000:])
         for method, path, body in REQUESTS:
             status, text = ask(token, method, path, body)
-            answers.append({"request": f"{method} {path}", "status": status, "answer": text[:160]})
+            answers.append(
+                {"request": f"{method} {path}", "status": status, "answer": text[:160]}
+            )
         time.sleep(SETTLE)
     finally:
         host.send_signal(signal.SIGTERM)
@@ -208,10 +236,18 @@ def main():
         sys.exit(USAGE)
     program = os.path.abspath(sys.argv[1])
     if len(sys.argv) > 2:
-        return inside(program, sys.argv[2])
+        inside(program, sys.argv[2])
+        return
     runs = {
         mode: subprocess.Popen(
-            ["unshare", "-rnm", sys.executable, os.path.abspath(__file__), program, mode],
+            [
+                "unshare",
+                "-rnm",
+                sys.executable,
+                os.path.abspath(__file__),
+                program,
+                mode,
+            ],
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -227,9 +263,13 @@ def main():
         print(json.dumps(result, indent=2, ensure_ascii=False))
     if results["sovereign"]["packets"]:
         sys.exit("FAILED: the sovereign host sent packets")
-    missing = [name for name in WANTED if f"dns {name}" not in results["ordinary"]["packets"]]
+    missing = [
+        name for name in WANTED if f"dns {name}" not in results["ordinary"]["packets"]
+    ]
     if missing:
-        sys.exit(f"FAILED: the ordinary host never asked for {missing}, so this proves nothing")
+        sys.exit(
+            f"FAILED: the ordinary host never asked for {missing}, so this proves nothing"
+        )
     print("ok: the sovereign host sent no packet, and the ordinary one did")
 
 

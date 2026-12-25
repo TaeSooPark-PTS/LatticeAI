@@ -18,7 +18,7 @@ function status(voice: Voice): string {
 export function VoiceControl({ language, voice }: { language: Language; voice: Voice }) {
   const running = voice.phase === "on" || voice.phase === "starting";
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t(language, "voice.group")}>
+    <div className="voice-control flex flex-wrap items-center gap-2" data-open={voice.phase !== "off" || Boolean(voice.notice)} role="group" aria-label={t(language, "voice.group")}>
       <Button size="sm" variant="outline" aria-pressed={running} onClick={() => (voice.phase === "off" ? void voice.start() : voice.end())}>
         {running ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
         {t(language, voice.phase === "off" ? "voice.start" : "voice.end")}

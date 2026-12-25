@@ -32,9 +32,16 @@ MOST_MEMORY_GROWTH_MIB, MOST_HANDLE_GROWTH = 96, 24
 
 class Host:
     def __init__(self, program, folder):
-        self.program, self.folder, self.process, self.token = program, folder, None, None
+        self.program, self.folder, self.process, self.token = (
+            program,
+            folder,
+            None,
+            None,
+        )
         self.environment = {
-            name: value for name, value in os.environ.items() if not name.startswith("LATTICEAI_")
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith("LATTICEAI_")
         }
         self.environment.update(
             HOME=str(folder / "home"),
@@ -53,7 +60,9 @@ class Host:
         )
         for _ in range(400):
             try:
-                self.token = json.loads((self.folder / "host.json").read_text())["token"]
+                self.token = json.loads((self.folder / "host.json").read_text())[
+                    "token"
+                ]
                 if self.ask("GET", "/host/health"):
                     return
             except (OSError, ValueError):
@@ -93,7 +102,9 @@ class Host:
     def holds(self):
         home = pathlib.Path("/proc") / str(self.process.pid)
         status = dict(
-            line.split(":", 1) for line in (home / "status").read_text().splitlines() if ":" in line
+            line.split(":", 1)
+            for line in (home / "status").read_text().splitlines()
+            if ":" in line
         )
         return {
             "memory_mib": int(status["VmRSS"].split()[0]) / 1024,
@@ -126,11 +137,17 @@ def soak(host, minutes):
         notes += 1
         word = f"soaknote{notes}"
         content = f"{word} was written in round {notes} of the long run."
-        host.ask("POST", "/knowledge-graph/ingest", {"type": "note", "content": content, "title": word})
+        host.ask(
+            "POST",
+            "/knowledge-graph/ingest",
+            {"type": "note", "content": content, "title": word},
+        )
         if not host.finds(word):
             sys.exit(f"FAILED: {word} is not found")
         if notes % BACKUP_EVERY == 0:
-            made = host.ask("POST", "/api/knowledge-graph/archive", {"passphrase": PASSPHRASE})
+            made = host.ask(
+                "POST", "/api/knowledge-graph/archive", {"passphrase": PASSPHRASE}
+            )
             restore(host, made["path"])
             backups += 1
             for old in sorted(exports.glob("*.latticebrain"))[:-KEPT_BACKUPS]:
@@ -145,7 +162,9 @@ def soak(host, minutes):
         if not host.finds(f"soaknote{number}"):
             sys.exit(f"FAILED: soaknote{number} was lost")
     if host.finds(f"soaknote{notes + 1}"):
-        sys.exit("FAILED: a note that was never written is found, so this proves nothing")
+        sys.exit(
+            "FAILED: a note that was never written is found, so this proves nothing"
+        )
     result = {
         "minutes": minutes,
         "notes": notes,
@@ -165,7 +184,9 @@ def soak(host, minutes):
     print(json.dumps(result, indent=2))
     if failed:
         sys.exit(f"FAILED: {', '.join(failed)} kept growing")
-    print("ok: nothing was lost, nothing failed, and memory, open files and threads stayed within the limits")
+    print(
+        "ok: nothing was lost, nothing failed, and memory, open files and threads stayed within the limits"
+    )
 
 
 def main():

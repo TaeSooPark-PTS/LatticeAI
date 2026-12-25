@@ -10,7 +10,7 @@
 
 | 워크플로우 | 파일 | 트리거 | 역할 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 13개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.14 Ubuntu 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
+| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 13개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.14 Ubuntu 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`). 수동 실행에서는 `windows-desktop`도 돌아 Windows 러너의 화면을 읽고 실제 마우스와 키 입력으로 창을 조작합니다. 필수 검사는 아닙니다 |
 | Release | `.github/workflows/release.yml` | `main` 푸시, 버전 태그, 수동 실행 | 머지된 PR의 전체 CI 통과와 테스트 트리 일치를 확인, `[skip release]` 제외 및 버전·문서 검증 후 태깅, 아티팩트와 GitHub Release 게시, CD 연결 |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 태그 트리의 CI를 독립 검증, GitHub Release의 SHA-256 검증 산출물 재사용 및 멱등 배포 |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |

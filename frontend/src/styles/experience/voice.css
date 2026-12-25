@@ -27,3 +27,16 @@
   border-left: 3px solid hsl(var(--primary));
   padding-left: 0.65rem;
 }
+
+.brain-composer-actions:has(> .voice-control[data-open="true"]) {
+  flex-wrap: wrap;
+}
+
+.brain-composer-actions > .voice-control[data-open="true"] {
+  flex: 1 0 100%;
+  order: -1;
+}
+
+.brain-composer-actions > .brain-attach:has(~ .voice-control) {
+  flex: 0 0 auto;
+}

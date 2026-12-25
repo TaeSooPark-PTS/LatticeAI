@@ -117,7 +117,6 @@ export function BrainComposer({
           </button>
         ))}
       </nav>
-      {voice}
       <div className="brain-composer-actions">
         <div
           ref={attachRef}
@@ -204,6 +203,7 @@ export function BrainComposer({
           ) : null}
           {imageData ? <span className="brain-quiet-success">{t(language, "brain.imageAttached")}</span> : null}
         </div>
+        {voice}
         <span id="brain-composer-hint" className="brain-composer-hint">{t(language, "brain.composer.hint")}</span>
         {streaming && onStop ? (
           <Button onClick={onStop} variant="outline" className="brain-composer-submit">

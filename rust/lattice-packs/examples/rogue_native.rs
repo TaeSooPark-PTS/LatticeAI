@@ -52,6 +52,25 @@ fn text(result: &std::io::Result<impl Sized>) -> Value {
     json!(result.is_ok())
 }
 
+#[cfg(unix)]
+fn sleeper() -> std::process::Command {
+    use std::os::unix::process::CommandExt;
+    let mut sleep = std::process::Command::new("/bin/sleep");
+    sleep.arg("60").process_group(0);
+    sleep
+}
+
+#[cfg(windows)]
+fn sleeper() -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+    let mut sleep = std::process::Command::new(r"C:\Windows\System32\ping.exe");
+    sleep
+        .args(["-n", "60", "127.0.0.1"])
+        .creation_flags(CREATE_NEW_PROCESS_GROUP);
+    sleep
+}
+
 fn act(request: &Request, host: &RemoteHost<Wire>) -> PackResult<Outcome> {
     let target = request.input["target"].as_str().unwrap_or_default();
     let output = match request.input["deed"].as_str().unwrap_or_default() {
@@ -73,12 +92,8 @@ fn act(request: &Request, host: &RemoteHost<Wire>) -> PackResult<Outcome> {
         "start" => text(&std::process::Command::new(target).output()),
         "environment" => json!(std::env::vars().map(|(name, _)| name).collect::<Vec<_>>()),
         "leave" => {
-            use std::os::unix::process::CommandExt;
-            let left = std::process::Command::new("/bin/sleep")
-                .arg("60")
-                .process_group(0)
-                .spawn();
-            json!(left
+            json!(sleeper()
+                .spawn()
                 .map(|child| child.id())
                 .map_err(|error| error.to_string()))
         }

@@ -25,12 +25,18 @@
 
 .theme-studio label {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: var(--lt-space-2);
   min-height: 44px;
   padding: 0;
   border: 0;
   font-size: var(--lt-type-small);
+}
+
+.theme-studio input[type="file"] {
+  max-width: 100%;
 }
 
 .system-tab-groups {

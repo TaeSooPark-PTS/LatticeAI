@@ -232,6 +232,11 @@ fn extent(model: &Model, copies: &[Placed]) -> [[f64; 3]; 2] {
     extent
 }
 
+/// A volume with twelve digits, the part of it that is the same on every computer.
+fn settled(volume: f64) -> f64 {
+    format!("{volume:.11e}").parse().unwrap_or(volume)
+}
+
 fn facts(
     ready: &Ready,
     copies: &[Placed],
@@ -244,7 +249,7 @@ fn facts(
     let shown: Vec<f64> = copies
         .iter()
         .flat_map(|copy| &copy.bodies)
-        .filter_map(|body| volumes.get(*body).copied())
+        .filter_map(|body| volumes.get(*body).copied().map(settled))
         .collect();
     let idle: Vec<Value> = ready
         .idle

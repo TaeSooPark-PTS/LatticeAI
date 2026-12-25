@@ -114,12 +114,17 @@ export async function apiBase() {
   return sameOriginBase();
 }
 
+async function held(request: Request): Promise<() => Request> {
+  const body = await request.arrayBuffer();
+  return () => new Request(request, body.byteLength ? { body } : undefined);
+}
+
 export async function signedFetch(input: Request | string, init?: RequestInit): Promise<Response> {
-  const again = input instanceof Request ? input.clone() : null;
-  const response = await fetch(input, init);
+  const copy = input instanceof Request ? await held(input) : null;
+  const response = await fetch(copy ? copy() : input, init);
   if (response.status !== 428) return response;
   const { sendSigned } = await import("./signing");
-  return sendSigned(again ?? new Request(new URL(String(input), window.location.href), { ...init, signal: null }));
+  return sendSigned(copy ? copy() : new Request(new URL(String(input), window.location.href), { ...init, signal: null }));
 }
 
 function clientFor(baseUrl: string) {
