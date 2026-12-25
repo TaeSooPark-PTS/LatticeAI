@@ -47,6 +47,8 @@ pub struct LoopConfig {
     pub procedures: Option<Arc<dyn ProcedureBook>>,
     /// Where the changes of a run are kept so that they can be taken back.
     pub journals: Option<Arc<dyn crate::tools::journal::JournalBook>>,
+    /// Where builds and tests of a workspace run. Without it they do not run.
+    pub bench: Option<Arc<crate::tools::bench::CodeBench>>,
 }
 
 impl LoopConfig {
@@ -65,7 +67,13 @@ impl LoopConfig {
             interruptions: Interruptions::default(),
             procedures: None,
             journals: None,
+            bench: None,
         }
+    }
+
+    pub fn with_bench(mut self, bench: Arc<crate::tools::bench::CodeBench>) -> Self {
+        self.bench = Some(bench);
+        self
     }
 
     pub fn with_journals(mut self, book: Arc<dyn crate::tools::journal::JournalBook>) -> Self {
@@ -311,6 +319,7 @@ impl LoopState {
                 formats: self.config.formats.clone(),
                 code: Arc::clone(&self.config.code),
                 procedures: self.config.procedures.clone(),
+                bench: self.config.bench.clone(),
             },
         );
         if let Some(store) = &self.config.proposals {

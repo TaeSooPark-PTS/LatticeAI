@@ -6,6 +6,7 @@ use std::sync::Arc;
 use lattice_auth::TrustLabel;
 use serde_json::{Map, Value};
 
+use super::bench::CodeBench;
 use super::capability::Pass;
 use super::code_index::CodeIndex;
 use super::formats::DocumentFormats;
@@ -75,6 +76,11 @@ pub trait ToolHost: std::fmt::Debug + Send + Sync {
 
     /// The document formats whose files only change after a review.
     fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
+        None
+    }
+
+    /// Where code of the workspace is run.
+    fn bench(&self) -> Option<&Arc<CodeBench>> {
         None
     }
 
@@ -164,6 +170,7 @@ pub struct NativeTools {
     pointer: Option<Arc<dyn PointerActuator>>,
     formats: Option<Arc<dyn DocumentFormats>>,
     code: Arc<CodeIndex>,
+    bench: Option<Arc<CodeBench>>,
 }
 
 impl NativeTools {
@@ -176,11 +183,18 @@ impl NativeTools {
             pointer: None,
             formats: None,
             code: Arc::default(),
+            bench: None,
         }
     }
 
     pub fn with_formats(mut self, formats: Arc<dyn DocumentFormats>) -> Self {
         self.formats = Some(formats);
+        self
+    }
+
+    /// Without a bench no code of the workspace is run at all.
+    pub fn with_bench(mut self, bench: Arc<CodeBench>) -> Self {
+        self.bench = Some(bench);
         self
     }
 
@@ -331,8 +345,12 @@ impl NativeTools {
                 .await
             }
             "run_command" => shell::run_command(&self.workspace, call.args).await,
-            "build_project" => shell::build_project(&self.workspace, call.args).await,
-            "deploy_project" => shell::deploy_project(&self.workspace, call.args).await,
+            "build_project" => {
+                shell::build_project(&self.workspace, self.bench.as_deref(), call.args).await
+            }
+            "deploy_project" => {
+                shell::deploy_project(&self.workspace, self.bench.as_deref(), call.args).await
+            }
             "computer_screenshot" => match &self.pointer {
                 Some(pointer) => pointer.screenshot().await,
                 None => native_readonly::computer_screenshot().await,
@@ -503,6 +521,10 @@ where
 }
 
 impl ToolHost for NativeTools {
+    fn bench(&self) -> Option<&Arc<CodeBench>> {
+        self.bench.as_ref()
+    }
+
     fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
         self.formats.as_ref()
     }

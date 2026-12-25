@@ -46,6 +46,14 @@ export type AgentStepEvent = {
   verdict?: string;
   state?: string;
   detail?: string;
+  testProof?: AgentTestProof;
+};
+
+export type AgentTestProof = {
+  verdict: "proven" | "weak" | "unproven";
+  cases: string[];
+  defects: number;
+  reason: string;
 };
 
 export type MessageLoopSummary = {

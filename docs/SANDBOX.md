@@ -68,3 +68,12 @@ Check `GET /harness/status` → `sandbox.ready` and `sandbox.unmet` after instal
 - `cargo test -p lattice-harness-api sandbox` — contract, readiness, and violation classification.
 - `cargo test -p lattice-harness sandbox` — pre-launch refusal, reconciliation, and downgrade reporting.
 - `cargo test -p lattice-sandbox` — the seccomp program, evaluated by a BPF interpreter in the tests for both architectures, `--seccomp` argument placement, Windows quoting, environment blocks, AppContainer names, and spooling. `tests/platform_sandbox.rs` runs real bubblewrap and seccomp executions on Linux (skipped when bubblewrap cannot create namespaces) and real Job Object and AppContainer executions on Windows. `src/windows_launch.rs` covers failed job assignment, job termination, and starting a child inside an AppContainer.
+
+## Builds and tests of a workspace
+
+`lattice-agent::tools::bench::CodeBench` runs build and packaging scripts and the tests an agent writes. The host passes it a `GovernedSandbox`. Without one, or when a limit cannot be enforced, nothing runs.
+
+- A script reads and writes its workspace and an empty home folder, and reaches only this machine. Links from the workspace to folders outside it cannot be followed. A deploy script leaves this sandbox only when `LATTICEAI_DEPLOY_HOSTS` lists hosts. It then runs behind the gateway that opens those hosts.
+- A new or changed test runs on a copy of the files it imports, without network. The copy is then broken in one place at a time, such as a turned comparison or a missing return value. A case that never fails checks nothing, so the file is refused and the model is told which case it was.
+- A test written before its code is judged again before the run ends. JavaScript and TypeScript with `node:test`, and Python with `unittest` or plain `test_*` functions, are supported. Any other test, one that fails, and one whose code cannot be found stay undecided, and the run ends as `NEEDS_REVIEW`.
+- Node.js or Python must be installed outside the workspace.

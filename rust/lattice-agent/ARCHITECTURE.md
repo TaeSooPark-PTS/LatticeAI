@@ -235,3 +235,7 @@ The executor frames bounded read-only, web, knowledge, MCP and command results a
 ## Taking changes back
 
 `tools/journal.rs` defines `RunJournal`, which travels with the `Workspace` of one run. `safe_io`, the local writer and the vault writer pass every write through it, and `NativeTools` notes each action of tier A3 or A4 before it runs. If the earlier state cannot be kept, the write is refused. `kernel/agentloop/undo.rs` settles a run: its changes stand after `DONE` or `NEEDS_REVIEW` and are taken back otherwise, also when the future of the run is dropped. After that the journal refuses late writes. What cannot be taken back turns the run into `NEEDS_REVIEW`. The host supplies the storage through `LoopConfig::journals`. Without it the loop keeps its in-memory snapshots, which now leave files that are not text alone.
+
+## Tests that notice a defect
+
+`tools/bench` runs project code through the `SandboxExecutor` the host supplies as `LoopConfig::bench`. `project.rs` collects what a test imports, `mutants.rs` makes the defects and `prove.rs` judges every case. `kernel/agentloop/test_gate.rs` asks it before a test is saved or proposed and again before the run ends. The response lists each test under `tests`. See the [sandbox rules](../../docs/SANDBOX.md).

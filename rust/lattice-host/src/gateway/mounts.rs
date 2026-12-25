@@ -96,6 +96,7 @@ pub fn agent_loop_config(
         interruptions: Default::default(),
         procedures: None,
         journals: None,
+        bench: None,
     }
     .with_proposals(proposals)
 }

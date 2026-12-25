@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::agentloop::test_gate::Checked;
 
 impl Runtime {
     pub(in crate::kernel::agentloop) async fn perform_action(
@@ -246,8 +247,16 @@ with its own path and its own content.";
             args,
             policy: &policy,
         };
+        let checked = self.check_test(ctx, req, call).await;
+        if matches!(checked, Checked::Refused) {
+            remember_catalog_name(ctx, name, original);
+            return false;
+        }
         let (proposed, allows_additive) = self.governor_review(ctx, req, call).await;
         if proposed {
+            if let Checked::Test(test) = checked {
+                Self::note_test(ctx, test);
+            }
             remember_catalog_name(ctx, name, original);
             return false;
         }
@@ -256,6 +265,9 @@ with its own path and its own content.";
             return false;
         }
         self.dispatch_step(ctx, req, call).await;
+        if let Checked::Test(test) = checked {
+            Self::note_test(ctx, test);
+        }
         remember_catalog_name(ctx, name, original);
         true
     }

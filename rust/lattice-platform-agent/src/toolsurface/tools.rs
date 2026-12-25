@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_agent::tools::bench::CodeBench;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthState, Identity};
 use lattice_base::pyjson::OrderedMap;
@@ -144,6 +145,8 @@ pub struct ToolsState {
     pub require_auth: bool,
     pub worker: Option<lattice_egress::worker::WorkerSeamClient>,
     pub temporal_ranker: Option<Arc<dyn TemporalRanker>>,
+    /// Where builds run. Without it they do not run.
+    pub bench: Option<Arc<CodeBench>>,
 }
 
 impl ToolsState {
@@ -155,7 +158,13 @@ impl ToolsState {
             require_auth: true,
             worker: None,
             temporal_ranker: None,
+            bench: None,
         }
+    }
+
+    pub fn with_bench(mut self, bench: Option<Arc<CodeBench>>) -> Self {
+        self.bench = bench;
+        self
     }
 
     pub fn with_worker(mut self, worker: lattice_egress::worker::WorkerSeamClient) -> Self {

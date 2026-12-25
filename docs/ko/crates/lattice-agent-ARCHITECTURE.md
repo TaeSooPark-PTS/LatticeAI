@@ -100,3 +100,7 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 ## 변경 되돌리기
 
 `tools/journal.rs`는 실행 하나의 `Workspace`와 함께 다니는 `RunJournal`을 정의합니다. `safe_io`, 로컬 파일 쓰기, 보관함 쓰기가 모두 이 기록을 거치고, `NativeTools`는 A3·A4 등급의 동작을 실행 전에 적어 둡니다. 원래 상태를 보관할 수 없으면 쓰기를 거절합니다. `kernel/agentloop/undo.rs`가 실행을 마무리합니다. `DONE`이나 `NEEDS_REVIEW`로 끝나면 변경을 그대로 두고, 그 밖에는 되돌립니다. 실행의 future가 버려질 때도 같습니다. 그 뒤에 늦게 도착한 쓰기는 거절합니다. 되돌릴 수 없는 것이 남으면 실행은 `NEEDS_REVIEW`가 됩니다. 저장소는 호스트가 `LoopConfig::journals`로 넘깁니다. 넘기지 않으면 메모리 스냅샷을 쓰며, 이제 텍스트가 아닌 파일은 건드리지 않습니다.
+
+## 오류를 잡아내는 테스트
+
+`tools/bench`는 호스트가 `LoopConfig::bench`로 넘긴 `SandboxExecutor`로 프로젝트 코드를 실행합니다. `project.rs`는 테스트가 가져오는 파일을 모으고, `mutants.rs`는 일부러 넣을 오류를 만들고, `prove.rs`는 테스트마다 판정합니다. `kernel/agentloop/test_gate.rs`는 테스트를 저장하거나 변경 제안으로 올리기 전에, 그리고 실행이 끝나기 전에 다시 판정을 요청합니다. 응답의 `tests`에 테스트별 결과가 들어갑니다. [샌드박스 규칙](../SANDBOX.md)을 참고하세요.

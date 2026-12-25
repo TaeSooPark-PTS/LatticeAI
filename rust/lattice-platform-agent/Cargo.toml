@@ -36,6 +36,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = { workspace = true }
 
 [dev-dependencies]
+lattice-harness = { workspace = true }
+lattice-sandbox = { workspace = true }
 tokio-tungstenite = { workspace = true }
 zip = { workspace = true }
 

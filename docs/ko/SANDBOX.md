@@ -68,3 +68,12 @@
 - `cargo test -p lattice-harness-api sandbox` — 계약, 준비 상태, 위반 분류.
 - `cargo test -p lattice-harness sandbox` — 실행 전 거부, 결과 보정, 격리 저하 보고.
 - `cargo test -p lattice-sandbox` — 두 아키텍처용 seccomp 프로그램(테스트 안의 BPF 인터프리터로 평가), `--seccomp` 인자 위치, Windows 인용 규칙, 환경 블록, AppContainer 이름, 스풀링. `tests/platform_sandbox.rs`는 Linux에서 실제 bubblewrap·seccomp 실행을(bubblewrap이 네임스페이스를 만들 수 없으면 건너뜀), Windows에서 실제 Job Object·AppContainer 실행을 검증합니다. `src/windows_launch.rs`는 작업 할당 실패, 작업 종료, AppContainer 안에서의 자식 프로세스 시작을 검증합니다.
+
+## 작업 공간의 빌드와 테스트
+
+`lattice-agent::tools::bench::CodeBench`가 빌드·패키징 스크립트와 Agent가 쓴 테스트를 실행합니다. 호스트가 `GovernedSandbox`를 넘깁니다. 샌드박스가 없거나 제한을 강제할 수 없으면 아무것도 실행하지 않습니다.
+
+- 스크립트는 자기 작업 공간과 빈 홈 폴더만 읽고 쓰며, 이 컴퓨터 안에서만 통신합니다. 작업 공간에서 바깥 폴더로 이어지는 링크는 따라갈 수 없습니다. 배포 스크립트는 `LATTICEAI_DEPLOY_HOSTS`에 호스트를 적었을 때만 이 샌드박스를 벗어나고, 그 호스트만 여는 게이트웨이 뒤에서 실행됩니다.
+- 새로 쓰거나 고친 테스트는 가져오는 파일의 사본에서 네트워크 없이 실행합니다. 그다음 비교를 뒤집거나 반환값을 없애는 식으로 사본을 한 번에 한 곳씩 망가뜨립니다. 한 번도 실패하지 않는 테스트는 아무것도 확인하지 않으므로 파일을 거절하고, 어떤 테스트였는지 모델에 알려 줍니다.
+- 코드보다 먼저 쓴 테스트는 실행이 끝나기 전에 다시 판정합니다. `node:test`를 쓰는 JavaScript·TypeScript와 `unittest`나 일반 `test_*` 함수를 쓰는 Python을 지원합니다. 그 밖의 테스트, 통과하지 않는 테스트, 검사할 코드를 찾을 수 없는 테스트는 판정하지 못한 채로 두고 실행을 `NEEDS_REVIEW`로 끝냅니다.
+- Node.js나 Python이 작업 공간 밖에 설치되어 있어야 합니다.

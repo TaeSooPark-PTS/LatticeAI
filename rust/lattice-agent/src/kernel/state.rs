@@ -74,6 +74,8 @@ pub struct AgentRunContext {
     pub corrections: Vec<Value>,
     pub final_message: String,
     pub rollback_log: Vec<Value>,
+    /// The tests the run wrote, and whether they notice a defect.
+    pub tests: Vec<crate::kernel::agentloop::test_gate::CheckedTest>,
     /// What was taken back when the run did not finish.
     pub undone: Option<crate::tools::journal::UndoReport>,
     pub executing_model: Option<String>,
@@ -97,6 +99,7 @@ impl Default for AgentRunContext {
             corrections: Vec::new(),
             final_message: String::new(),
             rollback_log: Vec::new(),
+            tests: Vec::new(),
             undone: None,
             executing_model: None,
             reviewing_model: None,
@@ -149,6 +152,9 @@ impl AgentRunContext {
                 "truncated": self.trace.truncated,
             },
         });
+        if !self.tests.is_empty() {
+            payload["tests"] = json!(self.tests);
+        }
         if self.trace.dropped_agent_steps != 0 {
             payload["trace"]["dropped_agent_steps"] = json!(self.trace.dropped_agent_steps);
         }
@@ -201,6 +207,10 @@ impl AgentRunContext {
             corrections: list("corrections"),
             final_message: text("final_message").unwrap_or_default().to_string(),
             rollback_log: list("rollback_log"),
+            tests: payload
+                .get("tests")
+                .and_then(|tests| serde_json::from_value(tests.clone()).ok())
+                .unwrap_or_default(),
             undone: None,
             executing_model: text("executing_model").map(String::from),
             reviewing_model: text("reviewing_model").map(String::from),

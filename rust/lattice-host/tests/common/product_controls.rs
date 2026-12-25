@@ -46,6 +46,7 @@ pub fn product_with_worker(
             interruptions: Default::default(),
             procedures: None,
             journals: None,
+            bench: None,
         },
         AuthConfig {
             require_auth: true,

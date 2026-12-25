@@ -138,6 +138,7 @@ pub struct Ports {
     pub formats: Option<std::sync::Arc<dyn crate::tools::formats::DocumentFormats>>,
     pub code: std::sync::Arc<crate::tools::code_index::CodeIndex>,
     pub procedures: Option<std::sync::Arc<dyn crate::kernel::procedure::ProcedureBook>>,
+    pub bench: Option<std::sync::Arc<crate::tools::bench::CodeBench>>,
 }
 
 impl RunBody {
@@ -201,6 +202,7 @@ impl RunBody {
             formats,
             code,
             procedures,
+            bench,
         } = ports;
         let policies = self.policies.clone().unwrap_or_default();
         let tool_names = self
@@ -222,6 +224,9 @@ impl RunBody {
         }
         if let Some(formats) = formats {
             tools = tools.with_formats(formats);
+        }
+        if let Some(bench) = bench {
+            tools = tools.with_bench(bench);
         }
         let native = std::sync::Arc::new(tools.with_code_index(code));
         LoopDeps {
@@ -402,6 +407,20 @@ pub fn finish_payload(
         "loop": ctx.trace.summary(),
         "audit": audit,
     });
+    if !ctx.tests.is_empty() {
+        let tests: Vec<Value> = ctx.tests.iter().map(|test| test.public()).collect();
+        payload["tests"] = json!(tests);
+        let gone = |file: &Value| {
+            ctx.tests
+                .iter()
+                .any(|test| test.is_gone() && file["path"] == json!(test.path))
+        };
+        for key in ["created_files", "artifacts"] {
+            if let Some(files) = payload[key].as_array_mut() {
+                files.retain(|file| !gone(file));
+            }
+        }
+    }
     if let Some(undone) = &ctx.undone {
         payload["undone"] = json!(undone);
         payload["created_files"] = json!([]);

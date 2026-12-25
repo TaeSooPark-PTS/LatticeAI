@@ -8,6 +8,7 @@ pub mod learned;
 pub mod planning;
 pub mod recovery;
 pub mod synthesis;
+pub(crate) mod test_gate;
 mod undo;
 pub mod verification;
 
@@ -460,7 +461,12 @@ impl Runtime {
             }
             match ctx.state {
                 AgentState::Executing => self.execute(ctx, req).await?,
-                AgentState::Verifying => self.verify(ctx, req).await?,
+                AgentState::Verifying => {
+                    if !self.drop_weak_tests(ctx, req).await {
+                        self.verify(ctx, req).await?;
+                        self.hold_unproven_tests(ctx, req);
+                    }
+                }
                 AgentState::Rollback => self.rollback(ctx, req).await,
                 _ => ctx.state = AgentState::Failed,
             }

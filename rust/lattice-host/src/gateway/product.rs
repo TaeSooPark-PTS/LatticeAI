@@ -305,7 +305,8 @@ fn platform_router_with_files(
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
-        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker));
+        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker))
+        .with_bench(state.loop_config.bench.clone());
     let governance = state
         .governance
         .clone()

@@ -51,6 +51,7 @@ async fn gateway_with_token(
         interruptions: Default::default(),
         procedures: None,
         journals: None,
+        bench: None,
     };
     let auth = AuthConfig {
         require_auth: false,
