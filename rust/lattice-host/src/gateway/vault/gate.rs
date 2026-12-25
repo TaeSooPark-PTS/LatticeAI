@@ -107,14 +107,9 @@ pub async fn pass(
     let mut server = lattice_base::resource::tasks::spawn(
         "host.vault_door",
         lattice_base::resource::WorkClass::Foreground,
-        async move {
-            let served = axum::serve(shared, service).with_graceful_shutdown(async {
-                let _ = closed.await;
-            });
-            if let Err(error) = served.await {
-                tracing::error!("the door of the data folder stopped: {error}");
-            }
-        },
+        crate::gateway::serve_door(shared, service, async {
+            let _ = closed.await;
+        }),
     );
     waits();
 

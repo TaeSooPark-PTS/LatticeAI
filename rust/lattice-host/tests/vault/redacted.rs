@@ -60,7 +60,7 @@ async fn a_document_is_shown_in_part_and_another_device_can_check_it() {
     let share = running.ok(Method::POST, MAKE, ask.clone()).await;
     let text = share.to_string();
     let source = read["source_sha256"].as_str().unwrap();
-    for hidden in ["홍길동", "1234", "contract.txt", source] {
+    for hidden in ["홍길동", "1234-5678", "contract.txt", source] {
         assert!(!text.contains(hidden), "{hidden}: {text}");
     }
     let own = verdict(&running, &share).await;

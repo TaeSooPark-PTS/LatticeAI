@@ -565,6 +565,18 @@ where
     serve_gateway_inner(listener, state, shutdown).await
 }
 
+/// Serves the page of a locked data folder until `closed` resolves.
+pub(super) async fn serve_door(
+    listener: TcpListener,
+    door: axum::Router,
+    closed: impl Future<Output = ()> + Send + 'static,
+) {
+    let served = axum::serve(listener, door).with_graceful_shutdown(closed);
+    if let Err(error) = served.await {
+        tracing::error!("the door of the data folder stopped: {error}");
+    }
+}
+
 /// Serves the screens of packs on their own origin for as long as the application runs.
 pub(super) async fn serve_screens(listener: TcpListener, screens: axum::Router) {
     if let Err(error) = axum::serve(listener, screens).await {
