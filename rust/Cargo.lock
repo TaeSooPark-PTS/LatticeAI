@@ -2864,6 +2864,7 @@ version = "16.0.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
+ "hmac",
  "icu_normalizer",
  "lattice-base",
  "lattice-egress",
@@ -2871,6 +2872,7 @@ dependencies = [
  "lattice-text",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
 ]

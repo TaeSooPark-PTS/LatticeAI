@@ -104,10 +104,10 @@
     {
       "family": "portability_network",
       "file": "portability_network.json",
-      "operations": 64,
-      "paths": 58,
-      "schemas": 40,
-      "sha256": "e980e8a523cf730a1f723c1cceb8a7e9cdf757220cbc4eb5c839f9e07dc7872b"
+      "operations": 67,
+      "paths": 61,
+      "schemas": 52,
+      "sha256": "5cf0acce8fddc8fbe9b50fd68d98f9f9e6bf0f027304e0f57200983103507455"
     },
     {
       "family": "review_proposals",
@@ -193,8 +193,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 21,
-    "operations": 668,
-    "paths": 597,
-    "schemas": 405
+    "operations": 671,
+    "paths": 600,
+    "schemas": 417
   }
 }

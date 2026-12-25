@@ -26,6 +26,9 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/knowledge-graph/import"),
     ("GET", "/api/knowledge-graph/portability"),
     ("GET", "/api/knowledge-graph/provenance"),
+    ("POST", "/api/knowledge-graph/redacted/check"),
+    ("POST", "/api/knowledge-graph/redacted/make"),
+    ("POST", "/api/knowledge-graph/redacted/read"),
     ("POST", "/api/knowledge-graph/restore"),
     ("GET", "/api/knowledge-graph/share"),
     ("POST", "/api/knowledge-graph/share/archive"),
@@ -97,8 +100,9 @@ mod archive_tables;
 mod bounded_io;
 mod crypto;
 mod graph;
-mod kdf;
+pub(crate) mod kdf;
 mod postgres;
+mod redacted;
 mod share;
 mod status;
 mod vault;
@@ -139,6 +143,7 @@ pub fn router(state: PortabilityState) -> Router {
             "/api/knowledge-graph/archive/restore",
             post(archive_restore),
         )
+        .merge(redacted::routes())
         .route("/api/knowledge-graph/share", get(share_status))
         .route("/api/knowledge-graph/share/export", post(share_export))
         .route(
