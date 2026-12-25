@@ -1,4 +1,4 @@
-import { apiBase, type ApiResult, emptyFor, friendlyCaughtError, friendlyError, workspaceHeaders } from "./base";
+import { apiBase, type ApiResult, emptyFor, friendlyCaughtError, friendlyError, signedFetch, workspaceHeaders } from "./base";
 import type { components } from "./openapi";
 import { t } from "@/i18n";
 import "@/i18n/devices";
@@ -28,7 +28,7 @@ export function deviceProblem(code: unknown): string | null {
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const isFile = body instanceof Blob;
-  return fetch(`${await apiBase()}${root}${path}`, {
+  return signedFetch(`${await apiBase()}${root}${path}`, {
     method,
     credentials: "include",
     headers: { ...workspaceHeaders(), "Content-Type": isFile ? "application/octet-stream" : "application/json" },

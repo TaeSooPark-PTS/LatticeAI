@@ -118,11 +118,25 @@ async fn risky_requests_wait_for_the_security_key() {
         assert_eq!(status, 428, "{path}");
         assert_eq!(refusal["error"], "signature_required");
     }
-    let calling_off = json!({"run_id": "none", "approved": false});
-    let (status, _) = browser
-        .ask(Method::POST, "/agent/resume", calling_off, None)
-        .await;
-    assert_ne!(status, 428, "calling off needs no key");
+    let step = "/workflows/api/runs/none/steps/none/approve";
+    let archive = "/workspace/orgs/none/archive";
+    for (path, body, asks) in [
+        ("/agent/resume", json!({"approved": false}), false),
+        ("/agent/resume", json!({"approve": false}), false),
+        (
+            "/agent/resume",
+            json!({"approved": false, "approve": true}),
+            true,
+        ),
+        ("/agent/resume", json!({}), true),
+        (step, json!({}), false),
+        (step, json!({"approval_token": "one"}), true),
+        (archive, json!({"approved": false}), true),
+    ] {
+        let told = format!("{path} {body}");
+        let (status, _) = browser.ask(Method::POST, path, body, None).await;
+        assert_eq!(status == 428, asks, "{told}");
+    }
 
     let body = json!({"note": 1});
     let signed = browser.sign(&mut key, &Method::POST, approve, &body).await;

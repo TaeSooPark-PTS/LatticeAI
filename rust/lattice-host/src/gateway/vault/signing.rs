@@ -20,7 +20,7 @@ use lattice_auth::webauthn::{self, Assertion, Expected, WebauthnError, ALGORITHM
 use lattice_base::pytime::now_iso;
 use lattice_vault::{Passkey, Vault, WayIn};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -256,9 +256,20 @@ fn refused(failure: Failure) -> Response {
         .into_response()
 }
 
-/// Whether the body only calls something off, which nobody has to sign.
-fn calls_off(body: &[u8]) -> bool {
-    serde_json::from_slice::<Value>(body).is_ok_and(|body| body["approved"] == false)
+/// Whether the request approves nothing: it calls a run off, or only asks for the token that the
+/// approval of a workflow step has to carry.
+fn approves_nothing(path: &str, body: &[u8]) -> bool {
+    let read = serde_json::from_slice::<Map<String, Value>>(body);
+    if path.ends_with("/agent/resume") {
+        let mut answers = read
+            .iter()
+            .flat_map(|body| [body.get("approve"), body.get("approved")])
+            .flatten()
+            .peekable();
+        return answers.peek().is_some() && answers.all(|answer| answer == false);
+    }
+    path.starts_with("/workflows/")
+        && (body.is_empty() || read.is_ok_and(|body| !body.contains_key("approval_token")))
 }
 
 /// Lets a risky request through only with the signature of a registered key, where that is asked
@@ -275,7 +286,7 @@ pub async fn require(
     let Ok(body) = to_bytes(body, LARGEST_BODY).await else {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
-    if !calls_off(&body) {
+    if !approves_nothing(parts.uri.path(), &body) {
         let (headers, method) = (parts.headers.clone(), parts.method.clone());
         let (path, signed) = (parts.uri.path().to_owned(), body.clone());
         let checked =
