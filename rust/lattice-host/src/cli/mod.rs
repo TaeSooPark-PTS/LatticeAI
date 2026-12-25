@@ -319,6 +319,7 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
         "bundle" => (bundle::USAGE, &[], &["--key", "--public-key"]),
         "mcp-stdio" => ("mcp-stdio", &[], &[]),
         "stream" => (stream::USAGE, &[], &[]),
+        "stop" => ("stop", &[], &[]),
         _ => {
             eprintln!("lattice-host: unknown subcommand '{command}'");
             return ExitCode::from(2);
@@ -353,9 +354,24 @@ fn unlock_data_folder() {
     }
 }
 
+/// Stops everything that acts for the person. A desktop can run this for a shortcut.
+async fn stop(gateway: &Gateway, args: &Args) -> Result {
+    if !args.positionals.is_empty() {
+        return Err(usage("stop takes no words"));
+    }
+    gateway
+        .send(gateway.request(Method::POST, "/api/screen/stop"))
+        .await?;
+    println!("stopped");
+    Ok(())
+}
+
 async fn dispatch(command: &str, args: Result<Args>) -> Result {
     let args = args?;
     let gateway = Gateway::new(&args)?;
+    if command == "stop" {
+        return stop(&gateway, &args).await;
+    }
     unlock_data_folder();
     match command {
         "search" => search::run(&gateway, &args).await,

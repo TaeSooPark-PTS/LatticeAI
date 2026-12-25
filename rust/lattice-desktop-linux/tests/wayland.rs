@@ -20,6 +20,7 @@ use lattice_control_core::grab::{FrameSource, GrabPlan};
 use lattice_control_core::held::{Gesture, GuardPlatform, HeldInput, HeldInputLedger};
 use lattice_control_core::permissions::TccState;
 use lattice_control_core::port::{DesktopPort, Holds, PointerCue};
+use lattice_control_core::AtomicKillSwitch;
 use lattice_desktop_linux::atspi::AtspiInspector;
 use lattice_desktop_linux::caps::Pointing;
 use lattice_desktop_linux::probe::LinuxDesktopProbe;
@@ -27,9 +28,10 @@ use lattice_desktop_linux::wayland::desk::Desk;
 use lattice_desktop_linux::wayland::guard::Hands;
 use lattice_desktop_linux::wayland::port::{self, SharedPicture, WaylandDesktop};
 use lattice_desktop_linux::wayland::tokens::InFile;
-use lattice_desktop_linux::{geometry, process, roles};
+use lattice_desktop_linux::{geometry, process, roles, stop};
 use lattice_harness_api::computer::{
-    InputEvent, InspectRequest, LogicalPoint, MouseButton, UiElement, UiInspector, UiSnapshot,
+    InputEvent, InspectRequest, KillSwitch, LogicalPoint, MouseButton, UiElement, UiInspector,
+    UiSnapshot,
 };
 use lattice_harness_api::HarnessResult;
 use lattice_sys::clock;
@@ -399,6 +401,45 @@ fn the_person_and_other_windows_stop_the_pointer() {
     assert!(session.click(near).is_err());
     let granted = session.desktop.permissions();
     assert_eq!(granted.screen_recording, TccState::NotGranted);
+}
+
+#[test]
+#[ignore = "needs a GNOME session and its Eval"]
+fn the_stop_shortcut_ends_a_drag_and_lets_go() {
+    let mut session = Session::open("stop");
+    assert!(session.desk.has_stop_shortcut());
+    let switch = AtomicKillSwitch::new();
+    let chord = AtomicKillSwitch::default_chord().expect("chord");
+    let _tied = stop::register_hotkey(switch.clone(), chord).expect("a shortcut");
+    does(&mut session.person, "hold");
+    let (from, to) = (session.pad(20.0, 20.0), session.pad(220.0, 60.0));
+    soon("the key", || session.click(from).ok());
+    session.target.wait("release");
+    let drag = InputEvent::Drag { from, to };
+    let (Session { person, shared, .. }, waits) = (&mut session, AtomicUsize::new(0));
+    let (ended, pressed) = thread::scope(|scope| {
+        let (go, started) = channel();
+        let presses = scope.spawn(move || {
+            started.recv().expect("the drag");
+            let at = Instant::now();
+            does(person, "stop");
+            at
+        });
+        let ended = shared.act_while(&drag, &|| {
+            if waits.fetch_add(1, Ordering::SeqCst) == STEPS {
+                go.send(()).expect("the person");
+                soon("the stop", || switch.engaged().then_some(()));
+            }
+            !switch.engaged()
+        });
+        let pressed = presses.join().expect("thread");
+        (ended, pressed)
+    });
+    assert!(ended.is_err() && switch.is_stopped());
+    session.target.wait("press");
+    session.target.wait("release");
+    println!("let go {:?} after the shortcut", pressed.elapsed());
+    assert!(session.click(from).is_err(), "the key has to be held anew");
 }
 
 #[test]

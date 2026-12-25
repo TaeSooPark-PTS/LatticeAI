@@ -110,6 +110,12 @@ impl Desk {
         self.caps
     }
 
+    /// Whether the desktop tells this program when the person presses the
+    /// shortcut that stops everything.
+    pub fn has_stop_shortcut(&self) -> bool {
+        self.agreement.ties.has_stop()
+    }
+
     fn known(&self) -> MutexGuard<'_, Known> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
