@@ -131,6 +131,41 @@ The other targets are `safetensors_header` and `model_config`. CI runs each for
 `rust/fuzz/artifacts/<target>/`. Turn it into a case in that test before you
 fix the parser.
 
+### Proofs and models
+
+Three checks cover the code that decides whether the assistant may act and whether an answer
+may still be shown:
+
+- **Models:** Loom runs two or three threads in every order on the real lease, ledger and
+  publication gate. They are part of `cargo test`.
+- **Orders of the workflow store:** a test of our own runs its writers in every order on a
+  real database. It is part of `cargo test` too.
+- **Proofs:** [Kani](https://model-checking.github.io/kani/) checks every value instead of
+  examples. The proofs are in the `proofs.rs` files and are only compiled by Kani.
+
+Run the proofs after a change to one of those files. It takes a few minutes and a few GB of memory:
+
+```bash
+cargo install --locked kani-verifier --version 0.69.0
+cargo kani setup
+cd rust
+(cd lattice-control-core && cargo kani -Z stubbing)
+(cd lattice-chat && cargo kani -Z stubbing)
+(cd lattice-agent && cargo kani -Z stubbing)
+```
+
+| Part | Proved | Limits of the proof |
+| --- | --- | --- |
+| Lease word | No action is spent twice and nothing comes back after a revocation, from any of its 2^64 values and after any number of steps | The generation starts again after 16,777,216 revocations of one lease |
+| Permit | It acts at most once, and only on the state it was given for | The hash of the action is assumed to be right |
+| Lease and deadline | No lease above the ceiling is valid, and a deadline ends with its boot | Up to six targets, names of one character |
+| Held inputs | Worker and guard never both let go, and the guard leaves alone what a person holds | All eight slots. The guard's whole run is proved for one fixed mix of slot states |
+| Publication gate | No permit survives a revocation, a closure or a reopening | Three scopes, the most one answer uses |
+| Workflow approval | It is used up once, in time, and never reaches a cancelled run | One step. The token comparison may answer anything |
+
+Kani looks at one thread at a time. That threads see each other in time is checked by the
+models only, and the database statement that keeps two writers apart by the tests only.
+
 ### Docs checks
 
 Run `npm run docs:check-links` and `npm run docs:check-languages` for both translations. Run `npm run docs:check-current` for release notes, artifact references, and README screenshots or GIFs.

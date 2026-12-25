@@ -284,3 +284,6 @@ pub(super) fn restore_rollback_snapshots(snapshots: &[FileRollbackSnapshot]) -> 
     }
     whole
 }
+
+#[cfg(kani)]
+mod proofs;

@@ -349,3 +349,7 @@ pub fn recover(
     }
     Ok(outcomes)
 }
+
+#[cfg(kani)]
+#[path = "held/proofs.rs"]
+mod proofs;

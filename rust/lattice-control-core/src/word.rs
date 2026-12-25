@@ -116,3 +116,7 @@ impl LeaseWord {
         }
     }
 }
+
+#[cfg(kani)]
+#[path = "word/proofs.rs"]
+mod proofs;

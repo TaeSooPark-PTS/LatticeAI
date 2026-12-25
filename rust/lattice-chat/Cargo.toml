@@ -57,5 +57,8 @@ lattice-harness = { workspace = true }
 # copies of an encoder whose bugs would look like product bugs.
 base64 = { workspace = true }
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

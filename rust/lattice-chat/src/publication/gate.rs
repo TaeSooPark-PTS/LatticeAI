@@ -242,3 +242,7 @@ impl Drop for PublicationGuard<'_> {
         }
     }
 }
+
+#[cfg(kani)]
+#[path = "gate/proofs.rs"]
+mod proofs;

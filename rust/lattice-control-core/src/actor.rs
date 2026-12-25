@@ -182,3 +182,7 @@ impl LeaseActor {
         Ok((permit, grade))
     }
 }
+
+#[cfg(kani)]
+#[path = "actor/proofs.rs"]
+mod proofs;

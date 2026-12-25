@@ -120,6 +120,9 @@ strip = "symbols"
 [profile.dev.package."*"]
 opt-level = 1
 
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [workspace.lints.clippy]
 large_futures = "warn"
 large_types_passed_by_value = "warn"
