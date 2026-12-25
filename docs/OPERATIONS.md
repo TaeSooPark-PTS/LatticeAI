@@ -677,3 +677,20 @@ tagged evidence was polluted, restore the directory from the tagged git tree
 and recapture into a new version directory.
 
 Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.
+
+## Reviewed control tables
+
+`rust/lattice-control-core/guardrails/` holds tables that say what pressing a
+control of an application does. A table only counts after the publisher key of a
+release signed it and it was installed in `guardrails/` beside the control helper.
+No release does that yet, so every press on the screen still asks a person.
+
+| Table | Reviewer | Date | Seen on | Decision |
+| --- | --- | --- | --- | --- |
+| `apple-calculator` 1 | Claude Code (an AI, not a person) | 2026-12-25 | Calculator 12.0, macOS 27.2.1 | 20 keys change only the calculation on the screen |
+
+The identifiers were read from the running application. The app then pressed 7,
+plus, 8 and equals, each approved by a person, and the display showed the sum. The
+other 16 keys were judged by their name. The mode button, the sidebar button and
+the window buttons are left out and stay with a person. The table ends before
+version 12.1, so an update of Calculator needs a new review.
