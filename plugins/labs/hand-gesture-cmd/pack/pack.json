@@ -1,0 +1,97 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "hand-gesture-cmd",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Hand movements",
+    "ko": "손동작 명령"
+  },
+  "description": {
+    "en": "Turns pages and scrolls when an open hand moves in front of the camera. It knows five movements and nothing else, and it cannot approve, send or run anything. The camera is on only after you press start. The pictures stay on this computer and are not stored.",
+    "ko": "카메라 앞에서 편 손을 움직이면 화면을 넘기거나 스크롤합니다. 다섯 가지 동작만 알아보며, 승인이나 전송, 실행은 할 수 없습니다. 카메라는 시작을 누른 뒤에만 켜집니다. 영상은 이 컴퓨터 안에서만 처리하고 저장하지 않습니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 32,
+    "timeout_ms": 5000,
+    "output_mib": 1
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "read",
+      "title": {
+        "en": "Read a movement",
+        "ko": "손동작 읽기"
+      },
+      "description": {
+        "en": "Finds the movement of an open hand in about one second of small pictures.",
+        "ko": "1초 정도의 작은 사진들에서 편 손의 움직임을 찾습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 32,
+            "maximum": 160,
+            "description": "Width of a picture in pixels. / 사진 너비(픽셀)"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 24,
+            "maximum": 120,
+            "description": "Height of a picture in pixels. / 사진 높이(픽셀)"
+          },
+          "pictures": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 1300000,
+            "description": "Red, green and blue of all pixels, picture after picture, as Base64. / 모든 픽셀의 빨강, 초록, 파랑 값을 사진 순서대로 이은 Base64"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "pictures"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "movement": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "left",
+              "right",
+              "up",
+              "down",
+              "hold",
+              null
+            ]
+          },
+          "pictures": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "movement",
+          "pictures"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

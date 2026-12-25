@@ -1,0 +1,12 @@
+{
+  "action": "answer",
+  "input": {
+    "number": 7,
+    "opened": true
+  },
+  "expect": {
+    "output": {
+      "kept": false
+    }
+  }
+}

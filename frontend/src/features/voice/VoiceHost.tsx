@@ -1,6 +1,7 @@
 import * as React from "react";
 import { t, type Language } from "@/i18n";
 import "@/i18n/voice";
+import { scrollPage } from "@/lib/pageScroll";
 import { useConversationSession } from "@/features/brain/conversationSession";
 import { commandIn, type SpokenCommand } from "./commands";
 import { useVoiceSession, type Waiting } from "./session";
@@ -11,15 +12,6 @@ const LISTED = 3;
 
 function go(target: string) {
   window.location.hash = target;
-}
-
-function scroller(): Element {
-  let element = document.elementFromPoint?.(window.innerWidth / 2, window.innerHeight / 2) ?? null;
-  while (element) {
-    if (element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY)) return element;
-    element = element.parentElement;
-  }
-  return document.scrollingElement ?? document.documentElement;
 }
 
 function showWaiting() {
@@ -65,7 +57,7 @@ export default function VoiceHost({ language }: { language: Language }) {
         return null;
       case "down":
       case "up":
-        scroller().scrollBy?.({ top: window.innerHeight * (command.do === "down" ? 0.8 : -0.8), behavior: "smooth" });
+        scrollPage(command.do);
         return null;
       case "waiting": {
         const { waiting } = useVoiceSession.getState();
