@@ -141,6 +141,14 @@ impl Linear {
         Cow::Owned(sum)
     }
 
+    /// Puts the adapter into the weights for good, so that answers need no more work with it.
+    pub fn fold(&mut self) {
+        if self.adapter.is_some() {
+            self.weight = Kept::Full(self.weights().into_owned());
+            self.adapter = None;
+        }
+    }
+
     pub fn apply(&self, weights: &[f32], x: &[f32]) -> Vec<f32> {
         let x = rows(x, self.from);
         let mut y = vec![0.0; x.rows * self.to];

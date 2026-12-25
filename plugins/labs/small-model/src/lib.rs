@@ -9,8 +9,12 @@ pub mod files;
 pub mod linear;
 pub mod math;
 pub mod model;
+pub mod talk;
 pub mod train;
+pub mod wear;
+pub mod words;
 
 pub use adapter::{Adapter, Method};
 pub use config::Config;
 pub use model::{Cache, Model, Step};
+pub use words::Words;

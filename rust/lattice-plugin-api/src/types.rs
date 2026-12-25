@@ -65,6 +65,15 @@ impl TrustLabel {
     }
 }
 
+/// What the computer has to spare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Power {
+    /// It does not run from its battery and does not save energy.
+    pub mains: bool,
+    /// It is also cool, has free memory, and nobody has asked it for anything for some minutes.
+    pub spare: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BoundingBox {
     pub x: f64,

@@ -26,14 +26,17 @@ export async function startApp(root) {
     else cpSync(file, path.join(bin, helper.binaryName));
   }
   const port = await freePort();
+  const { LD_LIBRARY_PATH } = process.env;
+  const libraries = LD_LIBRARY_PATH ? { LD_LIBRARY_PATH } : {};
   const host = spawn(path.join(bin, asset.binaryName), ["serve", "--port", String(port)], {
     cwd: place, stdio: ["ignore", "ignore", "pipe"],
-    env: { PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agent },
+    env: { ...libraries, PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agent },
   });
   let log = "";
   host.stderr.on("data", part => { log = (log + part).slice(-20000); });
   const known = path.join(home, ".ltcai", "host.json");
   for (let tries = 0; !existsSync(known) && tries < 300; tries += 1) await pause(100);
+  if (!existsSync(known)) throw Error(`the program did not start: ${log}`);
   const { token } = JSON.parse(readFileSync(known, "utf8"));
 
   const request = (method, route, body) => fetch(`http://127.0.0.1:${port}${route}`, {

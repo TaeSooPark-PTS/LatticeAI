@@ -8,6 +8,7 @@ use std::time::Duration;
 use lattice_auth::audit::record_in_chain;
 use lattice_auth::AuditRisk;
 use lattice_backends::runtime::{Generation, ModelRuntime};
+use lattice_base::resource::{EcoScheduler, TaskRegistry};
 use lattice_base::store::{CoreError, Store};
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::proxy::Carried;
@@ -16,7 +17,7 @@ use lattice_packs::services::{Artifact, Caller, Services};
 use lattice_platform::review_queue::{create_review_item, GovernanceState};
 use lattice_plugin_api::types::{
     Bytes, Completion, CompletionRequest, Confidentiality, ErrorCode, GraphEdge, GraphNode,
-    HttpRequest, HttpResponse, InferenceRequest, Integrity, PackError, PackResult, StreamId,
+    HttpRequest, HttpResponse, InferenceRequest, Integrity, PackError, PackResult, Power, StreamId,
     StreamRequest, Subgraph, Tensor, TrustLabel,
 };
 use lattice_retrieval::search_api::RetrievalApiState;
@@ -398,6 +399,14 @@ impl Services for AppServices {
                 headers,
                 body: Bytes(body),
             })
+        })
+    }
+
+    fn power(&self) -> PackResult<Power> {
+        let eco = EcoScheduler::process();
+        Ok(Power {
+            mains: !eco.state().saves_energy(),
+            spare: eco.maintenance_ok(TaskRegistry::process().quiet_for()),
         })
     }
 

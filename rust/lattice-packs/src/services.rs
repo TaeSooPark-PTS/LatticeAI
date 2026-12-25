@@ -2,7 +2,7 @@
 
 use lattice_plugin_api::types::{
     Completion, CompletionRequest, GraphNode, HttpRequest, HttpResponse, InferenceRequest,
-    PackError, PackResult, StreamId, StreamRequest, Subgraph, Tensor, TrustLabel,
+    PackError, PackResult, Power, StreamId, StreamRequest, Subgraph, Tensor, TrustLabel,
 };
 use serde::Serialize;
 
@@ -77,6 +77,10 @@ pub trait Services: Send + Sync {
 
     fn complete(&self, _caller: &Caller, _request: &CompletionRequest) -> PackResult<Completion> {
         missing("the local model")
+    }
+
+    fn power(&self) -> PackResult<Power> {
+        missing("the state of the computer")
     }
 
     fn infer(&self, _caller: &Caller, _request: &InferenceRequest) -> PackResult<Vec<Tensor>> {
