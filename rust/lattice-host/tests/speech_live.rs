@@ -2,6 +2,8 @@
 
 #[path = "common/product_controls.rs"]
 mod product_controls;
+#[path = "common/turns.rs"]
+mod turns;
 
 use std::collections::BTreeSet;
 use std::os::unix::net::UnixStream;
@@ -288,6 +290,7 @@ fn the_contract_names_every_route() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn speaking_silences_the_voice_and_stops_the_work() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
     say(&mut socket, listen("chat")).await;
@@ -322,6 +325,7 @@ async fn speaking_silences_the_voice_and_stops_the_work() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_by_hand_turns_the_microphone_off() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
     say(&mut socket, listen("chat")).await;
@@ -347,6 +351,7 @@ async fn a_stop_by_hand_turns_the_microphone_off() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_revoked_conversation_is_silent_at_once() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
     for round in 0..3 {
@@ -378,6 +383,7 @@ async fn a_revoked_conversation_is_silent_at_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_meeting_is_written_down_reused_and_put_into_the_graph() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
     let start = json!({
@@ -428,6 +434,7 @@ async fn a_meeting_is_written_down_reused_and_put_into_the_graph() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_last_words_are_kept_when_the_screen_goes_away() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let mut socket = desk.talk(0).await;
     say(
@@ -457,6 +464,7 @@ async fn the_last_words_are_kept_when_the_screen_goes_away() {
 
 #[tokio::test]
 async fn strangers_and_other_sites_cannot_open_the_socket() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let address = format!("ws://{}/api/speech/live", desk.origin);
     let plain = address.as_str().into_client_request().expect("request");
@@ -481,6 +489,7 @@ async fn strangers_and_other_sites_cannot_open_the_socket() {
 
 #[tokio::test]
 async fn only_an_admin_installs_models_and_terms_come_first() {
+    let _turn = turns::take().await;
     let desk = Desk::new().await;
     let path = "/api/speech/models/whisper-base";
     let (status, _) = desk.call(0, Method::POST, path, json!({})).await;

@@ -1,5 +1,6 @@
 //! The tests of one file share a process, and with it the policy epoch that every run is held to.
-//! A change of accounts in one test ends the runs of the others, so they take turns.
+//! A change of accounts in one test ends the runs of the others, so they take turns. A test that
+//! holds an answer to a time takes one too, or it would measure the work of the others.
 
 use tokio::sync::{Mutex, MutexGuard};
 
