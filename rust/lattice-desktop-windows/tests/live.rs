@@ -37,6 +37,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const PLACE: (i32, i32, i32, i32) = (200, 150, 400, 300);
 
+const ALT: u16 = 0x12;
+
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn alone() -> MutexGuard<'static, ()> {
@@ -105,6 +107,9 @@ fn target_window() {
             None,
         )
         .expect("window");
+        // WHY: Windows only lets the program that gave the last input come to the front.
+        press_key(ALT, 0, KEYBD_EVENT_FLAGS(0));
+        press_key(ALT, 0, KEYEVENTF_KEYUP);
         let _ = SetForegroundWindow(window);
         let _ = SetFocus(Some(window));
         say("ready");
