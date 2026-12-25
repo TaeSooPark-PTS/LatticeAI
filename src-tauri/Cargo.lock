@@ -816,6 +816,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "ciborium"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42e69ffd6f0917f5c029256a24d0161db17cea3997d185db0d35926308770f0e"
+dependencies = [
+ "ciborium-io",
+ "ciborium-ll",
+ "serde",
+]
+
+[[package]]
+name = "ciborium-io"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05afea1e0a06c9be33d539b876f1ce3692f4afea2cb41f740e7743225ed1c757"
+
+[[package]]
+name = "ciborium-ll"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57663b653d948a338bfb3eeba9bb2fd5fcfaecb9e199e87e1eda4d9e8b240fd9"
+dependencies = [
+ "ciborium-io",
+ "half",
+]
+
+[[package]]
 name = "cipher"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1747,6 +1774,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastcdc"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0431c3132902a1bed6fe77dcfa5d03844e083f263b81288246a2d43dd7d4b2ad"
+
+[[package]]
 name = "fastrand"
 version = "2.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2273,6 +2306,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.3",
+]
+
+[[package]]
+name = "half"
+version = "2.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
+dependencies = [
+ "cfg-if",
+ "crunchy",
+ "zerocopy",
 ]
 
 [[package]]
@@ -3055,6 +3099,7 @@ dependencies = [
  "lattice-harness-api",
  "lattice-render",
  "lattice-text",
+ "lattice-vault",
  "libc",
  "serde",
  "serde_json",
@@ -3089,11 +3134,14 @@ version = "16.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "ciborium",
  "fancy-regex 0.20.2",
  "getrandom 0.4.3",
  "hmac",
  "lattice-base",
  "lattice-harness-api",
+ "lattice-vault",
+ "ring",
  "rusqlite",
  "scrypt",
  "serde",
@@ -3131,6 +3179,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
+ "tracing",
  "whisper-rs",
 ]
 
@@ -3173,6 +3222,7 @@ dependencies = [
  "lattice-search",
  "lattice-store-api",
  "lattice-text",
+ "lattice-vault",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3308,6 +3358,7 @@ dependencies = [
  "lattice-base",
  "lattice-store-api",
  "lattice-text",
+ "lattice-vault",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3321,11 +3372,14 @@ dependencies = [
  "lattice-base",
  "lattice-control-core",
  "lattice-harness-api",
+ "lattice-sys",
  "lattice-text",
+ "lattice-vault",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "tempfile",
  "tokio",
  "tracing",
 ]
@@ -3378,6 +3432,7 @@ dependencies = [
  "lattice-sync",
  "lattice-sys",
  "lattice-text",
+ "lattice-vault",
  "libc",
  "qrcode",
  "rusqlite",
@@ -3390,6 +3445,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "windows-sys 0.61.2",
+ "zeroize",
  "zip",
 ]
 
@@ -3423,6 +3479,7 @@ dependencies = [
  "lattice-knowledge",
  "lattice-store-api",
  "lattice-text",
+ "lattice-vault",
  "lopdf",
  "rusqlite",
  "serde",
@@ -3490,12 +3547,14 @@ name = "lattice-knowledge"
 version = "16.0.0"
 dependencies = [
  "fancy-regex 0.20.2",
+ "hmac",
  "icu_normalizer",
  "lattice-base",
  "lattice-store-api",
  "lattice-text",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -3546,6 +3605,7 @@ dependencies = [
  "lattice-render",
  "lattice-store-api",
  "lattice-sys",
+ "lattice-vault",
  "libc",
  "rusqlite",
  "serde",
@@ -3669,6 +3729,7 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-text",
+ "lattice-vault",
  "libc",
  "serde",
  "serde_json",
@@ -3691,6 +3752,7 @@ dependencies = [
  "lattice-knowledge",
  "lattice-store-api",
  "lattice-text",
+ "lattice-vault",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3713,9 +3775,12 @@ dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
  "ed25519-dalek 2.2.0",
+ "fastcdc",
  "hmac",
  "lattice-base",
  "lattice-egress",
+ "lattice-graph-store",
+ "lattice-vault",
  "quinn",
  "rcgen",
  "rusqlite",
@@ -3726,6 +3791,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "x509-parser",
+ "zeroize",
 ]
 
 [[package]]
