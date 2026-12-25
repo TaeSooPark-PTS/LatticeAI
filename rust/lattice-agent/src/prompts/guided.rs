@@ -259,7 +259,7 @@ pub fn verdict_block(request: &str, evidence: &str, answer: &str) -> String {
     } else {
         format!(
             "\n\n[사용자에게 할 답변 / THE ANSWER THIS RUN WILL GIVE]\n{}",
-            answer.trim()
+            lattice_text::untrusted::guard_untrusted_content("answer", answer.trim()).framed_text
         )
     };
     format!(

@@ -14,6 +14,7 @@ use crate::seam::worker::{Completion, WorkerError};
 use lattice_base::pystr::py_str;
 use lattice_text::parse::action::extract_verdict_details;
 use lattice_text::units::check_answer;
+use lattice_text::untrusted::guard_untrusted_content;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \
@@ -85,7 +86,7 @@ impl Runtime {
         } else {
             format!(
                 "\n\nThe answer this run will give the user:\n{}",
-                ctx.final_message.trim()
+                guard_untrusted_content("answer", ctx.final_message.trim()).framed_text
             )
         };
         let context = format!(
