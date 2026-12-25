@@ -90,6 +90,12 @@ fn a_permit_decision_takes_under_fifty_microseconds() {
 /// target of 0.4 ms is for Apple Silicon and AVX2 desktops; a shared build
 /// machine is held only to the measured browser build it replaced.
 const BROWSER_BUILD: Duration = Duration::from_micros(1_270);
+const PRODUCT_TARGET: Duration = Duration::from_micros(400);
+const STILL_FRAME: Duration = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    PRODUCT_TARGET
+} else {
+    BROWSER_BUILD
+};
 
 fn four_k_p95(mut next: impl FnMut(&mut Vec<u8>, u64)) -> Duration {
     let (width, height) = (3840, 2160);
@@ -115,7 +121,7 @@ fn four_k_p95(mut next: impl FnMut(&mut Vec<u8>, u64)) -> Duration {
 fn comparing_a_still_four_k_frame_is_faster_than_the_browser_build() {
     let p95 = four_k_p95(|_, _| {});
     println!("4K still frame p95 {p95:?}");
-    assert!(p95 <= BROWSER_BUILD, "{p95:?}");
+    assert!(p95 <= STILL_FRAME, "{p95:?}");
 }
 
 #[test]

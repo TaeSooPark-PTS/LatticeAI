@@ -48,7 +48,7 @@ impl Home {
 
     /// The folder where the program looks for other programs first.
     pub fn programs(&self) -> PathBuf {
-        self.folder.path().join("bin")
+        self.folder().join("bin")
     }
 
     pub fn launch(&self) -> Running {

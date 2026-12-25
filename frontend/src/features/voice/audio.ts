@@ -12,7 +12,7 @@ export type Speaker = {
   close: () => void;
 };
 
-const wanted: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, channelCount: 1 };
+const wanted: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
 
 export async function openMicrophone(onSound: (samples: Int16Array) => void, given?: MediaStream): Promise<Microphone> {
   const stream = given ?? (await navigator.mediaDevices.getUserMedia({ audio: wanted }));

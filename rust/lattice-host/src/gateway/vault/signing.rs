@@ -136,6 +136,14 @@ impl From<WebauthnError> for Failure {
     }
 }
 
+/// A registration that took too long, or that was sent before.
+fn registration_over() -> Failure {
+    Failure(
+        StatusCode::GONE,
+        "the time to register this security key is over".into(),
+    )
+}
+
 fn unanswerable() -> Failure {
     Failure(
         StatusCode::FORBIDDEN,
@@ -373,7 +381,10 @@ pub(super) async fn add(
             "a security key needs a name".into(),
         ));
     }
-    let (challenge, asked) = state.signing.take(&new.client_data)?;
+    let (challenge, asked) = state
+        .signing
+        .take(&new.client_data)
+        .map_err(|_| registration_over())?;
     let Purpose::Register { salt } = asked.purpose else {
         return Err(unanswerable());
     };

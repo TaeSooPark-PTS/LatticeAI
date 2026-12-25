@@ -7,7 +7,7 @@ use std::sync::{mpsc, Arc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use core_foundation_sys::base::{kCFAllocatorDefault, CFRelease};
+use core_foundation_sys::base::{kCFAllocatorDefault, CFRelease, CFRetain};
 use core_foundation_sys::mach_port::{CFMachPortCreateRunLoopSource, CFMachPortInvalidate};
 use core_foundation_sys::runloop::{
     kCFRunLoopCommonModes, CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRef, CFRunLoopRun,
@@ -42,8 +42,27 @@ struct TapContext {
     port: AtomicPtr<c_void>,
 }
 
+/// A run loop that stays valid after its thread has ended.
 #[derive(Debug)]
 struct LoopHandle(CFRunLoopRef);
+
+impl LoopHandle {
+    fn of_this_thread() -> Self {
+        // SAFETY: `CFRunLoopGetCurrent` returns this thread's live run loop, and the retain adds the reference that `drop` gives back.
+        Self(
+            unsafe { CFRetain(CFRunLoopGetCurrent().cast()) }
+                .cast_mut()
+                .cast(),
+        )
+    }
+}
+
+impl Drop for LoopHandle {
+    fn drop(&mut self) {
+        // SAFETY: `of_this_thread` took this reference, and it is released exactly once.
+        unsafe { CFRelease(self.0.cast()) };
+    }
+}
 
 // SAFETY: CFRunLoopRef is only used from other threads to call CFRunLoopStop, which Apple documents as thread-safe.
 unsafe impl Send for LoopHandle {}
@@ -119,14 +138,13 @@ fn run_tap(context: Arc<TapContext>, mask: u64, ready: mpsc::Sender<HarnessResul
         )));
         return;
     }
-    // SAFETY: `CFRunLoopGetCurrent` takes no arguments and returns this thread's run loop without transferring ownership.
-    let run_loop = unsafe { CFRunLoopGetCurrent() };
+    let run_loop = LoopHandle::of_this_thread();
     // SAFETY: `run_loop` is this thread's run loop and `source`/`port` are live objects owned by this function.
     unsafe {
-        CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
+        CFRunLoopAddSource(run_loop.0, source, kCFRunLoopCommonModes);
         ffi::CGEventTapEnable(port, true);
     }
-    if ready.send(Ok(LoopHandle(run_loop))).is_ok() {
+    if ready.send(Ok(run_loop)).is_ok() {
         // SAFETY: The run loop belongs to this thread and has the tap source attached; it returns when TapGuard stops it.
         unsafe { CFRunLoopRun() };
     }
@@ -153,12 +171,12 @@ impl Drop for TapGuard {
             return;
         };
         for _ in 0..STOP_ATTEMPTS {
-            // SAFETY: `run_loop` belongs to the tap thread, which is still alive (it is joined below), and CFRunLoopStop is thread-safe.
-            unsafe { CFRunLoopStop(self.run_loop.0) };
             if thread.is_finished() {
                 let _ = thread.join();
                 return;
             }
+            // SAFETY: `run_loop` holds its own reference, so it is live even if the tap thread has just ended, and CFRunLoopStop is thread-safe.
+            unsafe { CFRunLoopStop(self.run_loop.0) };
             thread::sleep(STOP_POLL);
         }
     }

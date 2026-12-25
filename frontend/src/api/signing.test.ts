@@ -15,11 +15,13 @@ let used: ReturnType<typeof vi.fn>;
 let made: ReturnType<typeof vi.fn>;
 let keys: string[];
 let options: number;
+let known: string[];
 
 beforeEach(() => {
   sent = [];
   keys = [toBase64Url(bytes("key"))];
   options = 200;
+  known = [];
   useAppStore.setState({ apiBase: "http://localhost:4000", language: "en" } as never);
   vi.stubGlobal("PublicKeyCredential", function Key() {});
   vi.stubGlobal("isSecureContext", true);
@@ -38,7 +40,7 @@ beforeEach(() => {
     const request = new Request(input, init);
     sent.push(request.clone());
     if (request.url.endsWith("/signing/options")) return options === 200 ? json({ challenge: toBase64Url(bytes("ask")), rp_id: "localhost", keys }) : json({ detail: "no" }, options);
-    if (request.url.endsWith("/passkeys/options")) return json({ challenge: toBase64Url(bytes("ask")), rp_id: "localhost", user_id: "dQ", user_name: "me", algorithms: [-7], known: [], salt: toBase64Url(bytes("salt")) });
+    if (request.url.endsWith("/passkeys/options")) return json({ challenge: toBase64Url(bytes("ask")), rp_id: "localhost", user_id: "dQ", user_name: "me", algorithms: [-7], known, salt: toBase64Url(bytes("salt")) });
     if (request.url.endsWith("/api/vault/passkeys")) return json({ passkeys: [], signs_risky: false });
     return request.headers.get("x-lattice-signature") ? json({ done: true }) : wants();
   }));
@@ -81,6 +83,13 @@ describe("requests that a security key has to sign", () => {
     expect(used).toHaveBeenCalledTimes(1);
   });
 
+  it("signs a request without a body and sends none", async () => {
+    expect(await apiJson("DELETE", "/api/vault/backups/x", { shape: {} })).toMatchObject({ ok: true });
+    const again = sent.at(-1) as Request;
+    expect([again.method, again.body]).toEqual(["DELETE", null]);
+    expect(again.headers.has("x-lattice-signature")).toBe(true);
+  });
+
   it("says why nothing was done", async () => {
     const said = async () => (await latticeApi.approveProposal("p")).error;
     used.mockRejectedValueOnce(new Error("NotAllowedError"));
@@ -106,7 +115,39 @@ describe("a new security key", () => {
     expect(await registerKey("None")).toBeNull();
   });
 
+  it("names the keys that are registered already", async () => {
+    known = [toBase64Url(bytes("old"))];
+    await registerKey("Second");
+    const excluded = made.mock.calls[0]?.[0].publicKey.excludeCredentials;
+    expect(excluded.map((one: { id: Uint8Array }) => new TextDecoder().decode(one.id))).toEqual(["old"]);
+  });
+
+  it("uses a secret that came at once, and none from a key that has none", async () => {
+    const answers = (prf: unknown) => made.mockResolvedValueOnce({
+      id: keys[0], rawId: bytes("key"), getClientExtensionResults: () => ({ prf }),
+      response: { clientDataJSON: bytes("said"), attestationObject: bytes("attested") },
+    });
+    answers({ enabled: true, results: { first: bytes("early") } });
+    await registerKey("At once");
+    expect(await sent.at(-1)?.json()).toMatchObject({ secret: toBase64Url(bytes("early")) });
+    answers({ enabled: false });
+    await registerKey("No secret");
+    expect(await sent.at(-1)?.json()).not.toHaveProperty("secret");
+    expect(used).not.toHaveBeenCalled();
+  });
+
+  it("is not made when the app refuses the question", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "encrypt first" }, 409)));
+    expect(await registerKey("Early")).toEqual(expect.objectContaining({ ok: false, status: 409, error: "encrypt first", data: { passkeys: [], signs_risky: false } }));
+    expect(made).not.toHaveBeenCalled();
+  });
+
   it("knows where keys work", async () => {
+    useAppStore.setState({ apiBase: "" } as never);
+    expect(await keyPlace()).toBe("here");
+    useAppStore.setState({ apiBase: "http://127.0.0.1" } as never);
+    expect(await keyPlace()).toEqual({ link: "http://localhost/app" });
+    useAppStore.setState({ apiBase: "http://localhost:4000" } as never);
     expect(await keyPlace()).toBe("here");
     useAppStore.setState({ apiBase: "http://127.0.0.1:4000" } as never);
     expect(await keyPlace()).toEqual({ link: "http://localhost:4000/app" });

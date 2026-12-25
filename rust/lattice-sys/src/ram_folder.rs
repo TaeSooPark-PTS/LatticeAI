@@ -20,7 +20,7 @@ impl RamFolder {
     /// Makes an empty folder that holds up to `bytes`, where the system lets that be set.
     pub fn create(bytes: u64) -> io::Result<Self> {
         let base = base()?;
-        sweep(&base);
+        tidy(&base);
         let path = private_folder(&base)?;
         platform(&path, bytes).inspect_err(|_| {
             // WHY: the reason to give up is the one worth reporting.
@@ -53,6 +53,30 @@ fn sweep(base: &Path) {
             clear(&entry.path());
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn tidy(base: &Path) {
+    sweep(base);
+}
+
+/// Removes what crashes left while the caller goes on. Only one program does it at a time.
+#[cfg(target_os = "macos")]
+fn tidy(base: &Path) {
+    let base = base.to_path_buf();
+    let work = move || {
+        // WHY: programs that detach the same disks together block each other for minutes.
+        let Ok(turn) = std::fs::File::create(base.join("lattice-ram.lock")) else {
+            return;
+        };
+        if turn.try_lock().is_ok() {
+            sweep(&base);
+        }
+    };
+    // WHY: without a thread the disks stay until the next start, which harms nothing.
+    let _ = std::thread::Builder::new()
+        .name("ram-sweep".into())
+        .spawn(work);
 }
 
 #[cfg(unix)]
@@ -96,7 +120,7 @@ fn stats(path: &Path) -> io::Result<libc::statfs> {
 #[cfg(unix)]
 fn free(path: &Path) -> u64 {
     stats(path).map_or(0, |stats| {
-        let block = u64::try_from(stats.f_bsize).unwrap_or(0);
+        let block = u64::try_from(i128::from(stats.f_bsize)).unwrap_or(0);
         stats.f_bavail.saturating_mul(block)
     })
 }
@@ -135,12 +159,43 @@ fn base() -> io::Result<PathBuf> {
     Ok(std::env::temp_dir())
 }
 
+/// How long the disk service of the system may take for one request.
+#[cfg(target_os = "macos")]
+const LONGEST_ANSWER: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// What a short command prints. One that takes longer than `limit` is ended.
+#[cfg(target_os = "macos")]
+fn answer_of(
+    command: &mut std::process::Command,
+    limit: std::time::Duration,
+) -> io::Result<std::process::Output> {
+    use std::process::Stdio;
+    let began = std::time::Instant::now();
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    while child.try_wait()?.is_none() {
+        if began.elapsed() > limit {
+            child.kill()?;
+            child.wait()?;
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "the disk service of the system does not answer",
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    child.wait_with_output()
+}
+
 #[cfg(target_os = "macos")]
 fn run(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<String> {
-    let output = std::process::Command::new(program)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .output()?;
+    let output = answer_of(
+        std::process::Command::new(program).args(args),
+        LONGEST_ANSWER,
+    )?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     } else {
@@ -185,18 +240,39 @@ fn platform(path: &Path, bytes: u64) -> io::Result<RamFolder> {
     Ok(folder)
 }
 
+/// The RAM disk mounted at `path`, and nothing where the folder lies on another disk.
 #[cfg(target_os = "macos")]
-fn detach(what: &std::ffi::OsStr) {
-    // WHY: a folder without a disk under it has nothing to detach.
+fn disk_at(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let device = |path: &Path| std::fs::metadata(path).ok().map(|found| found.dev());
+    if device(path)? == device(path.parent()?)? {
+        return None;
+    }
+    let name = stats(path).ok()?.f_mntfromname;
+    let bytes: Vec<u8> = name
+        .iter()
+        .map(|byte| byte.to_ne_bytes()[0])
+        .take_while(|byte| *byte != 0)
+        .collect();
+    let name = String::from_utf8(bytes).ok()?;
+    name.starts_with("/dev/disk").then_some(name)
+}
+
+#[cfg(target_os = "macos")]
+fn detach(path: &Path, disk: &str) {
+    // WHY: unmounting first is quick, while a detach that has to do it queues behind others.
+    let _ = run("/sbin/umount", &["-f".as_ref(), path.as_ref()]);
     let _ = run(
         "/usr/bin/hdiutil",
-        &["detach".as_ref(), "-force".as_ref(), what],
+        &["detach".as_ref(), "-force".as_ref(), disk.as_ref()],
     );
 }
 
 #[cfg(target_os = "macos")]
 fn clear(path: &Path) {
-    detach(path.as_ref());
+    if let Some(disk) = disk_at(path) {
+        detach(path, &disk);
+    }
     // WHY: only an empty folder is left to remove, never what a disk still mounted there holds.
     let _ = std::fs::remove_dir(path);
 }
@@ -204,7 +280,7 @@ fn clear(path: &Path) {
 #[cfg(target_os = "macos")]
 impl Drop for RamFolder {
     fn drop(&mut self) {
-        detach(self.disk.as_ref());
+        detach(&self.path, &self.disk);
         // WHY: only an empty folder is left to remove, never what a disk still mounted there holds.
         let _ = std::fs::remove_dir(&self.path);
     }
@@ -270,5 +346,55 @@ mod tests {
         std::fs::write(left.join("a"), b"x").unwrap();
         let folder = RamFolder::create(1 << 20).unwrap();
         assert!(!left.exists() && folder.path().exists());
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod mac_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_start_does_not_wait_for_the_sweep_and_takes_turns() {
+        let base = tempfile::tempdir().unwrap();
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        let left = base.path().join(format!("{PREFIX}{pid}-0"));
+        std::fs::create_dir(&left).unwrap();
+        let turn = std::fs::File::create(base.path().join("lattice-ram.lock")).unwrap();
+        turn.lock().unwrap();
+        tidy(base.path());
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(left.exists(), "another program has its turn");
+        turn.unlock().unwrap();
+        let began = Instant::now();
+        while left.exists() && began.elapsed() < Duration::from_secs(20) {
+            tidy(base.path());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(!left.exists());
+    }
+
+    #[test]
+    fn a_command_that_hangs_is_ended() {
+        let began = Instant::now();
+        let limit = Duration::from_millis(100);
+        let hangs = answer_of(std::process::Command::new("sleep").arg("30"), limit);
+        assert_eq!(hangs.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert!(began.elapsed() < Duration::from_secs(10));
+        let says = answer_of(std::process::Command::new("echo").arg("x"), LONGEST_ANSWER).unwrap();
+        assert_eq!(says.stdout, b"x\n");
+    }
+
+    #[test]
+    fn the_disk_goes_with_its_owner() {
+        let folder = RamFolder::create(4 << 20).unwrap();
+        let path = folder.path().to_path_buf();
+        std::fs::write(path.join("a"), b"x").unwrap();
+        assert_eq!(disk_at(&path).as_ref(), Some(&folder.disk));
+        assert_eq!(disk_at(&std::env::temp_dir().join("none")), None);
+        drop(folder);
+        assert!(!path.exists());
     }
 }

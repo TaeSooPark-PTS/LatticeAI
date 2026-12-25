@@ -6,6 +6,7 @@ use axum::extract::ws::{Message, WebSocketUpgrade};
 use axum::http::HeaderMap;
 use axum::routing::get;
 use axum::Router;
+use lattice_host::gateway::packs::models::PackModels;
 use lattice_host::gateway::packs::sign_ins::{Kind, NewSignIn, SignIn, SignIns};
 use lattice_host::gateway::packs::streams::Streams;
 use lattice_host::gateway::packs::AppServices;
@@ -55,6 +56,7 @@ impl Desk {
             blobs: folder.path().into(),
             sign_ins: Arc::new(SignIns::open(folder.path())),
             streams: Streams::default(),
+            inference: PackModels::installed(folder.path()),
         };
         Self {
             runtime,

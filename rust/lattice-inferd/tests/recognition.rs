@@ -117,3 +117,62 @@ fn korean_speech_is_recognised() {
     println!("{:.2} s: {text}", begun.elapsed().as_secs_f32());
     assert!(agreement(KOREAN, &text) > 0.8, "{text}");
 }
+
+fn letters(text: &str) -> Vec<char> {
+    text.to_lowercase()
+        .chars()
+        .filter(|letter| letter.is_alphanumeric())
+        .collect()
+}
+
+fn mistakes(wanted: &[char], heard: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=heard.len()).collect();
+    for (at, letter) in wanted.iter().enumerate() {
+        let mut corner = row[0];
+        row[0] = at + 1;
+        for (place, other) in heard.iter().enumerate() {
+            let above = row[place + 1];
+            row[place + 1] = (above + 1)
+                .min(row[place] + 1)
+                .min(corner + usize::from(letter != other));
+            corner = above;
+        }
+    }
+    row[heard.len()]
+}
+
+/// `LATTICE_SPEECH_SAMPLES` holds recordings of people and `test.tsv` of the public FLEURS
+/// collection, whose second column is a file and whose fourth column is what was said.
+/// With `LATTICE_SPEECH_COMMANDS` it holds short commands to the application in the same form.
+#[test]
+#[ignore = "needs a Whisper model and the Korean part of FLEURS; run with --release --nocapture"]
+fn recorded_korean_people_are_recognised() {
+    let samples = folder("LATTICE_SPEECH_SAMPLES");
+    let list = std::fs::read_to_string(samples.join("test.tsv")).expect("list");
+    let commands = std::env::var("LATTICE_SPEECH_COMMANDS").is_ok();
+    let small = if commands { 0.2 } else { 0.12 };
+    for (name, most) in [("whisper-base", 0.2), ("whisper-small", small)] {
+        let dir = folder("LATTICE_SPEECH_MODELS").join(name);
+        let model = InstalledModel::open(&dir, SpeechModelKind::Recognition).expect("model");
+        let mut recognizer = Whisper::open(&model, Some("ko")).expect("session");
+        recognizer.expect_commands(commands);
+        let (mut wrong, mut all, mut spoken, mut took) = (0, 0, 0.0, 0.0);
+        for line in list.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if !samples.join(fields[1]).is_file() {
+                continue;
+            }
+            let sound = speech(fields[1]);
+            let begun = Instant::now();
+            let heard = recognizer.transcribe(&sound).expect("transcribe");
+            took += begun.elapsed().as_secs_f64();
+            spoken += sound.len() as f64 / 16_000.0;
+            let wanted = letters(fields[3]);
+            wrong += mistakes(&wanted, &letters(&heard));
+            all += wanted.len();
+        }
+        let rate = wrong as f64 / all as f64;
+        println!("{name}: {all} letters, {rate:.4} wrong, {spoken:.0} s in {took:.0} s");
+        assert!(rate <= most, "{name}: {rate}");
+    }
+}

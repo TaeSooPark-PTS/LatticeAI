@@ -5,7 +5,7 @@
 
 const ORDER: usize = 32;
 const AROUND: usize = 512;
-const ROUNDS: usize = 3;
+const ROUNDS: usize = 10;
 /// Longest cut that can be guessed, in samples.
 const LONGEST: usize = 400;
 
@@ -25,11 +25,14 @@ pub fn limits(samples: &[f32]) -> Option<(f32, f32)> {
 }
 
 /// Coefficients that predict a sample from the ones before it.
-fn predictor(samples: &[f64]) -> Option<Vec<f64>> {
+fn predictor(piece: &[f64]) -> Option<Vec<f64>> {
+    let step = std::f64::consts::PI / piece.len() as f64;
+    let faded = |(at, sample): (usize, &f64)| sample * ((at as f64 + 0.5) * step).sin().powi(2);
+    let samples: Vec<f64> = piece.iter().enumerate().map(faded).collect();
     let mean = |lag: usize| {
         samples[lag..]
             .iter()
-            .zip(samples)
+            .zip(&samples)
             .map(|(a, b)| a * b)
             .sum::<f64>()
     };

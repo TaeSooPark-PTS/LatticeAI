@@ -57,7 +57,7 @@ export function watchHand(picture: () => Uint8Array | null, onMovement: (movemen
     asking = false;
     if (left) return;
     const movement = answer?.movement ?? null;
-    nothingIn = movement ? null : sent.at(-1) ?? null;
+    nothingIn = movement ? null : sent.at(-1)!;
     if (!movement) return;
     pictures = [];
     restUntil = Date.now() + REST_MS;

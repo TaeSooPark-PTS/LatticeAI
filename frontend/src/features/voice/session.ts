@@ -9,7 +9,7 @@ type SpokenChat = { ready: boolean; streaming: boolean; answer: string | null; c
 type VoiceSession = {
   wanted: boolean;
   voice: Voice | null;
-  chat: SpokenChat | null;
+  chat: Omit<SpokenChat, "send"> | null;
   said: string | null;
   waiting: Waiting[];
 };
@@ -38,7 +38,7 @@ export function useSpokenChat({ ready, streaming, answer, conversationId, send, 
   latest.current = { send, interrupt };
   React.useEffect(() => {
     useVoiceSession.setState({
-      chat: { ready, streaming, answer, conversationId, send: (text) => latest.current.send(text), interrupt: () => latest.current.interrupt() },
+      chat: { ready, streaming, answer, conversationId, interrupt: () => latest.current.interrupt() },
     });
   }, [answer, conversationId, ready, streaming]);
   React.useEffect(() => () => useVoiceSession.setState({ chat: null }), []);

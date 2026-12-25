@@ -2,6 +2,10 @@
 
 use rustfft::num_complex::Complex;
 
+/// How much of the last frame's speech is believed when frames come every `USUAL_HOP` seconds.
+const MEMORY: f32 = 0.93;
+const USUAL_HOP: f32 = 0.016;
+
 /// Mean noise power of every band, from the quietest moments of a recording.
 pub fn floor(frames: &[Vec<Complex<f32>>]) -> Vec<f32> {
     let bins = frames.first().map_or(0, Vec::len);
@@ -21,13 +25,17 @@ pub fn floor(frames: &[Vec<Complex<f32>>]) -> Vec<f32> {
 }
 
 /// Lowers every band where noise is louder than speech. `least` is the smallest factor.
-pub fn reduce(frames: &mut [Vec<Complex<f32>>], floor: &[f32], least: f32) {
+///
+/// `hop` is the time between two frames in seconds. What was heard before counts equally long at
+/// every rate.
+pub fn reduce(frames: &mut [Vec<Complex<f32>>], floor: &[f32], least: f32, hop: f32) {
+    let kept = MEMORY.powf(hop / USUAL_HOP);
     let mut before = vec![0.0_f32; floor.len()];
     for frame in frames {
         for ((value, noise), before) in frame.iter_mut().zip(floor).zip(&mut before) {
             let noise = noise.max(1e-12);
             let now = value.norm_sqr() / noise;
-            let speech = 0.93 * *before + 0.07 * (now - 1.0).max(0.0);
+            let speech = kept * *before + (1.0 - kept) * (now - 1.0).max(0.0);
             let first = speech / (1.0 + speech);
             // WHY: the first guess lags one piece behind, which would swallow the start of words.
             let speech = first * first * now;

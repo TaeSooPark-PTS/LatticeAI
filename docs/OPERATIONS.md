@@ -519,7 +519,11 @@ macOS, in the TPM or under DPAPI on Windows, and in the Secret Service on Linux.
 Without any of these it is a file in the data folder, which does not stop anyone
 who can copy the whole folder; the settings say which one is in use.
 `LATTICEAI_VAULT_KEYSTORE` names one keystore: `secure_enclave`, `tpm`,
-`system_keystore` or `software`. The Secure Enclave, TPM and Secret Service have
+`system_keystore` or `software`. The Secure Enclave was tried on a Mac
+with an M5. A build without a developer team keeps the sealed form of its key in
+the Keychain, which only the same chip can use. After such a build is replaced by
+another one, macOS asks for the login password before it hands that key out, and
+the app waits until somebody answers. The TPM and Secret Service have
 not been tried on real hardware yet. On a computer that cannot open the folder, the
 app shows a page that asks for the recovery code or a security key.
 
@@ -534,7 +538,10 @@ a request that approves an agent step or a permission, pairs a device, restores,
 deletes or changes keys answers `428` until a registered key has signed that very
 request. Keys belong to one address: use `http://localhost:4825` or an `https`
 name, not `127.0.0.1`. The window of the desktop app cannot use them, so open the
-address in a browser. A lost key is no dead end, because the recovery code turns
+address in a browser. Registering a key has to end within two minutes; after that
+the answer is `410`, and the page asks to start again. A key opens the data
+folder only if the place that stores it supports this (WebAuthn PRF), and the
+list says **signs only** otherwise. A lost key is no dead end, because the recovery code turns
 the requirement off. Permission to control the screen is still asked for in a
 window of the operating system.
 
@@ -685,3 +692,20 @@ tagged evidence was polluted, restore the directory from the tagged git tree
 and recapture into a new version directory.
 
 Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.
+
+## Reviewed control tables
+
+`rust/lattice-control-core/guardrails/` holds tables that say what pressing a
+control of an application does. A table only counts after the publisher key of a
+release signed it and it was installed in `guardrails/` beside the control helper.
+No release does that yet, so every press on the screen still asks a person.
+
+| Table | Reviewer | Date | Seen on | Decision |
+| --- | --- | --- | --- | --- |
+| `apple-calculator` 1 | Claude Code (an AI, not a person) | 2026-12-25 | Calculator 12.0, macOS 27.2.1 | 20 keys change only the calculation on the screen |
+
+The identifiers were read from the running application. The app then pressed 7,
+plus, 8 and equals, each approved by a person, and the display showed the sum. The
+other 16 keys were judged by their name. The mode button, the sidebar button and
+the window buttons are left out and stay with a person. The table ends before
+version 12.1, so an update of Calculator needs a new review.

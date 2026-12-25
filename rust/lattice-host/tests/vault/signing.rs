@@ -93,8 +93,12 @@ async fn risky_requests_wait_for_the_security_key() {
         .ask(Method::PUT, "/api/vault/signing", on.clone(), None)
         .await;
     assert_eq!(status, 409, "nobody could sign yet");
-    let (status, listed) = browser.add(&key, " Desk key ", None).await;
+    let body = browser.made(&key, " Desk key ").await;
+    let path = "/api/vault/passkeys";
+    let (status, listed) = browser.ask(Method::POST, path, body.clone(), None).await;
     assert_eq!(status, 200, "{listed}");
+    let (status, _) = browser.ask(Method::POST, path, body, None).await;
+    assert_eq!(status, 410, "a registration that is over says so");
     assert_eq!(listed["passkeys"][0]["label"], "Desk key");
     assert_eq!(listed["passkeys"][0]["opens_folder"], true);
     assert_eq!(listed["signs_risky"], false);

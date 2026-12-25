@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSCameraUsageDescription</key>
+  <string>Lattice AI follows an open hand in front of the camera to turn pages. The pictures stay on this Mac and are not stored.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Lattice AI listens when you talk to it or take meeting notes. The sound stays on this Mac.</string>
 </dict>

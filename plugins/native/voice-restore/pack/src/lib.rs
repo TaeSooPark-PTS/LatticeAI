@@ -131,7 +131,8 @@ fn steady(host: &dyn Host, samples: &[f32], rate: u32, least: f32) -> PackResult
     let mut frames = spectrum.split(samples);
     checkpoint(host)?;
     let floor = noise::floor(&frames);
-    noise::reduce(&mut frames, &floor, least);
+    let hop = spectrum.hop() as f32 / rate as f32;
+    noise::reduce(&mut frames, &floor, least, hop);
     Ok(spectrum.join(&frames, samples.len()))
 }
 

@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use lattice_harness_api::{HarnessError, HarnessResult};
 use ort::environment::{Environment, GlobalThreadPoolOptions};
-use ort::session::builder::SessionBuilder;
+use ort::session::builder::{AutoDevicePolicy, SessionBuilder};
 use ort::session::Session;
 
 /// The most threads that recognition and synthesis share.
@@ -44,7 +44,11 @@ fn environment() -> HarnessResult<&'static Environment> {
 }
 
 fn builder() -> HarnessResult<SessionBuilder> {
-    Session::builder(environment()?).map_err(engine_error)
+    let builder = Session::builder(environment()?).map_err(engine_error)?;
+    // WHY: left alone, ONNX Runtime may pick CoreML, which writes files that this sandbox forbids.
+    builder
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(engine_error)
 }
 
 /// Opens a model that computes on the threads that every such model shares.

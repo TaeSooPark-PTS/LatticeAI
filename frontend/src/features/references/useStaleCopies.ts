@@ -4,7 +4,7 @@ import { useAppStore } from "@/store/appStore";
 
 export const RETRY_MS = 30_000;
 
-export function useStaleCopies(enabled = true) {
+export function useStaleCopies() {
   const workspace = useAppStore((state) => state.workspaceId);
   const [found, setFound] = React.useState<StaleCopies | null>(null);
   const [failed, setFailed] = React.useState(false);
@@ -13,11 +13,9 @@ export function useStaleCopies(enabled = true) {
   React.useEffect(() => setFound(null), [workspace]);
 
   React.useEffect(() => {
-    if (!enabled) return undefined;
     const stop = new AbortController();
     let timer = 0;
     const listen = async (after: number | null) => {
-      if (stop.signal.aborted) return;
       const answer = await referencesApi.stale(after, stop.signal);
       if (stop.signal.aborted) return;
       if (!answer.ok) {
@@ -32,7 +30,7 @@ export function useStaleCopies(enabled = true) {
       stop.abort();
       window.clearTimeout(timer);
     };
-  }, [enabled, workspace, asked]);
+  }, [workspace, asked]);
 
   const settle = async (run: () => Promise<{ ok: boolean }>) => {
     const { ok } = await run();

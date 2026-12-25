@@ -25,7 +25,7 @@ const whole = (pattern: string) => new RegExp(`^(?:${pattern})$`);
 const goKorean = pages.map(([target, name]) => [target, whole(`(?:${name})(?:페이지|화면|탭)?(?:으?로|을|를)?(?:가|가자|가줘|이동|이동해|이동해줘|열어|열어줘|보여|보여줘)?`)] as const);
 const goEnglish = pages.map(([target, , name]) => [target, whole(`(?:go to |go |open |show |show me |switch to |take me to )?(?:the |my )?(?:${name})(?: page| screen| tab)?`)] as const);
 const politeKorean = "(?:해|해줘|할게|합니다|하겠습니다)?";
-const which = (korean: string) => whole(`(?:(${firsts.join("|")})(?:것|거|걸|항목)?(?:을|를|은)?)?(?:${korean})${politeKorean}`);
+const which = (korean: string) => whole(`(?:(${firsts.join("|")})(?:것|거|걸|건|항목)?(?:을|를|은)?)?(?:${korean})${politeKorean}`);
 const whichEnglish = (english: string) => whole(`(?:${english})(?: it| this| that| the| number)*(?: (${ordinals.join("|")}))?(?: one| item)?`);
 const answers = [
   ["approve", which("승인|허락"), whichEnglish("approve")],

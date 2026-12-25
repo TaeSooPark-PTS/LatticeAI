@@ -68,6 +68,30 @@ describe("the light at the top", () => {
     expect(screen.getByRole("status").textContent).toBe("Remember for a day is on");
   });
 
+  it("keeps the last state while it may not look, and forgets it when the service breaks", async () => {
+    vi.useFakeTimers();
+    try {
+      view.mockReset().mockResolvedValueOnce(ok({ ...idle, watching: true })).mockResolvedValueOnce(refuse(undefined, 403)).mockResolvedValueOnce(refuse(undefined, 500)).mockImplementation(waiting);
+      renderPage(<ScreenLight language="en" />);
+      await act(() => vi.advanceTimersByTimeAsync(5_005));
+      expect(view).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("group")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(5_005));
+      expect(screen.queryByRole("group")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores a state that arrives after it closed", async () => {
+    const { client, unmount } = renderPage(<ScreenLight language="en" />);
+    const kept = vi.spyOn(client, "setQueryData");
+    unmount();
+    await tell({ watching: true });
+    expect(kept).not.toHaveBeenCalled();
+    expect(view).toHaveBeenCalledTimes(1);
+  });
+
   it("looks again after the service was away and asks no more once it is gone", async () => {
     vi.useFakeTimers();
     try {
@@ -113,6 +137,18 @@ describe("screen tasks that run again", () => {
     expect(screen.getByRole("alert").textContent).toContain("앱이 앞에 오지 않았습니다");
     await press("주간 보고 실행");
     expect(screen.getByRole("status").textContent).toContain("Mail 창을 앞으로");
+  });
+
+  it("shows a task that ended well, one without steps and a stop without a reason", async () => {
+    vi.spyOn(screenApi, "macros").mockResolvedValue(ok({ macros: [{ ...REPORT, finished: true, macro: { name: "Empty", steps: [] } }] }));
+    vi.spyOn(screenApi, "run").mockResolvedValueOnce(ok({ finished: false, steps: [], stopped: null, looks: 0 })).mockImplementationOnce(waiting);
+    renderPage(<ScreenMacros language="ko" />);
+    await screen.findByText("Empty");
+    expect(screen.queryByText("지난번에 멈춤")).toBeNull();
+    await press("Empty 실행");
+    expect(screen.getByRole("alert").textContent?.trim()).toBe("0/0단계에서 멈췄습니다.");
+    await press("Empty 실행");
+    expect(screen.getByRole("status").textContent).toContain("창을 앞으로");
   });
 
   it("deletes only after a second press", async () => {
@@ -201,6 +237,28 @@ describe("questions about the screen", () => {
       await press("Ask");
       expect(document.body.textContent).toContain(said);
     }
+  });
+
+  it("shows only what an answer has", async () => {
+    vi.spyOn(screenApi, "ask").mockResolvedValueOnce(ok({ ...answer, app: null, evidence: [], left_out: 0, hidden: 0 })).mockImplementation(waiting);
+    renderPage(<ScreenQuestions language="en" />);
+    write("Question", "What is open?");
+    await press("Ask");
+    const said = screen.getByRole("status");
+    expect(said.parentElement?.children).toHaveLength(1);
+    await press("Ask");
+    expect(screen.getByRole("status").textContent).not.toBe(answer.answer);
+  });
+
+  it("says that nothing was noticed yet, and gives one time to a short look", async () => {
+    const item = { app: "Mail", text: "short", source: "screen", first_ms: 1_798_000_000_000, last_ms: 1_798_000_001_000 };
+    vi.spyOn(screenApi, "timeline").mockResolvedValueOnce(ok({ items: [], noticing: true })).mockResolvedValueOnce(ok({ items: [item], noticing: true }));
+    renderPage(<ScreenQuestions language="en" />);
+    await press("Show earlier screens");
+    expect((await screen.findByRole("status")).textContent).not.toContain("is off");
+    write("Earlier screens", "10");
+    await screen.findByText("short");
+    expect(screen.getByRole("list").textContent).not.toContain("~");
   });
 
   it("says what to do while it waits and why there is no answer", async () => {

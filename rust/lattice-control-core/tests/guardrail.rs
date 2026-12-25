@@ -341,3 +341,27 @@ fn revisions_only_move_forward_and_packs_add_up() {
         ActionEffect::UnknownEffect
     );
 }
+
+#[test]
+fn the_reviewed_calculator_table_leaves_what_it_does_not_name_to_a_person() {
+    let pack = open(include_str!("../guardrails/apple-calculator.json")).expect("table");
+    let mut packs = GuardrailPacks::default();
+    packs.install(pack).expect("installed");
+    let effect = |version: &str, id: Option<&str>| {
+        packs.effect_of(&ElementKey {
+            bundle_id: "com.apple.calculator",
+            version,
+            role: "AXButton",
+            id,
+        })
+    };
+    let ui = ActionEffect::Known(EffectSet::EMPTY.with(Effect::LocalUi));
+    for id in ["Seven", "Equals", "Delete", "AllClear"] {
+        assert_eq!(effect("12.0", Some(id)), ui, "{id}");
+        assert_eq!(effect("12.1", Some(id)), ActionEffect::UnknownEffect);
+    }
+    let mode = "Mode: basic; unitConversion: false";
+    for unnamed in [None, Some(mode), Some("ClearHistory")] {
+        assert_eq!(effect("12.0", unnamed), ActionEffect::UnknownEffect);
+    }
+}

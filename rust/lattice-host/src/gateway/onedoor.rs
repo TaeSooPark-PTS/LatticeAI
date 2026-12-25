@@ -470,6 +470,7 @@ fn base_dir_candidates() -> Vec<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(macos) = exe.parent() {
             candidates.push(macos.join("../Resources"));
+            candidates.push(macos.join("../Resources/_up_"));
         }
         for ancestor in exe.ancestors().skip(1).take(STATIC_SEARCH_DEPTH) {
             candidates.push(ancestor.to_path_buf());
@@ -497,6 +498,14 @@ mod tests {
             resolved.ends_with("static"),
             "the fallback must still name static/: {resolved:?}"
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_installed_app_looks_where_its_bundle_keeps_the_pages() {
+        assert!(base_dir_candidates()
+            .iter()
+            .any(|candidate| candidate.ends_with("Resources/_up_")));
     }
 
     #[test]

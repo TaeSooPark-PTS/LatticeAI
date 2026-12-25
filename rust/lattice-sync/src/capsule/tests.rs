@@ -18,6 +18,7 @@ impl Home {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("data");
         std::fs::create_dir(&root).unwrap();
+        std::env::set_var(lattice_vault::device::KEYSTORE_ENV, "software");
         let made = Vault::create(&root, "now").unwrap();
         registry::publish(&Arc::new(made.vault));
         Self {

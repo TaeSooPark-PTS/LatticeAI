@@ -96,7 +96,12 @@ fn read_bars(input: &Tensor) -> Vec<Tensor> {
             }
         })
         .collect();
-    rows(&chosen, SIGNS.len() + 1, 0.97)
+    let bytes = chosen
+        .iter()
+        .flat_map(|chosen| [*chosen as f32, 0.97])
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    tensor(TensorElement::F32, &[1, chosen.len(), 2], bytes)
 }
 
 fn models(request: &InferenceRequest, formula: &[usize], sure: f32) -> PackResult<Vec<Tensor>> {

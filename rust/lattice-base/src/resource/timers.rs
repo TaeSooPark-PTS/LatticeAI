@@ -124,9 +124,11 @@ mod tests {
     async fn the_thread_stops_while_nothing_waits() {
         let grid = grid(10);
         grid.wait(Duration::from_millis(10)).await;
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        // WHY: macOS lets a background thread oversleep, so its last wake-up can come late.
+        tokio::time::sleep(Duration::from_millis(500)).await;
         let idle = grid.ticks();
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(idle <= 2, "{idle} wake-ups after one wait");
+        tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(grid.ticks(), idle);
         grid.wait(Duration::from_millis(10)).await;
         assert!(grid.ticks() > idle);

@@ -176,7 +176,8 @@
             "enum": [
               "voice_activity",
               "recognition",
-              "synthesis"
+              "synthesis",
+              "pack"
             ]
           },
           "license": {
@@ -219,6 +220,12 @@
                 "type": "null"
               }
             ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -231,7 +238,8 @@
           "installed",
           "bytes",
           "installing",
-          "error"
+          "error",
+          "tasks"
         ]
       },
       "SpeechModels": {

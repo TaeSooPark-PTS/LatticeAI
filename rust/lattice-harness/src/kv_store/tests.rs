@@ -1,5 +1,3 @@
-use std::sync::Mutex;
-
 use lattice_base::resource::kv::EngineIdentity;
 use lattice_base::runtime::epoch::ScopedKey;
 
@@ -29,6 +27,7 @@ struct Place {
 
 fn place(budget: u64) -> Place {
     let dir = tempfile::tempdir().unwrap();
+    std::env::set_var(lattice_vault::device::KEYSTORE_ENV, "software");
     let vault = Arc::new(Vault::create(dir.path(), "now").unwrap().vault);
     let store = Arc::new(KvSessionStore::new(dir.path(), budget));
     Place { dir, vault, store }
@@ -148,46 +147,52 @@ fn the_least_recently_used_slots_make_room() {
     assert_eq!(left, [true, false, true]);
 }
 
-#[derive(Default)]
-struct Log(Mutex<Option<u64>>);
-
-impl WithdrawalLog for Log {
-    fn follow(&self) -> Option<LogPosition> {
-        Some(at(3))
-    }
-
-    fn holds(&self, since: LogPosition, _workspace: u64) -> bool {
-        let withdrawn = *self.0.lock().unwrap();
-        withdrawn.is_none_or(|seq| seq <= since.seq)
-    }
-}
-
 #[cfg(target_os = "linux")]
-#[test]
-fn the_keeper_moves_slots_through_memory_and_asks_the_log() {
-    let place = place(1 << 20);
-    let log = Arc::new(Log::default());
-    let open = || KvKeeper::open(Arc::clone(&place.store), log.clone());
-    assert!(open().is_none(), "an unprotected folder keeps nothing");
-    registry::publish(&place.vault);
-    let keeper = open().unwrap();
-    assert!(!keeper.folder().starts_with(place.dir.path()));
-    let ann = key("kv-g", "ann");
-    let ram = |name: &str| keeper.folder().join(name);
-    fs::write(ram("out"), SECRET).unwrap();
-    assert!(keeper.keep(&ann, "out"));
-    assert!(keeper.recall(&ann, "in"));
-    assert_eq!(fs::read(ram("in")).unwrap(), SECRET);
-    *log.0.lock().unwrap() = Some(4);
-    assert!(!keeper.recall(&ann, "again"));
-    assert_eq!(place.store.total_bytes(), 0);
+mod keeper {
+    use std::sync::Mutex;
 
-    *log.0.lock().unwrap() = None;
-    epoch::retire_workspace("kv-g");
-    assert!(!keeper.keep(&ann, "out"), "its records were withdrawn");
-    let ann = key("kv-g", "ann");
-    assert!(keeper.keep(&ann, "out") && place.store.total_bytes() > 0);
-    epoch::advance_policy();
-    assert_eq!(place.store.total_bytes(), 0);
-    registry::withdraw(place.dir.path());
+    use super::*;
+
+    #[derive(Default)]
+    struct Log(Mutex<Option<u64>>);
+
+    impl WithdrawalLog for Log {
+        fn follow(&self) -> Option<LogPosition> {
+            Some(at(3))
+        }
+
+        fn holds(&self, since: LogPosition, _workspace: u64) -> bool {
+            let withdrawn = *self.0.lock().unwrap();
+            withdrawn.is_none_or(|seq| seq <= since.seq)
+        }
+    }
+
+    #[test]
+    fn the_keeper_moves_slots_through_memory_and_asks_the_log() {
+        let place = place(1 << 20);
+        let log = Arc::new(Log::default());
+        let open = || KvKeeper::open(Arc::clone(&place.store), log.clone());
+        assert!(open().is_none(), "an unprotected folder keeps nothing");
+        registry::publish(&place.vault);
+        let keeper = open().unwrap();
+        assert!(!keeper.folder().starts_with(place.dir.path()));
+        let ann = key("kv-g", "ann");
+        let ram = |name: &str| keeper.folder().join(name);
+        fs::write(ram("out"), SECRET).unwrap();
+        assert!(keeper.keep(&ann, "out"));
+        assert!(keeper.recall(&ann, "in"));
+        assert_eq!(fs::read(ram("in")).unwrap(), SECRET);
+        *log.0.lock().unwrap() = Some(4);
+        assert!(!keeper.recall(&ann, "again"));
+        assert_eq!(place.store.total_bytes(), 0);
+
+        *log.0.lock().unwrap() = None;
+        epoch::retire_workspace("kv-g");
+        assert!(!keeper.keep(&ann, "out"), "its records were withdrawn");
+        let ann = key("kv-g", "ann");
+        assert!(keeper.keep(&ann, "out") && place.store.total_bytes() > 0);
+        epoch::advance_policy();
+        assert_eq!(place.store.total_bytes(), 0);
+        registry::withdraw(place.dir.path());
+    }
 }

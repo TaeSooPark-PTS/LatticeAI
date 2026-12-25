@@ -8,7 +8,7 @@ const modelPath = (name: string) => `${root}/models/${encodeURIComponent(name)}`
 export type SpeechModel = {
   name: string;
   title: string;
-  kind: "voice_activity" | "recognition" | "synthesis";
+  kind: "voice_activity" | "recognition" | "synthesis" | "pack";
   license: string;
   source: string;
   languages: string[];
@@ -17,6 +17,7 @@ export type SpeechModel = {
   bytes: number;
   installing: number | null;
   error: string | null;
+  tasks?: string[];
 };
 export type SpeechModels = { available: boolean; reason: string | null; models: SpeechModel[] };
 export type Meeting = { id: string; title: string; started_at: string; ended: boolean; in_graph: boolean; segments: number; updated_at: string };

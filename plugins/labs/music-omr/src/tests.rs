@@ -4,6 +4,7 @@ use crate::page::Picture;
 use crate::paper::Paper;
 use crate::piece::{self, Carry, Line};
 use crate::score::{Doubt, Item, Measure, Score, Tone};
+use crate::signs::Kind;
 use crate::{staves, xml, Problem};
 
 type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -284,5 +285,41 @@ fn a_blurred_page_with_grey_lines_keeps_its_staves() -> Fallible {
     let count =
         |picture: &Picture| -> Fallible<usize> { Ok(staves::find(&picture.level()?.0).len()) };
     assert_eq!((count(&sharp)?, count(&soft)?), (2, 2));
+    Ok(())
+}
+
+#[test]
+fn a_leaning_scan_keeps_both_staves_of_a_piano_together() -> Fallible {
+    let straight = Picture::open(FIRST)?;
+    let mut leaning = straight.clone();
+    for y in 0..straight.high {
+        let by = y / 20;
+        for x in 0..straight.wide {
+            let from = y * straight.wide + x.saturating_sub(by);
+            leaning.grey[y * straight.wide + x] = straight.grey[from];
+        }
+    }
+    let (page, _) = leaning.level()?;
+    assert_eq!(staves::systems(&page, &staves::find(&page)), [[0, 1]]);
+    Ok(())
+}
+
+#[test]
+fn a_faint_clef_at_the_start_of_a_line_counts() -> Fallible {
+    let net = Net::trained()?;
+    let mut carry = Carry::default();
+    let faint = |page: &crate::page::Page, staff: &staves::Staff| {
+        let mut signs = crate::signs::find(&net, &staff.straight(page), 0.08);
+        for sign in &mut signs {
+            sign.x = staff.start() + sign.x * staff.size;
+            if matches!(sign.kind, Kind::ClefG | Kind::ClefF) {
+                sign.sure = sign.sure.min(0.1);
+            }
+        }
+        signs
+    };
+    let sheet = piece::read_by(&Picture::open(FIRST)?, &mut carry, faint)?;
+    let clefs: Vec<Kind> = carry.holding.iter().map(|held| held.clef.kind).collect();
+    assert_eq!((sheet.staves, clefs), (2, vec![Kind::ClefG, Kind::ClefF]));
     Ok(())
 }

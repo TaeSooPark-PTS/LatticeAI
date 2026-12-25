@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiResult } from "@/api/base";
 import { screenApi, type ScreenView } from "@/api/screen";
 import { t, type Language } from "@/i18n";
@@ -10,7 +10,7 @@ const STATE = ["screenState"];
 const RETRY_MS = 5_000;
 
 export function useScreenState() {
-  return useQuery<ScreenView | null>({ queryKey: STATE, queryFn: () => null, enabled: false, staleTime: Infinity }).data ?? null;
+  return useQuery<ScreenView | null>({ queryKey: STATE, queryFn: skipToken, staleTime: Infinity }).data ?? null;
 }
 
 function useNewestState() {

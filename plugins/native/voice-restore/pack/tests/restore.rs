@@ -108,7 +108,7 @@ fn refused<T>(result: PackResult<T>) -> PackError {
 fn steady_noise_gets_lower() -> PackResult<()> {
     for rate in [16_000, 48_000] {
         let clean = speech(rate);
-        for (strength, least) in [(0.02, 2.0), (0.05, 5.0), (0.1, 7.0)] {
+        for (strength, least) in [(0.02, 3.0), (0.05, 5.0), (0.1, 7.0)] {
             let mut noise = Noise(5);
             let noisy: Vec<f32> = clean
                 .iter()
@@ -142,7 +142,7 @@ fn cut_waves_are_rebuilt() -> PackResult<()> {
             "cut at {share}: {before:.2} dB -> {after:.2} dB, {}",
             output["repaired_samples"]
         );
-        assert!(after > before + 4.0, "{before} {after}");
+        assert!(after > before + 5.0, "{before} {after}");
     }
     let host = MemoryHost::for_pack::<VoiceRestore>()?;
     let (_, after, output) = gain(&clean, &clean, rate, host, json!({"noise": "off"}))?;

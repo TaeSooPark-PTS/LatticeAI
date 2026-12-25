@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as speech from "@/api/speech";
 import { latticeApi, type ReviewItem } from "@/api/client";
@@ -9,7 +9,7 @@ import { useAppStore } from "@/store/appStore";
 import { allModels, FakeNode, FakeSocket, installFakeSound } from "@/test/fakeSound";
 import { fail, ok, renderPage } from "@/test/renderPage";
 import { commandIn } from "./commands";
-import { resetVoiceSession, useSpokenChat, useVoiceSession, useWaitingForVoice, type Settled } from "./session";
+import { resetVoiceSession, useSharedVoice, useSpokenChat, useVoiceSession, useWaitingForVoice, type Settled } from "./session";
 import VoiceHost from "./VoiceHost";
 
 vi.mock("./sound.worklet.ts?worker&url", () => ({ default: "/worklet.js" }));
@@ -53,6 +53,7 @@ describe("what a command is", () => {
     ["승인", { do: "approve", nth: null }],
     ["승인해 줘", { do: "approve", nth: null }],
     ["두 번째 거 승인해 주세요", { do: "approve", nth: 2 }],
+    ["두 번째 건 승인해 주세요.", { do: "approve", nth: 2 }],
     ["3번 거절", { do: "decline", nth: 3 }],
     ["Approve the first one.", { do: "approve", nth: 1 }],
     ["reject number two", { do: "decline", nth: 2 }],
@@ -162,6 +163,37 @@ describe("approving by voice", () => {
     second.mockRejectedValueOnce(new Error("lost") as never);
     await hear("approve the second");
     expect(spoken().pop()).toBe("That did not work: Item 2");
+  });
+
+  it("lists what waits when it is asked", async () => {
+    render(<><VoiceHost language="en" /><Item id="1" settle={vi.fn()} /></>);
+    await listening();
+    await hear("what is waiting");
+    expect(spoken().pop()).toContain("1. Item 1");
+  });
+
+  it("says when an approval or a review did not work", async () => {
+    vi.spyOn(latticeApi, "resumeAgentApproval").mockResolvedValue(fail("down", {}, 500) as never);
+    const card = render(<><VoiceHost language="en" /><AgentApprovalCard language="en" onResolved={vi.fn()} approval={{ runId: "r1", token: "t1", expiresAt: "", planSummary: "Write the note", plan: null, status: "pending" }} /></>);
+    await listening();
+    await hear("approve");
+    expect(spoken().pop()).toBe("That did not work: Write the note");
+    card.unmount();
+    const item = { id: "i1", title: "Every morning", source: "workflow_run", kind: "automation_draft", status: "pending", effective_status: "pending", payload: {}, provenance: {}, summary: "" } as unknown as ReviewItem;
+    renderPage(<><VoiceHost language="en" /><ReviewInbox /></>, { language: "en", api: { automationReviews: ok({ items: [item] }), approveReviewItem: async () => fail("down", item) } });
+    await listening();
+    await waitFor(() => expect(useVoiceSession.getState().waiting).toHaveLength(1));
+    await hear("approve");
+    expect(spoken().pop()).toBe("That did not work: Every morning");
+  });
+
+  it("does nothing by voice while no voice is on", () => {
+    resetVoiceSession();
+    const { result } = renderHook(() => useSharedVoice());
+    for (const work of ["end", "goOn", "hush"] as const) result.current[work]();
+    result.current.hold(true);
+    result.current.tell("unheard");
+    expect(useVoiceSession.getState()).toMatchObject({ wanted: false, voice: null });
   });
 
   it("opens the place where approvals wait", async () => {

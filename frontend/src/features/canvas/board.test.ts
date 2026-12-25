@@ -50,6 +50,15 @@ it("keeps cards, links and both indexes together through edits, undo and redo", 
   expect(loose.bounds()).toBeNull();
 });
 
+it("rewrites only a card that it has, and only with its own content", () => {
+  const board = abc();
+  board.rewrite("node:gone", node("gone"));
+  board.rewrite("node:a", node("b"));
+  expect(board.canUndo).toBe(false);
+  board.rewrite("node:a", { ...node("a"), detail: "new" } as CardContent);
+  expect(board.cards.get("node:a")?.content).toMatchObject({ detail: "new" });
+});
+
 it("adds new cards only, up to the limit, and ties graph edges", () => {
   const board = abc();
   expect(board.add([makeCard(node("a"), 9, 9)])).toBe(0);

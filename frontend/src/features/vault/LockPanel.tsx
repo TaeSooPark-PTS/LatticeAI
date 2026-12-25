@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { type Acting, Confirm, KEYS, LOCK, Part, Problem, Quiet, RecoveryCode, useActing, when } from "./parts";
 
 const KEYSTORES = ["secure_enclave", "tpm", "system_keystore", "software"];
+const REGISTRATION_OVER = 410;
 
 function Keys({ acting }: { acting: Acting }) {
   const { act, busy, language, setProblem } = acting;
@@ -18,7 +19,11 @@ function Keys({ acting }: { acting: Acting }) {
   const { passkeys, signs_risky } = registered.data?.data ?? { passkeys: [], signs_risky: false };
   const add = async () => {
     const name = label.trim();
-    const isDone = await act(async () => (await registerKey(name)) ?? { ok: false as const, status: 0, source: "unavailable" as const, data: null, error: t(language, "safe.keys.cancelled") });
+    const isDone = await act(async () => {
+      const done = await registerKey(name);
+      if (!done) return { ok: false as const, status: 0, source: "unavailable" as const, data: null, error: t(language, "safe.keys.cancelled") };
+      return done.status === REGISTRATION_OVER ? { ...done, error: t(language, "safe.keys.late") } : done;
+    });
     if (isDone) setLabel("");
   };
   const where = place.data;

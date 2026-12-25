@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "@/store/appStore";
+import { useLabs } from "@/features/labs/labs";
 import { resetVoiceSession, useVoiceSession } from "@/features/voice/session";
 
 vi.mock("@/components/ProductFlow", () => ({
@@ -59,6 +60,7 @@ vi.mock("@/features/admin/AdminConsole", () => ({
   ),
 }));
 vi.mock("@/features/voice/VoiceHost", () => ({ default: () => <div data-testid="voice-host" /> }));
+vi.mock("@/features/labs/LabsHost", () => ({ default: () => <div data-testid="labs-host" /> }));
 vi.mock("@/features/command/CommandPaletteHost", () => ({
   CommandPaletteHost: () => null,
 }));
@@ -520,4 +522,14 @@ describe("voice across pages", () => {
     expect(screen.getByTestId("voice-host")).toBe(host);
     resetVoiceSession();
   });
+});
+
+it("shows the experiments only while one is on", async () => {
+  renderApp("#/brain");
+  await screen.findByTestId("page-brain-home");
+  expect(screen.queryByTestId("labs-host")).toBeNull();
+  act(() => useLabs.setState({ on: ["ambient-proactive"] }));
+  expect(await screen.findByTestId("labs-host")).toBeTruthy();
+  act(() => useLabs.setState({ on: [] }));
+  expect(screen.queryByTestId("labs-host")).toBeNull();
 });

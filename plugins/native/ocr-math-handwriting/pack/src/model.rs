@@ -2,7 +2,7 @@
 //!
 //! | Model | Input | Answer |
 //! | --- | --- | --- |
-//! | `handwriting-recognition` | `x` F32 `[1, 3, 48, 320, 640, 960 or 1280]` | F32 `[1, steps, symbols]`, probabilities with the blank first |
+//! | `handwriting-recognition` | `x` F32 `[1, 3, 48, 320, 640, 960 or 1280]` | F32 `[1, steps, 2]`, the best symbol of every step and its probability. 0 is the blank |
 //! | `handwriting-vocabulary` | nothing | U8, one symbol per line without the blank |
 //! | `formula-encoder` | `pixel_values` F32 `[1, 3, 384, 384]` | F32 `[1, places, size]` |
 //! | `formula-decoder` | `input_ids` I64 `[1, n]`, `encoder_hidden_states` | F32 `[1, n, symbols]`, logits |
@@ -113,14 +113,14 @@ impl Writing {
             let input = tensor("x", TensorElement::F32, &[1, 3, HEIGHT, bucket], bytes);
             let model = "handwriting-recognition";
             let (values, _, columns) = table(model, &ask(host, model, vec![input])?)?;
-            if columns != self.0.len() + 1 {
+            if columns != 2 {
                 return Err(odd(model));
             }
             let mut before = 0;
             for row in values.chunks(columns) {
-                let (symbol, probability) = largest(row);
+                let (symbol, probability) = (row[0] as usize, row[1]);
                 if symbol != 0 && symbol != before {
-                    text.push_str(&self.0[symbol - 1]);
+                    text.push_str(self.0.get(symbol - 1).ok_or_else(|| odd(model))?);
                     sure += probability.clamp(0.0, 1.0);
                     count += 1;
                 }

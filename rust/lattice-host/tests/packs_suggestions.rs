@@ -8,6 +8,7 @@ use std::sync::Arc;
 use axum::http::{Method, StatusCode};
 use axum::Router;
 use lattice_host::gateway::onedoor::OneDoorState;
+use lattice_host::gateway::packs::models::PackModels;
 use lattice_host::gateway::packs::sign_ins::SignIns;
 use lattice_host::gateway::packs::streams::Streams;
 use lattice_host::gateway::packs::AppServices;
@@ -54,6 +55,7 @@ impl Desk {
             blobs: folder.path().into(),
             sign_ins: Arc::new(SignIns::open(folder.path())),
             streams: Streams::default(),
+            inference: PackModels::installed(folder.path()),
         };
         Self {
             token: tokens[0].clone(),

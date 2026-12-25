@@ -10,6 +10,7 @@ use lattice_backends::speech::{whisper_dir, whisper_model};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_inferd::daemon::{InstalledEngines, SpeechEngines};
 use lattice_inferd::models::{known, KnownModel, Origin, Pin, MANIFEST_FILE};
+use lattice_inferd::tasks::TASKS;
 use lattice_rag::onnx::ModelFetcher;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -88,10 +89,15 @@ fn share(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::hard_link(from, to).or_else(|_| std::fs::copy(from, to).map(drop))
 }
 
+/// Where the models of this installation are kept.
+pub fn folder(data_dir: &Path) -> PathBuf {
+    data_dir.join("speech")
+}
+
 impl Models {
     pub fn new(data_dir: &Path) -> Self {
         Self {
-            root: data_dir.join("speech"),
+            root: folder(data_dir),
             memos: whisper_dir(data_dir),
             jobs: Arc::default(),
         }
@@ -126,6 +132,8 @@ impl Models {
                 shown["bytes"] = json!(bytes);
                 shown["installing"] = json!(done);
                 shown["error"] = json!(error);
+                let tasks = TASKS.iter().filter(|task| task.model == model.name);
+                shown["tasks"] = json!(tasks.map(|task| task.name).collect::<Vec<_>>());
                 shown
             })
             .collect()

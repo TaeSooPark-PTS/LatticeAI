@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::asr::{DECODER_FILE, ENCODER_FILE, VOCABULARY_FILE, WEIGHTS_FILE};
+use crate::tasks::{
+    EMBEDDING_FILE, ENHANCER_FILE, ENHANCER_MODEL, FORMULA_DECODER_FILE, FORMULA_ENCODER_FILE,
+    FORMULA_MODEL, READER_FILE, READER_MODEL, SPEAKER_MODEL, SYMBOLS_FILE, TOKENS_FILE,
+};
 use crate::tts::{
     DURATION_FILE, INDEX_FILE, LANGUAGES, SPEECH_FILE, STEPS_FILE, STYLE_FILE, TEXT_FILE,
 };
@@ -22,6 +26,8 @@ pub enum SpeechModelKind {
     VoiceActivity,
     Recognition,
     Synthesis,
+    /// Does work for packs, by the names in [`crate::tasks`].
+    Pack,
 }
 
 /// One file of a model, with the checksum it must have.
@@ -89,6 +95,10 @@ pub const KNOWN: &[KnownModel] = &[
     WHISPER_SMALL,
     MOONSHINE_TINY_EN,
     SUPERTONIC_3,
+    WESPEAKER,
+    GTCRN,
+    PP_OCR_KOREAN,
+    PIX2TEXT_MFR,
 ];
 
 const SILERO: KnownModel = KnownModel {
@@ -233,6 +243,108 @@ const SUPERTONIC_3: KnownModel = KnownModel {
             member: "voice.bin",
             sha256: "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
             size: 517_168,
+        },
+    ],
+};
+
+const WESPEAKER: KnownModel = KnownModel {
+    name: SPEAKER_MODEL,
+    title: "Voice comparison for speaker separation",
+    kind: SpeechModelKind::Pack,
+    license: "CC-BY-4.0",
+    source: "https://github.com/wenet-e2e/wespeaker",
+    languages: &[],
+    notice: None,
+    origin: Origin::HuggingFace {
+        repo: "Wespeaker/wespeaker-voxceleb-resnet34-LM",
+        revision: "f0c48c298fd835726c27956a5d617bad7115627e",
+    },
+    pins: &[Pin {
+        path: EMBEDDING_FILE,
+        member: "voxceleb_resnet34_LM.onnx",
+        sha256: "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068",
+        size: 26_530_309,
+    }],
+};
+
+const GTCRN: KnownModel = KnownModel {
+    name: ENHANCER_MODEL,
+    title: "GTCRN speech cleaning (16 kHz)",
+    kind: SpeechModelKind::Pack,
+    license: "MIT",
+    source: "https://github.com/Xiaobin-Rong/gtcrn",
+    languages: &[],
+    notice: None,
+    origin: Origin::HuggingFace {
+        repo: "OpenVoiceOS-Model-Exports/gtcrn",
+        revision: "2b680bfb7d1a43ba99adb15c3468697699d9af03",
+    },
+    pins: &[Pin {
+        path: ENHANCER_FILE,
+        member: "gtcrn_simple.onnx",
+        sha256: "e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534",
+        size: 535_638,
+    }],
+};
+
+const PP_OCR_KOREAN: KnownModel = KnownModel {
+    name: READER_MODEL,
+    title: "PP-OCRv5 line reading (Korean, English)",
+    kind: SpeechModelKind::Pack,
+    license: "Apache-2.0",
+    source: "https://github.com/PaddlePaddle/PaddleOCR",
+    languages: &["ko", "en"],
+    notice: None,
+    origin: Origin::HuggingFace {
+        repo: "PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx",
+        revision: "5c6f574b8e2230adf4287b33e736d71b9fabd28e",
+    },
+    pins: &[
+        Pin {
+            path: READER_FILE,
+            member: "inference.onnx",
+            sha256: "92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08",
+            size: 13_418_787,
+        },
+        Pin {
+            path: SYMBOLS_FILE,
+            member: "inference.yml",
+            sha256: "f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998",
+            size: 96_039,
+        },
+    ],
+};
+
+const PIX2TEXT_MFR: KnownModel = KnownModel {
+    name: FORMULA_MODEL,
+    title: "Pix2Text formula reading (LaTeX)",
+    kind: SpeechModelKind::Pack,
+    license: "MIT",
+    source: "https://github.com/breezedeus/pix2text",
+    languages: &[],
+    notice: None,
+    origin: Origin::HuggingFace {
+        repo: "breezedeus/pix2text-mfr",
+        revision: "bea257edb2653f2ae413b084f2ac0e8299d08df0",
+    },
+    pins: &[
+        Pin {
+            path: FORMULA_ENCODER_FILE,
+            member: "encoder_model.onnx",
+            sha256: "bd8d5c322792e9ec45793af5569e9748f82a3d728a9e00213dbfc56c1486f37d",
+            size: 87_496_990,
+        },
+        Pin {
+            path: FORMULA_DECODER_FILE,
+            member: "decoder_model.onnx",
+            sha256: "fd0f92d7a012f3dae41e1ac79421aea0ea888b5a66cb3f9a004e424f82f3daed",
+            size: 30_114_937,
+        },
+        Pin {
+            path: TOKENS_FILE,
+            member: "tokenizer.json",
+            sha256: "3e2ab757277d22639bec28c9d7972e352d3d1dba223051fa674002dc5ab64df3",
+            size: 39_161,
         },
     ],
 };

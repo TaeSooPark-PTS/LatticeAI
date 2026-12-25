@@ -29,6 +29,12 @@ impl Recognizer for Lease<Box<dyn Recognizer>> {
             .ok_or_else(|| HarnessError::internal("the recognizer is gone"))?
             .transcribe(speech)
     }
+
+    fn expect_commands(&mut self, expected: bool) {
+        if let Some(recognizer) = self.as_mut() {
+            recognizer.expect_commands(expected);
+        }
+    }
 }
 
 enum Sound {
@@ -160,10 +166,11 @@ impl Writer {
 
     /// Writes down one stretch of speech, and lets the model go afterwards.
     fn write_down(&self, start_ms: u64, sounds: &mpsc::Receiver<Sound>) -> HarnessResult<()> {
-        let lease = self.recognizers.take(self.slot.clone(), || {
+        let mut lease = self.recognizers.take(self.slot.clone(), || {
             self.engines
                 .recognizer(&self.slot.model, self.slot.language.as_deref())
         })?;
+        lease.expect_commands(true);
         let mut stream = StreamingRecognizer::new(Box::new(lease), StreamConfig::default());
         stream.begin(start_ms);
         let mut open = true;

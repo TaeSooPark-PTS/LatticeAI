@@ -53,7 +53,7 @@ function Model({ model }: { model: SpeechModel }) {
   );
 }
 
-export default function SpeechModels() {
+export default function SpeechModels({ tasks }: { tasks?: string[] }) {
   const language = useAppStore((state) => state.language);
   const query = useQuery({
     queryKey: speechModelsKey,
@@ -63,10 +63,12 @@ export default function SpeechModels() {
   const found = query.data?.data;
   if (!found) return <p role="status">{t(language, "voice.loading")}</p>;
   if (!found.available) return <p role="status">{t(language, "voice.unavailable")}</p>;
+  const models = found.models.filter((model) => (tasks ? model.tasks?.some((task) => tasks.includes(task)) : model.kind !== "pack"));
+  if (!models.length) return null;
   return (
-    <section className="flex flex-col gap-2" aria-label={t(language, "voice.models.title")}>
-      <p className="text-sm text-muted-foreground">{t(language, "voice.models.hint")}</p>
-      <ul className="flex flex-col gap-2">{found.models.map((model) => <Model key={model.name} model={model} />)}</ul>
+    <section className="flex flex-col gap-2" aria-label={t(language, tasks ? "voice.models.pack" : "voice.models.title")}>
+      <p className="text-sm text-muted-foreground">{t(language, tasks ? "voice.models.packHint" : "voice.models.hint")}</p>
+      <ul className="flex flex-col gap-2">{models.map((model) => <Model key={model.name} model={model} />)}</ul>
     </section>
   );
 }

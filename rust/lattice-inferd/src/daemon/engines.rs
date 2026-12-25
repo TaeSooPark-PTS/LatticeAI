@@ -5,6 +5,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use super::wire::HeardModel;
 use crate::asr::{Moonshine, Recognizer, Whisper, WEIGHTS_FILE};
 use crate::models::{plain_name, InstalledModel, SpeechModelKind, KNOWN, VAD_FILE};
+use crate::tasks::{Loaded, Task};
 use crate::tts::{Supertonic, Synthesizer};
 use crate::vad::{LevelDetector, SileroDetector, SpeechDetector};
 
@@ -23,6 +24,13 @@ pub trait SpeechEngines: Send + Sync {
     fn recognizer(&self, model: &str, language: Option<&str>)
         -> HarnessResult<Box<dyn Recognizer>>;
     fn synthesizer(&self, model: &str, voice: usize) -> HarnessResult<Box<dyn Synthesizer>>;
+    /// Opens the model that does a task for packs.
+    fn task(&self, task: &Task) -> HarnessResult<Loaded> {
+        Err(HarnessError::unsupported(format!(
+            "the model for {}",
+            task.name
+        )))
+    }
 }
 
 /// The models in one folder, each in a folder of its own name.
@@ -97,6 +105,10 @@ impl SpeechEngines for InstalledEngines {
     fn synthesizer(&self, model: &str, voice: usize) -> HarnessResult<Box<dyn Synthesizer>> {
         let model = self.open(model, SpeechModelKind::Synthesis)?;
         Ok(Box::new(Supertonic::open(&model, voice)?))
+    }
+
+    fn task(&self, task: &Task) -> HarnessResult<Loaded> {
+        Loaded::open(&self.open(task.model, SpeechModelKind::Pack)?, task)
     }
 }
 

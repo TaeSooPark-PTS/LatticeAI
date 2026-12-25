@@ -172,12 +172,15 @@ fn an_empty_scope_allows_nothing() {
 
 #[test]
 fn an_expired_token_is_refused_everywhere() {
+    let began = std::time::Instant::now();
     let desk = Desk::new();
     let token = desk.issue(desk.scope());
     let child = desk.delegate(&token, desk.narrow()).unwrap();
     desk.clock.advance(50.0);
     desk.call(&token, &ALICE, &[]).unwrap();
-    desk.clock.advance(10.0);
+    // WHY: the token also counts real time, so a slow start moves its end by that much.
+    let slow_start = began.elapsed().as_secs_f64();
+    desk.clock.advance(10.0 + slow_start);
     for (token, caller) in [(&token, &ALICE), (&child, &CHILD)] {
         assert_eq!(desk.call(token, caller, &[]), Err(Refusal::Expired));
         assert_eq!(

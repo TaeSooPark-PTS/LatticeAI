@@ -47,6 +47,11 @@ impl Clef {
         kind: Kind::ClefG,
         step: 2,
     };
+    /// The lower one of two staves for a piano usually begins with it.
+    pub const BASS: Self = Self {
+        kind: Kind::ClefF,
+        step: 6,
+    };
 
     fn read(sign: &Sign) -> Self {
         let places: &[i32] = match sign.kind {

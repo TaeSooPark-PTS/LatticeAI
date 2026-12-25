@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as api from "@/api/packs";
 import type { NearbyBox, NearbyPage, Pack, PackRun } from "@/api/packs";
 import { fail, ok, renderPage } from "@/test/renderPage";
-import { nearbyLink } from "./Nearby";
+import { nearbyLink, OpenNearby } from "./Nearby";
 import PacksPanel, { rightsOf } from "./PacksPanel";
 
 const text = (en: string) => ({ en, ko: en });
@@ -102,4 +102,48 @@ it("tells the right and reads only a complete link", () => {
   expect(rightsOf(memo.manifest, "en")).toEqual(["Opens one page to your devices on the same network while you switch it on."]);
   for (const output of [null, {}, { nearby: {} }, { nearby: { box: "a" } }]) expect(nearbyLink("r", output)).toBeNull();
   expect(nearbyLink("r", { nearby: { box: "a", fragment: "f" } })).toEqual({ box: "a", fragment: "f", label: "" });
+});
+
+const silent = { ...fail("", {}), error: undefined } as never;
+
+it("shows an address without a picture, a device without a name and a failure without a reason", async () => {
+  sees(page, [{ ...box, label: "" }]);
+  vi.spyOn(api, "closeNearby").mockResolvedValue(silent);
+  vi.spyOn(api, "seeNearbyAuthority").mockResolvedValue(ok({ name: "desk.local", fingerprint: "AB:CD", page: { url: page.numeric, qr: null } }) as never);
+  await opened();
+  const card = screen.getByRole("region", { name: "Open on a nearby device" });
+  expect(await within(card).findByRole("button", { name: "Unlink bbbbbbbb" })).toBeTruthy();
+  expect((await screen.findByRole("group", { name: "Items that a device sent" })).textContent).toContain("bbbbbbbb");
+  fireEvent.click(within(card).getByRole("button", { name: "Put the certificate on a new device" }));
+  expect(await within(card).findByText(page.numeric)).toBeTruthy();
+  expect(within(card).queryByRole("img")).toBeNull();
+  fireEvent.click(within(card).getByRole("button", { name: "Close it now" }));
+  expect((await within(card).findByRole("alert")).textContent).toBeTruthy();
+});
+
+it("asks to open the page before it shows a code, and tells a failure without a reason", async () => {
+  const see = sees(null);
+  const link = vi.spyOn(api, "linkNearby").mockResolvedValue(silent);
+  const { client } = renderPage(<OpenNearby link={{ box: "b", fragment: "f", label: "" }} />, { language: "en" });
+  const show = screen.getByRole("button", { name: "Show the code for the device" }) as HTMLButtonElement;
+  await waitFor(() => expect(see).toHaveBeenCalled());
+  expect(show.disabled).toBe(true);
+  expect(show.nextElementSibling?.textContent).toBeTruthy();
+  see.mockResolvedValue(ok({ on: page, boxes: [] }) as never);
+  await client.invalidateQueries();
+  await waitFor(() => expect(show.disabled).toBe(false));
+  fireEvent.click(show);
+  expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+  expect(link).toHaveBeenCalledTimes(1);
+});
+
+it("does not start when a received item cannot be taken", async () => {
+  sees(null, [box]);
+  vi.spyOn(api, "takeNearbyItem").mockResolvedValue(fail("the item is gone", { file: "", size: 0 }) as never);
+  const start = runs({});
+  await opened();
+  fireEvent.click(within(await screen.findByRole("group", { name: "Items that a device sent" })).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  expect(await screen.findByText(/the item is gone/)).toBeTruthy();
+  expect(start).not.toHaveBeenCalled();
 });

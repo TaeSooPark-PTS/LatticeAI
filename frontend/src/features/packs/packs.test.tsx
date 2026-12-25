@@ -2,6 +2,7 @@ import * as React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/api/packs";
+import * as speech from "@/api/speech";
 import type { Pack, PackRun, Schema } from "@/api/packs";
 import { useAppStore } from "@/store/appStore";
 import { ok, fail, renderPage } from "@/test/renderPage";
@@ -409,4 +410,13 @@ describe("the screen of a pack", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     expect(screen.getByTitle("Ledger plugin screen").getAttribute("src")).toBe(ui.url);
   });
+});
+
+it("offers the models a running pack needs", async () => {
+  const model = { name: "cleaner", title: "Cleaner", kind: "pack", license: "MIT", source: "https://a.example", languages: [], installed: false, bytes: 1, installing: null, error: null, tasks: ["speech-enhancement"] };
+  vi.spyOn(speech, "listSpeechModels").mockResolvedValue(ok({ available: true, reason: null, models: [model] }) as never);
+  shown(pack({ manifest: { ...pack().manifest, actions: [], capabilities: { native: { inference: ["speech-enhancement"] } } } }));
+  renderPage(<PacksPanel />, { language: "en", mode: "basic" });
+  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  expect(await screen.findByText("Cleaner")).toBeTruthy();
 });

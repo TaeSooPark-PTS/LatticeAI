@@ -2,6 +2,9 @@
 
 /// Most groups that are compared with each other at once.
 const BLOCK: usize = 2_000;
+/// A group of fewer pieces is a cough or two people at once rather than one more person, as long
+/// as somebody else spoke for longer.
+const FEW: usize = 3;
 
 /// Sums of vectors of length one. The mean likeness of two groups follows from their sums alone.
 #[derive(Debug, Clone)]
@@ -91,6 +94,25 @@ fn join(groups: Vec<Group>, threshold: f32, wanted: Option<usize>) -> Vec<Group>
     groups.into_iter().flatten().collect()
 }
 
+/// Gives the pieces of tiny groups to the voice that they are most like.
+fn absorb(groups: Vec<Group>) -> Vec<Group> {
+    let (mut large, small): (Vec<Group>, Vec<Group>) = groups
+        .into_iter()
+        .partition(|group| group.members.len() >= FEW);
+    if large.is_empty() {
+        return small;
+    }
+    for group in small {
+        let near = large
+            .iter_mut()
+            .max_by(|a, b| alike(a, &group).total_cmp(&alike(b, &group)));
+        if let Some(near) = near {
+            near.members.extend(group.members);
+        }
+    }
+    large
+}
+
 /// Gives every vector the number of its voice, counted in the order they appear.
 pub fn cluster(vectors: &[Vec<f32>], threshold: f32, wanted: Option<usize>) -> Vec<usize> {
     let mut groups: Vec<Group> = vectors
@@ -118,6 +140,9 @@ pub fn cluster(vectors: &[Vec<f32>], threshold: f32, wanted: Option<usize>) -> V
         }
     }
     let mut groups = join(groups, threshold, wanted);
+    if wanted.is_none() {
+        groups = absorb(groups);
+    }
     for group in &mut groups {
         group.members.sort_unstable();
     }
@@ -160,6 +185,16 @@ mod tests {
             assert_eq!(found, expected, "{count}");
         }
         assert!(cluster(&[], 0.5, None).is_empty());
+    }
+
+    #[test]
+    fn a_cough_is_not_one_more_person() {
+        let mut all = vectors(40, 2);
+        let cough: Vec<f32> = (0..32).map(|at| f32::from(u8::from(at == 9))).collect();
+        all.insert(20, cough.clone());
+        assert_eq!(cluster(&all, 0.5, None).iter().max(), Some(&1));
+        all.extend([cough.clone(), cough]);
+        assert_eq!(cluster(&all, 0.5, None).iter().max(), Some(&2));
     }
 
     #[test]

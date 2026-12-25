@@ -85,7 +85,11 @@ pub fn read_by(
         .into_iter()
         .map(|indexes| {
             let staves: Vec<Staff> = indexes.iter().map(|index| staves[*index].clone()).collect();
-            let signs = staves.iter().map(|staff| find(&page, staff));
+            let signs = staves.iter().map(|staff| {
+                let mut signs = find(&page, staff);
+                opening(&mut signs, staff);
+                signs
+            });
             System {
                 signs: signs.collect(),
                 staves,
@@ -102,6 +106,26 @@ fn signs_of(net: &Net, page: &Page, staff: &Staff) -> Vec<Sign> {
         sign.x = staff.start() + sign.x * staff.size;
     }
     signs
+}
+
+/// Every line of music begins with a clef, so the best hint of one counts there.
+fn opening(signs: &mut [Sign], staff: &Staff) {
+    let clef = |sign: &Sign| {
+        let known = matches!(
+            sign.kind,
+            Kind::ClefG | Kind::ClefF | Kind::ClefC | Kind::ClefTenor
+        );
+        known && sign.x < staff.left + 6.0 * SPACE
+    };
+    if signs.iter().any(|sign| clef(sign) && counts(sign)) {
+        return;
+    }
+    let hints = signs
+        .iter_mut()
+        .filter(|sign| clef(sign) && sign.kind != Kind::ClefTenor);
+    if let Some(best) = hints.max_by(|a, b| a.sure.total_cmp(&b.sure)) {
+        best.sure = 1.0;
+    }
 }
 
 /// Limits below which a sign is only a hint.
@@ -199,7 +223,11 @@ fn assemble(
         clef: Clef::TREBLE,
         key: 0,
     };
+    let unknown = carry.holding.is_empty();
     carry.holding.resize(most.max(carry.holding.len()), start);
+    if let (true, [_, low]) = (unknown, carry.holding.as_mut_slice()) {
+        low.clef = Clef::BASS;
+    }
     let mut sheet = Sheet {
         bars: Vec::new(),
         staves: most,

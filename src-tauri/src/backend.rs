@@ -304,8 +304,9 @@ impl DesktopBackend {
         let url = self.plan.app_url();
         match self.access_token() {
             Some(token) => format!(
-                "{url}?{}={token}",
-                lattice_auth::install_token::LOCAL_TOKEN_QUERY
+                "{url}?{}={token}&{}=1",
+                lattice_auth::install_token::LOCAL_TOKEN_QUERY,
+                lattice_auth::install_token::LOCAL_WINDOW_QUERY
             ),
             None => url,
         }

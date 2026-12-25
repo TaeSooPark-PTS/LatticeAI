@@ -48,6 +48,22 @@ it("remembers only the experiments that are on", () => {
   expect(localStorage.getItem("lattice.labs")).toBeNull();
 });
 
+it("works without the storage of the browser", async () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("denied"); });
+  vi.resetModules();
+  const again = await import("./labs");
+  expect(again.useLabs.getState().on).toEqual([]);
+  again.noteLabs([lab("ambient-proactive")]);
+  expect(again.useLabs.getState().on).toEqual(["ambient-proactive"]);
+});
+
+it("gives nothing when a run ends without a result", async () => {
+  vi.spyOn(api, "startPack").mockResolvedValue(ok({ run: "r" }) as never);
+  vi.spyOn(api, "getPackRun").mockResolvedValue(ok({ run: { status: "done", result: null }, questions: [] }) as never);
+  await expect(askLab("ambient-proactive", "consider", {})).resolves.toBeNull();
+});
+
 it("gives nothing when a run fails or never ends", async () => {
   vi.spyOn(api, "startPack").mockResolvedValueOnce(fail("no", { run: "" }) as never).mockResolvedValue(ok({ run: "r" }) as never);
   const seen = vi.spyOn(api, "getPackRun").mockResolvedValueOnce(ok({ run: { status: "failed" }, questions: [] }) as never);
@@ -122,6 +138,28 @@ describe("the quiet card", () => {
     await minute(6);
     expect(asked.length).toBeGreaterThan(0);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("stays quiet when what waits cannot be read, and asks again later", async () => {
+    const asked = answers(() => ({ card: { number: 1, id: "new", kind: "new" } }));
+    await open();
+    const waits = vi.spyOn(latticeApi, "commandBriefing").mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(fail("down", {}) as never);
+    fireEvent.pointerDown(window);
+    await minute(2);
+    expect(waits).toHaveBeenCalledTimes(2);
+    expect(asked).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+  });
+
+  it("opens the chat for a kind of card it does not know", async () => {
+    answers(({ action }) => action === "consider" ? { card: { number: 1, id: "new", kind: "new" } } : {});
+    await open();
+    briefing(1);
+    window.location.hash = "/settings";
+    fireEvent.pointerDown(window);
+    await minute();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(window.location.hash).toBe("#/brain");
   });
 
   it("stops when the pack was turned off elsewhere", async () => {
@@ -211,6 +249,58 @@ describe("hand movements", () => {
     await start();
     unmount();
     expect(stopped).toHaveBeenCalledTimes(3);
+  });
+
+  it("appears once its pack is on", async () => {
+    useLabs.setState({ on: ["hand-gesture-cmd"] });
+    packs(lab("hand-gesture-cmd"));
+    renderPage(<LabsHost language="en" />);
+    await run(10);
+    expect(screen.getByRole("button", { name: "Turn the camera on" })).toBeTruthy();
+    expect(camera).not.toHaveBeenCalled();
+  });
+
+  it("waits for the first picture and goes on after a question that failed", async () => {
+    const width = vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(0);
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(new Error("not allowed"));
+    const asked = vi.spyOn(api, "startPack").mockRejectedValue(new Error("offline"));
+    render(<HandMoves language="en" />);
+    await start();
+    await run(2_000);
+    expect(asked).not.toHaveBeenCalled();
+    width.mockReturnValue(320);
+    await run(2_000);
+    expect(asked.mock.calls.length).toBeGreaterThan(1);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(stopped).not.toHaveBeenCalled();
+  });
+
+  it("does nothing with an answer that comes after it was turned off", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    vi.spyOn(api, "startPack").mockResolvedValue(ok({ run: "r" }) as never);
+    vi.spyOn(api, "getPackRun").mockImplementation(() => new Promise((resolve) => { answer = resolve as never; }));
+    render(<HandMoves language="en" />);
+    await start();
+    await run(1_000);
+    fireEvent.click(screen.getByRole("button", { name: "Turn the camera off" }));
+    await act(async () => answer(ok({ run: { status: "done", result: { output: { movement: "right" } } }, questions: [] })));
+    expect(window.location.hash).toBe("#/brain");
+  });
+
+  it("lets go of a camera that opens or is refused after it left", async () => {
+    let opened: (value: unknown) => void = () => undefined;
+    let refused: (error: Error) => void = () => undefined;
+    camera.mockImplementationOnce(() => new Promise((resolve) => { opened = resolve; })).mockImplementationOnce(() => new Promise((_, reject) => { refused = reject; }));
+    const first = render(<HandMoves language="en" />);
+    await start();
+    first.unmount();
+    await act(async () => opened({ getTracks: () => [track], getVideoTracks: () => [track] }));
+    expect(stopped).toHaveBeenCalledTimes(1);
+    const second = render(<HandMoves language="en" />);
+    await start();
+    second.unmount();
+    await act(async () => refused(new Error("no")));
+    expect(stopped).toHaveBeenCalledTimes(1);
   });
 
   it("says when the camera is refused", async () => {

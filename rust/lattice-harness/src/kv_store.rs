@@ -371,11 +371,12 @@ impl KvKeeper {
             tracing::error!("kept prompts were not cleaned up: {error}");
             return None;
         }
+        let vault = vault?;
         let ram = RamFolder::create(LARGEST)
             .inspect_err(|error| tracing::info!("prompts are not kept: {error}"));
         let keeper = Arc::new(Self {
             store,
-            vault: vault?,
+            vault,
             log,
             ram: ram.ok()?,
         });
