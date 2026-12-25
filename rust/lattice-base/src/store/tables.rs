@@ -307,6 +307,10 @@ pub mod state_files {
     pub const DEVICE_LEDGER: &str = "device_sync.sqlite";
     pub const DEVICE_SYNC_KEY: &str = "device_sync.key";
     pub const DEVICE_SETTINGS: &str = "device_sync.json";
+    /// What was noticed on this device within a day: never backed up, exported or restored.
+    pub const PERCEPTION: &str = "perception.sqlite";
+    /// What this device may notice. A restore must not turn that on, so no backup takes it.
+    pub const OBSERVATION_SETTINGS: &str = "observation.json";
 
     /// Held while the application runs. It has no content and is never backed up.
     pub const AGENT_CHANGES_LOCK: &str = "agent_changes.lock";
@@ -441,6 +445,16 @@ pub mod state_files {
             name: AGENT_CHANGES_LOCK,
             owner: Owner::RustPlatform,
             written_by: "lattice-platform-agent/src/governance/agent_changes/mod.rs",
+        },
+        StateStore {
+            name: PERCEPTION,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-base/src/store/perception.rs",
+        },
+        StateStore {
+            name: OBSERVATION_SETTINGS,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-host/src/gateway/observation/settings.rs",
         },
     ];
 

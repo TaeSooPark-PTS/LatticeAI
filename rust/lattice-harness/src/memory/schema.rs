@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS memory_reviews (
     decided_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS memory_reviews_status ON memory_reviews(status, staged_ms);
+CREATE TABLE IF NOT EXISTS memory_rejections (
+    key TEXT PRIMARY KEY,
+    decided_ms INTEGER NOT NULL
+);
 ";
 
 pub const COLUMNS: &str = "id, tier, kind, text, tags, confidence, verified, created_ms, \
@@ -124,6 +128,7 @@ pub fn open(path: &Path) -> HarnessResult<Connection> {
     conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0))
         .map_err(storage_error)?;
     conn.execute_batch(SCHEMA).map_err(storage_error)?;
+    crate::memory::review::upgrade(&conn)?;
     conn.execute(
         "INSERT OR IGNORE INTO memory_schema(version) VALUES (?1)",
         params![SCHEMA_VERSION],

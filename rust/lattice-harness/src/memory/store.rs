@@ -301,7 +301,7 @@ impl SqliteMemoryStore {
         }))
     }
 
-    fn prepare(&self, mut record: MemoryRecord) -> HarnessResult<MemoryRecord> {
+    pub(crate) fn prepare(&self, mut record: MemoryRecord) -> HarnessResult<MemoryRecord> {
         if record.text.trim().is_empty() {
             return Err(HarnessError::invalid("memory text is empty"));
         }

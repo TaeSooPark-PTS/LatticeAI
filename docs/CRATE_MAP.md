@@ -296,7 +296,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Verify with**: `cargo test -p lattice-backends -p lattice-host` and `npm run frontend:openapi:check`.
 
 #### `lattice-harness`
-- **Role**: Governed orchestration plane: `InferenceGateway` (admission, prompt prefix stability, sampling, repetition-loop `OutputGuard`, `InferenceEvent` ring buffer), `GatewayFactory`, `GovernedSandbox` enforcement wrapper, `memory_reviews` staging/approval, context compaction, circuit breakers, and evaluation gates.
+- **Role**: Governed orchestration plane: `InferenceGateway` (admission, prompt prefix stability, sampling, repetition-loop `OutputGuard`, `InferenceEvent` ring buffer), `GatewayFactory`, `GovernedSandbox` enforcement wrapper, `memory_reviews` staging/approval with rejections that last, proposals from repeated runs and notes, context compaction, circuit breakers, and evaluation gates.
 - **Direct deps**: `lattice-auth`, `lattice-base`, `lattice-control-core`, `lattice-harness-api`.
 - **Direct dependents (2)**: `lattice-bench`, `lattice-host`.
 - **Transitive blast radius (2 crates)**: the direct dependents.

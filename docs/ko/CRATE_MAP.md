@@ -296,7 +296,7 @@ flowchart TB
 - **수정 시 검증**: `cargo test -p lattice-backends -p lattice-host`, `npm run frontend:openapi:check`.
 
 #### `lattice-harness`
-- **역할**: 정책 제어 오케스트레이션 평면. `InferenceGateway`(입장 제어, 안정적 프롬프트 접두사, 샘플링, `OutputGuard` 반복 루프 차단, `InferenceEvent` 링 버퍼), `GatewayFactory`, `GovernedSandbox` 강제 래퍼, `memory_reviews` 스테이징·승인, 컨텍스트 압축, 서킷 브레이커, 평가 게이트를 소유합니다.
+- **역할**: 정책 제어 오케스트레이션 평면. `InferenceGateway`(입장 제어, 안정적 프롬프트 접두사, 샘플링, `OutputGuard` 반복 루프 차단, `InferenceEvent` 링 버퍼), `GatewayFactory`, `GovernedSandbox` 강제 래퍼, `memory_reviews` 스테이징·승인과 오래 남는 거절, 되풀이된 실행·메모에서 만든 제안, 컨텍스트 압축, 서킷 브레이커, 평가 게이트를 소유합니다.
 - **직접 의존**: `lattice-auth`, `lattice-base`, `lattice-control-core`, `lattice-harness-api`.
 - **직접 참조자 (2개)**: `lattice-bench`, `lattice-host`.
 - **전이 파급 반경 (2개 크레이트)**: 직접 참조자와 같습니다.

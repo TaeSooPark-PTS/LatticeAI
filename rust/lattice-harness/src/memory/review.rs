@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::memory::schema::{row_by_id, storage_error, to_i64, to_u64, StoredRow};
 use crate::memory::store::SqliteMemoryStore;
+use crate::memory::text::{normalize, token_key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +47,91 @@ pub struct MemoryReview {
     pub decided_ms: Option<u64>,
 }
 
+/// Names a text by its words, so that the order of the words and their case do not matter.
+pub(crate) fn text_key(text: &str) -> String {
+    let words = token_key(text);
+    if words.is_empty() {
+        format!("text:{}", normalize(text))
+    } else {
+        format!("text:{words}")
+    }
+}
+
+/// Brings a database of an earlier version up to date.
+pub(crate) fn upgrade(conn: &Connection) -> HarnessResult<()> {
+    let named: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('memory_reviews') WHERE name = 'origin'",
+            [],
+            |row| row.get::<_, i64>(0).map(|count| count > 0),
+        )
+        .map_err(storage_error)?;
+    if named {
+        return Ok(());
+    }
+    let rejected: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT m.text, COALESCE(r.decided_ms, r.staged_ms) FROM memory_reviews r
+             JOIN memory_records m ON m.id = r.memory_id WHERE r.status = 'rejected'",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+        .map_err(storage_error)?;
+    for (text, decided_ms) in rejected {
+        remember_rejection(conn, &text_key(&text), decided_ms)?;
+    }
+    conn.execute("ALTER TABLE memory_reviews ADD COLUMN origin TEXT", [])
+        .map_err(storage_error)?;
+    Ok(())
+}
+
+fn remember_rejection(conn: &Connection, key: &str, decided_ms: i64) -> HarnessResult<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO memory_rejections(key, decided_ms) VALUES (?1, ?2)",
+        params![key, decided_ms],
+    )
+    .map_err(storage_error)?;
+    Ok(())
+}
+
+/// Whether a person rejected any of these before.
+pub(crate) fn was_rejected(conn: &Connection, keys: &[String]) -> HarnessResult<bool> {
+    let mut statement = conn
+        .prepare_cached("SELECT 1 FROM memory_rejections WHERE key = ?1")
+        .map_err(storage_error)?;
+    for key in keys {
+        if statement.exists(params![key]).map_err(storage_error)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether something of this origin was staged before, or the same words are a memory already.
+pub(crate) fn knows(conn: &Connection, origin: &str, words: &str) -> HarnessResult<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM memory_reviews WHERE origin = ?1)
+             OR EXISTS (SELECT 1 FROM memory_records WHERE token_key = ?2 AND verified = 1
+                        AND superseded_by IS NULL AND tier IN ('semantic', 'procedural'))",
+        params![origin, words],
+        |row| row.get(0),
+    )
+    .map_err(storage_error)
+}
+
+pub(crate) fn name_origin(conn: &Connection, id: &MemoryId, origin: &str) -> HarnessResult<()> {
+    conn.execute(
+        "UPDATE memory_reviews SET origin = COALESCE(origin, ?2) WHERE memory_id = ?1",
+        params![id.as_str(), origin],
+    )
+    .map_err(storage_error)?;
+    Ok(())
+}
+
+/// Puts a memory into the reviews, unless its text was rejected before.
 pub fn stage(
     conn: &Connection,
     row: &StoredRow,
@@ -54,6 +140,9 @@ pub fn stage(
     now_ms: u64,
     actions: &mut Vec<ConsolidationAction>,
 ) -> HarnessResult<()> {
+    if was_rejected(conn, &[text_key(&row.record.text)])? {
+        return Ok(());
+    }
     let inserted = conn
         .execute(
             "INSERT OR IGNORE INTO memory_reviews(memory_id, target, reason, status, staged_ms)
@@ -234,15 +323,26 @@ impl SqliteMemoryStore {
         Ok(actions)
     }
 
+    /// Rejects a review for good. The same words, or another wording from the same origin, are
+    /// never staged again, also after the memory itself was deleted.
     pub fn reject_review(&self, id: &MemoryId) -> HarnessResult<()> {
         let now = (self.clock())();
-        let conn = self.conn();
-        let pending = load(&conn, id)?
-            .map(|review| review.status == ReviewStatus::Pending)
-            .unwrap_or(false);
-        if !pending {
-            return Err(not_pending(id));
+        let mut guard = self.conn();
+        let tx = guard.transaction().map_err(storage_error)?;
+        let review = load(&tx, id)?
+            .filter(|review| review.status == ReviewStatus::Pending)
+            .ok_or_else(|| not_pending(id))?;
+        let origin: Option<String> = tx
+            .query_row(
+                "SELECT origin FROM memory_reviews WHERE memory_id = ?1",
+                params![id.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(storage_error)?;
+        for key in [Some(text_key(&review.text)), origin].into_iter().flatten() {
+            remember_rejection(&tx, &key, to_i64(now))?;
         }
-        decide(&conn, id, ReviewStatus::Rejected, now)
+        decide(&tx, id, ReviewStatus::Rejected, now)?;
+        tx.commit().map_err(storage_error)
     }
 }

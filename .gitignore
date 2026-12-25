@@ -84,7 +84,7 @@ IDENTITY.md
 SOUL.md
 TOOLS.md
 USER.md
-memory/
+/memory/
 bin/pts-grok
 scripts/launch-pts-grok.sh
 

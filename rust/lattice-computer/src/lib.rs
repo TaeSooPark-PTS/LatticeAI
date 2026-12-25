@@ -1,6 +1,7 @@
 //! Desktop observation and input, performed by a separate control process.
 
 pub mod capture;
+pub mod clipboard;
 pub mod control;
 mod hotkey;
 pub mod permissions;
