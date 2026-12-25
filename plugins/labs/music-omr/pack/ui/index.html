@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Printed music reader</title>
+  <link rel="stylesheet" href="music.css">
+  <script src="player.js" defer></script>
+  <script src="music.js" defer></script>
+</head>
+<body>
+  <div class="row">
+    <label><span id="piece-name"></span> <select id="pieces" disabled></select></label>
+    <button type="button" id="play" disabled></button>
+    <label><span id="speed-name"></span> <input id="speed" type="range" min="30" max="200" value="80" step="2"> <output id="speed-now"></output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="before" disabled></button>
+    <output id="page-now"></output>
+    <button type="button" id="after" disabled></button>
+    <label><input id="heads" type="checkbox" checked> <span id="heads-name"></span></label>
+  </div>
+  <canvas id="page" width="960" height="600" aria-describedby="hint"></canvas>
+  <p id="hint"></p>
+  <p><output id="state"></output></p>
+  <ul id="doubts"></ul>
+</body>
+</html>

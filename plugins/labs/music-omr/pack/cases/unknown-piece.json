@@ -1,0 +1,9 @@
+{
+  "action": "open",
+  "input": {
+    "id": "piece-1"
+  },
+  "expect": {
+    "error": "not_found"
+  }
+}

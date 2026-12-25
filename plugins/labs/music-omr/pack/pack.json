@@ -1,0 +1,615 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "music-omr",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Printed music reader",
+    "ko": "인쇄 악보 읽기"
+  },
+  "description": {
+    "en": "Reads notes, keys, clefs and rhythms from pictures of printed music, marks the bars whose times do not add up, plays the result and writes MusicXML.",
+    "ko": "인쇄된 악보 그림에서 음표, 조표, 음자리표, 리듬을 읽고, 박자가 맞지 않는 마디를 표시하며, 결과를 들려주고 MusicXML로 내보냅니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 256,
+    "timeout_ms": 60000,
+    "output_mib": 64
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 1024,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "read",
+      "title": {
+        "en": "Read a page",
+        "ko": "악보 한 장 읽기"
+      },
+      "description": {
+        "en": "Reads a picture of a page of printed music (PNG or JPEG) and keeps it. With an id the page follows the pages that the piece already has.",
+        "ko": "인쇄된 악보 한 장의 그림(PNG 또는 JPEG)을 읽어 보관합니다. id를 주면 그 곡의 다음 장으로 이어집니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "page",
+          "media_types": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "required": true
+        }
+      ],
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "staves": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "doubts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bar": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "short",
+                      "long",
+                      "uneven",
+                      "guessed",
+                      "staves"
+                    ]
+                  }
+                },
+                "beats": {
+                  "type": "number"
+                },
+                "expected": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "bar",
+                "number",
+                "page",
+                "reasons",
+                "beats",
+                "expected"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "pages",
+          "staves",
+          "bars",
+          "notes",
+          "doubts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list",
+      "title": {
+        "en": "List the music",
+        "ko": "곡 목록"
+      },
+      "description": {
+        "en": "Lists the music of this workspace.",
+        "ko": "이 작업 공간의 곡을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "pages": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "pages"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "pieces"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "open",
+      "title": {
+        "en": "Open a piece",
+        "ko": "곡 열기"
+      },
+      "description": {
+        "en": "Shows what was read of a piece, and the bars that should be looked at.",
+        "ko": "읽은 내용과 확인이 필요한 마디를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "staves": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "doubts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bar": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "short",
+                      "long",
+                      "uneven",
+                      "guessed",
+                      "staves"
+                    ]
+                  }
+                },
+                "beats": {
+                  "type": "number"
+                },
+                "expected": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "bar",
+                "number",
+                "page",
+                "reasons",
+                "beats",
+                "expected"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "pages",
+          "staves",
+          "bars",
+          "notes",
+          "doubts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "show",
+      "title": {
+        "en": "Show a page",
+        "ko": "악보 장 보기"
+      },
+      "description": {
+        "en": "Gives the picture of a page, and the place and key of every note head that was read.",
+        "ko": "한 장의 그림과, 읽은 음표 머리의 위치와 음높이를 돌려줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "picture": {
+            "type": "string"
+          },
+          "heads": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        },
+        "required": [
+          "size",
+          "picture",
+          "heads"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "hear",
+      "title": {
+        "en": "Play a piece",
+        "ko": "곡 듣기"
+      },
+      "description": {
+        "en": "Gives everything that sounds, with repeats played, for playing on the screen: start and length in quarters, piano key, staff, bar and place.",
+        "ko": "화면에서 들려줄 소리를 돌려줍니다. 반복을 펼친 순서로 시작과 길이(4분음표 단위), 건반, 보표, 마디, 위치가 들어 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sounds": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 7,
+              "maxItems": 7
+            }
+          },
+          "played": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "bars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "place": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                }
+              },
+              "required": [
+                "number",
+                "page",
+                "place"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sounds",
+          "played",
+          "bars"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Write MusicXML",
+        "ko": "MusicXML 내보내기"
+      },
+      "description": {
+        "en": "Writes the piece as a MusicXML file for notation programs.",
+        "ko": "악보 프로그램에서 열 수 있는 MusicXML 파일로 씁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "staves": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "doubts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bar": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "short",
+                      "long",
+                      "uneven",
+                      "guessed",
+                      "staves"
+                    ]
+                  }
+                },
+                "beats": {
+                  "type": "number"
+                },
+                "expected": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "bar",
+                "number",
+                "page",
+                "reasons",
+                "beats",
+                "expected"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "pages",
+          "staves",
+          "bars",
+          "notes",
+          "doubts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Remove a piece",
+        "ko": "곡 지우기"
+      },
+      "description": {
+        "en": "Removes a piece from this workspace.",
+        "ko": "이 작업 공간에서 곡을 지웁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "forgotten": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

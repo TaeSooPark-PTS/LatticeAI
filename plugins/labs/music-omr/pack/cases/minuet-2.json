@@ -1,0 +1,16 @@
+{
+  "action": "read",
+  "input": {
+    "title": "Minuet, second page"
+  },
+  "files": [
+    {
+      "slot": "page",
+      "path": "minuet-2.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "output": {}
+  }
+}
