@@ -29,12 +29,19 @@ const REPORT: KeptMacro = {
 };
 
 let tell: (seen: Partial<ScreenView>) => Promise<void>;
+let send: (seen: Partial<ScreenView>) => void;
 let view: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   let hand: ((result: never) => void) | null = null;
   let seq = 0;
   view = vi.spyOn(screenApi, "view").mockImplementation(() => new Promise((resolve) => { hand = resolve as never; }));
-  tell = (seen) => settle(() => { hand?.(ok({ ...idle, ...seen, seq: (seq += 1) })); });
+  send = (seen) => hand?.(ok({ ...idle, ...seen, seq: (seq += 1) }));
+  tell = (seen) => act(async () => {
+    const asked = view.mock.calls.length;
+    send(seen);
+    await vi.waitFor(() => expect(view.mock.calls.length).toBeGreaterThan(asked));
+    await new Promise((done) => setTimeout(done, 5));
+  });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -87,7 +94,7 @@ describe("the light at the top", () => {
     const { client, unmount } = renderPage(<ScreenLight language="en" />);
     const kept = vi.spyOn(client, "setQueryData");
     unmount();
-    await tell({ watching: true });
+    await settle(() => send({ watching: true }));
     expect(kept).not.toHaveBeenCalled();
     expect(view).toHaveBeenCalledTimes(1);
   });
