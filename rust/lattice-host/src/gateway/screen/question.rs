@@ -189,14 +189,18 @@ pub(super) async fn wait_for_app(
     let until = Instant::now() + wait;
     let eyes = eyes(state);
     loop {
-        if eyes.outline().await.is_ok_and(|front| front.app == app) {
+        let front = eyes.outline().await;
+        if front.as_ref().is_ok_and(|front| front.app == app) {
             return Ok(());
         }
         if state.pointer.kill_switch().is_stopped() {
             return Err(Refused::Not("stopped"));
         }
         if Instant::now() >= until {
-            return Err(Refused::Not("other"));
+            return Err(match front {
+                Ok(_) => Refused::Not("other"),
+                Err(error) => Refused::Broken(error.to_string()),
+            });
         }
         tokio::time::sleep(BETWEEN_LOOKS).await;
     }
