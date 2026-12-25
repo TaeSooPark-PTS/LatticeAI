@@ -10,6 +10,7 @@ pub mod guard;
 pub mod hud;
 pub mod ocr;
 mod panel;
+pub mod pasteboard;
 pub mod permissions;
 pub mod port;
 mod process;
