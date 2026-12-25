@@ -1,0 +1,60 @@
+name: Diagnosis (temporary)
+
+on:
+  push:
+    branches: [feat/v16.1.0-cloud-merge]
+    paths: [.github/diagnosis.py, .github/workflows/diagnosis.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnosis
+  cancel-in-progress: true
+
+jobs:
+  lldb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tools
+        run: |
+          sudo sysctl kernel.yama.ptrace_scope=0
+          sudo apt-get update > /dev/null
+          sudo apt-get install -y --no-install-recommends gdb systemd-coredump debuginfod > /dev/null
+
+      - name: Compare settings
+        run: |
+          ulimit -c unlimited
+          cc -g -O0 -pthread plugins/native/dap-debugger/pack/tests/programs/shop.c -o "$RUNNER_TEMP/shop"
+          timeout 300 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" < /dev/null || true
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Debugger in the sandbox
+        working-directory: plugins
+        run: |
+          ulimit -c unlimited
+          sed -i 's/limit(libc::RLIMIT_CORE, 0, 0)/limit(libc::RLIMIT_CORE, u64::MAX, u64::MAX)/' native/fuzz-repro/confine/src/unix.rs
+          git diff --stat
+          cargo test --locked -p dap-debugger-pack --test debug a_breakpoint_shows 2>&1 | tail -20 || true
+
+      - name: Where it crashed
+        env:
+          DEBUGINFOD_URLS: https://debuginfod.ubuntu.com
+        run: |
+          sleep 5
+          sudo coredumpctl list || true
+          sudo coredumpctl info lldb-dap | cut -c1-240 | tail -90 || true
+          sudo coredumpctl dump lldb-dap -o "$RUNNER_TEMP/core" > /dev/null || true
+          sudo chmod a+r "$RUNNER_TEMP/core" || true
+          timeout 900 gdb -nx -batch -iex 'set debuginfod enabled on' -ex 'bt 25' -ex 'info registers' -ex 'x/8i $pc-12' /usr/lib/llvm-21/bin/lldb-dap "$RUNNER_TEMP/core" 2>&1 | grep -v Download | tail -80 || true

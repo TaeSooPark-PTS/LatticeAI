@@ -548,46 +548,6 @@ jobs:
           try { & $env:LIVE --ignored --exact a_window_of_an_administrator_is_never_driven --nocapture }
           finally { Stop-Process -Id $window.Id -Force }
 
-  linux-diagnosis:
-    if: github.event_name == 'workflow_dispatch'
-    name: Linux diagnosis (temporary)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          toolchain: 1.100.0
-
-      - name: Set up C++ build tools
-        uses: ./.github/actions/setup-cpp
-
-      - name: Debugger on its own
-        run: |
-          cc -g -O0 -pthread plugins/native/dap-debugger/pack/tests/programs/shop.c -o "$RUNNER_TEMP/shop"
-          timeout 200 python3 -u .github/diagnosis.py "$RUNNER_TEMP/shop" < /dev/null || true
-
-      - name: Debugger in the sandbox
-        working-directory: plugins
-        run: |
-          sudo sysctl kernel.yama.ptrace_scope=0
-          sed -i 's/&mut std::io::sink()/\&mut std::io::stderr()/' native/dap-debugger/pack/src/session.rs
-          git diff --stat
-          sudo apt-get install -y --no-install-recommends gdb systemd-coredump debuginfod > /dev/null
-          cargo test --locked -p dap-debugger-pack --test debug a_breakpoint_shows || true
-          sleep 5
-          sudo coredumpctl list || true
-          sudo coredumpctl info lldb-dap-21 | cut -c1-240 | head -120 || true
-          sudo coredumpctl dump lldb-dap-21 -o "$RUNNER_TEMP/core" > /dev/null || true
-          sudo chmod a+r "$RUNNER_TEMP/core" || true
-          DEBUGINFOD_URLS=https://debuginfod.ubuntu.com timeout 600 gdb -nx -batch -ex 'set debuginfod enabled on' -ex 'bt 25' -ex 'x/6i $pc-12' /usr/lib/llvm-21/bin/lldb-dap "$RUNNER_TEMP/core" 2>&1 | tail -60 || true
-
   formal-models:
     if: github.event_name == 'workflow_dispatch'
     name: Formal models (TLA+)

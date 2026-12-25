@@ -64,7 +64,7 @@ class Adapter:
             for event in self.events:
                 if event["event"] == name:
                     self.events.remove(event)
-                    return event["body"]
+                    return event.get("body") or {}
             message = self.read()
             if message["type"] == "event":
                 self.events.append(message)
