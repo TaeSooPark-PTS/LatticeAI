@@ -483,6 +483,7 @@ mod tests {
         let other = dir.path().join("engines.json");
         std::fs::write(&other, b"{}").unwrap();
         assert_eq!(plain_files(dir.path()).unwrap().len(), files.len());
+        std::env::set_var(crate::device::KEYSTORE_ENV, "software");
         let vault = Arc::new(Vault::create(dir.path(), "now").unwrap().vault);
         assert!(read(&files[0]).is_ok(), "a plain file stays readable");
         assert!(
@@ -537,6 +538,7 @@ mod tests {
     fn a_sealed_file_is_not_read_as_text_while_locked() {
         let dir = tempfile::tempdir().unwrap();
         let path = seed(dir.path()).remove(0);
+        std::env::set_var(crate::device::KEYSTORE_ENV, "software");
         let vault = Arc::new(Vault::create(dir.path(), "now").unwrap().vault);
         registry::publish(&vault);
         convert_all(&vault).unwrap();
@@ -551,6 +553,7 @@ mod tests {
         let path = dir.path().join("trajectories/run.jsonl");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "old\n").unwrap();
+        std::env::set_var(crate::device::KEYSTORE_ENV, "software");
         let vault = Arc::new(Vault::create(dir.path(), "now").unwrap().vault);
         registry::publish(&vault);
         let more = lines_to_store(&path, "first\nsecond\n").unwrap();

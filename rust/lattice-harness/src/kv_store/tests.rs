@@ -27,6 +27,7 @@ struct Place {
 
 fn place(budget: u64) -> Place {
     let dir = tempfile::tempdir().unwrap();
+    std::env::set_var(lattice_vault::device::KEYSTORE_ENV, "software");
     let vault = Arc::new(Vault::create(dir.path(), "now").unwrap().vault);
     let store = Arc::new(KvSessionStore::new(dir.path(), budget));
     Place { dir, vault, store }

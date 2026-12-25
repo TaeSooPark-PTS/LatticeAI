@@ -206,6 +206,7 @@ mod tests {
 
     fn protected() -> (tempfile::TempDir, Arc<Vault>) {
         let folder = tempfile::tempdir().unwrap();
+        std::env::set_var(lattice_vault::device::KEYSTORE_ENV, "software");
         let made = Vault::create(folder.path(), "now").unwrap();
         let vault = Arc::new(made.vault);
         registry::publish(&vault);
