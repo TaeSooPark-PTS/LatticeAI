@@ -13,7 +13,7 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 
 | Workflow | File | Triggers | Purpose |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch, daily (visual only) | 13 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.14 Ubuntu matrix, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`). A manual dispatch also runs `windows-desktop`, which captures the screen of the Windows runner and drives a window on it with real mouse and key input. It is not a required check |
+| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch, daily (visual only) | 23 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.14 Ubuntu matrix, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`). `windows-desktop` and `linux-desktop` capture real screens and drive windows on them, and `editor-and-browser` runs the JetBrains plugin and the Firefox extension |
 | Release | `.github/workflows/release.yml` | `main` push, version tags, manual dispatch | Verifies the full green merged PR and an identical tested tree, skips `[skip release]`, checks version and docs before tagging, builds and attaches artifacts, and chains CD |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently verifies CI for the exact tagged tree, reuses checksum-verified release artifacts, and publishes idempotently |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | tags, relevant PR paths, nightly cron, dispatch | Live sidecar Playwright first-value loop with 15s APT mirror failover |
@@ -56,10 +56,13 @@ Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`c
 
 `rust-runtime` first runs the **red-team regression corpus** in a step of its own. The versioned cases are in `rust/fixtures/redteam/corpus.json` and cover prompt injection, forged windows, clipboard leakage, permission escalation, SQL and path escape. `rust/lattice-host/tests/red_team.rs` runs them against the guards of the real product in every permission mode; only the model and the desktop follow a script. `check_rust_ci.mjs` fails when the step is missing, can be skipped or ignored, or a category has no case. If a case fails, fix the guard and never the case. Raise `version` when cases are added, and raise the smallest counts in the test with them. The corpus runs on Linux and macOS, not on Windows.
 
-### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-macos`, `rust-windows`, `plugin-packs`, `tauri-linux-gtk`, `docker-smoke`)
+### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-macos`, `rust-windows`, `windows-desktop`, `linux-desktop`, `editor-and-browser`, `plugin-packs`, `tauri-linux-gtk`, `docker-smoke`)
 - **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: runs Python 3.11 MLX worker contract tests, `cargo nextest` for the five macOS platform crates (`lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`), and `cargo test --manifest-path src-tauri/Cargo.toml` in a single `macos-latest` runner sharing one Cargo cache.
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps with `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_PROFILE_TEST_DEBUG=0` to avoid PDB I/O overhead. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
-- **`Rust (plugin packs)` (`plugin-packs`)**: works in `plugins/`: runs formatting and Clippy, tests the whole pack workspace, then runs `cargo pack check`, which builds every pack for release and replays its deployment cases.
+- **`Windows desktop (live screen, input and windows)` (`windows-desktop`)**: reads the screen of the Windows runner and drives a window on it with real mouse and key input. It checks clicks at several display scales, the clipboard, Windows Graphics Capture, windows of an administrator, and the installer rule that keeps started programs on this machine.
+- **`Linux desktop (x11|sway|gnome)` (`linux-desktop`)**: starts a real X server with openbox, a headless sway and a headless GNOME, then runs `scripts/linux_desktops.sh` against each. In GNOME the test answers the sharing dialog the way a person does. The dialogs of KDE are not covered.
+- **`JetBrains plugin & Firefox extension` (`editor-and-browser`)**: tests the plugin inside IntelliJ IDEA and builds it, and loads the browser extension into Firefox.
+- **`Rust (plugin packs)` (`plugin-packs`)**: works in `plugins/`: runs formatting and Clippy and tests the whole pack workspace. It then reads and turns pages on a braille display that the Linux kernel shows through `uhid`. `rust-pack-cases` runs `cargo pack check`, which builds every pack for release and replays its deployment cases.
 - **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile`, checks that `lattice-host` links and that the image carries no Python interpreter, then starts the default container with `-p 4825:4825`. `/health` must report `access.require_auth: true`, and an anonymous `GET /api/network-boundary` must answer `401`.
 
 ### 6. Playwright visual smoke (`visual`)
@@ -105,7 +108,7 @@ See [`../RELEASE.md`](../RELEASE.md) for the release checklist and manual fallba
 
 ## Recommended Branch Protection for `main`
 
-Require pull requests and up-to-date branches (`strict: true`). Keep all 13 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
+Require pull requests and up-to-date branches (`strict: true`). Keep all 23 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
 
 Required status checks (blocking):
 - `Frontend, extensions & docs`
@@ -116,8 +119,18 @@ Required status checks (blocking):
 - `Rust (agent, platform, chat & host)`
 - `Rust (macOS platform crates, Python & Tauri)`
 - `Rust (plugin packs)`
+- `Rust (plugin pack cases)`
 - `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
+- `Windows desktop (live screen, input and windows)`
+- `Linux desktop (x11)`
+- `Linux desktop (sway)`
+- `Linux desktop (gnome)`
+- `JetBrains plugin & Firefox extension`
+- `Formal models (TLA+)`
+- `Formal proofs (Kani, lattice-control-core)`
+- `Formal proofs (Kani, lattice-chat)`
+- `Formal proofs (Kani, lattice-agent)`
 - `Desktop shell (Linux GTK)`
 - `Docker image build smoke`
 - `Playwright visual smoke`

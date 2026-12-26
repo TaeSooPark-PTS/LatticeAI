@@ -28,6 +28,7 @@ The Rust workspace contains 39 crates across six enforced layers with explicit o
 | Web `/app` | SPA served by the local host (`static/app`) | Primary surface — baseline for every capability |
 | Desktop | Tauri shell (`src-tauri/`) | Shell wrapping the same SPA — structurally identical to Web |
 | VS Code | `vscode-extension/` (`ltcai.*` commands) | Editor companion surface |
+| JetBrains | `jetbrains-plugin/` | Reports the open file so that desktop control types only into a checked one. No loop moment of its own |
 | Browser | `browser-extension/` | Capture + recall + pending-approval visibility (v9.9.7) |
 | CLI | `ltcai` (`search`, `chat`, `ingest`, `models`, `index`, `backup`, `doctor`, `org`, `bundle`, `serve`, `mcp-stdio`, `stop`, `stream`) | Terminal surface over the same host API; no Python required off Apple Silicon |
 | MCP | `POST /mcp` (Streamable HTTP) and `ltcai mcp-stdio` | Read-only tool surface for external agents: knowledge, workspace files, installed and taught task skills |

@@ -387,6 +387,14 @@ jobs:
         working-directory: plugins
         run: cargo test --workspace --locked --no-fail-fast
 
+      - name: Read a braille display that the kernel shows
+        working-directory: plugins
+        run: |
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe uhid
+          test=$(cargo test -p braille-adapter-pack --test kernel --locked --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
+          sudo "$test" --ignored --nocapture --test-threads 1
+
   rust-pack-cases:
     if: github.event_name != 'schedule'
     name: Rust (plugin pack cases)
@@ -608,6 +616,80 @@ jobs:
           if ((held) -ne 0) { Get-Content "$env:RUNNER_TEMP\rule.log" | Select-String 'BlockNetwork'; throw 'the package set no rule' }
           msi '/x'
           if ((held) -ne 1) { throw 'the package left its rule behind' }
+
+  linux-desktop:
+    if: github.event_name != 'schedule'
+    name: Linux desktop (${{ matrix.desktop }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [x11, sway, gnome]
+
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: linux-desktop
+
+      - name: Install the desktops
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 xvfb xserver-xephyr openbox x11-utils sway gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
+          printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.lattice\nInterfaces=org.freedesktop.impl.portal.GlobalShortcuts;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/lattice.portal
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build the tests
+        working-directory: rust
+        run: cargo test -p lattice-desktop-linux --no-run --locked
+
+      - name: Read, see and act on the live desktop
+        run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh ${{ matrix.desktop }}
+
+      - name: Show what the desktop said
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/*.log
+
+  editor-and-browser:
+    if: github.event_name != 'schedule'
+    name: JetBrains plugin & Firefox extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Run the extension in Firefox
+        run: npm ci --ignore-scripts && npm run smoke:browser-extension -- --firefox
+
+      - name: Test the JetBrains plugin in a real editor and build it
+        working-directory: jetbrains-plugin
+        run: gradle --no-daemon --console=plain test buildPlugin
 
   formal-models:
     if: github.event_name != 'schedule'

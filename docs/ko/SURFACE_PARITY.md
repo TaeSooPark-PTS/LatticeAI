@@ -28,6 +28,7 @@ Rust 워크스페이스는 6개 강제 계층의 39개 크레이트로 책임을
 | Web `/app` | 로컬 호스트가 서빙하는 SPA (`static/app`) | 1차 표면 — 모든 기능의 기준 |
 | Desktop | Tauri 셸 (`src-tauri/`) | 동일 SPA를 감싸는 셸 — 웹과 구조적 동일 |
 | VS Code | `vscode-extension/` (`ltcai.*` 커맨드) | 에디터 보조 표면 |
+| JetBrains | `jetbrains-plugin/` | 열린 파일을 알려 데스크톱 제어가 확인한 파일에만 입력하게 함. 자체 루프 단계는 없음 |
 | Browser | `browser-extension/` | 캡처 + 회상 + 승인 가시성 (v9.9.7) |
 | CLI | `ltcai` (`search`, `chat`, `ingest`, `models`, `index`, `backup`, `doctor`, `org`, `bundle`, `serve`, `mcp-stdio`, `stop`, `stream`) | 같은 호스트 API 위의 터미널 표면. Apple Silicon 밖에서는 Python 불필요 |
 | MCP | `POST /mcp`(Streamable HTTP)와 `ltcai mcp-stdio` | 외부 에이전트용 읽기 전용 도구 표면: 지식·작업 공간 파일·설치/가르친 업무 스킬 |

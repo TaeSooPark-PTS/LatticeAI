@@ -11,7 +11,7 @@ Current release: **16.0.0 — Spatial Intelligence Studio**.
 | Install the app or ask my first question | [Getting started](ONBOARDING.md) |
 | Run the app from source or contribute | [Development guide](DEVELOPMENT.md) |
 | Find the code that owns a feature or check change blast radius | [Architecture](../ARCHITECTURE.md) · [28-Crate Ownership & Impact Map](CRATE_MAP.md) |
-| Set up an editor or browser extension | [VS Code](../vscode-extension/README.md) · [Browser capture](../browser-extension/README.md) |
+| Set up an editor or browser extension | [VS Code](../vscode-extension/README.md) · [JetBrains](../jetbrains-plugin/README.md) · [Browser capture](../browser-extension/README.md) |
 | Back up my library or operate a server | [Operations](OPERATIONS.md) |
 | Understand storage, privacy, and permissions | [Privacy](../PRIVACY.md) · [Trust model](TRUST_MODEL.md) · [Code sandbox](SANDBOX.md) |
 | Check availability or planned work | [Feature status](../FEATURE_STATUS.md) · [Roadmap](ROADMAP.md) |

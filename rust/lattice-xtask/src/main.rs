@@ -31,6 +31,14 @@ const JSON_VERSION_FILES: &[&str] = &[
     "browser-extension/manifest.json",
 ];
 
+const LINE_VERSION_FILES: &[(&str, &str)] = &[
+    ("pyproject.toml", "version = "),
+    ("latticeai/__init__.py", "__version__ = "),
+    ("rust/Cargo.toml", "version = "),
+    ("src-tauri/Cargo.toml", "version = "),
+    ("jetbrains-plugin/build.gradle.kts", "version = "),
+];
+
 fn repo_root() -> Result<PathBuf, String> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest_dir
@@ -203,12 +211,7 @@ fn check_versions(root: &Path) -> Result<String, String> {
             ));
         }
     }
-    for (rel, prefix) in [
-        ("pyproject.toml", "version = "),
-        ("latticeai/__init__.py", "__version__ = "),
-        ("rust/Cargo.toml", "version = "),
-        ("src-tauri/Cargo.toml", "version = "),
-    ] {
+    for &(rel, prefix) in LINE_VERSION_FILES {
         let found = read_line_version(&root.join(rel), prefix)?;
         if found != expected {
             mismatches.push(format!("{rel}: expected {expected}, found {found}"));
@@ -228,12 +231,7 @@ fn bump_versions(root: &Path, new_version: &str) -> Result<(), String> {
     if root.join("package-lock.json").is_file() {
         update_json_version(&root.join("package-lock.json"), new_version, false)?;
     }
-    for (rel, prefix) in [
-        ("pyproject.toml", "version = "),
-        ("latticeai/__init__.py", "__version__ = "),
-        ("rust/Cargo.toml", "version = "),
-        ("src-tauri/Cargo.toml", "version = "),
-    ] {
+    for &(rel, prefix) in LINE_VERSION_FILES {
         replace_line_version(&root.join(rel), prefix, new_version)?;
     }
     Ok(())

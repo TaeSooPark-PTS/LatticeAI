@@ -11,6 +11,7 @@ import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.HeavyPlatformTestCase;
+import com.intellij.testFramework.TestApplicationManager;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -32,6 +33,9 @@ public final class DocumentReporterTest extends HeavyPlatformTestCase {
 
   @Override
   protected void setUp() throws Exception {
+    // WHY: the reporter of the IDE lives as long as the IDE, which the check for leaks must know.
+    TestApplicationManager.getInstance();
+    DocumentReporter.get();
     super.setUp();
     host = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     host.createContext(

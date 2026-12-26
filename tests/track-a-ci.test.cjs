@@ -97,6 +97,8 @@ test("daily CI runs only visual and the release gate matches the full matrix", a
       }
     } else if (id === "formal-proofs") {
       for (const crate of job.match(/crate: \[(.+)\]/)[1].split(", ")) names.push(`Formal proofs (Kani, ${crate})`);
+    } else if (id === "linux-desktop") {
+      for (const desktop of job.match(/desktop: \[(.+)\]/)[1].split(", ")) names.push(`Linux desktop (${desktop})`);
     } else if (id !== "checkout-proof") names.push(job.match(/^    name: (.+)$/m)[1]);
   }
   assert.deepEqual(names.sort(), [...requiredJobs].sort());

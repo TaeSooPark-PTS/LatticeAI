@@ -14,6 +14,8 @@ export const requiredJobs = [
   "Rust (model header fuzzing)",
   "Rust (Windows workspace tests)",
   "Windows desktop (live screen, input and windows)",
+  ...["x11", "sway", "gnome"].map(v => `Linux desktop (${v})`),
+  "JetBrains plugin & Firefox extension",
   "Formal models (TLA+)",
   ...["lattice-control-core", "lattice-chat", "lattice-agent"].map(v => `Formal proofs (Kani, ${v})`),
   "Desktop shell (Linux GTK)",
