@@ -41,6 +41,7 @@ These parts work as described above, or are left out of the release, but their o
 - **Desktop control**: KDE, two monitors of different scale and a person's own Windows PC are not checked.
 - **Signing**: the packs are not signed with a shared release key yet, so an app trusts only the packs of its own build and of publishers that you add. The macOS app has an ad-hoc signature, and the Windows installers are not signed.
 - **Not on Windows**: packs, speech and the kept prompts of an encrypted folder. The Docker image does not run packs.
+- **Older macOS**: the rule checker pack (`smt-z3`) needs macOS 13.3 or newer. The app is built for macOS 11 and newer.
 
 ## Data Compatibility & Rollback
 
