@@ -126,7 +126,7 @@
     flex-basis: calc(50% - 0.25rem);
   }
   .admin-console {
-    width: min(100% - 1rem, 1180px);
+    padding-inline: 0.5rem;
   }
   .admin-console-header {
     display: grid;

@@ -76,20 +76,20 @@ export function DocumentLibrary({ result, onRetry }: { result?: ApiResult<unknow
                   <Button
                     size="sm"
                     variant="outline"
-                    aria-label={t(language, "parts.open", { name: item.name })}
-                    onClick={() => setParts({ id: item.id, name: item.name })}
+                    aria-label={t(language, "capture.library.open", { name: item.name })}
+                    onClick={() => setOpened({ id: item.id, name: item.name })}
                   >
-                    {t(language, "parts.button")}
+                    {t(language, "capture.library.preview")}
                   </Button>
                 ) : null}
                 {item.id ? (
                   <Button
                     size="sm"
                     variant="outline"
-                    aria-label={t(language, "capture.library.open", { name: item.name })}
-                    onClick={() => setOpened({ id: item.id, name: item.name })}
+                    aria-label={t(language, "parts.open", { name: item.name })}
+                    onClick={() => setParts({ id: item.id, name: item.name })}
                   >
-                    {t(language, "capture.library.preview")}
+                    {t(language, "parts.button")}
                   </Button>
                 ) : null}
               </li>

@@ -59,7 +59,7 @@ function Evidence({ decision }: { decision: Decision }) {
               {t(language, "decisions.evidence.at", { when: localMinute(pin.pinned_at) })}
               {pin.outdated ? ` ${t(language, "decisions.evidence.outdated")}` : ""}
             </p>
-            {pin.excerpt ? <p className="max-h-32 overflow-auto whitespace-pre-wrap">{pin.excerpt}</p> : null}
+            {pin.excerpt ? <p className="whitespace-pre-wrap break-words">{pin.excerpt}</p> : null}
           </li>
         ))}
       </ul>

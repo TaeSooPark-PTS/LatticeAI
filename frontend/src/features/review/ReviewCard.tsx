@@ -140,7 +140,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
       <div className={`grid items-start gap-5 ${hasEvidence ? "md:grid-cols-12" : ""}`}>
         <div className={hasEvidence ? "md:col-span-7 space-y-3" : "hidden"}>
           {isProposal && diff.length > 0 ? (
-            <div className="rounded-lg border border-border/60 bg-muted/20 p-3 max-h-64 overflow-y-auto">
+            <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
               <ProposalDiff language={language} diff={diff} path={diffPath} />
             </div>
           ) : null}

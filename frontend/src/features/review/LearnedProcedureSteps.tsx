@@ -33,9 +33,7 @@ export function LearnedProcedureDraft({ language, payload }: { language: Languag
     <section className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3 text-xs" data-testid="learned-procedure-draft">
       <h4 className="m-0 font-semibold">{t(language, "review.learned.steps")}</h4>
       <p className="m-0 text-muted-foreground">{t(language, "review.learned.legend")}</p>
-      <div className="max-h-64 overflow-y-auto">
-        <ProcedureSteps steps={asArray<ProcedureStep>(payload.steps)} />
-      </div>
+      <ProcedureSteps steps={asArray<ProcedureStep>(payload.steps)} />
       <h4 className="m-0 font-semibold">{t(language, "review.learned.examples")}</h4>
       <ul className="m-0 space-y-1 pl-4 text-muted-foreground">
         {asArray<string>(payload.examples).map((request, index) => <li key={index}>{request}</li>)}

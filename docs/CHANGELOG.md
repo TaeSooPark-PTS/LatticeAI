@@ -79,6 +79,7 @@ existed at that release.
 - **Conversations continue after a restart**: in an encrypted folder the prompt slots of `llama-server` are kept encrypted, so a long conversation does not have to be read again. In a test with a small model, 887 instead of 5,701 tokens were read after a restart. Not available on Windows.
 - **Faster search in large folders**: word search looks up the index instead of reading every node. With 100,000 passages it answers in about 0.05 instead of 0.3 seconds (95th percentile), encrypted or not. Words of fewer than three letters still read everything. The search that combines words, meaning and relationships borrows open connections instead of opening new ones, and reads only the relationships that can be in the answer.
 - **Guides**: the README fits on one screen and shows the app. "First 30 minutes" is now a setup with commands and what to do when one fails, the documentation index is sorted by what a reader wants to do, and the crate map lists the dependencies that the code really has. Screenshots of older versions are gone.
+- **Calmer screens**: the window stays still and only the page inside it scrolls, across the whole width, so the margins scroll too. The tabs of every menu stay at the top. Settings shows one group at a time: General, Display layout, Appearance or Engines. Small scroll boxes inside a page are gone. Home and conversations look as before. An automatic check opens every path in `routes.ts` at five widths and fails when a tab bar scrolls away or a scroll box appears inside a page.
 
 ## [16.0.0] - 2026-12-20
 

@@ -24,7 +24,7 @@ function Transcript({ segments, marked }: { segments: Segment[]; marked?: string
   const active = React.useRef<HTMLLIElement>(null);
   React.useEffect(() => active.current?.scrollIntoView?.({ block: "nearest" }), [marked]);
   return (
-    <ol className="flex max-h-72 flex-col gap-1 overflow-auto text-sm" aria-label={t(language, "voice.transcript")}>
+    <ol className="flex flex-col gap-1 text-sm" aria-label={t(language, "voice.transcript")}>
       {segments.map((segment) => (
         <li key={`${segment.source}-${segment.key}`} ref={segment.key === marked ? active : undefined} aria-current={segment.key === marked || undefined} className={segment.key === marked ? "rounded bg-accent px-1" : "px-1"}>
           <time className="mr-2 text-xs text-muted-foreground">{clock(segment.start_ms)}</time>
@@ -74,12 +74,12 @@ function Notes({ meeting, onClose }: { meeting: Meeting; onClose: () => void }) 
           ))}
         </ul>
       ) : <p className="text-sm text-muted-foreground">{t(language, "voice.noActions")}</p>}
-      <Transcript segments={notes.segments} marked={marked} />
       <p className="text-xs text-muted-foreground">{t(language, "voice.keepHint")}</p>
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={!notes.segments.length} onClick={() => void keep()}>{t(language, meeting.in_graph ? "voice.keepAgain" : "voice.keep")}</Button>
         {message ? <span role="status" className="text-sm">{message}</span> : null}
       </div>
+      <Transcript segments={notes.segments} marked={marked} />
     </section>
   );
 }

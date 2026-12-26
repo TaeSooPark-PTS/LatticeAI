@@ -264,4 +264,17 @@ describe("EngineTogglesCard", () => {
     expect(screen.getByTestId("harness-engine-memory-whisper").textContent).toBe("0 MB");
     expect((screen.getByTestId("harness-engine-toggle-pdfium") as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("says it is loading, then that the engines cannot be reached, when asked to", async () => {
+    let release = (_: unknown) => {};
+    vi.spyOn(latticeApi, "harnessEngines").mockReturnValue(new Promise((resolve) => { release = resolve; }) as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <EngineTogglesCard showUnavailable />
+      </QueryClientProvider>,
+    );
+    expect(document.body.textContent).not.toMatch(/가져올 수 없어요|not available right now/);
+    release({ ok: false, status: 503, data: null, source: "unavailable" });
+    expect(await screen.findByText(/가져올 수 없어요|not available right now/)).toBeTruthy();
+  });
 });

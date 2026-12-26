@@ -27,7 +27,7 @@ export function EarlierResults({ slot, results, picked, onPick }: { slot: InputS
   const fitting = results.filter((result) => accepts(slot.media_types, result.file.media_type));
   if (!fitting.length) return null;
   return (
-    <fieldset className="flex max-h-40 flex-col gap-1 overflow-auto rounded-md border border-border p-2 text-sm">
+    <fieldset className="flex flex-col gap-1 rounded-md border border-border p-2 text-sm">
       <legend className="px-1 text-xs text-muted-foreground">{t(language, "packs.earlier")}</legend>
       {fitting.map((result) => {
         const { run, index } = result;

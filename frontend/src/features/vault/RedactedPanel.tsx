@@ -28,7 +28,7 @@ function Pieces({ pieces, hidden, change }: { pieces: string[]; hidden: Hidden; 
   };
   return (
     <div className="flex flex-col gap-2">
-      <div role="group" aria-label={t(language, "safe.redacted.text")} className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border p-3 text-sm leading-7">
+      <div role="group" aria-label={t(language, "safe.redacted.text")} className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-sm leading-7">
         {pieces.slice(first, first + PAGE).map((piece, step) => {
           const at = first + step;
           const isHidden = hidden.has(at);
@@ -113,7 +113,7 @@ function Verdict({ verdict }: { verdict: RedactedVerdict }) {
       <p>{t(language, `safe.check.from.${checked.from}`)}</p>
       <p className="break-all text-muted-foreground">{t(language, "safe.check.fingerprint", { fingerprint: checked.fingerprint })} · {when(language, checked.made_at)}</p>
       <p className="font-medium">{checked.title ?? t(language, "safe.check.titleHidden")}</p>
-      <div className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border p-3 leading-7">
+      <div className="whitespace-pre-wrap break-words rounded-md border border-border p-3 leading-7">
         {checked.parts.map((part, at) => "text" in part
           ? <span key={at}>{part.text}</span>
           : <span key={at} className="mx-0.5 rounded-sm bg-foreground px-1 text-xs text-background">{t(language, "safe.check.hidden", { count: part.hidden })}</span>)}

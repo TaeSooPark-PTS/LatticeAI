@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, PauseCircle, Play, ShieldCheck, Workflow } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { LazyPanel } from "@/components/ErrorBoundary";
-import { ActionButton, DataPanel, EntityList, ModeGate, OperationResult, StructuredView, Tabs } from "@/components/primitives";
+import { ActionButton, DataPanel, EntityList, ModeGate, OperationResult, PageTabs, StructuredView, Tabs } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -111,15 +111,24 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
         </div>
         <WorkflowSpatialPreview language={language} />
       </header>
-      <Tabs
-        tabs={visibleTabs.map((item: { id: ActTab; labelKey: string; advancedLabelKey?: string }) => ({
-          id: item.id,
-          label: t(language, mode === "basic" || !item.advancedLabelKey ? item.labelKey : item.advancedLabelKey),
-        }))}
-        value={activeTab}
-        onChange={(id) => selectTab(id as ActTab)}
-      />
-      {activeTab === "runs" ? <RunsPanel subTab={runsSubTab} onSubTabChange={selectRunsSubTab} /> : null}
+      <PageTabs active={`${activeTab}/${runsSubTab}`}>
+        <Tabs
+          tabs={visibleTabs.map((item: { id: ActTab; labelKey: string; advancedLabelKey?: string }) => ({
+            id: item.id,
+            label: t(language, mode === "basic" || !item.advancedLabelKey ? item.labelKey : item.advancedLabelKey),
+          }))}
+          value={activeTab}
+          onChange={(id) => selectTab(id as ActTab)}
+        />
+        {activeTab === "runs" ? (
+          <Tabs
+            tabs={runsSubTabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))}
+            value={runsSubTab}
+            onChange={(id) => selectRunsSubTab(id as RunsSubTab)}
+          />
+        ) : null}
+      </PageTabs>
+      {activeTab === "runs" ? <RunsPanel subTab={runsSubTab} /> : null}
       {tab === "agents" ? <AgentsPanel /> : null}
       {tab === "workflows" ? (
         <LazyPanel language={language} resetKey="act-workflows">
@@ -223,15 +232,10 @@ function AgentsPanel() {
   );
 }
 
-function RunsPanel({ subTab, onSubTabChange }: { subTab: RunsSubTab; onSubTabChange: (tab: RunsSubTab) => void }) {
+function RunsPanel({ subTab }: { subTab: RunsSubTab }) {
   const language = useAppStore((state) => state.language);
   return (
     <div className="space-y-4">
-      <Tabs
-        tabs={runsSubTabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))}
-        value={subTab}
-        onChange={(id) => onSubTabChange(id as RunsSubTab)}
-      />
       {subTab === "runs" ? (
         <LazyPanel language={language} resetKey="act-runs">
           <RunsListPanel />

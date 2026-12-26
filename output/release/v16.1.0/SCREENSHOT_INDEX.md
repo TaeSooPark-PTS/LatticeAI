@@ -1,6 +1,6 @@
 # v16.1.0 Release Evidence
 
-Captured from the built React/Vite app served by the release visual API on 2026-12-26T08:58:02.068Z.
+Captured from the built React/Vite app served by the release visual API on 2026-12-26T12:57:58.541Z.
 
 ## Build Binding
 
@@ -10,9 +10,9 @@ Evidence is only trustworthy while this fingerprint matches
 A later `build:assets` or mock-server edit without recapture invalidates the
 screenshots even when their mtimes look fresh.
 
-- asset-manifest.sha256: `3ee92afe71e1b99ee9f2ec75576155b883cf78b9e5797ec344ecde3c01da7baa`
-- asset-manifest.mtime: `2026-12-26T08:57:01.828Z`
-- asset-manifest.bytes: 11756
+- asset-manifest.sha256: `a72911c1a3a115cfbc1df7f78baa08edebb236fa02ef51208f27bbd3a3b56b86`
+- asset-manifest.mtime: `2026-12-26T12:57:25.769Z`
+- asset-manifest.bytes: 11680
 - mock-server.sha256: `36c8ef21aefacba31cb19fde52f88d6e8e8fb90a702f735f467fd23c96f74d24`
 - mock-server.mtime: `2026-12-25T11:26:20.197Z`
 - mock-server.bytes: 112523
@@ -24,19 +24,19 @@ Run `npm run release:evidence` after building the release tag to regenerate loca
 
 | File | Flow |
 | --- | --- |
-| 01-login.png e7ba30edd1a96a52ced4d12878b6794bc6faf9288b51846adfc5293fe55616b6 | Login |
-| 02-recommended-models.png f8d777641477ebee13b9795a189891e8b79038805ac042c4cd80d99b9f4f490a | Recommended Models |
-| 03-install-load-progress.png 36a6c1107e2a5b57dc6f9fcac188da109623009eefc26a3d6f9da4fc6c01f33d | Install & Load progress |
-| 04-brain-chat-home.png d1d362a59a03567c2465f8fc04a5bce9636a790c2210b8cc7f408aa6b657669c | Brain Chat home |
-| 05-memory-graph.png 953bb100c6e91ecd099adbbd2f66fefe030a5d66394610d6ead7da61d016ef83 | Memory Graph |
-| 06-capture.png 58c584e19276b654ee59b646cb4a1e7e2c594eabdd7e7036675706afed6b1839 | Add Sources |
-| 07-model-library.png 53b16e3dc11fc371975d45e4e960161e7806c6637dcd7dd74e68b4473dd8753f | Model Library |
-| 08-system.png dda29ea6f81a7d5ce5cd1b54ce3e23f879613828ef07df9925aef3fa291029ed | System |
-| 09-automation-runs.png 657eec0bdfff800ca7b604fdb10e4af64ab03893c860dbbc4e4afad64a59e95e | Automation runs, named and status-spoken |
-| 10-admin-console.png 9eea0f7692553eea28b64c6e9fd3956911c7d8d5528c2cb1baa822736996d5c0 | Separate Admin Console |
-| 11-knowledge-journey.png 224044f61e23ea59c02d3ec288dca356f0db3f381381f142a161f6ff7177e748 | Material-to-memory steps |
-| 12-review-center.png f4f71c547f9fa7b58db3b7b3199098dc7013a3081a79bc503cd3d96a23429571 | Automation Review Center |
-| 13-chronicle.png 54de377c0c976e6781876b8c2003eb3fd4c996c78ae045283204a8f86ad8f1a1 | Brain Chronicle — growth, activity, one day's story |
+| 01-login.png efddb289ba19bcbcdf55e29c0530ea520ed9680f978fcf3c2cd75dc0ed4f8a08 | Login |
+| 02-recommended-models.png 4d386aee1574dfc5c40f24368843be51f171c7e50afaf1afe426fac877f37d71 | Recommended Models |
+| 03-install-load-progress.png 4fc8aa861e1dd70ae2c83d77b8c35c73d9cac704d676d8867df80bbace0de894 | Install & Load progress |
+| 04-brain-chat-home.png f3efc3dc3afb8f2a0a6b390b7ec4d263b20f25e70b9160417b98856fb3ec43b2 | Brain Chat home |
+| 05-memory-graph.png 0c23664d999874f9b707d965d87e4ec2892bf63561ff1be2d5f60d954992a58f | Memory Graph |
+| 06-capture.png d8cb3cc4c42ba9dab9731f03f4250981be7b57ebf92e148fae982ece77e19554 | Add Sources |
+| 07-model-library.png 9d7d98c63df07786e53aee3f9564f466672b1f457d8d58cc560f87b494bc1f0c | Model Library |
+| 08-system.png f0149e62a9f4953f0e92cbe501377479ae9d054a34a7f1cb5d21df5c411f9c13 | System |
+| 09-automation-runs.png df03ff53e12f4f55c55cff8fccdf46331c978d989b624126aa06b918fc79ef27 | Automation runs, named and status-spoken |
+| 10-admin-console.png 5a907fa7e9ee155fa362fe564795a800fd16488e3e83abee76037207599b3e11 | Separate Admin Console |
+| 11-knowledge-journey.png 4d9566e94fbba2cf149245ce6a71af8c6f6428a8312f542f4f647789a373e254 | Material-to-memory steps |
+| 12-review-center.png 3bbb4b43a8148c5c0c10994b78704ad61683d521e59d70ff88b60953b71b3a87 | Automation Review Center |
+| 13-chronicle.png 5076a48caf7c0dead180ca261b394caeb4e822de3d04e954ee9bd642dfa8ca46 | Brain Chronicle — growth, activity, one day's story |
 
 ## Motion Evidence
 

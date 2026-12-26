@@ -43,7 +43,7 @@ export function IntegrityRepairPanel({ language }: { language: Language }) {
 
   return (
     <Card data-testid="integrity-repair-panel">
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-base">
           {report?.healthy ? (
             <ShieldCheck className="h-4 w-4 text-emerald-500" aria-hidden="true" />

@@ -18,8 +18,24 @@ import { useSettingsPanel } from "./hooks/useSystemPanels";
 import { DiagnosticsExportCard } from "./DiagnosticsExportCard";
 import { VaultExportCard } from "./VaultExportCard";
 
+export function AppearanceCard() {
+  const { theme, setTheme, language } = useAppStore();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t(language, "system.panel.appearance")}</CardTitle>
+        <CardDescription>{t(language, "system.panel.appearance.hint")}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button variant={theme === "dark" ? "default" : "outline"} onClick={() => setTheme("dark")}>{t(language, "system.theme.dark")}</Button>
+        <Button variant={theme === "light" ? "default" : "outline"} onClick={() => setTheme("light")}>{t(language, "system.theme.light")}</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function SettingsPanel() {
-  const { theme, setTheme, mode, setMode } = useAppStore();
+  const { mode, setMode } = useAppStore();
   const language = useAppStore((state) => state.language);
   const {
     health,
@@ -44,18 +60,7 @@ export function SettingsPanel() {
   } = useSettingsPanel();
 
   return (
-    <div className="flex flex-col gap-4 max-w-[54rem]">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t(language, "system.panel.appearance")}</CardTitle>
-          <CardDescription>{t(language, "system.panel.appearance.hint")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button variant={theme === "dark" ? "default" : "outline"} onClick={() => setTheme("dark")}>{t(language, "system.theme.dark")}</Button>
-          <Button variant={theme === "light" ? "default" : "outline"} onClick={() => setTheme("light")}>{t(language, "system.theme.light")}</Button>
-        </CardContent>
-      </Card>
-
+    <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle>{t(language, "system.panel.detailLevel")}</CardTitle>

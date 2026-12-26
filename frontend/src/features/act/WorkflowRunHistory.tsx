@@ -69,7 +69,7 @@ export function WorkflowRunHistory({
             {runs.data && !runs.data.ok ? <Note alert text={runs.data.error || t(language, "act.history.loadError")} /> : null}
             {runs.data?.ok && !rows.length ? <Note text={t(language, "act.history.empty")} /> : null}
             {rows.length ? (
-              <ul className="m-0 max-h-64 list-none divide-y divide-border overflow-y-auto rounded-md border border-border p-0">
+              <ul className="m-0 list-none divide-y divide-border rounded-md border border-border p-0">
                 {rows.map((run) => (
                   <li key={run.id}>
                     <button
@@ -160,7 +160,7 @@ function RunReplay({ language, runId }: { language: Language; runId: string }) {
       </ol>
       <p className="text-xs tabular-nums text-muted-foreground">{shortWhen(frame.when || "")}</p>
       {output ? (
-        <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border p-2.5 text-xs">{output}</pre>
+        <pre className="m-0 whitespace-pre-wrap break-words rounded-md border border-border p-2.5 text-xs">{output}</pre>
       ) : (
         <Note text={t(language, "act.history.noOutput")} />
       )}

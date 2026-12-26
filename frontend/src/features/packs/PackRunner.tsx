@@ -32,7 +32,7 @@ export function Question({ question, onAnswer }: { question: PackQuestion; onAns
     <div role="alertdialog" aria-label={t(language, "packs.question")} className="flex flex-col gap-2 rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">
       <p className="font-medium">{t(language, "packs.question")}</p>
       <p className="break-words">{question.summary}</p>
-      <pre className="max-h-40 overflow-auto rounded bg-muted/60 p-2 text-xs">{JSON.stringify(question.payload, null, 2)}</pre>
+      <pre className="whitespace-pre-wrap break-words rounded bg-muted/60 p-2 text-xs">{JSON.stringify(question.payload, null, 2)}</pre>
       <div className="flex gap-2">
         <Button type="button" size="sm" onClick={() => onAnswer(true)}>{t(language, "packs.approve")}</Button>
         <Button type="button" size="sm" variant="outline" onClick={() => onAnswer(false)}>{t(language, "packs.refuse")}</Button>
@@ -44,9 +44,9 @@ export function Question({ question, onAnswer }: { question: PackQuestion; onAns
 function Rows({ rows }: { rows: Array<Record<string, unknown>> }) {
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   return (
-    <div className="max-h-96 overflow-auto rounded-md border border-border">
+    <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 bg-muted"><tr>{columns.map((column) => <th key={column} scope="col" className="px-2 py-1.5 font-medium">{labelOf(column)}</th>)}</tr></thead>
+        <thead className="bg-muted"><tr>{columns.map((column) => <th key={column} scope="col" className="px-2 py-1.5 font-medium">{labelOf(column)}</th>)}</tr></thead>
         <tbody>
           {rows.map((row, index) => (
             <tr key={index} className="border-t border-border">
@@ -66,7 +66,7 @@ function Output({ value }: { value: unknown }) {
   if (typeof value !== "object") return <span className="whitespace-pre-wrap break-words">{String(value)}</span>;
   if (Array.isArray(value)) {
     if (value.length && value.every(isRecord)) return <Rows rows={value} />;
-    return <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(value)}</pre>;
+    return <pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(value)}</pre>;
   }
   return (
     <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">

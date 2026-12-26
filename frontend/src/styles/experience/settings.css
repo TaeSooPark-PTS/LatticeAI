@@ -39,13 +39,6 @@
   max-width: 100%;
 }
 
-.system-tab-groups {
-  padding: var(--lt-space-3);
-  background: hsl(var(--surface));
-  border-radius: var(--lt-stage-radius);
-  box-shadow: var(--elev-1);
-}
-
 @media (max-width: 760px) {
   .spatial-settings .studio-row,
   .spatial-settings .studio-row :is(select, button, code) {

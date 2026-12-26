@@ -422,12 +422,37 @@ describe("SystemPage — settings panels", () => {
     useAppStore.setState({ theme: "light" });
     render();
     await userEvent.click(screen.getByRole("tab", { name: "환경설정" }));
+    await userEvent.click(screen.getByRole("tab", { name: "화면 모양" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "어둡게" })).toBeTruthy());
 
     await userEvent.click(screen.getByRole("button", { name: "어둡게" }));
     expect(useAppStore.getState().theme).toBe("dark");
     await userEvent.click(screen.getByRole("button", { name: "밝게" }));
     expect(useAppStore.getState().theme).toBe("light");
+  });
+
+  it("shows one settings section at a time", async () => {
+    render();
+    await userEvent.click(screen.getByRole("tab", { name: "환경설정" }));
+    const sections = within(screen.getByRole("tablist", { name: "환경설정 묶음" }));
+    expect(sections.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["일반", "화면 배치", "화면 모양", "엔진"]);
+    expect(await screen.findByTestId("permission-mode-panel")).toBeTruthy();
+    expect(screen.queryByText("3D 품질")).toBeNull();
+
+    await userEvent.click(sections.getByRole("tab", { name: "화면 배치" }));
+    expect(await screen.findByText("3D 품질")).toBeTruthy();
+    expect(screen.queryByTestId("permission-mode-panel")).toBeNull();
+
+    await userEvent.click(sections.getByRole("tab", { name: "화면 모양" }));
+    expect(await screen.findByText("테마와 배치")).toBeTruthy();
+    expect(screen.queryByText("3D 품질")).toBeNull();
+
+    await userEvent.click(sections.getByRole("tab", { name: "엔진" }));
+    expect(await screen.findByText(/지금은 엔진 상태를 가져올 수 없어요/)).toBeTruthy();
+    expect(screen.queryByText("테마와 배치")).toBeNull();
+
+    await userEvent.click(screen.getByRole("tab", { name: "계정" }));
+    expect(screen.queryByRole("tablist", { name: "환경설정 묶음" })).toBeNull();
   });
 
   it("switches the detail level from the settings card", async () => {

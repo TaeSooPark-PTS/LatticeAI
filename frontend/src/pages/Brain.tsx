@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BrainCircuit, DatabaseBackup, Frame, Layers3, Search, Share2, Sparkles } from "lucide-react";
 import { latticeApi, type SearchSortBy } from "@/api/client";
 import { LazyPanel } from "@/components/ErrorBoundary";
-import { ActionButton, DataPanel, EmptyState, LoadingPanel, OperationResult, StatGrid, Tabs } from "@/components/primitives";
+import { ActionButton, DataPanel, EmptyState, LoadingPanel, OperationResult, PageTabs, StatGrid, Tabs } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -83,17 +83,19 @@ export function BrainPage({ initialTab, collectionId }: { initialTab?: string; c
         </div>
         <CoverageMeter language={language} data={coverage.data?.data as Record<string, unknown> | undefined} />
       </header>
-      {mapped ? (
-        <nav className="memory-subview-bar" aria-label={t(language, "brain.graph.subviewAria")}>
-          <button type="button" className="memory-subview-back" onClick={() => selectView("knowledge")}>
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            {t(language, "brain.graph.back")}
-          </button>
-          <span className="memory-subview-title">{viewLabel(language, view)}</span>
-        </nav>
-      ) : (
-        <Tabs tabs={tabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))} value={view} onChange={(id) => selectView(id as BrainTab)} />
-      )}
+      <PageTabs active={view}>
+        {mapped ? (
+          <nav className="memory-subview-bar" aria-label={t(language, "brain.graph.subviewAria")}>
+            <button type="button" className="memory-subview-back" onClick={() => selectView("knowledge")}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              {t(language, "brain.graph.back")}
+            </button>
+            <span className="memory-subview-title">{viewLabel(language, view)}</span>
+          </nav>
+        ) : (
+          <Tabs tabs={tabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))} value={view} onChange={(id) => selectView(id as BrainTab)} />
+        )}
+      </PageTabs>
       <StaleEmbedderNotice language={language} />
       <VectorFreshnessNotice language={language} />
 

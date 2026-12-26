@@ -58,7 +58,7 @@ function Earlier({ language, minutes }: { language: Language; minutes: number })
   const { items, noticing } = line.data.data;
   if (!items.length) return <p role="status" className="text-sm text-muted-foreground">{t(language, noticing ? "screen.timeline.empty" : "screen.timeline.off")}</p>;
   return (
-    <ol className="flex max-h-80 flex-col gap-2 overflow-y-auto text-sm" tabIndex={0} aria-label={t(language, "screen.timeline.list")}>
+    <ol className="flex flex-col gap-2 text-sm" aria-label={t(language, "screen.timeline.list")}>
       {items.map((item) => (
         <li key={`${item.first_ms}-${item.app}-${item.text}`}>
           <p className="text-xs text-muted-foreground">{clock(language, item.first_ms)}{item.last_ms - item.first_ms >= 60_000 ? `~${clock(language, item.last_ms)}` : ""} · {item.app}</p>

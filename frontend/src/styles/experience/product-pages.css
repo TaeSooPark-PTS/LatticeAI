@@ -708,3 +708,10 @@
     padding: var(--lt-space-4);
   }
 }
+
+.product-page .pending-proposal-diff {
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

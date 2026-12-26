@@ -71,7 +71,7 @@
   max-width: 100%;
   flex-wrap: nowrap;
   gap: 0;
-  overflow-x: auto;
+  overflow: auto hidden;
   border: 0;
   border-bottom: 1px solid hsl(var(--border));
   border-radius: 0;
@@ -466,6 +466,12 @@
 }
 
 .capture-station {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.capture-station-card {
   border: 1px solid hsl(var(--primary) / 0.28);
   border-radius: var(--lt-radius-xl);
   background: var(--grad-surface);
@@ -753,14 +759,12 @@
   padding: 0;
 }
 
-.capture-page .capture-station {
+.capture-page .capture-station-card {
   border-radius: var(--lt-stage-radius);
   box-shadow: var(--elev-2);
   background: hsl(var(--surface));
 }
 
-.capture-station .capture-method-switch {
-  padding: var(--lt-space-2);
-  border-radius: var(--lt-radius-lg);
-  background: hsl(var(--surface-sunken));
+.page-tabs > .capture-method-switch {
+  padding: var(--lt-space-2) 0;
 }

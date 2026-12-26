@@ -17,6 +17,11 @@ Lattice AI 16.1.0 makes what the app stores, runs and sends easier to check. Thi
 - **My devices**: two of your own computers can be paired and keep a workspace the same on both, encrypted.
 - **Desktop control in a process of its own**: a light shows when the screen, the mouse, the keyboard or the microphone is used, and one press stops all of it.
 - **Organizations**: a signed policy binds every account of a machine, and machines without a network take models, packs and data from signed folders.
+- **Calmer screens**: only the page scrolls, the tabs of every menu stay at the top, and Settings shows one group at a time.
+
+| Settings before | Settings after |
+| --- | --- |
+| ![Settings with every group stacked in one long page](../images/settings-16.1.0/before.jpg) | ![Settings with one group and pinned tabs](../images/settings-16.1.0/after.jpg) |
 
 ## Measured
 

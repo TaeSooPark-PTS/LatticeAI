@@ -146,7 +146,7 @@ export function ReceivedItems({ pack, picked, onPick }: { pack: string; picked: 
     .flatMap((box) => box.items.map((item) => ({ box: box.id, item: item.id, size: item.size, label: box.label || box.id.slice(0, 8) })));
   if (!items.length) return null;
   return (
-    <fieldset className="flex max-h-40 flex-col gap-1 overflow-auto rounded-md border border-border p-2 text-sm">
+    <fieldset className="flex flex-col gap-1 rounded-md border border-border p-2 text-sm">
       <legend className="px-1 text-xs text-muted-foreground">{t(language, "packs.nearby.received")}</legend>
       {items.map((one) => {
         const checked = picked.some((other) => same(one, other));

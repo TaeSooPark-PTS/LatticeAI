@@ -1,7 +1,7 @@
 import * as React from "react";
 import "@/i18n/workspace";
 import { Boxes } from "lucide-react";
-import { Tabs } from "@/components/primitives";
+import { PageTabs, Tabs } from "@/components/primitives";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import { navigateHash } from "@/features/brain/navigation";
@@ -46,7 +46,9 @@ export function LibraryPage({ initialTab }: { initialTab?: string }) {
         <p className="page-copy">{t(language, "library.body")}</p>
       </header>
       <ActiveModelCard />
-      <Tabs tabs={visibleTabs} value={tab} onChange={(id) => selectTab(id as LibraryTab)} />
+      <PageTabs active={tab}>
+        <Tabs tabs={visibleTabs} value={tab} onChange={(id) => selectTab(id as LibraryTab)} />
+      </PageTabs>
       {tab === "models" ? <ModelsPanel /> : null}
       {tab === "skills" ? <SkillsPanel /> : null}
       {tab === "mcp" ? <McpPanel /> : null}

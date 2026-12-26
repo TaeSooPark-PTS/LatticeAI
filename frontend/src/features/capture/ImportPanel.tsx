@@ -277,7 +277,7 @@ function PreviewStep({
       ) : (
         <>
           <Counts language={language} entries={counts} />
-          <ul className="max-h-56 divide-y divide-border overflow-auto rounded-md border border-border text-sm">
+          <ul className="divide-y divide-border rounded-md border border-border text-sm">
             {samples.map((sample, index) => <li key={`${index}-${sample}`} className="break-all px-3 py-2">{sample}</li>)}
           </ul>
           {found > samples.length ? (
@@ -305,7 +305,7 @@ function ResultStep({ language, data, onAgain }: { language: Language; data: Imp
       {errors.length ? (
         <ul
           aria-label={t(language, "capture.import.errorsAria")}
-          className="max-h-56 divide-y divide-border overflow-auto rounded-md border border-border text-sm"
+          className="divide-y divide-border rounded-md border border-border text-sm"
         >
           {errors.map((item, index) => (
             <li key={index} className="break-all px-3 py-2">
