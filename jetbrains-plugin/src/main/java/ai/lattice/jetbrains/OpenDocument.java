@@ -2,7 +2,7 @@ package ai.lattice.jetbrains;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.fileEditor.FileEditor;
@@ -47,7 +47,7 @@ record OpenDocument(
         document.getImmutableCharSequence(),
         file.getFileType().getName().toLowerCase(Locale.ROOT),
         documents.isDocumentUnsaved(document),
-        TrustedProjects.isProjectTrusted(project),
+        TrustedProjects.isTrusted(project),
         folders(project),
         places(project, file));
   }

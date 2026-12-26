@@ -1,4 +1,4 @@
-name: Diagnosis of clients (temporary)
+name: Diagnosis of clients 2 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]
