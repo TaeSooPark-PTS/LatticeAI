@@ -1,4 +1,4 @@
-name: Diagnosis of clients 8 (temporary)
+name: Diagnosis of clients 9 (temporary)
 
 on:
   push:
@@ -16,9 +16,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: |
-          uname -r
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends "linux-modules-extra-$(uname -r)" || true
-          find "/lib/modules/$(uname -r)" -name '*vhci*' -o -name '*dummy_hcd*' -o -name '*cdc-acm*' -o -name '*g_serial*' -o -name '*usbip*'
-          for module in usbcore cdc-acm vhci-hcd dummy_hcd g_serial; do sudo modprobe "$module"; echo "$module $?"; done
-          grep -E "USB_ACM|USBIP|DUMMY_HCD|USB_G_SERIAL" "/boot/config-$(uname -r)"
-          ls /dev/ttyACM* /dev/ttyGS* /sys/devices/platform | head -40
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "linux-tools-$(uname -r)" usbip || sudo apt-get install -y -q --no-install-recommends linux-tools-azure || true
+          command -v usbip usbipd || ls /usr/lib/linux-tools*/
+          sudo modprobe usbip-vudc num=1 && echo vudc
+          ls /sys/class/udc
+          sudo modprobe g_serial use_acm=1 && echo gadget
+          ls -l /dev/ttyGS* || true
+          sudo modprobe vhci-hcd && sudo modprobe cdc-acm
+          tools=$(command -v usbipd || ls /usr/lib/linux-tools*/usbipd | head -1)
+          dir=$(dirname "$tools")
+          sudo "$dir/usbipd" --device -D && sleep 1
+          sudo "$dir/usbip" attach -r 127.0.0.1 -d usbip-vudc.0 && echo attached
+          sleep 2
+          ls -l /dev/ttyACM* || true
+          sudo dmesg | tail -20
