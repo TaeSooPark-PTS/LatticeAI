@@ -18,6 +18,9 @@ pub const HEIGHT: usize = 48;
 pub const WIDTHS: [usize; 4] = [320, 640, 960, 1_280];
 const FORMULA_SIDE: usize = 384;
 const LONGEST: usize = 256;
+/// Margins in which a formula is shown to the model, which reads all of them together. Its slips
+/// differ from one to the other, so the mean of its answers is right more often than any of them.
+const MARGINS: [usize; 3] = [5, 10, 18];
 
 fn odd(model: &str) -> PackError {
     PackError::internal(format!("the model `{model}` answered in an unknown way"))
@@ -81,7 +84,8 @@ fn largest(row: &[f32]) -> (usize, f32) {
     )
 }
 
-/// What a model read, and how sure it was from 0 to 1.
+/// What a model read, and how sure it was from 0 to 1. For a formula this is the chance that all
+/// of it is right, because one wrong sign makes another formula.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reading {
     pub text: String,
@@ -158,36 +162,46 @@ impl Formulas {
         picture: &Picture,
         mut each: impl FnMut() -> PackResult<()>,
     ) -> PackResult<Reading> {
-        let bytes = picture
-            .scaled(&picture.whole(), FORMULA_SIDE, FORMULA_SIDE)
-            .channels(FORMULA_SIDE);
-        let input = tensor(
-            "pixel_values",
-            TensorElement::F32,
-            &[1, 3, FORMULA_SIDE, FORMULA_SIDE],
-            bytes,
-        );
-        let mut hidden = ask(host, "formula-encoder", vec![input])?;
-        table("formula-encoder", &hidden)?;
-        hidden.name = "encoder_hidden_states".into();
+        let mut views = Vec::with_capacity(MARGINS.len());
+        for margin in MARGINS {
+            each()?;
+            let framed = picture.framed(margin);
+            let bytes = framed
+                .scaled(&framed.whole(), FORMULA_SIDE, FORMULA_SIDE)
+                .channels(FORMULA_SIDE);
+            let shape = [1, 3, FORMULA_SIDE, FORMULA_SIDE];
+            let input = tensor("pixel_values", TensorElement::F32, &shape, bytes);
+            let mut hidden = ask(host, "formula-encoder", vec![input])?;
+            table("formula-encoder", &hidden)?;
+            hidden.name = "encoder_hidden_states".into();
+            views.push(hidden);
+        }
         let model = "formula-decoder";
         let mut ids = vec![self.end];
         let (mut sure, mut unfinished) = (0.0, true);
         while ids.len() < LONGEST {
-            each()?;
             let bytes = ids
                 .iter()
                 .flat_map(|id| (*id as i64).to_le_bytes())
                 .collect();
             let input = tensor("input_ids", TensorElement::I64, &[1, ids.len()], bytes);
-            let (values, rows, columns) =
-                table(model, &ask(host, model, vec![input, hidden.clone()])?)?;
-            if columns != self.tokens.len() || rows != ids.len() {
-                return Err(odd(model));
+            let mut mean = vec![0.0; self.tokens.len()];
+            for hidden in &views {
+                each()?;
+                let answer = ask(host, model, vec![input.clone(), hidden.clone()])?;
+                let (values, rows, columns) = table(model, &answer)?;
+                if columns != self.tokens.len() || rows != ids.len() {
+                    return Err(odd(model));
+                }
+                let last = &values[(rows - 1) * columns..];
+                let (_, top) = largest(last);
+                let all = last.iter().map(|value| (value - top).exp()).sum::<f32>();
+                for (mean, value) in mean.iter_mut().zip(last) {
+                    *mean += (value - top - all.ln()) / MARGINS.len() as f32;
+                }
             }
-            let last = &values[(rows - 1) * columns..];
-            let (token, top) = largest(last);
-            sure += 1.0 / last.iter().map(|value| (value - top).exp()).sum::<f32>();
+            let (token, chance) = largest(&mean);
+            sure += chance;
             if token == self.end {
                 unfinished = false;
                 break;
@@ -202,10 +216,9 @@ impl Formulas {
             .filter(special)
             .map(String::as_str)
             .collect();
-        let steps = ids.len() - usize::from(unfinished);
         Ok(Reading {
             text: text.trim().into(),
-            confidence: sure / steps as f32,
+            confidence: sure.exp(),
             unfinished,
         })
     }

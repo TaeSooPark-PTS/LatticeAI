@@ -182,10 +182,11 @@ struct ScoreInput {
     pairs: Vec<Pair>,
 }
 
-fn measure(input: &ScoreInput) -> Value {
-    let (mut wrong, mut signs, mut exact) = (0, 0, 0);
+/// Compares all pairs, with the signs of a formula as `signs` finds them.
+fn compared(pairs: &[Pair], signs: fn(&str) -> Vec<&str>) -> Value {
+    let (mut wrong, mut count, mut exact) = (0, 0, 0);
     let mut formulas = Vec::new();
-    for pair in &input.pairs {
+    for pair in pairs {
         let signs_of = |text: &str| -> Vec<char> {
             match pair.kind {
                 Kind::Writing => text
@@ -194,25 +195,33 @@ fn measure(input: &ScoreInput) -> Value {
                     .join(" ")
                     .chars()
                     .collect(),
-                Kind::Formula => latex::tokens(text).concat().chars().collect(),
+                Kind::Formula => signs(text).concat().chars().collect(),
             }
         };
         let (reference, found) = (signs_of(&pair.reference), signs_of(&pair.found));
         wrong += score::distance(&reference, &found);
-        signs += reference.len();
+        count += reference.len();
         exact += usize::from(reference == found);
         if pair.kind == Kind::Formula {
-            formulas.push((latex::tokens(&pair.reference), latex::tokens(&pair.found)));
+            formulas.push((signs(&pair.reference), signs(&pair.found)));
         }
     }
     let rounded = |value: f64| (value * 10_000.0).round() / 10_000.0;
     let mut result = json!({
-        "character_error_rate": rounded(wrong as f64 / signs.max(1) as f64),
+        "character_error_rate": rounded(wrong as f64 / count.max(1) as f64),
         "exact": exact,
-        "pairs": input.pairs.len(),
     });
     if !formulas.is_empty() {
         result["formula_bleu"] = rounded(score::bleu(&formulas)).into();
+    }
+    result
+}
+
+fn measure(input: &ScoreInput) -> Value {
+    let mut result = compared(&input.pairs, latex::tokens);
+    result["pairs"] = input.pairs.len().into();
+    if input.pairs.iter().any(|pair| pair.kind == Kind::Formula) {
+        result["as_seen"] = compared(&input.pairs, latex::seen);
     }
     result
 }

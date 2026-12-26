@@ -20,6 +20,53 @@ pub fn tokens(latex: &str) -> Vec<&str> {
     found
 }
 
+/// The tokens without what cannot be seen on paper: spaces, stretched brackets, upright letters,
+/// braces around a single sign, and other names of the same sign.
+pub fn seen(latex: &str) -> Vec<&str> {
+    let hidden = [
+        "\\left",
+        "\\right",
+        "\\,",
+        "\\!",
+        "\\;",
+        "\\:",
+        "\\ ",
+        "\\quad",
+        "\\qquad",
+        "~",
+        "\\limits",
+        "\\displaystyle",
+        "\\mathrm",
+        "\\mathit",
+        "\\rm",
+        "\\it",
+    ];
+    let all = tokens(latex).into_iter();
+    let mut found: Vec<&str> = all.filter(|token| !hidden.contains(token)).collect();
+    for token in &mut found {
+        *token = match *token {
+            "\\le" => "\\leq",
+            "\\ge" => "\\geq",
+            "\\ne" => "\\neq",
+            "\\to" => "\\rightarrow",
+            "\\lbrack" => "[",
+            "\\rbrack" => "]",
+            "\\vert" | "\\mid" => "|",
+            token => token,
+        };
+    }
+    let mut at = 0;
+    while at + 2 < found.len() {
+        if found[at] == "{" && found[at + 1] != "{" && found[at + 2] == "}" {
+            found.remove(at + 2);
+            found.remove(at);
+        } else {
+            at += 1;
+        }
+    }
+    found
+}
+
 /// The first thing that keeps the formula from being whole.
 pub fn problem(latex: &str) -> Option<String> {
     let tokens = tokens(latex);
@@ -141,6 +188,21 @@ mod tests {
                 "{latex}: {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn what_paper_does_not_show_is_the_same() {
+        let same = [
+            (r"\left( x^{2} \right)", "(x^2)"),
+            (r"\mathrm { X - X }", "{X-X}"),
+            (r"\int \! d t \, \sqrt { a }", r"\int dt\sqrt a"),
+            (r"a \le b", r"a \leq b"),
+        ];
+        for (one, other) in same {
+            assert_eq!(seen(one), seen(other));
+        }
+        assert_ne!(seen("x^{2y}"), seen("x^2y"));
+        assert_ne!(seen(r"\ldots"), seen(r"\cdots"));
     }
 
     #[test]

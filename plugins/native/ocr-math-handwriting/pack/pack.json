@@ -347,6 +347,30 @@
           "pairs": {
             "type": "integer",
             "minimum": 1
+          },
+          "as_seen": {
+            "type": "object",
+            "description": "The same without differences that paper does not show, like spaces or stretched brackets. / 간격이나 늘어난 괄호처럼 종이에 보이지 않는 차이를 뺀 같은 값",
+            "properties": {
+              "character_error_rate": {
+                "type": "number",
+                "minimum": 0
+              },
+              "formula_bleu": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "exact": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "character_error_rate",
+              "exact"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

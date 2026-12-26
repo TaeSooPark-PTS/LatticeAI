@@ -178,6 +178,31 @@ impl Picture {
         parts
     }
 
+    /// The writing alone, with an empty margin of so many hundredths of its height.
+    pub fn framed(&self, margin: usize) -> Self {
+        let lines = self.lines();
+        let (Some(first), Some(last)) = (lines.first(), lines.last()) else {
+            return self.clone();
+        };
+        let down = first.down.start..last.down.end;
+        let across = lines.iter().fold(first.across.clone(), |all, line| {
+            all.start.min(line.across.start)..all.end.max(line.across.end)
+        });
+        let margin = down.len().max(across.len() / 8) * margin / 100;
+        let (width, height) = (across.len() + 2 * margin, down.len() + 2 * margin);
+        let mut gray = vec![1.0; width * height];
+        let rows = gray.chunks_mut(width).skip(margin);
+        for (row, y) in rows.zip(down) {
+            let own = &self.gray[y * self.width..][across.clone()];
+            row[margin..margin + own.len()].copy_from_slice(own);
+        }
+        Self {
+            width,
+            height,
+            gray,
+        }
+    }
+
     pub fn whole(&self) -> Area {
         Area {
             across: 0..self.width,
@@ -289,6 +314,16 @@ mod tests {
             [area(20..90, 10..36), area(10..150, 60..80)]
         );
         assert!(paper(50, 50, &[]).lines().is_empty());
+    }
+
+    #[test]
+    fn a_frame_holds_only_the_writing() {
+        let picture = paper(300, 200, &[(100..180, 50..60), (90..120, 90..150)]);
+        let framed = picture.framed(10);
+        assert_eq!((framed.width, framed.height), (110, 120));
+        assert!(framed.gray[..10 * 110].iter().all(|value| *value > 0.99));
+        assert!((framed.gray[10 * 110 + 20] - 0.1).abs() < 1e-6);
+        assert_eq!(paper(50, 50, &[]).framed(10).width, 50);
     }
 
     #[test]
