@@ -155,7 +155,11 @@ class Person:
                     walk(child, depth + 1)
 
         try:
-            walk(Atspi.get_desktop(0), 0)
+            desk = Atspi.get_desktop(0)
+            for index in range(desk.get_child_count()):
+                program = desk.get_child_at_index(index)
+                if program and program.get_name() != "gnome-shell":
+                    walk(program, 0)
         except GLib.Error as error:
             seen.append(repr(error))
         return seen

@@ -90,9 +90,10 @@ impl Copies {
 
     /// A number that grows with every copy.
     pub fn change(&self) -> Option<i64> {
-        // SAFETY: The call takes nothing. It gives zero to a program without a desktop.
+        // SAFETY: The call takes nothing and gives a number.
         let count = unsafe { GetClipboardSequenceNumber() };
-        (count != 0).then_some(i64::from(count))
+        // WHY: zero means that nothing was copied yet, or that this program may not look.
+        (count != 0 || Opened::new().is_some()).then_some(i64::from(count))
     }
 
     /// The application in front, which is most likely the one that copied.

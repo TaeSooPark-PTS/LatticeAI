@@ -1,4 +1,4 @@
-name: Diagnosis (temporary)
+name: Diagnosis 2 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        desktop: [x11, sway, gnome]
+        desktop: [x11]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:

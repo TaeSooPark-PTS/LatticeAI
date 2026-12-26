@@ -14,7 +14,8 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_sys::held;
 use windows::core::{w, GUID, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
-    LocalFree, ERROR_ACCESS_DENIED, FWP_E_FILTER_NOT_FOUND, HANDLE, HLOCAL,
+    LocalFree, ERROR_ACCESS_DENIED, FWP_E_FILTER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND, HANDLE,
+    HLOCAL,
 };
 use windows::Win32::NetworkManagement::WindowsFilteringPlatform::*;
 use windows::Win32::Security::Authorization::{
@@ -52,17 +53,27 @@ const LAYERS: [(GUID, GUID); 4] = [
     ),
 ];
 
-/// The same for programs that gave up the group of [`held::GIVEN_UP`].
-const HELD_LAYERS: [(GUID, GUID); 2] = [
+/// The same for programs that gave up the group of [`held::GIVEN_UP`]: first the filter that lets
+/// all others pass, then the one that blocks.
+const HELD_LAYERS: [(GUID, [GUID; 2]); 2] = [
     (
         FWPM_LAYER_ALE_AUTH_CONNECT_V4,
-        GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c405),
+        [
+            GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c407),
+            GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c405),
+        ],
     ),
     (
         FWPM_LAYER_ALE_AUTH_CONNECT_V6,
-        GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c406),
+        [
+            GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c408),
+            GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c406),
+        ],
     ),
 ];
+/// The place where the filters above are looked at together. The first that fits decides there, and
+/// a block of the firewall still counts.
+const HELD_PLACE: GUID = GUID::from_u128(0x5b1d_70a4_33c5_4f0e_9a52_0d6b_7a10_c409);
 
 fn is_blocked(tried: std::io::Result<()>) -> bool {
     tried.is_err_and(|error| error.kind() == ErrorKind::PermissionDenied)
@@ -101,6 +112,35 @@ fn drop_privileges() -> HarnessResult<()> {
     }
 }
 
+/// What a filter does where it fits.
+struct Rule {
+    action: FWP_ACTION_TYPE,
+    place: GUID,
+    weight: u8,
+    flags: FWPM_FILTER_FLAGS,
+}
+
+impl Rule {
+    const BLOCK: Self = Self {
+        action: FWP_ACTION_BLOCK,
+        place: FWPM_SUBLAYER_UNIVERSAL,
+        weight: 15,
+        flags: FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT,
+    };
+    /// Any block elsewhere counts more than this.
+    const PASS: Self = Self {
+        action: FWP_ACTION_PERMIT,
+        place: HELD_PLACE,
+        weight: 15,
+        flags: FWPM_FILTER_FLAG_NONE,
+    };
+    const KEEP: Self = Self {
+        place: HELD_PLACE,
+        weight: 0,
+        ..Self::BLOCK
+    };
+}
+
 struct Engine(HANDLE);
 
 impl Drop for Engine {
@@ -127,14 +167,9 @@ struct Who {
 }
 
 impl Who {
-    /// Programs of a person who is signed in that lack a group which all others have.
-    ///
-    /// Services never have it, so the rule leaves them alone.
-    fn held() -> HarnessResult<Self> {
-        let given_up = held::GIVEN_UP;
-        let rule = wide(&format!(
-            "O:SYG:SYD:(XA;;CC;;;WD;((Member_of {{SID(IU)}}) && (!(Member_of {{SID({given_up})}}))))"
-        ));
+    /// Programs that have a group and did not give it up.
+    fn member(group: &str) -> HarnessResult<Self> {
+        let rule = wide(&format!("O:SYG:SYD:(A;;CC;;;{group})"));
         let mut who = Self {
             descriptor: PSECURITY_DESCRIPTOR::default(),
             blob: FWP_BYTE_BLOB::default(),
@@ -151,6 +186,17 @@ impl Who {
         .map_err(failed("describe the programs to keep here"))?;
         who.blob.data = who.descriptor.0.cast();
         Ok(who)
+    }
+
+    fn condition(&mut self) -> FWPM_FILTER_CONDITION0 {
+        FWPM_FILTER_CONDITION0 {
+            fieldKey: FWPM_CONDITION_ALE_USER_ID,
+            matchType: FWP_MATCH_EQUAL,
+            conditionValue: FWP_CONDITION_VALUE0 {
+                r#type: FWP_SECURITY_DESCRIPTOR_TYPE,
+                Anonymous: FWP_CONDITION_VALUE0_0 { sd: &mut self.blob },
+            },
+        }
     }
 }
 
@@ -198,14 +244,20 @@ impl Engine {
     }
 
     fn forget(&self) -> HarnessResult<()> {
-        for (_, key) in LAYERS.iter().chain(&HELD_LAYERS) {
+        let held = HELD_LAYERS.iter().flat_map(|(_, keys)| keys);
+        for key in LAYERS.iter().map(|(_, key)| key).chain(held) {
             // SAFETY: The engine is open and `key` is a readable number.
             let status = unsafe { FwpmFilterDeleteByKey0(self.0, key) };
             if status != FWP_E_FILTER_NOT_FOUND.0 as u32 {
                 checked("remove the network block", status)?;
             }
         }
-        Ok(())
+        // SAFETY: The engine is open and the key is a readable number.
+        let status = unsafe { FwpmSubLayerDeleteByKey0(self.0, &HELD_PLACE) };
+        if status == FWP_E_SUBLAYER_NOT_FOUND.0 as u32 {
+            return Ok(());
+        }
+        checked("remove the network block", status)
     }
 
     fn block(&self, app: &AppId) -> HarnessResult<()> {
@@ -219,23 +271,32 @@ impl Engine {
         }];
         let name = w!("LatticeAI desktop control has no network");
         for (layer, key) in LAYERS {
-            self.add(layer, key, name, &mut program)?;
+            self.add(layer, key, name, &mut program, Rule::BLOCK)?;
         }
         Ok(())
     }
 
-    /// Closes everything but this machine to programs that gave up the group.
-    fn keep_here(&self, who: &Who) -> HarnessResult<()> {
-        let mut blob = who.blob;
-        let mut held = [
-            FWPM_FILTER_CONDITION0 {
-                fieldKey: FWPM_CONDITION_ALE_USER_ID,
-                matchType: FWP_MATCH_EQUAL,
-                conditionValue: FWP_CONDITION_VALUE0 {
-                    r#type: FWP_SECURITY_DESCRIPTOR_TYPE,
-                    Anonymous: FWP_CONDITION_VALUE0_0 { sd: &mut blob },
-                },
+    /// Closes everything but this machine to programs of a person who is signed in and that gave
+    /// up the group. Services do not work for a person, so the rule leaves them alone.
+    fn keep_here(&self) -> HarnessResult<()> {
+        let name = w!("Programs started by LatticeAI stay on this machine");
+        let place = FWPM_SUBLAYER0 {
+            subLayerKey: HELD_PLACE,
+            displayData: FWPM_DISPLAY_DATA0 {
+                name: PWSTR(name.0.cast_mut()),
+                description: PWSTR::null(),
             },
+            flags: FWPM_SUBLAYER_FLAG_PERSISTENT,
+            weight: u16::MAX,
+            ..Default::default()
+        };
+        // SAFETY: The structure and its name live through the call, which copies them.
+        let status = unsafe { FwpmSubLayerAdd0(self.0, &place, None) };
+        checked("add the network block", status)?;
+        let (mut free, mut person) = (Who::member(held::GIVEN_UP)?, Who::member("IU")?);
+        let mut others = [free.condition()];
+        let mut held = [
+            person.condition(),
             FWPM_FILTER_CONDITION0 {
                 fieldKey: FWPM_CONDITION_FLAGS,
                 matchType: FWP_MATCH_FLAGS_NONE_SET,
@@ -247,9 +308,9 @@ impl Engine {
                 },
             },
         ];
-        let name = w!("Programs started by LatticeAI stay on this machine");
-        for (layer, key) in HELD_LAYERS {
-            self.add(layer, key, name, &mut held)?;
+        for (layer, [pass, block]) in HELD_LAYERS {
+            self.add(layer, pass, name, &mut others, Rule::PASS)?;
+            self.add(layer, block, name, &mut held, Rule::KEEP)?;
         }
         Ok(())
     }
@@ -260,6 +321,7 @@ impl Engine {
         key: GUID,
         name: PCWSTR,
         conditions: &mut [FWPM_FILTER_CONDITION0],
+        rule: Rule,
     ) -> HarnessResult<()> {
         let filter = FWPM_FILTER0 {
             filterKey: key,
@@ -267,17 +329,17 @@ impl Engine {
                 name: PWSTR(name.0.cast_mut()),
                 description: PWSTR::null(),
             },
-            flags: FWPM_FILTER_FLAG_PERSISTENT | FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT,
+            flags: FWPM_FILTER_FLAG_PERSISTENT | rule.flags,
             layerKey: layer,
-            subLayerKey: FWPM_SUBLAYER_UNIVERSAL,
+            subLayerKey: rule.place,
             weight: FWP_VALUE0 {
                 r#type: FWP_UINT8,
-                Anonymous: FWP_VALUE0_0 { uint8: 15 },
+                Anonymous: FWP_VALUE0_0 { uint8: rule.weight },
             },
             numFilterConditions: conditions.len() as u32,
             filterCondition: conditions.as_mut_ptr(),
             action: FWPM_ACTION0 {
-                r#type: FWP_ACTION_BLOCK,
+                r#type: rule.action,
                 ..Default::default()
             },
             ..Default::default()
@@ -299,11 +361,10 @@ pub fn install_block(program: &Path) -> HarnessResult<()> {
     // SAFETY: `path` ends with a zero and `app` is writable; its memory is freed by `AppId`.
     let status = unsafe { FwpmGetAppIdFromFileName0(PCWSTR(path.as_ptr()), &mut app.0) };
     checked("find the control program", status)?;
-    let who = Who::held()?;
     Engine::open()?.change(|engine| {
         engine.forget()?;
         engine.block(&app)?;
-        engine.keep_here(&who)
+        engine.keep_here()
     })
 }
 
@@ -318,7 +379,9 @@ mod tests {
 
     #[test]
     fn windows_understands_who_is_kept_here() {
-        assert!(Who::held().expect("rule").blob.size > 0);
+        for group in [held::GIVEN_UP, "IU"] {
+            assert!(Who::member(group).expect("rule").blob.size > 0);
+        }
     }
 
     #[test]
