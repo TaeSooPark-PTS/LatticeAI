@@ -2,7 +2,7 @@ import { speechAddress, type Segment } from "@/api/speech";
 
 export type VoiceEvent =
   | { event: "speech_started"; audio_epoch: number }
-  | { event: "speech_ended" | "released" | "stopped" | "hush" }
+  | { event: "speech_suspected" | "speech_dismissed" | "speech_ended" | "released" | "stopped" | "hush" }
   | { event: "partial"; stable: string; tentative: string }
   | { event: "segment"; text: string; command: { command: "stop" | "retarget" | "say" } }
   | { event: "revoke"; reason: string; audio_epoch: number; receipts: unknown[] }

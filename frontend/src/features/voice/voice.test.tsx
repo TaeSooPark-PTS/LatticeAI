@@ -71,6 +71,20 @@ describe("samples", () => {
     speaker.process([], outputs);
     speaker.process([], outputs);
     expect(speaker.port.postMessage.mock.calls).toEqual([[true], [false]]);
+    const [out] = outputs[0]!;
+    speaker.port.onmessage!({ data: new Float32Array(8).fill(1) });
+    speaker.port.onmessage!({ data: true });
+    out!.fill(0);
+    speaker.process([], outputs);
+    expect([...out!]).toEqual([0, 0, 0, 0]);
+    speaker.port.onmessage!({ data: false });
+    speaker.process([], outputs);
+    expect([...out!]).toEqual([1, 1, 1, 1]);
+    speaker.port.onmessage!({ data: true });
+    speaker.port.onmessage!({ data: null });
+    speaker.port.onmessage!({ data: new Float32Array(4).fill(0.5) });
+    speaker.process([], outputs);
+    expect([...out!]).toEqual([0.5, 0.5, 0.5, 0.5]);
   });
 });
 
@@ -191,6 +205,13 @@ describe("a conversation by voice", () => {
     expect(socket.asked()[0]).toEqual({ type: "listen", activity: "vad", recognizer: "whisper-base", language: "ko", echo: "system" });
     FakeNode.last("lattice-microphone").port.onmessage?.({ data: new Int16Array([1]) });
     expect(socket.sent).toHaveLength(2);
+    const speaker = FakeNode.last("lattice-speaker").port;
+    tell({ event: "speech_suspected" });
+    expect(speaker.postMessage).toHaveBeenLastCalledWith(true);
+    tell({ event: "speech_dismissed" });
+    expect(speaker.postMessage).toHaveBeenLastCalledWith(false);
+    expect(result.current.hearing).toBe(false);
+    expect(onInterrupt).not.toHaveBeenCalled();
     tell({ event: "speech_started", audio_epoch: 1 });
     expect(result.current.hearing).toBe(true);
     expect(onInterrupt).toHaveBeenCalled();

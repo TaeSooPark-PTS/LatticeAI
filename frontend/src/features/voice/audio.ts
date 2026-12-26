@@ -9,6 +9,7 @@ export type Speaker = {
   rate: number;
   play: (epoch: number, samples: Int16Array) => void;
   cut: (epoch?: number) => void;
+  hold: (held: boolean) => void;
   close: () => void;
 };
 
@@ -61,6 +62,7 @@ export async function openSpeaker(onPlaying: (playing: boolean) => void): Promis
       current = epoch;
       node.port.postMessage(null);
     },
+    hold: (held) => node.port.postMessage(held),
     close: () => void context.close(),
   };
 }

@@ -70,6 +70,12 @@ export function useVoice({ language, conversationId, streaming, answer, onHeard,
         change({ hearing: true, stable: "", partial: "", reading: null, notice: null });
         latest.current.onInterrupt();
         break;
+      case "speech_suspected":
+        speaker.hold(true);
+        break;
+      case "speech_dismissed":
+        speaker.hold(false);
+        break;
       case "speech_ended":
         change({ hearing: false });
         break;

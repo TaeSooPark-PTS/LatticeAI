@@ -16,6 +16,8 @@ const TICK: Duration = Duration::from_millis(10);
 const RATE: u32 = 48_000;
 /// Sound before the speech, so that the detector knows the room.
 const LEAD_TICKS: usize = 40;
+/// Ticks in ten seconds of room sounds for which the voice may be held in doubt.
+const MOST_HELD: usize = 50;
 
 fn folder(variable: &str) -> PathBuf {
     PathBuf::from(std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is not set")))
@@ -37,7 +39,7 @@ fn onsets(speech: &[f32]) -> Vec<usize> {
     let mut sorted = levels.clone();
     sorted.sort_by(f32::total_cmp);
     let peak = sorted[sorted.len() * 95 / 100];
-    let mut quiet = 100;
+    let mut quiet = 0;
     let mut found = Vec::new();
     for (index, level) in levels.iter().enumerate() {
         if *level <= peak - 30.0 {
@@ -67,7 +69,8 @@ impl Noise {
 }
 
 /// Plays a long answer while `microphone` is heard. Returns how long after `starts` samples the
-/// last audible sample left the simulated speaker.
+/// last audible sample left the simulated speaker. A pause that the answer goes on from does
+/// not count.
 fn trial(model: &[u8], config: BargeConfig, microphone: &[i16], starts: usize) -> Option<f64> {
     let interrupter = Interrupter::default();
     let barge = BargeIn::new(config, EchoControl::System, interrupter.clone(), || {
@@ -76,7 +79,7 @@ fn trial(model: &[u8], config: BargeConfig, microphone: &[i16], starts: usize) -
     .expect("listener");
     let (_listener, mut capture) = Listener::start(barge, |_| {}).expect("thread");
     let (mut writer, reader) = pcm_ring(50, frame_samples(RATE));
-    let mut player = Player::new(reader, interrupter.audio, RATE);
+    let mut player = Player::new(reader, interrupter.audio.clone(), RATE);
     let answer = vec![6_000_i16; frame_samples(RATE)];
     let mut out = vec![0_i16; frame_samples(RATE)];
     let begun = Instant::now();
@@ -88,14 +91,20 @@ fn trial(model: &[u8], config: BargeConfig, microphone: &[i16], starts: usize) -
         player.fill(&mut out);
         capture.accept(frame);
         let audible = out.iter().rposition(|sample| *sample != 0);
-        if audible != Some(out.len() - 1) {
+        if audible == Some(out.len() - 1) {
+            silent_from = None;
+        } else if silent_from.is_none() {
             let buffer_starts = due + TICK;
             let samples = audible.map_or(0, |last| last + 1);
             silent_from = Some(buffer_starts.as_secs_f64() + samples as f64 / f64::from(RATE));
+        }
+        if interrupter.audio.current() > 0 {
             break;
         }
     }
-    silent_from.map(|silent| (silent - starts as f64 / 16_000.0) * 1_000.0)
+    silent_from
+        .filter(|_| interrupter.audio.current() > 0)
+        .map(|silent| (silent - starts as f64 / 16_000.0) * 1_000.0)
 }
 
 fn percentile(sorted: &[f64], percent: usize) -> f64 {
@@ -164,18 +173,21 @@ fn room_sounds_do_not_interrupt() {
             || Ok(Box::new(SileroDetector::open(&model)?)),
         )
         .expect("listener");
+        let mut held = 0;
         for frame in sound.as_chunks::<SPEECH_FRAME>().0 {
             let frame: Vec<i16> = frame
                 .iter()
                 .map(|sample| (sample * 32_767.0) as i16)
                 .collect();
             barge.accept(&frame).expect("accept");
+            held += usize::from(interrupter.audio.paused());
         }
         println!(
-            "{name}: {} interruptions in 10 s",
-            interrupter.audio.current()
+            "{name}: {} interruptions in 10 s, held for {} ms",
+            interrupter.audio.current(),
+            held * 10
         );
-        if interrupter.audio.current() > 0 {
+        if interrupter.audio.current() > 0 || held > MOST_HELD {
             fired.push(name);
         }
     }
@@ -216,6 +228,9 @@ fn the_voice_stops_within_80_ms_of_speech() {
         }
     }
     delays.sort_by(f64::total_cmp);
+    if let Ok(path) = std::env::var("LATTICE_SPEECH_DELAYS") {
+        std::fs::write(path, format!("{delays:?}")).expect("delays");
+    }
     println!(
         "{} trials, {missed} missed, {early} early: p50 {:.1} ms, p95 {:.1} ms, max {:.1} ms",
         delays.len() + missed + early,

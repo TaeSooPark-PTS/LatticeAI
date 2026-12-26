@@ -97,6 +97,8 @@ pub struct Player {
     fade_length: u32,
     fade_left: u32,
     fade_from: i16,
+    /// Samples until the sound is at its full level again after a pause.
+    rise_left: u32,
 }
 
 impl Player {
@@ -110,6 +112,7 @@ impl Player {
             fade_length: (rate / FADE_DIVISOR).max(1),
             fade_left: 0,
             fade_from: 0,
+            rise_left: 0,
         }
     }
 
@@ -118,7 +121,13 @@ impl Player {
     }
 
     /// Writes the next samples for the device. Sound of an earlier generation is dropped.
+    /// While the epoch is paused nothing is taken from the queue.
     pub fn fill(&mut self, out: &mut [i16]) {
+        if self.epoch.paused() {
+            self.fade(out);
+            self.rise_left = self.fade_length;
+            return;
+        }
         let mut done = 0;
         while let Some(rest) = out.get_mut(done..).filter(|rest| !rest.is_empty()) {
             let copied = self.copy(rest);
@@ -157,6 +166,15 @@ impl Player {
                 *cell = front.sample(self.offset + index).unwrap_or(0);
             }
             self.meter.advance(front.mark, count);
+            for cell in out.iter_mut().take(count) {
+                if self.rise_left == 0 {
+                    break;
+                }
+                let level = i64::from(self.fade_length - self.rise_left);
+                let scaled = i64::from(*cell) * level / i64::from(self.fade_length);
+                *cell = i16::try_from(scaled).unwrap_or(0);
+                self.rise_left -= 1;
+            }
             self.last = out.get(count - 1).copied().unwrap_or(0);
             self.fade_left = 0;
             self.offset += count;
@@ -214,6 +232,31 @@ mod tests {
         assert_eq!(player.meter().position(), (2, 480));
         let heard = [1, 2, 3, 257].map(|mark| player.meter().heard(mark));
         assert_eq!(heard, [480, 480, 0, 0]);
+    }
+
+    #[test]
+    fn a_pause_is_silent_and_loses_nothing() {
+        let (mut writer, reader) = pcm_ring(8, 480);
+        let epoch = AudioEpoch::new();
+        let mut player = Player::new(reader, epoch.clone(), RATE);
+        for _ in 0..3 {
+            writer.push(0, 1, &[9_000; 480]).expect("push");
+        }
+        let mut out = vec![0_i16; 480];
+        player.fill(&mut out);
+        epoch.pause(true);
+        let fade = (RATE / FADE_DIVISOR) as usize;
+        player.fill(&mut out);
+        assert!(out[fade..].iter().all(|sample| *sample == 0));
+        player.fill(&mut out);
+        assert!(out.iter().all(|sample| *sample == 0));
+        assert_eq!(player.meter().position(), (1, 480));
+        epoch.pause(false);
+        player.fill(&mut out);
+        assert!(out[..fade].windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!(out[fade..].iter().all(|sample| *sample == 9_000));
+        assert_eq!(player.meter().position(), (1, 960));
+        assert_eq!((player.meter().voided(), player.meter().gaps()), (0, 0));
     }
 
     #[test]

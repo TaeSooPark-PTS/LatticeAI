@@ -99,6 +99,9 @@ impl Hearing {
                 Heard::Event(event) => {
                     out.hurry(&Event::Barge(event));
                     match event {
+                        BargeEvent::SpeechSuspected { .. } | BargeEvent::SpeechDismissed { .. } => {
+                            return;
+                        }
                         BargeEvent::SpeechStarted { at, .. } => {
                             let _ = inbox.send(Message::Interrupted("barge_in"));
                             Sound::Begin(milliseconds(at).saturating_sub(LEAD_MS))

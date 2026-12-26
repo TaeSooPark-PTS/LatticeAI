@@ -158,6 +158,9 @@ impl Work {
                 return;
             }
         }
+        if let Some(event) = self.barge.rest() {
+            self.notice(event);
+        }
     }
 
     fn hear(&mut self, frame: &[i16; SPEECH_FRAME]) -> HarnessResult<()> {
@@ -228,6 +231,9 @@ mod tests {
             let line = match heard {
                 Heard::Event(BargeEvent::SpeechStarted { .. }) => ("start".into(), 0),
                 Heard::Event(BargeEvent::SpeechEnded { .. }) => ("end".into(), 0),
+                Heard::Event(
+                    BargeEvent::SpeechSuspected { .. } | BargeEvent::SpeechDismissed { .. },
+                ) => return,
                 Heard::Speech(samples) => ("speech".into(), samples.len()),
                 Heard::Failed(reason) => (reason, 0),
             };
