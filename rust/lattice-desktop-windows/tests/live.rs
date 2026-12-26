@@ -366,17 +366,31 @@ fn question() -> Question {
     }))
 }
 
+/// The panel that this program shows. Other programs have dialogs of the same kind.
+fn panel() -> Option<HWND> {
+    let mut last = None;
+    loop {
+        // SAFETY: The call takes plain values and only reads window state.
+        let found = unsafe { FindWindowExW(None, last, w!("#32770"), None) }.ok()?;
+        let mut pid = 0;
+        // SAFETY: `pid` is writable.
+        unsafe { GetWindowThreadProcessId(found, Some(&mut pid)) };
+        if pid == std::process::id() {
+            return Some(found);
+        }
+        last = Some(found);
+    }
+}
+
 /// Presses the part `id` of the panel, as a program does it.
 fn press_button(id: i32) {
     let deadline = Instant::now() + Duration::from_secs(5);
     let button = loop {
-        // SAFETY: The calls take plain values and only read window state.
-        let found = unsafe {
-            FindWindowW(w!("#32770"), None).and_then(|panel| GetDlgItem(Some(panel), id))
-        };
+        // SAFETY: The call takes plain values and only reads window state.
+        let found = panel().and_then(|panel| unsafe { GetDlgItem(Some(panel), id) }.ok());
         match found {
-            Ok(button) => break button,
-            Err(_) => assert!(Instant::now() < deadline, "no panel"),
+            Some(button) => break button,
+            None => assert!(Instant::now() < deadline, "no panel"),
         }
         thread::sleep(Duration::from_millis(20));
     };
@@ -460,10 +474,7 @@ fn about(window: HWND) -> String {
 /// answers it while typing elsewhere.
 fn wait_for_panel() {
     let deadline = Instant::now() + Duration::from_secs(5);
-    // SAFETY: The calls take plain values and only read window state.
-    while !unsafe {
-        FindWindowW(w!("#32770"), None).is_ok_and(|panel| GetForegroundWindow() == panel)
-    } {
+    while panel() != Some(front_window()) {
         assert!(
             Instant::now() < deadline,
             "no panel in front, but {}",
