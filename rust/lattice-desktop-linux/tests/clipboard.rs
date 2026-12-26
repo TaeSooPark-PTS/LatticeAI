@@ -104,8 +104,22 @@ fn x11_program() -> Sender<Copy> {
         let ask =
             ClientMessageEvent::new(32, window, atom("_NET_ACTIVE_WINDOW"), [2_u32, 0, 0, 0, 0]);
         let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
-        x.send_event(false, root, mask, ask).unwrap();
-        x.sync().unwrap();
+        let active = atom("_NET_ACTIVE_WINDOW");
+        let deadline = Instant::now() + SOON;
+        // WHY: a window manager that is still taking the window in can let the first request go.
+        while Instant::now() < deadline {
+            x.send_event(false, root, mask, ask).unwrap();
+            x.sync().unwrap();
+            thread::sleep(Duration::from_millis(100));
+            let front = x
+                .get_property(false, root, active, AtomEnum::WINDOW, 0, 1)
+                .unwrap()
+                .reply()
+                .unwrap();
+            if front.value32().and_then(|mut all| all.next()) == Some(window) {
+                break;
+            }
+        }
         ready.send(()).unwrap();
         let (clipboard, targets) = (atom("CLIPBOARD"), atom("TARGETS"));
         let mut kinds: Vec<(u32, Vec<u8>)> = Vec::new();
