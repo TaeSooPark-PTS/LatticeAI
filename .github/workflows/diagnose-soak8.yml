@@ -1,0 +1,50 @@
+name: Eight hours of the host 1 (temporary)
+on:
+  push:
+    branches: [feat/v16.1.0-cloud-merge]
+    paths: [".github/workflows/diagnose-soak8.yml"]
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+concurrency:
+  group: diagnose-soak8-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  first:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+      - run: cargo build --release --locked -p lattice-host
+        working-directory: rust
+      - name: A short run goes on from its folder
+        run: |
+          python3 scripts/soak_host.py rust/target/release/lattice-host 1 "$RUNNER_TEMP/try"
+          python3 scripts/soak_host.py rust/target/release/lattice-host 1 "$RUNNER_TEMP/try" | tee "$RUNNER_TEMP/try.txt"
+          grep -q '"parts": 2' "$RUNNER_TEMP/try.txt"
+      - run: python3 scripts/soak_host.py rust/target/release/lattice-host 240 "$RUNNER_TEMP/soak"
+      - run: cp rust/target/release/lattice-host "$RUNNER_TEMP/soak/lattice-host"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak
+          path: ${{ runner.temp }}/soak
+          include-hidden-files: true
+          retention-days: 2
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: soak
+          path: ${{ runner.temp }}/soak
+      - run: chmod +x "$RUNNER_TEMP/soak/lattice-host"
+      - run: python3 scripts/soak_host.py "$RUNNER_TEMP/soak/lattice-host" 240 "$RUNNER_TEMP/soak"

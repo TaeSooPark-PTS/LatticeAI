@@ -19,8 +19,10 @@ every RESTART_EVERY rounds it stops the host and starts it on the same data. At 
 must still be there, no request may have failed, and memory, open files and threads may not have
 kept growing.
 
-Usage: python3 scripts/soak_host.py rust/target/release/lattice-host MINUTES
-A release needs 60 minutes.
+Usage: python3 scripts/soak_host.py rust/target/release/lattice-host MINUTES [FOLDER]
+A release needs 60 minutes. With a FOLDER the run keeps its data and what it saw there, and a later
+run with the same folder goes on from it, also on another computer. Every part checks all notes and
+all samples so far.
 """
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RELEASED = ROOT / "rust/fixtures/compat/brain-16.0.0.latticebrain"
@@ -128,10 +130,20 @@ def restore(host, archive):
         sys.exit(f"FAILED: the restore answered {answer}")
 
 
-def soak(host, minutes):
+def soak(host, minutes, kept):
     end = time.monotonic() + minutes * 60
-    samples, notes, backups, restarts = [], 0, 0, 0
-    restore(host, RELEASED)
+    before = json.loads(kept.read_text()) if kept.exists() else None
+    if before is None:
+        samples, notes, backups, restarts, done, parts = [], 0, 0, 0, 0.0, 1
+        restore(host, RELEASED)
+    else:
+        samples, notes = before["samples"], before["notes"]
+        backups, restarts, done = (
+            before["backups"],
+            before["restarts"],
+            before["minutes"],
+        )
+        parts = before["parts"] + 1
     exports = host.folder / "data" / "workspace_exports"
     while time.monotonic() < end or notes < 8:
         notes += 1
@@ -165,8 +177,21 @@ def soak(host, minutes):
         sys.exit(
             "FAILED: a note that was never written is found, so this proves nothing"
         )
+    kept.write_text(
+        json.dumps(
+            {
+                "samples": samples,
+                "notes": notes,
+                "backups": backups,
+                "restarts": restarts,
+                "minutes": done + minutes,
+                "parts": parts,
+            }
+        )
+    )
     result = {
-        "minutes": minutes,
+        "minutes": done + minutes,
+        "parts": parts,
         "notes": notes,
         "backups_restored": backups,
         "restarts": restarts,
@@ -190,20 +215,26 @@ def soak(host, minutes):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(USAGE)
-    folder = pathlib.Path(tempfile.mkdtemp(prefix="lattice-soak-"))
-    (folder / "home").mkdir()
+    given = len(sys.argv) == 4
+    if given:
+        folder = pathlib.Path(sys.argv[3]).resolve()
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="lattice-soak-"))
+    (folder / "home").mkdir(exist_ok=True)
     host = Host(os.path.abspath(sys.argv[1]), folder)
     try:
         host.start()
-        soak(host, float(sys.argv[2]))
+        soak(host, float(sys.argv[2]), folder / "soak.json")
         host.stop()
     finally:
         if host.process and host.process.poll() is None:
             host.process.kill()
             host.process.wait()
-        shutil.rmtree(folder)
+        if not given:
+            shutil.rmtree(folder)
 
 
 if __name__ == "__main__":
