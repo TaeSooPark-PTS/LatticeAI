@@ -1,5 +1,6 @@
 import importlib
 import json
+import subprocess
 import sys
 import time
 
@@ -40,6 +41,9 @@ DEVICES = """
 const seat = imports.gi.Clutter.get_default_backend().get_default_seat();
 global.latticeHand = global.latticeHand || seat.create_virtual_device(0);
 """
+
+
+DIALOGS = ("share", "watch", "refuse")
 
 
 def say(*words):
@@ -134,7 +138,7 @@ class Person:
         return None
 
     def dialog(self):
-        for _ in range(100):
+        for _ in range(30):
             try:
                 program = self.program()
                 if program:
@@ -262,7 +266,31 @@ class Person:
         invocation.return_value(GLib.Variant("(ua{sv})", (0, results)))
 
 
+def look_afresh(act, words):
+    # WHY: a long-lived reader keeps programs that ended and then misses new dialogs.
+    for _ in range(6):
+        tried = subprocess.run(
+            [sys.executable, sys.argv[1], act, *words],
+            stdout=subprocess.PIPE,
+            text=True,
+            timeout=60,
+        )
+        if tried.returncode == 0:
+            return
+    raise RuntimeError(tried.stdout.strip())
+
+
+def once(act, words):
+    try:
+        Person(Gio.bus_get_sync(Gio.BusType.SESSION, None)).do(act, words)
+    except Exception as error:
+        sys.exit(say(repr(error)) or 1)
+
+
 def main():
+    if sys.argv[0] != "-c":
+        once(sys.argv[1], sys.argv[2:])
+        return
     loop = GLib.MainLoop()
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     person = Person(bus)
@@ -273,7 +301,10 @@ def main():
             loop.quit()
             return False
         try:
-            person.do(act, words)
+            if act in DIALOGS:
+                look_afresh(act, words)
+            else:
+                person.do(act, words)
             say("done")
         except Exception as error:
             say("failed", repr(error))

@@ -56,7 +56,10 @@ fn token_file(name: &str) -> PathBuf {
 }
 
 fn person() -> Target {
-    Target::run(include_str!("person.py"), &[])
+    Target::run(
+        include_str!("person.py"),
+        &[concat!(env!("CARGO_MANIFEST_DIR"), "/tests/person.py")],
+    )
 }
 
 fn does(person: &mut Target, act: &str) {
