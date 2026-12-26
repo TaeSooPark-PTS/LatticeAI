@@ -33,7 +33,7 @@ async function freePort() {
 export async function openFirefox(extension) {
   const port = await freePort();
   const program = process.env.GECKOWEBDRIVER ? path.join(process.env.GECKOWEBDRIVER, "geckodriver") : "geckodriver";
-  const driver = spawn(program, ["--port", String(port)], { stdio: ["ignore", "ignore", "inherit"] });
+  const driver = spawn(program, ["--port", String(port), "--allow-system-access"], { stdio: ["ignore", "ignore", "inherit"] });
   const failed = new Promise((_, reject) => driver.once("error", reject));
   failed.catch(() => {});
   let session = "";
@@ -78,10 +78,17 @@ export async function openFirefox(extension) {
         [`(${script})()`],
       ),
       async remember(values) {
-        const { handle } = await ask("POST", "/window/new", { type: "tab" });
         const before = await ask("GET", "/window");
+        const open = await ask("GET", "/window/handles");
+        await ask("POST", "/moz/context", { context: "chrome" });
+        await ask("POST", "/execute/sync", {
+          script: "gBrowser.addTab(arguments[0], { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });",
+          args: [`moz-extension://${id}/popup.html`],
+        });
+        await ask("POST", "/moz/context", { context: "content" });
+        const handle = (await ask("GET", "/window/handles")).find((one) => !open.includes(one));
         await ask("POST", "/window", { handle });
-        await goto(`moz-extension://${id}/popup.html`);
+        for (let left = 100; await ask("GET", "/url") === "about:blank" && left > 0; left -= 1) await wait(100);
         const problem = await run(
           "const [text, done] = arguments; const page = window.wrappedJSObject;"
             + "page.chrome.storage.local.set(page.JSON.parse(text)).then(() => done(null), (error) => done(String(error)));",
