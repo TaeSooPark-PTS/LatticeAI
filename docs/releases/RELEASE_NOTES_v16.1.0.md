@@ -45,6 +45,7 @@ These parts work as described above, or are left out of the release, but their o
 ## Data Compatibility & Rollback
 
 - The Brain store moves to `KG_DB_FORMAT_VERSION = 5`. The host stores a verified copy in `backups/pre-upgrade/` before it upgrades a store and keeps the newest three. It does not open the store without that copy.
+- Format 5 is fixed as 16.1.0 writes it. Any later change needs a higher number.
 - 16.0.0 cannot open an upgraded store. To go back, install 16.0.0 again and restore the copy. `ltcai doctor` lists the copies and restores one.
 - Backups that 16.0.0 wrote can be restored. A backup of a newer version is refused before anything changes.
 - Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.

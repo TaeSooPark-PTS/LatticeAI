@@ -278,3 +278,94 @@ async fn an_archive_of_a_later_major_format_is_named_as_newer() {
         ".latticebrain format 2.0 is newer than this build understands (1.0); update Lattice AI"
     );
 }
+
+/// Every table, index, view and trigger of a graph, one statement each, in order of name.
+fn schema(path: &Path) -> String {
+    let conn = open_read_only(path).unwrap();
+    let statements: Vec<String> = conn
+        .prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name")
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .map(|sql| {
+            sql.unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                + ";\n"
+        })
+        .collect();
+    statements.concat()
+}
+
+#[tokio::test]
+async fn format_5_is_what_16_1_0_released() {
+    let frozen = std::fs::read_to_string(fixture("compat/graph-format-5.sql")).unwrap();
+    let install = Install::start().await;
+    install.write("first");
+    assert_eq!(install.format(), 5);
+    assert_eq!(
+        schema(&install.database()),
+        frozen,
+        "a released format is not edited: raise KG_DB_FORMAT_VERSION and add a new file"
+    );
+}
+
+#[tokio::test]
+async fn a_backup_of_16_1_0_restores_without_losing_a_row() {
+    let archive = fixture("compat/brain-16.1.0.latticebrain");
+    let original = tables(&fixture("parity_store.sqlite"));
+    let install = Install::start().await;
+    install.write("written-before-the-restore");
+
+    let (status, answer) = install.restore(&archive).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["manifest"]["db_format_version"], json!(5));
+    let restored = tables(&install.database());
+    assert_kept(&original, &restored);
+    assert_eq!(
+        std::fs::read(
+            install
+                .folder
+                .path()
+                .join("knowledge_graph_blobs/ab/kept.bin")
+        )
+        .unwrap(),
+        b"an attachment of 16.0.0"
+    );
+    let titled = |rows: &BTreeMap<String, Rows>, title: &str| {
+        rows["nodes"].iter().any(|row| row["title"].contains(title))
+    };
+    assert!(titled(&restored, "written-by-16.1.0"));
+    assert!(!titled(&restored, "written-before-the-restore"));
+
+    install.write("written-after-the-restore");
+    let after = tables(&install.database());
+    assert_kept(&original, &after);
+    assert!(titled(&after, "written-by-16.1.0") && titled(&after, "written-after-the-restore"));
+}
+
+#[tokio::test]
+#[ignore = "writes the files of the release that is being made"]
+async fn write_the_files_of_this_release() {
+    let into = PathBuf::from(std::env::var("LATTICE_FROZEN_INTO").unwrap());
+    let install = Install::start().await;
+    install.write("first");
+    std::fs::write(
+        into.join(format!("graph-format-{KG_DB_FORMAT_VERSION}.sql")),
+        schema(&install.database()),
+    )
+    .unwrap();
+    let source = fixture("compat/brain-16.0.0.latticebrain");
+    let (status, answer) = install.restore(&source).await;
+    assert_eq!(status, 200, "{answer}");
+    let version = env!("CARGO_PKG_VERSION");
+    install.write(&format!("written-by-{version}"));
+    let (status, made) = install
+        .call(ARCHIVE, json!({"passphrase": PASSPHRASE}))
+        .await;
+    assert_eq!(status, 200, "{made}");
+    let target = into.join(format!("brain-{version}.latticebrain"));
+    assert!(!target.exists(), "a frozen file is never written again");
+    std::fs::copy(made["path"].as_str().unwrap(), target).unwrap();
+}

@@ -90,8 +90,9 @@ Every third-party `uses:` across all workflows is pinned to an **immutable commi
 ## Hard CI-to-CD Enforcement & Release Safety (`release.yml` -> `publish.yml`)
 
 1. **Strict fail-closed CI verification:**
-   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 13 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
+   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 23 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
    - If any check is missing or non-success, the PR branch is behind, or the trees differ, Release and CD stop. Manual releases may use a successful full CI dispatch on the exact `main` SHA.
+   - A job that was cancelled because no runner was free is run again by itself in the same run with `gh run rerun <run-id> --failed`. GitHub lists the jobs that had passed under the new attempt too, so the check still sees one complete attempt.
 2. **Automatic post-CI release & premature-bump protection:**
    - A push to `main` starts `release.yml` directly without a duplicate full CI run.
    - If the commit message contains `[skip release]` or `[no release]`, auto-release is cleanly skipped (`should_release=false`).

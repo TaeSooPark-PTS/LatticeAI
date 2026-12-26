@@ -481,6 +481,9 @@ everybody. A reader that takes nothing for 60 seconds loses its answer.
 
 - Backups of 16.0.0 and later restore into every later version of the same archive
   format without losing a row or a file. The tests restore one that 16.0.0 wrote.
+- Graph format 5 is fixed as 16.1.0 released it. A test compares every table, index and
+  trigger of a new store with `graph-format-5.sql` and restores a backup that 16.1.0
+  wrote. A change of the format needs a higher number and a file of its own.
 - A backup of a newer version is refused before anything changes, and the message says
   to update. The same holds for a newer archive format.
 - Packs of protocol 3.x install and run in every build of protocol 3. New versions of

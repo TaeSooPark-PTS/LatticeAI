@@ -87,6 +87,7 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 1. **실패 시 배포 완전 차단 (fail-closed):**
    - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 23개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
    - 필수 검사가 없거나 성공하지 않았거나, PR이 이전 `main`을 포함하지 않거나, 트리가 다르면 배포를 중단합니다. 수동 릴리스는 정확한 `main` SHA의 전체 수동 CI 성공 기록으로도 검증할 수 있습니다.
+   - 실행 장비를 얻지 못해 취소된 작업은 같은 실행에서 `gh run rerun <run-id> --failed`로 그 작업만 다시 돌립니다. GitHub가 이미 통과한 작업도 새 시도로 함께 알려 주므로 검증은 하나의 완전한 시도로 확인합니다.
 2. **CI 통과 시 자동 릴리스 & 조기 버전 범프 방지:**
    - `main` 푸시에서 전체 CI를 다시 돌리지 않고 `release.yml`이 바로 실행됩니다.
    - 커밋 메시지에 `[skip release]` 또는 `[no release]`가 포함되어 있으면 자동 태깅과 CD를 안전하게 건너뜁니다.
