@@ -21,7 +21,18 @@ fn installed() -> &'static Path {
     KEEPER.get_or_init(|| {
         let own = std::env::current_exe().expect("own path");
         let place = own.parent().expect("folder").join("lattice-egressd.exe");
-        std::fs::copy(env!("CARGO_BIN_EXE_lattice-egressd"), &place).expect("copy");
+        let built = std::fs::read(env!("CARGO_BIN_EXE_lattice-egressd")).expect("keeper");
+        let own = place.with_extension(format!("{}.new", std::process::id()));
+        let start = Instant::now();
+        // WHY: other tests put the same file there at the same time, and Windows locks it while it runs.
+        while std::fs::read(&place).ok().as_ref() != Some(&built) {
+            assert!(start.elapsed() < Duration::from_secs(20), "cannot install");
+            std::fs::write(&own, &built).expect("write");
+            if std::fs::rename(&own, &place).is_err() {
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let _ = std::fs::remove_file(&own);
         place
     })
 }

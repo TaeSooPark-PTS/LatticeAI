@@ -372,7 +372,9 @@ fn speech(detector: &mut dyn SpeechDetector, inputs: &[Block]) -> HarnessResult<
     };
     detector.reset();
     let found: HarnessResult<Vec<f32>> = values
-        .chunks_exact(SILERO_WINDOW)
+        .as_chunks::<SILERO_WINDOW>()
+        .0
+        .iter()
         .map(|window| detector.probability(window))
         .collect();
     Ok(vec![Block::numbers("speech", &[windows], &found?)])
