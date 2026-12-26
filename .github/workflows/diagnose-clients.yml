@@ -1,0 +1,51 @@
+name: Diagnosis of clients (temporary)
+on:
+  push:
+    branches: [feat/v16.1.0-cloud-merge]
+    paths: [".github/workflows/diagnose-clients.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: diagnose-clients-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  jetbrains:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: gradle --no-daemon --console=plain test buildPlugin
+        working-directory: jetbrains-plugin
+      - if: failure()
+        run: find jetbrains-plugin/build/test-results -name '*.xml' -exec head -c 9000 {} +
+  firefox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - run: npm run smoke:browser-extension -- --firefox
+  gnome:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
+          printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.lattice\nInterfaces=org.freedesktop.impl.portal.GlobalShortcuts;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/lattice.portal
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh gnome

@@ -5,9 +5,11 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { openChrome, openFirefox } from "./lib/smoke_browsers.mjs";
 
-const [app, tokenFile] = process.argv.slice(2);
+const words = process.argv.slice(2);
+const inFirefox = words[0] === "--firefox";
+const [app, tokenFile] = inFirefox ? words.slice(1) : words;
 const token = tokenFile ? readFileSync(tokenFile, "utf8").trim() : "";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const home = mkdtempSync(path.join(os.tmpdir(), "lattice-extension-"));
@@ -51,7 +53,7 @@ async function until(what, look) {
   throw new Error(`${what} did not happen; reports: ${JSON.stringify(reports).slice(0, 2_000)}`);
 }
 
-let context;
+let browser;
 try {
   cpSync(path.join(root, "browser-extension"), extension, { recursive: true });
   const manifestPath = path.join(extension, "manifest.json");
@@ -60,20 +62,16 @@ try {
   delete manifest.optional_host_permissions;
   writeFileSync(manifestPath, JSON.stringify(manifest));
 
-  context = await chromium.launchPersistentContext(path.join(home, "profile"), {
-    channel: process.env.LATTICE_BROWSER ? undefined : "chromium", executablePath: process.env.LATTICE_BROWSER, headless: true,
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
-  });
-  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+  browser = await (inFirefox ? openFirefox : openChrome)(extension, home);
   const address = `http://127.0.0.1:${site.address().port}`;
-  const page = await context.newPage();
-  await page.goto(`${address}/shop`);
+  await browser.goto(`${address}/shop`);
   assert.equal(reports.length, 0, "nothing is sent while both switches are off");
 
-  await worker.evaluate(([port, latticeToken]) => chrome.storage.local.set({ latticePort: port, latticeToken, latticeCheckPages: true, latticeCollectPages: true }), [host.address().port, token]);
-  await page.reload();
+  await browser.remember({ latticePort: host.address().port, latticeToken: token, latticeCheckPages: true, latticeCollectPages: true });
+  await browser.goto(`${address}/shop`);
   const seen = (title) => reports.findLast(({ path: to, body }) => to === "/api/documents/reports" && body.document?.page.title === title);
   const shop = await until("the report of a page", () => seen("Shop"));
+  assert.equal(shop.body.client, inFirefox ? "firefox" : "chrome");
   assert.equal(shop.body.document.sender.url, `${address}/shop`);
   assert.equal(shop.body.document.page.origin, address);
   assert.deepEqual(shop.body.document.page.forms.map((form) => form.id), ["pay"]);
@@ -81,9 +79,9 @@ try {
   assert.deepEqual([shop.answer.checked, shop.answer.usable], [true, true]);
   await until("the text of the page", () => reports.some((report) => report.path === "/api/observation/browser"));
 
-  await page.goto(`${address}/shell`);
+  await browser.goto(`${address}/shell`);
   await until("the report of the second page", () => seen("Shell"));
-  await page.evaluate(() => {
+  await browser.change(() => {
     Object.defineProperty(document, "title", { get: () => "Bank" });
     globalThis.origin = "https://bank.example";
     document.body.insertAdjacentHTML("beforeend", '<div class="xterm">$ </div>');
@@ -102,14 +100,14 @@ try {
     assert.equal((await told.json()).usable, false, "the app refuses a page that claims another address");
   }
 
-  await worker.evaluate(() => chrome.storage.local.set({ latticeCheckPages: false, latticeCollectPages: false }));
+  await browser.remember({ latticeCheckPages: false, latticeCollectPages: false });
   const sent = reports.length;
-  await page.goto(`${address}/shop`);
-  await page.waitForTimeout(1_000);
+  await browser.goto(`${address}/shop`);
+  await new Promise((done) => setTimeout(done, 1_000));
   assert.equal(reports.length, sent, "nothing is sent after both switches are off");
-  console.log(`browser extension: ${reports.length} reports checked${app ? " by the running app" : ""} in ${context.browser()?.version() ?? "the browser"}`);
+  console.log(`browser extension: ${reports.length} reports checked${app ? " by the running app" : ""} in ${browser.version}`);
 } finally {
-  await context?.close();
+  await browser?.close();
   site.close();
   host.close();
   rmSync(home, { recursive: true, force: true });

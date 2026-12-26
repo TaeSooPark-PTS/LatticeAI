@@ -674,9 +674,12 @@ test("the open file is reported only after the owner switches it on, with its pl
     for (setting of [undefined, { defaultValue: false }, { workspaceValue: true }]) await reporter.send();
     assert.deepEqual(reports, [], "a project cannot switch it on");
     setting = { globalValue: true };
+    const before = Date.now();
     await reporter.send();
+    const { revision } = reports[0].document;
+    assert.ok(revision >= before && revision <= Date.now(), "a reopened file is never older than before");
     assert.deepEqual(reports, [{ client: "vscode", document: {
-      file: "file:///work/a.rs", revision: 4, sha256: createHash("sha256").update("fn main() {}").digest("hex"),
+      file: "file:///work/a.rs", revision, sha256: createHash("sha256").update("fn main() {}").digest("hex"),
       language: "rust", unsaved: true, trusted: true, folders: ["file:///work"], places: ["terminal"],
     } }]);
     vscode.window.state.focused = false;

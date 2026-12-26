@@ -29,7 +29,8 @@ export function describeDocument(document?: vscode.TextDocument): OpenDocument |
   if (!document) return undefined;
   return {
     file: document.uri.toString(),
-    revision: document.version,
+    // WHY: the version of a file starts again when it is reopened or shown in a second window.
+    revision: Date.now(),
     sha256: createHash("sha256").update(document.getText()).digest("hex"),
     language: document.languageId,
     unsaved: document.isDirty,

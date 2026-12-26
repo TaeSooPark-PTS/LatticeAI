@@ -1,0 +1,26 @@
+<idea-plugin>
+  <id>ai.lattice.jetbrains</id>
+  <name>Lattice AI</name>
+  <vendor>Lattice AI</vendor>
+  <description><![CDATA[
+    Tells the Lattice AI app on this computer which file is open, so that desktop control never types
+    into a file or terminal that it should not touch. It is off until you switch it on under Tools.
+    The content of a file never leaves the IDE, only its SHA-256. Nothing is sent to another computer.
+  ]]></description>
+  <depends>com.intellij.modules.platform</depends>
+  <applicationListeners>
+    <listener class="ai.lattice.jetbrains.WindowListener"
+              topic="com.intellij.openapi.application.ApplicationActivationListener"/>
+  </applicationListeners>
+  <projectListeners>
+    <listener class="ai.lattice.jetbrains.OpenFileListener"
+              topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+  </projectListeners>
+  <actions>
+    <action id="ai.lattice.jetbrains.CheckDocuments" class="ai.lattice.jetbrains.CheckDocumentsAction"
+            text="Let Lattice AI Check the Open File"
+            description="Tells the Lattice AI app on this computer which file is open">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>
