@@ -111,7 +111,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.need_macos_dmg == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     outputs:
       signing_mode: ${{ steps.signing.outputs.signing_mode }}
     steps:

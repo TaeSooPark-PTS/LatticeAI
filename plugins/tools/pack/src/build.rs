@@ -11,6 +11,9 @@ use crate::Result;
 
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
 
+/// Native packs that need a newer macOS than the app, with the oldest release they run on.
+const NEWER_MACOS: &[(&str, &str)] = &[("smt-z3", "13.3")];
+
 /// Builds a pack and returns its entry: the component, or the program for `target`.
 pub fn entry(root: &Path, pack: &Pack, target: Option<&str>) -> Result<Vec<u8>> {
     let path = compile(root, pack, target)?;
@@ -59,11 +62,16 @@ pub fn compile(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf
             (target, "release", "release", format!("{name}{suffix}"))
         }
     };
-    let status = Command::new(cargo())
+    let mut command = Command::new(cargo());
+    command
         .current_dir(root)
         .args(["build", "--quiet", "--locked", "--package", &name])
         .args(["--target", target, "--profile", profile])
-        .env("CARGO_ENCODED_RUSTFLAGS", path_flags(root))
+        .env("CARGO_ENCODED_RUSTFLAGS", path_flags(root));
+    if let Some(oldest) = newer_macos(id, target) {
+        command.env("MACOSX_DEPLOYMENT_TARGET", oldest);
+    }
+    let status = command
         .status()
         .map_err(|error| format!("cannot run cargo: {error}"))?;
     if !status.success() {
@@ -72,6 +80,16 @@ pub fn compile(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf
     let output = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |folder| root.join(folder));
     Ok(output.join(target).join(folder).join(file))
+}
+
+/// The macOS release a pack is built for when it cannot run on the oldest one the app supports.
+fn newer_macos(id: &str, target: &str) -> Option<&'static str> {
+    if !target.ends_with("-apple-darwin") {
+        return None;
+    }
+    NEWER_MACOS
+        .iter()
+        .find_map(|(pack, oldest)| (*pack == id).then_some(*oldest))
 }
 
 /// Keeps the paths of this computer out of the result, so every computer builds the same bytes.
@@ -178,4 +196,16 @@ fn make_executable(path: &Path, kind: PackKind) -> Result<()> {
 #[cfg(not(unix))]
 fn make_executable(_path: &Path, _kind: PackKind) -> Result<()> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newer_macos;
+
+    #[test]
+    fn only_a_pack_that_needs_it_is_built_for_a_newer_macos() {
+        assert_eq!(newer_macos("smt-z3", "aarch64-apple-darwin"), Some("13.3"));
+        assert_eq!(newer_macos("smt-z3", "x86_64-pc-windows-msvc"), None);
+        assert_eq!(newer_macos("data-duckdb", "aarch64-apple-darwin"), None);
+    }
 }
