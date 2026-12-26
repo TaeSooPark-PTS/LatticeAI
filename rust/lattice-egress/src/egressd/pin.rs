@@ -55,19 +55,40 @@ impl ProgramPin {
 
     /// Whether the running process was started from the pinned file.
     ///
-    /// Linux can read the image of the process itself. Elsewhere the file is
-    /// read once more, which shows a file that was replaced while it started.
+    /// Linux can read the image of the process itself, once the process no
+    /// longer shows the image of this one. Elsewhere the file is read once
+    /// more, which shows a file that was replaced while it started.
     pub(super) fn matches_process(self, pid: u32, path: &Path) -> bool {
         #[cfg(target_os = "linux")]
         {
             let _ = path;
-            self.matches(Path::new(&format!("/proc/{pid}/exe")))
+            let image = format!("/proc/{pid}/exe");
+            wait_for_own_image(Path::new(&image));
+            self.matches(Path::new(&image))
         }
         #[cfg(not(target_os = "linux"))]
         {
             let _ = pid;
             self.matches(path)
         }
+    }
+}
+
+/// Waits until a new process shows its own program.
+#[cfg(target_os = "linux")]
+fn wait_for_own_image(image: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    use std::time::{Duration, Instant};
+
+    let file = |path: &Path| {
+        let found = std::fs::metadata(path).ok()?;
+        Some((found.dev(), found.ino()))
+    };
+    let own = file(Path::new("/proc/self/exe"));
+    let deadline = Instant::now() + Duration::from_secs(1);
+    // WHY: Linux wakes the parent of a new process just before it swaps the image.
+    while own.is_some() && file(image) == own && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -99,5 +120,28 @@ mod tests {
         for broken in ["", "ba78", &text[1..], &text.replace('b', "g")] {
             assert_eq!(ProgramPin::parse(broken), None, "{broken}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_just_started_is_known_by_its_own_program() {
+        let program = Path::new("/bin/sleep");
+        let pin = ProgramPin::of_file(program).expect("digest");
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..250 {
+                        let mut child = std::process::Command::new(program)
+                            .arg("30")
+                            .spawn()
+                            .expect("child");
+                        let known = pin.matches_process(child.id(), program);
+                        child.kill().expect("kill");
+                        child.wait().expect("wait");
+                        assert!(known);
+                    }
+                });
+            }
+        });
     }
 }
