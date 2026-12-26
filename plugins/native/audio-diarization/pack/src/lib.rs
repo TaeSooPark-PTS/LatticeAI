@@ -20,13 +20,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::cluster::{cluster, dot, unit};
-use crate::features::{level, speech, Features, BINS, HOP, RATE};
+use crate::features::{level, likely, speech, Features, BINS, HOP, RATE};
 use crate::prints::{all, forget, save, Voice};
 use crate::score::Turn;
 
 /// Name of the speaker model in the inference process. It takes `feats` with the shape
 /// `[1, frames, 80]` and gives one vector for the voice.
 pub const MODEL: &str = "speaker-embedding";
+
+/// Name of the model that hears speech. It takes `sound` with the shape `[windows, 512]` and gives
+/// the chance of speech in every window.
+pub const LISTENER: &str = "speech-activity";
+const HEARD: usize = 512;
+/// Steps that the listener hears in one call, 1,920 whole windows.
+const LISTEN: usize = 6_144;
+/// Steps that it hears again before them, because every call starts without a memory.
+const AGAIN: usize = 160;
 
 const MAX_SECONDS: f64 = 4.0 * 3_600.0;
 /// Steps of 10 ms that one vector covers, and between two vectors.
@@ -117,7 +126,35 @@ impl Sound {
         Ok(samples.chunks_exact(channels).map(mix).collect())
     }
 
+    /// The chance of speech in every step, or nothing while the model for it is not installed.
+    fn heard(&mut self, host: &dyn Host) -> PackResult<Option<Vec<f32>>> {
+        let mut chances = Vec::with_capacity(self.steps);
+        for start in (0..self.steps).step_by(LISTEN) {
+            checkpoint(host)?;
+            let from = start.saturating_sub(AGAIN);
+            let end = (start + LISTEN).min(self.steps);
+            let mut samples = self.samples(from..end)?;
+            samples.resize(samples.len().next_multiple_of(HEARD), 0.0);
+            let windows = samples.len() / HEARD;
+            let answer = infer(host, LISTENER, "sound", &[windows, HEARD], &samples);
+            let answer = match answer {
+                Err(error) if error.code == ErrorCode::Unavailable => return Ok(None),
+                answer => answer?,
+            };
+            if answer.len() != windows {
+                return Err(odd());
+            }
+            let at = |step: usize| answer[((step - from) * HOP + HOP / 2) / HEARD];
+            chances.extend((start..end).map(at));
+        }
+        Ok(Some(chances))
+    }
+
     fn speech(&mut self, host: &dyn Host) -> PackResult<Vec<Range<usize>>> {
+        if let Some(chances) = self.heard(host)? {
+            let ranges = likely(&chances).into_iter();
+            return Ok(ranges.map(|(start, end)| start..end).collect());
+        }
         let mut levels = Vec::with_capacity(self.steps);
         for start in (0..self.steps).step_by(6_000) {
             checkpoint(host)?;
@@ -131,24 +168,31 @@ impl Sound {
     }
 }
 
-/// Asks the model for the direction of a voice.
-fn voice(host: &dyn Host, features: &Features, samples: &[f32]) -> PackResult<Option<Vec<f32>>> {
-    let values = features.of(samples);
-    let frames = values.len() / BINS;
+fn odd() -> PackError {
+    PackError::internal("a voice model answered in an unknown way")
+}
+
+/// Asks a model one question with numbers and takes its numbers.
+fn infer(
+    host: &dyn Host,
+    model: &str,
+    name: &str,
+    shape: &[usize],
+    values: &[f32],
+) -> PackResult<Vec<f32>> {
     let bytes = values
         .iter()
         .flat_map(|value| value.to_le_bytes())
         .collect();
     let answer = host.infer(&InferenceRequest {
-        model: MODEL.into(),
+        model: model.into(),
         inputs: vec![Tensor {
-            name: "feats".into(),
+            name: name.into(),
             element: TensorElement::F32,
-            shape: vec![1, frames as u64, BINS as u64],
+            shape: shape.iter().map(|side| *side as u64).collect(),
             data: Content::Inline(Bytes(bytes)),
         }],
     })?;
-    let odd = || PackError::internal("the speaker model answered in an unknown way");
     let tensor = answer.first().ok_or_else(odd)?;
     let Content::Inline(Bytes(bytes)) = &tensor.data else {
         return Err(odd());
@@ -158,18 +202,30 @@ fn voice(host: &dyn Host, features: &Features, samples: &[f32]) -> PackResult<Op
         .shape
         .iter()
         .try_fold(1_u64, |size, side| size.checked_mul(*side));
-    if tensor.element != TensorElement::F32
-        || !(2..=4_096).contains(&parts.len())
-        || !rest.is_empty()
-        || size != Some(parts.len() as u64)
+    if tensor.element != TensorElement::F32 || !rest.is_empty() || size != Some(parts.len() as u64)
     {
         return Err(odd());
     }
-    let values: Vec<f32> = parts
+    Ok(parts
         .iter()
         .map(|bytes| f32::from_le_bytes(*bytes))
-        .collect();
-    Ok(unit(&values))
+        .collect())
+}
+
+/// Asks the model for the direction of a voice.
+fn voice(host: &dyn Host, features: &Features, samples: &[f32]) -> PackResult<Option<Vec<f32>>> {
+    let values = features.of(samples);
+    let answer = infer(
+        host,
+        MODEL,
+        "feats",
+        &[1, values.len() / BINS, BINS],
+        &values,
+    )?;
+    if !(2..=4_096).contains(&answer.len()) {
+        return Err(odd());
+    }
+    Ok(unit(&answer))
 }
 
 /// Pieces of a range that each get a vector.

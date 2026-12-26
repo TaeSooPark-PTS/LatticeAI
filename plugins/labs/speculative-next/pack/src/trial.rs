@@ -17,6 +17,8 @@ pub const FASTER: f64 = 1.2;
 pub const SAVING: f64 = 1.10;
 const WORDS: usize = 8;
 const ROUNDS: usize = 6;
+/// Words that a call with guesses in it usually gives.
+const USUAL: f64 = 2.5;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Way {
@@ -64,7 +66,7 @@ pub struct Trial {
     pub tree: Way,
     /// The least likely guess that was still tried in the tree.
     pub floor: f32,
-    /// The same for guesses in a line.
+    /// The same for guesses in a line, and for all ways to another level of the tree together.
     #[serde(default = "careful")]
     pub line_floor: f32,
     /// All three ways gave the same answers.
@@ -117,6 +119,7 @@ impl Kind {
             Self::Line => Shape {
                 branches: 1,
                 floor: line_floor,
+                level: 0.0,
                 ..*tree
             },
             Self::Tree => *tree,
@@ -150,13 +153,14 @@ pub struct Floors {
 }
 
 /// A guess saves a call of the large model with guesses in it when it is right, and costs one more
-/// word in a call of both models in any case. A line needs a call of the small model for each guess, while a tree
-/// has several guesses in one.
+/// word in a call of both models in any case. As such a call gives several words, one right guess
+/// saves only a part of it. A line needs a call of the small model for each guess, while a tree has
+/// several guesses in one, and needs one for each level.
 pub fn floors(large: &Model, small: &Draft, text: &[u32]) -> Floors {
     let small = &small.model;
     let some = call(large, text, 1 + WORDS);
     let more = (call(large, text, 1 + 2 * WORDS) - some).max(0.0) / WORDS as f64;
-    let part = |guess: f64| ((more + guess) / some).clamp(0.01, 0.95) as f32;
+    let part = |guess: f64| ((more + guess) * USUAL / some).clamp(0.01, 0.95) as f32;
     Floors {
         line: part(call(small, text, 1)),
         tree: part(call(small, text, WORDS) / WORDS as f64),

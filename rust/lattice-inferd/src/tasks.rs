@@ -8,8 +8,9 @@ use ort::session::{Session, SessionInputValue};
 use ort::value::{DynValue, Tensor};
 use serde::{Deserialize, Serialize};
 
-use crate::models::InstalledModel;
+use crate::models::{InstalledModel, SILERO_MODEL, VAD_FILE};
 use crate::runtime::{engine_error, open_shared};
+use crate::vad::{SileroDetector, SpeechDetector, SILERO_WINDOW};
 
 /// Numbers in one tensor, 4 MiB of them.
 const MOST_NUMBERS: usize = 1 << 20;
@@ -23,6 +24,8 @@ pub enum Form {
     Network,
     /// A network that takes one moment of this axis and carries the rest of its inputs along.
     Moments { axis: usize },
+    /// How likely it is that somebody speaks in each window, `[windows, 512]` to `[windows]`.
+    Speech,
     /// The best symbol of every step and its probability, `[1, steps, 2]`.
     Best,
     /// The symbols of a PaddleOCR description, one per line.
@@ -60,6 +63,12 @@ pub const TASKS: &[Task] = &[
         model: SPEAKER_MODEL,
         file: EMBEDDING_FILE,
         form: Form::Network,
+    },
+    Task {
+        name: "speech-activity",
+        model: SILERO_MODEL,
+        file: VAD_FILE,
+        form: Form::Speech,
     },
     Task {
         name: "speech-enhancement",
@@ -211,6 +220,7 @@ impl Block {
 
 enum Ready {
     Session { session: Session, form: Form },
+    Speech(SileroDetector),
     Text(String),
 }
 
@@ -280,6 +290,7 @@ impl Loaded {
         Ok(Self(match task.form {
             Form::PaddleSymbols => Ready::Text(paddle_symbols(&text(bytes)?)?),
             Form::Tokens => Ready::Text(tokens(&text(bytes)?)?),
+            Form::Speech => Ready::Speech(SileroDetector::open(&bytes)?),
             form => Ready::Session {
                 session: open_shared(&bytes)?,
                 form,
@@ -298,6 +309,7 @@ impl Loaded {
                     bytes,
                 )])
             }
+            Ready::Speech(detector) => speech(detector, inputs),
             Ready::Session { session, form } => {
                 let wanted: Vec<&str> = session.inputs().iter().map(|input| input.name()).collect();
                 let given: Vec<&str> = inputs.iter().map(|input| input.name.as_str()).collect();
@@ -347,6 +359,23 @@ fn whole(session: &mut Session, inputs: &[Block], best: bool) -> HarnessResult<V
         };
     let found: Vec<f32> = numbers.chunks_exact(symbols.max(1)).flat_map(top).collect();
     Ok(vec![Block::numbers(&name, &[1, steps, 2], &found)])
+}
+
+/// Listens to windows that follow each other. Every call starts with an empty memory.
+fn speech(detector: &mut dyn SpeechDetector, inputs: &[Block]) -> HarnessResult<Vec<Block>> {
+    let [input] = inputs else {
+        return Err(wrong("the model takes one tensor"));
+    };
+    let (sides, values) = input.floats()?;
+    let &[windows, SILERO_WINDOW] = &sides[..] else {
+        return Err(wrong(format!("a window has {SILERO_WINDOW} samples")));
+    };
+    detector.reset();
+    let found: HarnessResult<Vec<f32>> = values
+        .chunks_exact(SILERO_WINDOW)
+        .map(|window| detector.probability(window))
+        .collect();
+    Ok(vec![Block::numbers("speech", &[windows], &found?)])
 }
 
 /// Walks along one axis. What the network remembers starts at zero in every call.
@@ -425,11 +454,50 @@ mod tests {
     fn every_task_belongs_to_a_known_file() {
         for (place, task) in TASKS.iter().enumerate() {
             let model = known(task.model).expect("model");
-            assert_eq!(model.kind, SpeechModelKind::Pack);
+            let kind = match task.form {
+                Form::Speech => SpeechModelKind::VoiceActivity,
+                _ => SpeechModelKind::Pack,
+            };
+            assert_eq!(model.kind, kind);
             assert!(model.pins.iter().any(|pin| pin.path == task.file));
             assert!(TASKS[..place].iter().all(|other| other.name != task.name));
         }
         assert!(task("anything").is_none());
+    }
+
+    #[test]
+    fn windows_are_heard_in_their_order_with_an_empty_memory() {
+        struct Counting(f32);
+        impl SpeechDetector for Counting {
+            fn window(&self) -> usize {
+                SILERO_WINDOW
+            }
+            fn probability(&mut self, window: &[f32]) -> HarnessResult<f32> {
+                self.0 += 1.0;
+                Ok(self.0 + window[0])
+            }
+            fn reset(&mut self) {
+                self.0 = 0.0;
+            }
+        }
+        let mut detector = Counting(7.0);
+        let sound: Vec<f32> = (0..3).flat_map(|at| [at as f32 / 10.0; 512]).collect();
+        let block = Block::numbers("sound", &[3, 512], &sound);
+        for _ in 0..2 {
+            let answer = speech(&mut detector, std::slice::from_ref(&block)).expect("answer");
+            let (sides, values) = answer[0].floats().expect("numbers");
+            assert_eq!((sides, values), (vec![3], vec![1.0, 2.1, 3.2]));
+        }
+        let long = MOST_NUMBERS / SILERO_WINDOW + 1;
+        let long = Block::numbers(
+            "sound",
+            &[long, SILERO_WINDOW],
+            &vec![0.0; long * SILERO_WINDOW],
+        );
+        for bad in [Block::numbers("sound", &[2, 256], &[0.0; 512]), long] {
+            assert!(speech(&mut detector, &[bad]).is_err());
+        }
+        assert!(speech(&mut detector, &[]).is_err());
     }
 
     #[test]

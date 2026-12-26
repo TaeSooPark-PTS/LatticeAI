@@ -2,7 +2,7 @@
 
 use audio_diarization_pack::prints::all;
 use audio_diarization_pack::score::{read, score, write, Turn};
-use audio_diarization_pack::AudioDiarization;
+use audio_diarization_pack::{AudioDiarization, LISTENER};
 use lattice_pack_sdk::testing::MemoryHost;
 use lattice_pack_sdk::{
     Bytes, Content, ErrorCode, InferenceRequest, PackError, PackResult, Tensor, TensorElement,
@@ -74,6 +74,10 @@ fn floats(data: &Content) -> Vec<f32> {
 /// Answers with the bands above 700 Hz that move twice the mean. Everything else is alike in all
 /// of these voices, which a real model has learned to ignore.
 fn stand_in(request: &InferenceRequest) -> PackResult<Vec<Tensor>> {
+    if request.model == LISTENER {
+        let text = "this model is not installed";
+        return Err(PackError::new(ErrorCode::Unavailable, text));
+    }
     let input = &request.inputs[0];
     assert_eq!(
         (input.name.as_str(), input.shape[0], input.shape[2]),
@@ -229,5 +233,39 @@ fn a_missing_or_odd_model_is_told() -> PackResult<()> {
         );
     }
     assert!(write("a b", &turns).starts_with("SPEAKER a_b 1 0.500 3.000"));
+    Ok(())
+}
+
+/// Hears speech in every window up to the tenth second and nothing after it, however loud it is.
+fn listener(request: &InferenceRequest) -> PackResult<Vec<Tensor>> {
+    if request.model != LISTENER {
+        return stand_in(request);
+    }
+    let input = &request.inputs[0];
+    assert_eq!((input.name.as_str(), input.shape[1]), ("sound", 512));
+    let count = floats(&input.data).len() as u64 / 512;
+    assert_eq!(input.shape[0], count);
+    let chance = |window: u64| if window * 512 < 160_000 { 0.9_f32 } else { 0.1 };
+    let bytes = (0..count).flat_map(|window| chance(window).to_le_bytes());
+    Ok(vec![Tensor {
+        name: "speech".into(),
+        element: TensorElement::F32,
+        shape: vec![count],
+        data: Content::Inline(Bytes(bytes.collect())),
+    }])
+}
+
+#[test]
+fn a_model_that_hears_speech_decides_over_loudness() -> PackResult<()> {
+    let (wav, _) = conversation(&MEETING);
+    let host = MemoryHost::for_pack::<AudioDiarization>()?
+        .file("recording", "meeting.wav", "audio/wav", &wav)
+        .inference(listener);
+    let outcome = host.run::<AudioDiarization>("diarize", json!({}))?;
+    let turns = outcome.output["turns"].as_array();
+    let ends = turns.into_iter().flatten();
+    let end = ends.filter_map(|turn| turn["end_ms"].as_u64()).max();
+    let end = end.ok_or_else(|| PackError::internal("nobody spoke"))?;
+    assert!((9_900..=10_100).contains(&end), "{end}");
     Ok(())
 }

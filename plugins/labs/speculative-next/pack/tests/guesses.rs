@@ -42,6 +42,7 @@ const TREE: Shape = Shape {
     depth: 6,
     nodes: 14,
     floor: 0.02,
+    level: 0.0,
 };
 
 #[test]

@@ -102,12 +102,13 @@ fn pair(host: &dyn Host, request: &Request) -> PackResult<Pair> {
     Ok(Pair { large, small, key })
 }
 
-fn shape(guesses: &Guesses, floor: f32) -> Shape {
+fn shape(guesses: &Guesses, floors: &Floors) -> Shape {
     Shape {
         branches: guesses.branches,
         depth: guesses.depth,
         nodes: guesses.nodes,
-        floor,
+        floor: floors.tree,
+        level: floors.line,
     }
 }
 
@@ -135,7 +136,7 @@ fn try_out(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         .ok_or_else(|| wrong("there are no questions".into()))?;
     let first = &first[..first.len().min(SHORT)];
     let floors = floors(&large.model, &small, first);
-    let shape = shape(&input.tree, floors.tree);
+    let shape = shape(&input.tree, &floors);
     let models = (&large.model, &small);
     let trial = measure(host, models, &questions, input.most, &shape, floors.line)?;
     host.store_apply(&[StoreOp::Put {
@@ -170,7 +171,7 @@ fn ask(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
             floors(&large.model, &small, first)
         }
     });
-    let shape = way.shape(&shape(&input.tree, floors.tree), floors.line);
+    let shape = way.shape(&shape(&input.tree, &floors), floors.line);
     let ends = |word: &u32| large.ends.contains(word);
     let mut told = answer(&large.model, &small, &asked, input.most, &shape, |words| {
         words.iter().any(ends) || host.cancelled()

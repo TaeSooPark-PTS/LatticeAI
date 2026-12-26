@@ -14,8 +14,8 @@
     "ko": "노래 분리"
   },
   "description": {
-    "en": "Takes a song apart into voice, drums, bass and the rest, on this computer. You bring the model: files of the Open-Unmix kind, one for each part, as published or as safetensors. The song never changes. Check the licence of a model before you use its results.",
-    "ko": "노래를 보컬, 드럼, 베이스, 나머지로 이 컴퓨터에서 나눕니다. 모델은 직접 넣어 주세요. Open-Unmix 방식의 파트별 파일을 공개된 그대로, 또는 safetensors로 쓸 수 있습니다. 원래 노래는 바뀌지 않습니다. 결과를 쓰기 전에 모델의 사용 조건을 확인해 주세요."
+    "en": "Takes a song apart into voice, drums, bass and the rest, on this computer. You bring the model: one file of the HTDemucs kind for all four parts, which gives the best sound, or files of the Open-Unmix kind, one for each part. Both work as published or as safetensors. The song never changes. Check the licence of a model before you use its results.",
+    "ko": "노래를 보컬, 드럼, 베이스, 나머지로 이 컴퓨터에서 나눕니다. 모델은 직접 넣어 주세요. 네 파트를 한 번에 나누는 HTDemucs 방식 파일 하나(소리가 가장 좋음)나, Open-Unmix 방식의 파트별 파일을 공개된 그대로 또는 safetensors로 쓸 수 있습니다. 원래 노래는 바뀌지 않습니다. 결과를 쓰기 전에 모델의 사용 조건을 확인해 주세요."
   },
   "license": "MIT",
   "labs": true,
@@ -32,8 +32,8 @@
         "ko": "노래 나누기"
       },
       "description": {
-        "en": "Each model file says its part in its name, like vocals.pth. With fewer than four, everything else becomes one more file. Mono songs come back in stereo, at 44.1 kHz.",
-        "ko": "모델 파일 이름에 파트가 들어 있어야 합니다. 예: vocals.pth. 넷보다 적으면 나머지 소리가 파일 하나로 더 나옵니다. 결과는 44.1 kHz 스테레오입니다."
+        "en": "One HTDemucs file gives all four parts. Open-Unmix files say their part in their name, like vocals.pth. With fewer than four of them, everything else becomes one more file. Mono songs come back in stereo, at 44.1 kHz.",
+        "ko": "HTDemucs 파일은 하나로 네 파트가 모두 나옵니다. Open-Unmix 파일은 이름에 파트가 들어 있어야 합니다. 예: vocals.pth. 넷보다 적으면 나머지 소리가 파일 하나로 더 나옵니다. 결과는 44.1 kHz 스테레오입니다."
       },
       "input": {
         "type": "object",
@@ -41,7 +41,7 @@
           "refine": {
             "type": "boolean",
             "default": true,
-            "description": "Use where each part stands between left and right, for fewer leftovers of other parts. / 좌우 위치까지 써서 다른 소리가 덜 남게 하기"
+            "description": "Use where each part stands between left and right, for fewer leftovers of other parts. Only for Open-Unmix files. / 좌우 위치까지 써서 다른 소리가 덜 남게 하기. Open-Unmix 파일에만 쓰입니다"
           },
           "format": {
             "type": "string",

@@ -1,6 +1,8 @@
 //! Takes a song apart into voice, drums, bass and the rest, with a model that the user brings. The
 //! song itself never changes. Every part is a new file.
 
+pub mod hybrid;
+pub mod layers;
 pub mod net;
 pub mod score;
 pub mod share;
@@ -22,6 +24,7 @@ use lattice_pack_sdk::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::hybrid::{Hybrid, HEARD};
 use crate::net::{loud, Net, Work};
 use crate::waves::{Ear, Voice, CHANNELS, RATE};
 
@@ -175,12 +178,158 @@ fn listen(host: &dyn Host, nets: &[Net], ear: &mut Ear) -> PackResult<Vec<Vec<f3
     Ok(heard)
 }
 
+/// The files of the parts while they are written.
+struct Written {
+    parts: Vec<Part>,
+    files: Vec<WavWriter>,
+    power: Vec<f64>,
+    samples: usize,
+}
+
+impl Written {
+    fn new(parts: Vec<Part>, samples: usize, format: SampleFormat) -> PackResult<Self> {
+        let bytes = match format {
+            SampleFormat::Pcm16 => 2,
+            SampleFormat::Pcm24 => 3,
+            SampleFormat::Float32 => 4,
+        };
+        if samples * CHANNELS * bytes * parts.len() > MAX_RESULT {
+            let text = "the parts of this song are too large in this format";
+            return Err(PackError::new(ErrorCode::LimitExceeded, text).at("/format"));
+        }
+        let files = parts.iter();
+        let files = files.map(|_| WavWriter::create(CHANNELS, RATE, format));
+        Ok(Self {
+            files: files.collect::<PackResult<_>>()?,
+            power: vec![0.0; parts.len()],
+            parts,
+            samples,
+        })
+    }
+
+    fn write(&mut self, part: usize, sound: &[f32]) -> PackResult<()> {
+        let squares = sound.iter().map(|value| f64::from(*value).powi(2));
+        self.power[part] += squares.sum::<f64>();
+        self.files[part].write(sound)
+    }
+
+    fn finish(self, weights: usize) -> PackResult<Outcome> {
+        let samples = self.samples;
+        let levels = self.parts.iter().zip(&self.power).map(|(part, power)| {
+            let mean = power / (samples * CHANNELS) as f64;
+            json!({"part": part, "level_db": rounded(10.0 * (mean + 1e-12).log10())})
+        });
+        let mut outcome = Outcome::json(json!({
+            "parts": levels.collect::<Vec<_>>(),
+            "duration_ms": samples as u64 * 1_000 / u64::from(RATE),
+            "weights": weights,
+        }));
+        let files = self.parts.iter().zip(self.files);
+        outcome.files = files
+            .map(|(part, file)| file.finish(part.file()))
+            .collect::<PackResult<Vec<OutputFile>>>()?;
+        Ok(outcome)
+    }
+}
+
+/// Mean and spread of both channels together, as the network was taught to hear a song.
+fn usual(host: &dyn Host, sound: &mut Pcm) -> PackResult<(f32, f32)> {
+    let (width, frames) = (sound.channels, sound.frames as usize);
+    let (mut sum, mut squares) = (0.0, 0.0);
+    let mut raw = vec![0.0; HEARD.min(frames) * width];
+    for start in (0..frames).step_by(HEARD) {
+        checkpoint(host)?;
+        let raw = &mut raw[..HEARD.min(frames - start) * width];
+        sound.read(start as i64, raw)?;
+        for frame in raw.chunks_exact(width) {
+            let middle = f64::from(frame[0] + frame[1.min(width - 1)]) / 2.0;
+            sum += middle;
+            squares += middle * middle;
+        }
+    }
+    let mean = sum / frames as f64;
+    let spread = (squares - sum * mean) / (frames as f64 - 1.0).max(1.0);
+    Ok((mean as f32, (spread.max(0.0).sqrt() as f32).max(1e-8)))
+}
+
+/// Hears the song in pieces that share a quarter with the next one, where the one fades into the
+/// other.
+fn at_once(
+    host: &dyn Host,
+    net: &Hybrid,
+    song: &mut Pcm,
+    format: SampleFormat,
+) -> PackResult<Outcome> {
+    const NEXT: usize = HEARD - HEARD / 4;
+    let parts = vec![Part::Drums, Part::Bass, Part::Other, Part::Vocals];
+    let (samples, width) = (song.frames as usize, song.channels);
+    let mut written = Written::new(parts, samples, format)?;
+    let (mean, spread) = usual(host, song)?;
+    let fade = |at: usize| (at + 1).min(HEARD - at) as f32;
+    let mut open = vec![vec![0.0_f32; HEARD * CHANNELS]; hybrid::PARTS];
+    let mut weight = vec![0.0_f32; HEARD];
+    let mut raw = vec![0.0; HEARD * width];
+    for start in (0..samples).step_by(NEXT) {
+        checkpoint(host)?;
+        host.progress((start * 1_000 / samples) as u32, "taking apart");
+        let own = HEARD.min(samples - start);
+        // WHY: the last piece hears what came before it too, so that it is as long as the others.
+        let early = (HEARD - own) / 2;
+        song.read(start as i64 - early as i64, &mut raw)?;
+        let side = |channel: usize| {
+            let frames = raw.chunks_exact(width);
+            let inside = start < samples && samples > 0;
+            let first = early.saturating_sub(start);
+            frames.enumerate().map(move |(at, frame)| {
+                let there = inside && at >= first && at < early + own;
+                if there {
+                    (frame[channel.min(width - 1)] - mean) / spread
+                } else {
+                    0.0
+                }
+            })
+        };
+        let found = net.part(side(0).chain(side(1)).collect());
+        for (part, open) in open.iter_mut().enumerate() {
+            for channel in 0..CHANNELS {
+                let from = &found[(part * CHANNELS + channel) * HEARD + early..][..own];
+                for (at, value) in from.iter().enumerate() {
+                    open[at * CHANNELS + channel] += value * fade(at);
+                }
+            }
+        }
+        weight[..own]
+            .iter_mut()
+            .enumerate()
+            .for_each(|(at, sum)| *sum += fade(at));
+        let ready = NEXT.min(samples - start);
+        for (part, open) in open.iter_mut().enumerate() {
+            let frames = open.as_chunks::<CHANNELS>().0[..ready].iter().zip(&weight);
+            let sound: Vec<f32> = frames
+                .flat_map(|(frame, weight)| frame.map(|value| value / weight * spread + mean))
+                .collect();
+            written.write(part, &sound)?;
+            open.copy_within(ready * CHANNELS.., 0);
+            open[(HEARD - ready) * CHANNELS..].fill(0.0);
+        }
+        weight.copy_within(ready.., 0);
+        weight[HEARD - ready..].fill(0.0);
+    }
+    written.finish(net.weights())
+}
+
 fn separate(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let input: SeparateInput = input(request)?;
-    let models = by_part(request, "model")?;
     let song = request
         .blob("song")
         .ok_or_else(|| PackError::invalid("a song is required").at("/inputs/song"))?;
+    let mut given = request.blobs.iter().filter(|blob| blob.slot == "model");
+    if let (Some(only), None) = (given.next(), given.next()) {
+        if let Some(net) = Hybrid::open(&read_all(host, only, MAX_MODEL)?)? {
+            return at_once(host, &net, &mut sound(host, song)?, input.format);
+        }
+    }
+    let models = by_part(request, "model")?;
     let mut parts: Vec<Part> = models.iter().map(|(part, _)| *part).collect();
     if parts.contains(&Part::Rest) {
         return Err(PackError::invalid("no model is for the rest").at("/inputs/model"));
@@ -195,23 +344,10 @@ fn separate(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     }
     let mut ear = Ear::new(sound(host, song)?);
     let samples = ear.samples() as usize;
-    let bytes = match input.format {
-        SampleFormat::Pcm16 => 2,
-        SampleFormat::Pcm24 => 3,
-        SampleFormat::Float32 => 4,
-    };
-    if samples * CHANNELS * bytes * parts.len() > MAX_RESULT {
-        let text = "the parts of this song are too large in this format";
-        return Err(PackError::new(ErrorCode::LimitExceeded, text).at("/format"));
-    }
     let count = waves::pieces(ear.samples());
     let heard = listen(host, &nets, &mut ear)?;
     let mut voices: Vec<Voice> = parts.iter().map(|_| Voice::new()).collect();
-    let mut files: Vec<WavWriter> = parts
-        .iter()
-        .map(|_| WavWriter::create(CHANNELS, RATE, input.format))
-        .collect::<PackResult<_>>()?;
-    let mut power = vec![0.0; parts.len()];
+    let mut files = Written::new(parts, samples, input.format)?;
     let mut written = 0;
     for first in (0..count).step_by(TOGETHER) {
         checkpoint(host)?;
@@ -241,30 +377,12 @@ fn separate(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         for (at, share) in shares.iter().enumerate() {
             let mut sound = voices[at].say(share, last);
             sound.truncate((samples - written) * CHANNELS);
-            power[at] += sound
-                .iter()
-                .map(|value| f64::from(*value).powi(2))
-                .sum::<f64>();
-            files[at].write(&sound)?;
+            files.write(at, &sound)?;
             length = sound.len() / CHANNELS;
         }
         written += length;
     }
-    let levels = parts.iter().zip(&power).map(|(part, power)| {
-        let mean = power / (samples * CHANNELS) as f64;
-        json!({"part": part, "level_db": rounded(10.0 * (mean + 1e-12).log10())})
-    });
-    let mut outcome = Outcome::json(json!({
-        "parts": levels.collect::<Vec<_>>(),
-        "duration_ms": samples as u64 * 1_000 / u64::from(RATE),
-        "weights": nets.iter().map(Net::weights).sum::<usize>(),
-    }));
-    outcome.files = parts
-        .iter()
-        .zip(files)
-        .map(|(part, file)| file.finish(part.file()))
-        .collect::<PackResult<Vec<OutputFile>>>()?;
-    Ok(outcome)
+    files.finish(nets.iter().map(Net::weights).sum())
 }
 
 fn rounded(value: f64) -> f64 {

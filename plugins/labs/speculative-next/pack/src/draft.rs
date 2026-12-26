@@ -65,6 +65,9 @@ pub struct Shape {
     pub nodes: usize,
     /// A guess less likely than this costs more than it saves.
     pub floor: f32,
+    /// Another level of guesses costs more than it saves when all ways to it together are less
+    /// likely than this.
+    pub level: f32,
 }
 
 /// What an answer took.
@@ -189,8 +192,9 @@ fn guess(draft: &Draft, small: &mut Reader, next: &[f32], shape: &Shape) -> Vec<
         let first = all.len();
         all.extend(&open);
         let deep = open.first().map(|guess| guess.depth + 1);
-        let Some(depth) = deep.filter(|depth| *depth < shape.depth && all.len() < shape.nodes)
-        else {
+        let hope: f32 = open.iter().map(|guess| guess.chance).sum();
+        let more = all.len() < shape.nodes && hope >= shape.level;
+        let Some(depth) = deep.filter(|depth| *depth < shape.depth && more) else {
             return all;
         };
         let words: Vec<u32> = open.iter().map(|guess| guess.word).collect();

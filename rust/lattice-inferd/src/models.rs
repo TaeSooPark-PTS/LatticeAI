@@ -88,6 +88,7 @@ pub struct KnownModel {
 }
 
 pub const VAD_FILE: &str = "vad.onnx";
+pub const SILERO_MODEL: &str = "silero-vad-6.3-16k";
 
 pub const KNOWN: &[KnownModel] = &[
     SILERO,
@@ -102,7 +103,7 @@ pub const KNOWN: &[KnownModel] = &[
 ];
 
 const SILERO: KnownModel = KnownModel {
-    name: "silero-vad-6.3-16k",
+    name: SILERO_MODEL,
     title: "Silero VAD 6.3 (16 kHz)",
     kind: SpeechModelKind::VoiceActivity,
     license: "MIT",

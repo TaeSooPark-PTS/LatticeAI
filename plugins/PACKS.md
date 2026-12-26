@@ -165,6 +165,7 @@ task from the card of the pack, and until then the call ends with `unavailable`.
 | Task | Input | Answer | Model |
 | --- | --- | --- | --- |
 | `speaker-embedding` | `feats` `[1, frames, 80]` | One vector | WeSpeaker ResNet34, CC BY 4.0 |
+| `speech-activity` | `sound` `[windows, 512]` at 16 kHz | The chance of speech in each window | Silero VAD 6.3, MIT |
 | `speech-enhancement` | Spectrum of 16 kHz speech | The cleaned spectrum | GTCRN, MIT |
 | `handwriting-recognition` | One line as a picture | `[1, steps, 2]`: symbol and chance | PP-OCRv5 Korean, Apache 2.0 |
 | `handwriting-vocabulary` | Nothing | Its symbols, one to a line | The same |

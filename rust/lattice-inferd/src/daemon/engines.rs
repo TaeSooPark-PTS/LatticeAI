@@ -4,7 +4,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 
 use super::wire::HeardModel;
 use crate::asr::{Moonshine, Recognizer, Whisper, WEIGHTS_FILE};
-use crate::models::{plain_name, InstalledModel, SpeechModelKind, KNOWN, VAD_FILE};
+use crate::models::{known, plain_name, InstalledModel, SpeechModelKind, KNOWN, VAD_FILE};
 use crate::tasks::{Loaded, Task};
 use crate::tts::{Supertonic, Synthesizer};
 use crate::vad::{LevelDetector, SileroDetector, SpeechDetector};
@@ -108,7 +108,8 @@ impl SpeechEngines for InstalledEngines {
     }
 
     fn task(&self, task: &Task) -> HarnessResult<Loaded> {
-        Loaded::open(&self.open(task.model, SpeechModelKind::Pack)?, task)
+        let kind = known(task.model).map_or(SpeechModelKind::Pack, |model| model.kind);
+        Loaded::open(&self.open(task.model, kind)?, task)
     }
 }
 

@@ -11,6 +11,10 @@ pub const HOP: usize = 160;
 pub const BINS: usize = 80;
 const FRAME: usize = 400;
 const SIZE: usize = 512;
+const LIKELY: f32 = 0.5;
+const UNLIKELY: f32 = 0.35;
+/// Steps without speech that still belong to the same turn.
+const PAUSE: usize = 30;
 
 /// Turns frames of sound into 80 logarithmic mel energies, in the way of Kaldi.
 pub struct Features {
@@ -97,7 +101,26 @@ pub fn level(samples: &[f32]) -> f32 {
     10.0 * (power / samples.len().max(1) as f32 + 1e-12).log10()
 }
 
-/// Ranges of 10 ms steps in which somebody speaks.
+/// Ranges of 10 ms steps in which a model heard somebody. Speech has to be likely to begin and
+/// unlikely to end.
+pub fn likely(chances: &[f32]) -> Vec<(usize, usize)> {
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    let mut open = false;
+    for (step, chance) in chances.iter().enumerate() {
+        open = *chance >= if open { UNLIKELY } else { LIKELY };
+        if !open {
+            continue;
+        }
+        match ranges.last_mut() {
+            Some((_, end)) if step <= *end + PAUSE => *end = step + 1,
+            _ => ranges.push((step, step + 1)),
+        }
+    }
+    ranges.retain(|(start, end)| end - start >= 20);
+    ranges
+}
+
+/// Ranges of 10 ms steps that are loud enough for speech.
 pub fn speech(levels: &[f32]) -> Vec<(usize, usize)> {
     if levels.is_empty() {
         return Vec::new();

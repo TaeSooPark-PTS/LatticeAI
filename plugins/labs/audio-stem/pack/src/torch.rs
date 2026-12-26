@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use half::f16;
 use lattice_pack_sdk::{PackError, PackResult};
 use small_model::files::Source;
 
@@ -32,6 +33,8 @@ enum Value {
     List(Rc<Vec<Value>>),
     Pairs(Rc<Vec<(Value, Value)>>),
     Name(Rc<str>),
+    /// Something that is only named. Nothing is ever made of it.
+    Dull,
     Tensor(Rc<Tensor>),
 }
 
@@ -66,6 +69,17 @@ fn known(name: String) -> PackResult<Value> {
             | "torch._utils _rebuild_parameter"
             | "torch._utils _rebuild_tensor_v2"
     );
+    let dull = matches!(
+        &name[..],
+        "demucs.htdemucs HTDemucs"
+            | "fractions Fraction"
+            | "numpy dtype"
+            | "numpy.core.multiarray scalar"
+            | "_codecs encode"
+    );
+    if dull {
+        return Ok(Value::Dull);
+    }
     if builds || (name.starts_with("torch ") && name.ends_with("Storage")) {
         return Ok(Value::Name(name.into()));
     }
@@ -175,8 +189,13 @@ impl<'a> Reader<'a> {
     fn call(&mut self) -> PackResult<()> {
         let given = self.pop()?;
         let given = given.list()?;
-        let Value::Name(name) = self.pop()? else {
-            return Err(wrong("the file is damaged"));
+        let name = match self.pop()? {
+            Value::Name(name) => name,
+            Value::Dull => {
+                self.stack.push(Value::Dull);
+                return Ok(());
+            }
+            _ => return Err(wrong("the file is damaged")),
         };
         let made = match (&*name, given) {
             ("collections OrderedDict", []) => Value::Pairs(Rc::default()),
@@ -347,6 +366,7 @@ fn numbers(kind: &str, bytes: &[u8], tensor: &Tensor) -> PackResult<Vec<f32>> {
     let size = match kind {
         "torch FloatStorage" => 4,
         "torch DoubleStorage" => 8,
+        "torch HalfStorage" => 2,
         _ => return Err(wrong(format!("weights of the kind `{kind}` are not known"))),
     };
     let start = tensor.start.checked_mul(size);
@@ -357,12 +377,21 @@ fn numbers(kind: &str, bytes: &[u8], tensor: &Tensor) -> PackResult<Vec<f32>> {
             bytes.get(start..end)
         });
     let part = part.ok_or_else(|| wrong("the file is cut off"))?;
-    let values: Vec<f32> = if size == 4 {
-        let parts = part.as_chunks::<4>().0.iter();
-        parts.map(|part| f32::from_le_bytes(*part)).collect()
-    } else {
-        let parts = part.as_chunks::<8>().0.iter();
-        parts.map(|part| f64::from_le_bytes(*part) as f32).collect()
+    let values: Vec<f32> = match size {
+        2 => {
+            let parts = part.as_chunks::<2>().0.iter();
+            parts
+                .map(|part| f16::from_le_bytes(*part).to_f32())
+                .collect()
+        }
+        4 => {
+            let parts = part.as_chunks::<4>().0.iter();
+            parts.map(|part| f32::from_le_bytes(*part)).collect()
+        }
+        _ => {
+            let parts = part.as_chunks::<8>().0.iter();
+            parts.map(|part| f64::from_le_bytes(*part) as f32).collect()
+        }
     };
     if values.iter().any(|value| !value.is_finite()) {
         return Err(wrong("the weights hold values that are no numbers"));
@@ -401,15 +430,28 @@ impl Saved {
         } else {
             older(bytes)?
         };
-        let Value::Pairs(pairs) = told else {
+        let Value::Pairs(mut pairs) = told else {
             return Err(wrong("the file holds no weights"));
         };
+        // WHY: some models are kept beside a note on how they were taught, under this name.
+        let inside = pairs.iter().find_map(|(name, value)| match (name, value) {
+            (Value::Text(name), Value::Pairs(inside)) if &**name == "state" => Some(inside.clone()),
+            _ => None,
+        });
+        if let Some(inside) = inside {
+            pairs = inside;
+        }
         let mut tensors = BTreeMap::new();
         for (name, value) in pairs.iter() {
             let Value::Tensor(tensor) = value else {
                 continue;
             };
-            if !matches!(&*tensor.kind, "torch FloatStorage" | "torch DoubleStorage") {
+            let kinds = [
+                "torch FloatStorage",
+                "torch DoubleStorage",
+                "torch HalfStorage",
+            ];
+            if !kinds.contains(&&*tensor.kind) {
                 continue;
             }
             let (_, bytes) = parts
@@ -419,6 +461,11 @@ impl Saved {
             tensors.insert(name.text()?.to_string(), (tensor.shape.clone(), values));
         }
         Ok(Self { tensors })
+    }
+
+    /// How many numbers all tensors hold.
+    pub fn count(&self) -> usize {
+        self.tensors.values().map(|(_, values)| values.len()).sum()
     }
 
     pub fn shape(&self, name: &str) -> Option<&[usize]> {
@@ -452,6 +499,7 @@ fn older(bytes: &[u8]) -> PackResult<(Value, Parts<'_>)> {
         let size = match kinds.get(&key).map(|kind| &**kind) {
             Some("torch FloatStorage" | "torch IntStorage") => 4,
             Some("torch DoubleStorage" | "torch LongStorage") => 8,
+            Some("torch HalfStorage") => 2,
             _ => return Err(wrong("the file holds numbers of an unknown kind")),
         };
         let whole = count.checked_mul(size);

@@ -2,6 +2,9 @@
 
 /// Numbers from which one row is worth several threads.
 const SHARED: usize = 1 << 19;
+/// Rows up to which each is worked out on its own. For more, a library that first puts the large
+/// matrix in another order is faster.
+const FEW: usize = 8;
 
 /// `out += a * b`, where each matrix is given as rows, or as columns when it is turned.
 #[derive(Clone, Copy)]
@@ -51,8 +54,8 @@ pub fn multiply(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
     if out.is_empty() {
         return;
     }
-    if a.rows == 1 && b.turned {
-        return single(a.data, b.data, scale, keep, out);
+    if b.turned && !a.turned && (a.rows == 1 || (a.rows <= FEW && b.data.len() >= SHARED)) {
+        return few(a, b.data, scale, keep, out);
     }
     whole(a, b, scale, keep, out);
 }
@@ -140,23 +143,42 @@ fn whole(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
     }
 }
 
-/// One row against many. The general way would first put all of `many` in another order, which
+/// A few rows against many. The general way would first put all of `many` in another order, which
 /// takes longer than the work itself.
-fn single(row: &[f32], many: &[f32], scale: f32, keep: f32, out: &mut [f32]) {
-    let work = |many: &[f32], out: &mut [f32]| {
-        for (value, other) in out.iter_mut().zip(many.chunks_exact(row.len())) {
-            let before = if keep == 0.0 { 0.0 } else { keep * *value };
-            *value = before + scale * dot(row, other);
+fn few(a: Matrix, many: &[f32], scale: f32, keep: f32, out: &mut [f32]) {
+    let wide = a.columns;
+    let columns = out.len() / a.rows;
+    let threads = match many.len() {
+        small if small < SHARED => 1,
+        _ => std::thread::available_parallelism().map_or(1, usize::from),
+    };
+    let part = columns.div_ceil(threads);
+    let work = |many: &[f32], mut out: Vec<&mut [f32]>| {
+        for (at, other) in many.chunks_exact(wide).enumerate() {
+            for (row, out) in a.data.chunks_exact(wide).zip(&mut out) {
+                let before = if keep == 0.0 { 0.0 } else { keep * out[at] };
+                out[at] = before + scale * dot(row, other);
+            }
         }
     };
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    if many.len() < SHARED || threads == 1 {
-        return work(many, out);
+    let mut parts: Vec<Vec<&mut [f32]>> = Vec::new();
+    for row in out.chunks_mut(columns) {
+        for (at, piece) in row.chunks_mut(part).enumerate() {
+            if parts.len() == at {
+                parts.push(Vec::with_capacity(a.rows));
+            }
+            parts[at].push(piece);
+        }
     }
-    let part = out.len().div_ceil(threads);
+    if threads == 1 {
+        for (many, out) in many.chunks(part * wide).zip(parts) {
+            work(many, out);
+        }
+        return;
+    }
     std::thread::scope(|scope| {
-        for (many, out) in many.chunks(part * row.len()).zip(out.chunks_mut(part)) {
-            scope.spawn(move || work(many, out));
+        for (many, out) in many.chunks(part * wide).zip(parts) {
+            scope.spawn(|| work(many, out));
         }
     });
 }
