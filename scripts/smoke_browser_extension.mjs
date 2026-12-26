@@ -100,11 +100,14 @@ try {
     assert.equal((await told.json()).usable, false, "the app refuses a page that claims another address");
   }
 
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  for (let before = -1; before !== reports.length; await pause(1_500)) before = reports.length;
   await browser.remember({ latticeCheckPages: false, latticeCollectPages: false });
   const sent = reports.length;
   await browser.goto(`${address}/shop`);
-  await new Promise((done) => setTimeout(done, 1_000));
-  assert.equal(reports.length, sent, "nothing is sent after both switches are off");
+  await pause(1_000);
+  const late = reports.slice(sent).map(({ path: to, body }) => `${to} ${body.document?.page.title ?? ""}`);
+  assert.deepEqual(late, [], "nothing is sent after both switches are off");
   console.log(`browser extension: ${reports.length} reports checked${app ? " by the running app" : ""} in ${browser.version}`);
 } finally {
   await browser?.close();
