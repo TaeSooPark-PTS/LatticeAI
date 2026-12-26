@@ -30,12 +30,21 @@ until_there() {
   exit 1
 }
 
+with_openbox() {
+  local up
+  up="$(mktemp -u)"
+  # WHY: openbox names itself early and loses windows that open before its start has ended.
+  DISPLAY="$1" begin "$2" openbox --startup "touch $up"
+  until_there test -e "$up"
+  rm -f "$up"
+}
+
 x11() {
   export XDG_SESSION_TYPE=x11
-  begin xvfb Xvfb :90 -screen 0 3840x2160x24 -nolisten tcp
+  # WHY: without -noreset the server starts over when xdpyinfo leaves, and can turn openbox away.
+  begin xvfb Xvfb :90 -screen 0 3840x2160x24 -nolisten tcp -noreset
   until_there xdpyinfo -display :90
-  DISPLAY=:90 begin openbox openbox
-  until_there xprop -display :90 -root _NET_SUPPORTING_WM_CHECK
+  with_openbox :90 openbox
   echo "== an X server with one 4K monitor"
   DISPLAY=:90 "${CARGO_TEST[@]}" --test probe -- --ignored --exact in_x11 --nocapture
   DISPLAY=:90 "${CARGO_TEST[@]}" --test clipboard -- --ignored --exact \
@@ -45,12 +54,11 @@ x11() {
     --skip the_stop_shortcut_of_a_real_keyboard_ends_a_drag_and_lets_go
 
   echo "== a desktop whose devices belong to another server"
-  begin outer Xvfb :91 -screen 0 1920x1080x24 -nolisten tcp
+  begin outer Xvfb :91 -screen 0 1920x1080x24 -nolisten tcp -noreset
   until_there xdpyinfo -display :91
-  DISPLAY=:91 begin inner Xephyr :92 -screen 1920x1080 -no-host-grab
+  DISPLAY=:91 begin inner Xephyr :92 -screen 1920x1080 -no-host-grab -noreset
   until_there xdpyinfo -display :92
-  DISPLAY=:92 begin openbox-inner openbox
-  until_there xprop -display :92 -root _NET_SUPPORTING_WM_CHECK
+  with_openbox :92 openbox-inner
   DISPLAY=:92 LATTICE_OUTER_DISPLAY=:91 "${CARGO_TEST[@]}" --test live -- --ignored --nocapture \
     --test-threads 1 a_real_device_is_told the_stop_shortcut_of_a_real_keyboard
 }
