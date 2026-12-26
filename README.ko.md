@@ -19,6 +19,7 @@
 | Apple Silicon Mac | Windows x64 | 명령줄 |
 | --- | --- | --- |
 | [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_aarch64.dmg) | [**설치 파일**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.1.0_aarch64.dmg` | `Lattice AI_16.1.0_x64-setup.exe` · `Lattice AI_16.1.0_x64_en-US.msi` | Node.js로 여는 같은 앱 |
 
 처음이라면 5분짜리 [시작하기](docs/ko/ONBOARDING.md)를 보세요.
 

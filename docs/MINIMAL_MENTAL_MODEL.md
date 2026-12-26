@@ -57,7 +57,13 @@ LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
   --bind 127.0.0.1 --port 14825 --worker-mode disabled --no-jobs
 ```
 
-Open <http://127.0.0.1:14825/app>. To work on the screens with live reload and with a model, follow [Run Web Studio from source](DEVELOPMENT.md#run-web-studio-from-source).
+The host only lets in a browser that has the access link of this computer. In a second terminal, let it open the app with that link:
+
+```bash
+./rust/target/debug/lattice-host open
+```
+
+Typing `http://127.0.0.1:14825/app` yourself before that answers `401`. To work on the screens with live reload and with a model, follow [Run Web Studio from source](DEVELOPMENT.md#run-web-studio-from-source).
 
 ## 20-30 minutes: make a change and test it
 

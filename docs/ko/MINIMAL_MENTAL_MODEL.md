@@ -57,7 +57,13 @@ LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
   --bind 127.0.0.1 --port 14825 --worker-mode disabled --no-jobs
 ```
 
-<http://127.0.0.1:14825/app>을 엽니다. 고친 화면을 바로 보거나 모델까지 쓰려면 [소스에서 웹 스튜디오 실행](DEVELOPMENT.md#소스에서-웹-스튜디오-실행)을 따르세요.
+호스트는 이 컴퓨터의 접근 링크가 있는 브라우저만 들여보냅니다. 두 번째 터미널에서 그 링크로 앱을 엽니다.
+
+```bash
+./rust/target/debug/lattice-host open
+```
+
+그 전에 `http://127.0.0.1:14825/app`을 직접 입력하면 `401`이 나옵니다. 고친 화면을 바로 보거나 모델까지 쓰려면 [소스에서 웹 스튜디오 실행](DEVELOPMENT.md#소스에서-웹-스튜디오-실행)을 따르세요.
 
 ## 20-30분: 고치고 테스트하기
 

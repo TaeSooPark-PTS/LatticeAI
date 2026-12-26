@@ -19,6 +19,7 @@
 | Apple Silicon Mac | Windows x64 | Command line |
 | --- | --- | --- |
 | [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.1.0_aarch64.dmg` | `Lattice AI_16.1.0_x64-setup.exe` · `Lattice AI_16.1.0_x64_en-US.msi` | Node.js launcher, same app |
 
 New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 

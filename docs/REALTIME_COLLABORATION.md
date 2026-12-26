@@ -322,7 +322,7 @@ Returns the scope-filtered presence registry plus the same `stats` block:
   "presence": [
     {
       "client_id": "Hk3p...",
-      "user": "rnlgnquvk@gmail.com",
+      "user": "you@example.com",
       "workspace_id": "ws_marketing",
       "joined_at": "2026-06-01T10:14:00",
       "last_seen": "2026-06-01T10:15:30"
@@ -350,7 +350,7 @@ A `presence`/`join` event is published to subscribers in scope. Response:
 {
   "presence": {
     "client_id": "Hk3p...",
-    "user": "rnlgnquvk@gmail.com",
+    "user": "you@example.com",
     "workspace_id": "ws_marketing",
     "joined_at": "2026-06-01T10:14:00",
     "last_seen": "2026-06-01T10:14:00"
