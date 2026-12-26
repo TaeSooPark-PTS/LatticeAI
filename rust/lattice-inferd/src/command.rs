@@ -9,6 +9,8 @@ const STOP: &[&str] = &[
     "멈춰",
     "멈춰줘",
     "멈춰주세요",
+    "멈추어",
+    "멈췄어",
     "멈추세요",
     "멈추라고",
     "그만",
@@ -149,7 +151,9 @@ fn relation(word: &str) -> Option<Relation> {
 /// merely mentions one stays text.
 pub fn parse(text: &str) -> VoiceCommand {
     let words = words(text);
-    if STOP.contains(&words.concat().as_str()) {
+    let stops = |word: &str| STOP.contains(&word);
+    let again = !words.is_empty() && words.iter().all(|word| stops(word));
+    if again || stops(&words.concat()) {
         return VoiceCommand::Stop;
     }
     let corrects = words
@@ -277,10 +281,23 @@ mod tests {
 
     #[test]
     fn a_stop_is_heard_in_both_languages_and_only_alone() {
-        for text in ["멈춰.", "잠깐, 멈춰!", "그만해 줘", "Stop!", "please stop"] {
+        for text in [
+            "멈춰.",
+            "멈춰. 멈춰.",
+            "멈췄어.",
+            "잠깐, 멈춰!",
+            "그만해 줘",
+            "Stop!",
+            "please stop",
+        ] {
             assert_eq!(parse(text), VoiceCommand::Stop, "{text}");
         }
-        for text in ["중지 버튼이 어디 있어?", "the bus stop is near", ""] {
+        for text in [
+            "중지 버튼이 어디 있어?",
+            "다 멈췄어?",
+            "the bus stop is near",
+            "",
+        ] {
             assert!(matches!(parse(text), VoiceCommand::Say { .. }), "{text}");
         }
     }

@@ -61,6 +61,10 @@ describe("what a command is", () => {
     ["승인 알 거 있어요.", { do: "waiting" }],
     ["스크롤 내려 저", { do: "down" }],
     ["기어 보여 줘", { do: "go", target: "/memory" }],
+    ["승인할 거 있어요. 요.", { do: "waiting" }],
+    ["두 번째 거 승인해 줘. 세요.", { do: "approve", nth: 2 }],
+    ["검토함 열었어.", { do: "go", target: "/review" }],
+    ["뒤로 갔어", { do: "back" }],
   ])("%s", (text, command) => expect(commandIn(text)).toEqual(command));
 
   it.each(["응", "yes", "네 그렇게 해 줘", "승인 절차를 설명해 줘", "설정을 어떻게 바꿔?", "I approve of that plan in general", "요약하지 마", "!", "순인해 줘", "두 번째 거 수민해 줘", "새 파일 열어 줘", "창문 열어 줘", "고맙습니다", "기옥 보여 줘"])(
