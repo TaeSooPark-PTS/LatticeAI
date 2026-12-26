@@ -110,9 +110,10 @@ fn frames_go_through_the_driver_of_real_adapters() -> Checked {
     Ok(())
 }
 
+/// Unplugs the device, so its name keeps it after the others, which run one at a time in order.
 #[test]
 #[ignore = "needs a USB serial device of the kernel"]
-fn a_port_in_use_is_refused_and_an_unplugged_device_is_told() -> Checked {
+fn then_a_port_in_use_is_refused_and_an_unplugged_device_is_told() -> Checked {
     let port = port();
     let held = unix::open(Path::new(&port), &Settings::default())?;
     let host = MemoryHost::for_pack::<Tested>()?;
