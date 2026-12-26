@@ -43,6 +43,8 @@ test("only verified Dependabot patch and minor updates can queue a merge", () =>
   assert.equal(fs.existsSync(".github/workflows/auto-merge.yml"), false);
   const source = workflow("dependabot-auto-merge");
   assert.doesNotMatch(source, /actions\/checkout|pull_request_target.*checkout/);
+  assert.match(source, /\n {2}pull_request:\n/);
+  assert.doesNotMatch(source, /pull_request_target/);
   assert.match(source, /github.actor == 'dependabot\[bot\]'/);
   const script = source.split("        run: |\n").at(-1);
   const repo = { full_name: "org/app" };
