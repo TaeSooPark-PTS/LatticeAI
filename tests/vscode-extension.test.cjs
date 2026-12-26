@@ -370,6 +370,15 @@ test("repeated approval listings peek, and submitting consumes the cached token"
   assert.equal(client.peekCachedApprovalToken("run"), undefined);
 });
 
+test("an approval lists what will run as it will run", () => {
+  assert.deepEqual(studio.plannedCalls([
+    { action: "run_command", args: { command: "npm test", times: 2 }, description: "look around" },
+    { action: "write_file", args: { path: "a.md", content: "long" } },
+    { action: "computer_status" }, { action: 3 }, null,
+  ]), ["run_command command=npm test times=2", "write_file path=a.md content=…", "computer_status"]);
+  assert.deepEqual(studio.plannedCalls(undefined), []);
+});
+
 test("SecretStorage migration saves the effective token before clearing plaintext", async () => {
   const scopes = { globalValue: "  older-token ", workspaceValue: " current-token " };
   const events = [];

@@ -187,11 +187,13 @@ impl AgentRunStore {
                     continue;
                 }
             }
-            let goal = record["ctx"]["plan"]["goal"].as_str().unwrap_or_default();
+            let plan = &record["ctx"]["plan"];
+            let goal = plan["goal"].as_str().unwrap_or_default();
             summaries.push(json!({
                 "run_id": record.get("run_id").cloned().unwrap_or(Value::Null),
                 "user": record.get("user").cloned().unwrap_or(Value::Null),
                 "goal": lattice_base::pystr::char_slice(goal, 200),
+                "steps": plan["steps"],
                 "expires_at": record.get("expires_at").cloned().unwrap_or(Value::Null),
             }));
         }

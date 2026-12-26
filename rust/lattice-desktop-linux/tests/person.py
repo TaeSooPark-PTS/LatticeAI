@@ -121,6 +121,8 @@ class Person:
 
     def program(self):
         desk = Atspi.get_desktop(0)
+        # WHY: what was read before the dialog opened would hide it for good.
+        desk.clear_cache()
         for index in range(desk.get_child_count()):
             program = desk.get_child_at_index(index)
             if program and "portal-gnome" in (program.get_name() or ""):
@@ -131,6 +133,8 @@ class Person:
         for _ in range(100):
             try:
                 program = self.program()
+                if program:
+                    program.clear_cache()
                 if program and program.get_child_count():
                     rest(0.4)
                     if self.find(program, "push button", "Cancel"):
@@ -138,7 +142,23 @@ class Person:
             except GLib.Error:
                 pass
             rest(0.1)
-        raise RuntimeError("no dialog")
+        raise RuntimeError(f"no dialog but {self.tree()}")
+
+    def tree(self):
+        seen = []
+
+        def walk(node, depth):
+            seen.append((depth, node.get_role_name(), node.get_name()))
+            for index in range(node.get_child_count() if depth < 9 else 0):
+                child = node.get_child_at_index(index)
+                if child:
+                    walk(child, depth + 1)
+
+        try:
+            walk(Atspi.get_desktop(0), 0)
+        except GLib.Error as error:
+            seen.append(repr(error))
+        return seen
 
     def find(self, node, role, name):
         if node.get_role_name() == role and (node.get_name() or "") == name:

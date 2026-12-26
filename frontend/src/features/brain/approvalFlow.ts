@@ -17,6 +17,17 @@ export function parseApprovalPayload(agent: ChatAgentPayload): MessageApproval |
   };
 }
 
+export function plannedCalls(plan: Record<string, unknown> | null): string[] {
+  if (!Array.isArray(plan?.steps)) return [];
+  return plan.steps.flatMap((step) => {
+    if (typeof step?.action !== "string" || !step.action) return [];
+    const args = step.args && typeof step.args === "object" ? Object.entries(step.args) : [];
+    const shown = args.map(([name, value]) =>
+      name === "content" ? `${name}=…` : `${name}=${typeof value === "string" ? value : JSON.stringify(value)}`);
+    return [[step.action, ...shown].join(" ")];
+  });
+}
+
 export type ApprovalDecision = {
   approve: boolean;
   editedPlan?: Record<string, unknown>;

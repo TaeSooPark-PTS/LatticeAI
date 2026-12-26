@@ -54,6 +54,27 @@ pub fn needs_a_press(governance: &PolicyTable, name: &str, policy: &ToolPolicy) 
         || (policy.risk() != "read" && (policy.shell || policy.network))
 }
 
+/// Whether the plan that a person approved holds exactly this call.
+///
+/// Every argument has to be the one that the person saw, so that nothing read later in the run can
+/// put another command in the place of the approved one.
+pub fn plan_holds(steps: &[Value], name: &str, args: &Map<String, Value>) -> bool {
+    steps
+        .iter()
+        .filter(|step| step.get("action").and_then(Value::as_str) == Some(name))
+        .any(|step| match step.get("args").and_then(Value::as_object) {
+            Some(shown) => {
+                let told = |args: &Map<String, Value>| {
+                    let mut args = args.clone();
+                    args.retain(|_, value| !value.is_null());
+                    args
+                };
+                told(shown) == told(args)
+            }
+            None => args.is_empty(),
+        })
+}
+
 #[derive(Debug, Clone)]
 pub struct PlanStep {
     pub action: String,
@@ -103,6 +124,31 @@ mod tests {
                 action: (*action).to_string(),
             })
             .collect()
+    }
+
+    #[test]
+    fn an_approved_plan_holds_only_the_calls_that_it_shows() {
+        let steps = [
+            json!({"action": "run_command", "args": {"command": "npm test", "cwd": null}}),
+            json!({"action": "computer_screenshot"}),
+        ];
+        let holds = |name: &str, given: Value| plan_holds(&steps, name, &args(given));
+        assert!(holds("run_command", json!({"command": "npm test"})));
+        assert!(!holds(
+            "run_command",
+            json!({"command": "npm test; rm -r ."})
+        ));
+        assert!(!holds(
+            "run_command",
+            json!({"command": "npm test", "cwd": ".."})
+        ));
+        assert!(!holds("run_command", json!({})));
+        assert!(holds("computer_screenshot", json!({})));
+        assert!(!holds("computer_screenshot", json!({"app": "Mail"})));
+        assert!(!holds(
+            "computer_open_url",
+            json!({"url": "https://a.example"})
+        ));
     }
 
     fn table() -> PolicyTable {

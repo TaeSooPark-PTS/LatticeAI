@@ -3,7 +3,7 @@ import * as React from "react";
 import { PencilLine, ShieldAlert } from "lucide-react";
 
 import { t, type Language } from "@/i18n";
-import { type ApprovalResolution, resolveApprovalRequest } from "./approvalFlow";
+import { type ApprovalResolution, plannedCalls, resolveApprovalRequest } from "./approvalFlow";
 import { useWaitingForVoice } from "@/features/voice/session";
 import type { MessageApproval } from "./types";
 
@@ -167,6 +167,7 @@ export function AgentApprovalCard({
   }
 
   const expiry = expiryTime(language, approval.expiresAt);
+  const calls = plannedCalls(approval.plan);
   return (
     <section
       className={`brain-approval-card ${urgent ? "is-urgent" : ""}`}
@@ -207,6 +208,12 @@ export function AgentApprovalCard({
         <div className="brain-approval-summary">
           <span className="brain-approval-summary-label">{t(language, "brain.approval.summaryLabel")}</span>
           <pre data-testid="approval-plan-summary">{approval.planSummary}</pre>
+        </div>
+      ) : null}
+      {calls.length ? (
+        <div className="brain-approval-summary">
+          <span className="brain-approval-summary-label">{t(language, "brain.approval.callsLabel")}</span>
+          <pre data-testid="approval-plan-calls">{calls.join("\n")}</pre>
         </div>
       ) : null}
       {expiry ? (

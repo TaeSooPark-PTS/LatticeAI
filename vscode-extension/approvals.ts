@@ -5,6 +5,24 @@ export interface PendingApprovalItem extends vscode.QuickPickItem {
   runId: string;
   token: string;
   planSummary: string;
+  calls: string[];
+}
+
+export function plannedCalls(steps: unknown): string[] {
+  if (!Array.isArray(steps)) return [];
+  return steps.flatMap((step) => {
+    if (typeof step?.action !== "string" || !step.action) return [];
+    const args = step.args && typeof step.args === "object" ? Object.entries(step.args) : [];
+    const shown = args.map(([name, value]) =>
+      name === "content" ? `${name}=…` : `${name}=${typeof value === "string" ? value : JSON.stringify(value)}`);
+    return [[step.action, ...shown].join(" ")];
+  });
+}
+
+async function agreesToCalls(item: PendingApprovalItem): Promise<boolean> {
+  const approve = "Approve";
+  const detail = item.calls.length ? item.calls.join("\n") : "The plan names no step.";
+  return await vscode.window.showWarningMessage(item.planSummary, { modal: true, detail }, approve) === approve;
 }
 
 export async function fetchPendingApprovals(c: LatticeAIClient): Promise<PendingApprovalItem[]> {
@@ -35,6 +53,7 @@ export async function fetchPendingApprovals(c: LatticeAIClient): Promise<Pending
         runId,
         token,
         planSummary,
+        calls: plannedCalls(entry.steps),
       };
     })
     .filter((x: PendingApprovalItem | null): x is PendingApprovalItem => x !== null);
@@ -78,7 +97,7 @@ export async function showPendingApprovals(c: LatticeAIClient, approveSelected: 
       matchOnDescription: true,
       matchOnDetail: true,
     });
-    if (!chosen) return;
+    if (!chosen || !await agreesToCalls(chosen)) return;
     await submitApproval(c, chosen, true);
   } catch (err: any) {
     vscode.window.showErrorMessage(`Lattice AI approval failed: ${err?.message || err}`);

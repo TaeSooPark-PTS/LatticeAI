@@ -6,7 +6,7 @@ use super::{RunRequest, Runtime, SNAPSHOT_MAX_BYTES};
 use crate::kernel::breaker::is_circuit_breaker;
 use crate::kernel::governor::classify_tool_call;
 use crate::kernel::mode::should_stage_proposal;
-use crate::kernel::permission::{block_reason_for_tool, needs_a_press, SPOKEN};
+use crate::kernel::permission::{block_reason_for_tool, needs_a_press, plan_holds, SPOKEN};
 use crate::kernel::policy::{risk_level, ToolPolicy};
 use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
@@ -326,15 +326,26 @@ impl Runtime {
         let unheard = (spoken && needs_a_press(&self.deps.policies, name, policy)).then(|| {
             format!("BLOCKED: action '{name}' needs a press on the screen; a spoken request does not allow it.")
         });
+        // WHY: a person saw the plan and not what the run read afterwards, which may ask for more.
+        let unseen = ctx.approved_by_human
+            && needs_a_press(&self.deps.policies, name, policy)
+            && !plan_holds(&ctx.steps(), name, args);
         let Some(reason) = unheard.or_else(|| {
             block_reason_for_tool(
                 mode,
                 name,
                 policy,
                 args,
-                ctx.approved_by_human,
+                ctx.approved_by_human && !unseen,
                 governor_allows_additive,
             )
+            .map(|reason| {
+                if unseen {
+                    format!("{reason} The approved plan does not hold this call.")
+                } else {
+                    reason
+                }
+            })
         }) else {
             return false;
         };

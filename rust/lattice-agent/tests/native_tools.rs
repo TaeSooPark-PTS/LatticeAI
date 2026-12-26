@@ -20,7 +20,7 @@ use lattice_auth::TrustLabel;
 use lattice_control_core::layout::LayoutEpoch;
 use lattice_control_core::ScreenOutline;
 use lattice_harness_api::computer::{DisplayInfo, InputEvent, LogicalRect, UiElement, UiSnapshot};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 #[derive(Debug, Default)]
 struct CountingWorker {
@@ -208,6 +208,56 @@ fn cases(dir: &std::path::Path) -> Vec<(&'static str, Value)> {
     ]
 }
 
+fn plan(tool: &str, args: &Value) -> Map<String, Value> {
+    let plan = json!({"goal": "g", "steps": [{"action": tool, "args": args}]});
+    plan.as_object().expect("plan").clone()
+}
+
+#[tokio::test]
+async fn an_approved_plan_lets_no_other_call_through() {
+    let server = start_worker().await;
+    let shown = json!({"url": "https://a.example/"});
+    for (planned, args, tried, runs) in [
+        ("computer_open_url", &shown, shown.clone(), true),
+        (
+            "computer_open_url",
+            &shown,
+            json!({"url": "https://b.example/"}),
+            false,
+        ),
+        (
+            "computer_open_app",
+            &json!({"app": "Notes"}),
+            shown.clone(),
+            false,
+        ),
+    ] {
+        for mode in ["strict", "trusted", "bypass"] {
+            let (dir, workspace) = scratch("approved_plan");
+            let (deps, dispatched) = deps(&server, &dir, &workspace, "owner");
+            let mut runtime = Runtime::new(deps);
+            *server.worker.completions.lock().expect("lock") =
+                script("computer_open_url", &tried).into();
+            let mut ctx = AgentRunContext::new();
+            ctx.state = AgentState::Executing;
+            ctx.approved_by_human = true;
+            ctx.permission_mode = Some(mode.into());
+            ctx.plan = plan(planned, args);
+            runtime
+                .execute(&mut ctx, &request())
+                .await
+                .expect("execute");
+            let ran = !dispatched.lock().expect("lock").is_empty();
+            assert_eq!(
+                ran, runs,
+                "{mode}: {planned} {args} let {tried} through or not"
+            );
+            let error = ctx.transcript[0]["error"].to_string();
+            assert_eq!(error.contains("does not hold this call"), !runs, "{error}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
     let server = start_worker().await;
@@ -228,6 +278,7 @@ async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
         let mut ctx = AgentRunContext::new();
         ctx.state = AgentState::Executing;
         ctx.approved_by_human = matches!(tool, "computer_open_app" | "computer_open_url");
+        ctx.plan = plan(tool, &args);
         let req = request();
         runtime.execute(&mut ctx, &req).await.expect("execute");
 
