@@ -57,7 +57,7 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 - **`Windows desktop (live screen, input and windows)` (`windows-desktop`)**: Windows 러너의 화면을 읽고 실제 마우스와 키 입력으로 창을 조작합니다. 여러 화면 배율에서의 클릭, 클립보드, Windows Graphics Capture, 관리자 창, 시작한 프로그램을 이 컴퓨터 안에 묶는 설치 규칙을 확인합니다.
 - **`Linux desktop (x11|sway|gnome)` (`linux-desktop`)**: openbox가 있는 실제 X 서버, 화면 없는 sway와 GNOME을 띄우고 각각 `scripts/linux_desktops.sh`를 실행합니다. GNOME에서는 시험이 사람처럼 공유 창에 답합니다. KDE의 창은 확인하지 않습니다.
 - **`JetBrains plugin & Firefox extension` (`editor-and-browser`)**: 플러그인을 IntelliJ IDEA 안에서 시험하고 빌드하며, 브라우저 확장을 Firefox에 넣어 시험합니다.
-- **`Rust (plugin packs)` (`plugin-packs`)**: `plugins/`에서 형식 검사와 Clippy를 실행하고 팩 워크스페이스 전체를 테스트합니다. 이어서 Linux 커널이 `uhid`로 보여 주는 점자 단말기에 글을 쓰고 쪽을 넘깁니다. `rust-pack-cases`는 `cargo pack check`로 모든 팩을 배포용으로 빌드하고 배포 사례를 다시 실행합니다.
+- **`Rust (plugin packs)` (`plugin-packs`)**: `plugins/`에서 형식 검사와 Clippy를 실행하고 팩 워크스페이스 전체를 테스트합니다. 이어서 Linux 커널이 `uhid`로 보여 주는 점자 단말기에 글을 쓰고 쪽을 넘깁니다. 커널이 `usbip`로 꽂는 USB 시리얼 장치와도 주고받습니다. 장치 역할은 커널 가젯이 하고, 포트는 실제 어댑터용 드라이버인 `cdc_acm`이 맡습니다. `rust-pack-cases`는 `cargo pack check`로 모든 팩을 배포용으로 빌드하고 배포 사례를 다시 실행합니다.
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고, `lattice-host`의 링크 상태와 이미지에 Python 인터프리터가 없는지 확인한 뒤, 기본 컨테이너를 `-p 4825:4825`로 실행합니다. `/health`는 `access.require_auth: true`를 보고해야 하고, 익명 `GET /api/network-boundary`는 `401`을 반환해야 합니다.
 
 ### 6. Playwright 시각 검사 (`visual`)
