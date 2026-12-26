@@ -1,4 +1,4 @@
-name: Eight hours of the host 1 (temporary)
+name: Eight hours of the host 2 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]

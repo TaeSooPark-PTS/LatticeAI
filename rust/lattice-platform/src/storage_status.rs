@@ -161,7 +161,7 @@ pub fn open_zip<R: Read + Seek>(mut reader: R) -> Result<zip::ZipArchive<R>, Str
     use std::io::SeekFrom;
 
     const EOCD_LEN: usize = 22;
-    const MAX_CENTRAL_DIRECTORY: u64 = 8 * 1024 * 1024;
+    const MAX_CENTRAL_DIRECTORY: u64 = 32 * 1024 * 1024;
     let size = reader
         .seek(SeekFrom::End(0))
         .map_err(|err| err.to_string())?;

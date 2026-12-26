@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 
 use lattice_ingest_pipeline::parse::{native_parse, ParseError};
-use lattice_knowledge::archive_limits::{MAX_ENTRIES, MAX_ENTRY_BYTES};
+use lattice_knowledge::archive_limits::{MAX_DOC_ENTRIES, MAX_ENTRY_BYTES};
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 
@@ -59,7 +59,7 @@ async fn invalid_and_oversized_office_packages_are_rejected() {
         native_parse("unsafe.docx", &unsafe_path).await,
         Err(ParseError::Part(_))
     ));
-    let too_many = archive((0..=MAX_ENTRIES).map(|i| (format!("{i}.xml"), b"".as_slice())));
+    let too_many = archive((0..=MAX_DOC_ENTRIES).map(|i| (format!("{i}.xml"), b"".as_slice())));
     assert!(matches!(
         native_parse("many.docx", &too_many).await,
         Err(ParseError::Limit)

@@ -382,3 +382,25 @@ async fn a_trusted_trigger_name_with_other_code_is_refused() {
         assert!(node.restored.lock().unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn a_knowledge_base_with_thousands_of_files_is_backed_up_and_comes_back() {
+    const FILES: usize = 6_000;
+    let node = Node::new().await;
+    std::fs::create_dir_all(node.blob("")).unwrap();
+    for number in 0..FILES {
+        std::fs::write(node.blob(&format!("{number}.md")), number.to_string()).unwrap();
+    }
+    let path = node.make_archive().await;
+    std::fs::remove_file(node.blob("5999.md")).unwrap();
+    std::fs::write(node.blob("4097.md"), "changed").unwrap();
+    let mut body = archive_body(&path);
+    body["confirm"] = json!(true);
+    let (status, answer) = node.call(RESTORE, body).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["blobs"], json!(FILES), "{answer}");
+    for name in ["0.md", "4097.md", "5999.md"] {
+        let kept = std::fs::read_to_string(node.blob(name)).unwrap();
+        assert_eq!(format!("{kept}.md"), name);
+    }
+}
