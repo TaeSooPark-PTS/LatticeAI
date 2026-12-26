@@ -631,6 +631,8 @@ jobs:
           if ((held) -ne 0) { Get-Content "$env:RUNNER_TEMP\rule.log" | Select-String 'BlockNetwork'; throw 'the package set no rule' }
           msi '/x'
           if ((held) -ne 1) { throw 'the package left its rule behind' }
+          Write-Host 'the package set the rule and took it away again'
+          exit 0
 
   linux-desktop:
     if: github.event_name != 'schedule'

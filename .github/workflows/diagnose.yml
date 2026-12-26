@@ -1,4 +1,4 @@
-name: Diagnosis 6 (temporary)
+name: Diagnosis 7 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]
@@ -142,3 +142,5 @@ jobs:
           if ((held) -ne 0) { Get-Content "$env:RUNNER_TEMP\rule.log" | Select-String 'BlockNetwork'; throw 'the package set no rule' }
           msi '/x'
           if ((held) -ne 1) { throw 'the package left its rule behind' }
+          Write-Host 'the package set the rule and took it away again'
+          exit 0
