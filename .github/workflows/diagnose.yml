@@ -1,4 +1,4 @@
-name: Diagnosis 2 (temporary)
+name: Diagnosis 3 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]
@@ -34,6 +34,28 @@ jobs:
       - run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh ${{ matrix.desktop }}
       - if: failure()
         run: tail -n 60 "$RUNNER_TEMP"/*.log
+  speech:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+      - working-directory: rust
+        run: |
+          python3 - <<'PY'
+          p = 'lattice-host/tests/speech_live.rs'
+          s = open(p).read()
+          s = s.replace('    assert!(began.elapsed() < Duration::from_millis(500));\n', '    eprintln!("SEEN {} {:?}", before, sent); eprintln!("TOOK {}", began.elapsed().as_millis());\n')
+          s = s.replace('    let started = event(&mut socket, "speech_started").await;\n', '    let sent = began.elapsed();\n    let started = loop { match next(&mut socket).await { Message::Text(t) => { eprintln!("AT {} {t}", began.elapsed().as_millis()); let v: Value = serde_json::from_str(&t).unwrap(); if v["event"] == "speech_started" { break v; } } Message::Binary(_) => eprintln!("SOUND {}", began.elapsed().as_millis()), _ => {} } };\n', 1)
+          open(p, 'w').write(s)
+          PY
+          cargo test -p lattice-host --test speech_live --no-run
+          for n in $(seq 150); do cargo test -q -p lattice-host --test speech_live -- --nocapture --exact speaking_silences_the_voice_and_stops_the_work >one.log 2>&1 || true; took=$(sed -n 's/^TOOK //p' one.log); echo "$n ${took:-none}"; if [ "${took:-9999}" -gt 200 ]; then grep -E "^(SEEN|AT|SOUND|thread)" one.log | head -400; fi; done
   windows-desktop:
     name: Windows desktop (live screen, input and windows)
     runs-on: windows-latest

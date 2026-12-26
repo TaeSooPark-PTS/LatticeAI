@@ -90,7 +90,7 @@ export async function openFirefox(extension) {
         await ask("POST", "/window", { handle });
         for (let left = 100; await ask("GET", "/url") === "about:blank" && left > 0; left -= 1) await wait(100);
         const problem = await run(
-          "const [text, done] = arguments; const page = window.wrappedJSObject;"
+          "const [text, done] = arguments; const page = window.wrappedJSObject ?? window;"
             + "page.chrome.storage.local.set(page.JSON.parse(text)).then(() => done(null), (error) => done(String(error)));",
           [JSON.stringify(values)],
         );

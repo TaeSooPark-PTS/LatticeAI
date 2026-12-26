@@ -124,9 +124,13 @@ class Person:
         # WHY: what was read before the dialog opened would hide it for good.
         desk.clear_cache()
         for index in range(desk.get_child_count()):
-            program = desk.get_child_at_index(index)
-            if program and "portal-gnome" in (program.get_name() or ""):
-                return program
+            try:
+                program = desk.get_child_at_index(index)
+                if program and "portal-gnome" in (program.get_name() or ""):
+                    return program
+            except GLib.Error:
+                # WHY: a program that has ended stays in the list for a while.
+                continue
         return None
 
     def dialog(self):

@@ -56,6 +56,10 @@ public final class DocumentReporterTest extends HeavyPlatformTestCase {
     try {
       reporter.turn(false);
       host.stop(0);
+      FileEditorManager editors = FileEditorManager.getInstance(getProject());
+      for (VirtualFile file : editors.getOpenFiles()) {
+        editors.closeFile(file);
+      }
     } catch (Throwable error) {
       addSuppressedException(error);
     } finally {

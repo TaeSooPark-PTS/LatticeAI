@@ -90,11 +90,13 @@ fn x11_program() -> Sender<Copy> {
             0,
             WindowClass::INPUT_OUTPUT,
             0,
-            &CreateWindowAux::new(),
+            &CreateWindowAux::new().event_mask(EventMask::STRUCTURE_NOTIFY),
         )
         .unwrap();
         x.map_window(window).unwrap();
         x.sync().unwrap();
+        // WHY: a window manager takes the focus back while it puts its frame around the window.
+        while !matches!(x.wait_for_event().unwrap(), Event::MapNotify(_)) {}
         x.set_input_focus(InputFocus::PARENT, window, CURRENT_TIME)
             .unwrap();
         x.sync().unwrap();

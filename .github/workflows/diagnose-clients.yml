@@ -1,4 +1,4 @@
-name: Diagnosis of clients 3 (temporary)
+name: Diagnosis of clients 5 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]
@@ -49,3 +49,20 @@ jobs:
           printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.lattice\nInterfaces=org.freedesktop.impl.portal.GlobalShortcuts;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/lattice.portal
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh gnome
+  braille:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libudev-dev "linux-modules-extra-$(uname -r)" || true
+      - run: sudo modprobe uhid && ls -l /dev/uhid
+      - working-directory: plugins
+        run: |
+          test=$(cargo test -p braille-adapter-pack --test kernel --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
+          sudo "$test" --ignored --nocapture --test-threads 1
