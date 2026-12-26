@@ -100,6 +100,13 @@
             "description": "Most words of a text at once. / 한 번에 보는 글의 최대 길이",
             "default": 256
           },
+          "hold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "How firmly it keeps what the model already knows. / 원래 알던 것을 지키는 정도",
+            "default": 1.0
+          },
           "when": {
             "type": "string",
             "enum": [

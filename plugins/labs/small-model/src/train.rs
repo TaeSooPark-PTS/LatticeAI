@@ -19,8 +19,49 @@ pub enum Learn {
     Adapters,
 }
 
+/// Likely next words that are remembered for each place. The others are held as one.
+const REMEMBERED: usize = 32;
+
+/// A text and what a model thinks at each place of it, so that it can be held to that later.
+#[derive(Debug, Clone)]
+pub struct Held {
+    words: Vec<u32>,
+    likely: Vec<Vec<(usize, f32)>>,
+}
+
+impl Held {
+    /// Sets the row to its slope and gives how far it is from what was remembered.
+    fn compare(likely: &[(usize, f32)], row: &mut [f32]) -> f32 {
+        softmax(row);
+        let now: f32 = likely.iter().map(|(word, _)| row[*word]).sum();
+        let then: f32 = likely.iter().map(|(_, part)| part).sum();
+        let (now, then) = ((1.0 - now).max(1e-6), (1.0 - then).max(0.0));
+        let mut far = then * (then.max(1e-30) / now).ln();
+        let kept: Vec<f32> = likely.iter().map(|(word, _)| row[*word]).collect();
+        row.iter_mut().for_each(|part| *part *= 1.0 - then / now);
+        for ((word, part), kept) in likely.iter().zip(kept) {
+            far += part * (part.max(1e-30) / kept.max(1e-30)).ln();
+            row[*word] = kept - part;
+        }
+        far
+    }
+}
+
 /// Slopes by the name of what they belong to.
 pub type Slopes = BTreeMap<String, Vec<f32>>;
+
+/// Adds slopes, each times `scale`.
+pub fn blend(slopes: &mut Slopes, others: &Slopes, scale: f32) {
+    for (name, slope) in others {
+        match slopes.get_mut(name) {
+            Some(own) => add(own, slope, scale),
+            None => {
+                let slope = slope.iter().map(|value| value * scale).collect();
+                slopes.insert(name.clone(), slope);
+            }
+        }
+    }
+}
 
 fn gather(slopes: &mut Slopes, name: String, slope: &[f32]) {
     match slopes.get_mut(&name) {
@@ -249,9 +290,60 @@ impl Model {
 
     /// The loss of one text and its slopes. Only the marked words count as answers.
     pub fn learn(&self, words: &[u32], counts: &[bool], learn: Learn) -> (f32, usize, Slopes) {
+        let (input, answers) = (&words[..words.len() - 1], &words[1..]);
+        let mut counted = 0;
+        let (loss, slopes) = self.slopes(input, learn, |at, row| {
+            if !counts[at + 1] {
+                row.fill(0.0);
+                return 0.0;
+            }
+            softmax(row);
+            let answer = answers[at] as usize;
+            let loss = -row[answer].max(1e-30).ln();
+            row[answer] -= 1.0;
+            counted += 1;
+            loss
+        });
+        (loss, counted, slopes)
+    }
+
+    /// Remembers what this model thinks of a text.
+    pub fn remember(&self, words: &[u32]) -> Held {
+        let line = crate::model::line(0, words.len());
+        let mut scores = self.step(words, &line, &mut crate::model::Cache::default());
+        let likely = scores.chunks_mut(self.config.vocab).map(|row| {
+            softmax(row);
+            let mut all: Vec<(usize, f32)> = row.iter().copied().enumerate().collect();
+            let most = REMEMBERED.min(all.len());
+            if most < all.len() {
+                all.select_nth_unstable_by(most, |one, other| other.1.total_cmp(&one.1));
+            }
+            all.truncate(most);
+            all
+        });
+        Held {
+            likely: likely.collect(),
+            words: words.to_vec(),
+        }
+    }
+
+    /// How far the model has moved from what was remembered, and the slopes of that.
+    pub fn hold(&self, held: &Held, learn: Learn) -> (f32, usize, Slopes) {
+        let (far, slopes) = self.slopes(&held.words, learn, |at, row| {
+            Held::compare(&held.likely[at], row)
+        });
+        (far, held.words.len(), slopes)
+    }
+
+    /// `judge` sees the scores after each word, turns them into slopes and gives the loss.
+    fn slopes(
+        &self,
+        input: &[u32],
+        learn: Learn,
+        mut judge: impl FnMut(usize, &mut [f32]) -> f32,
+    ) -> (f32, Slopes) {
         let mut slopes = Slopes::new();
         let config = &self.config;
-        let (input, answers) = (&words[..words.len() - 1], &words[1..]);
         let rope = Rope::new(config.head, config.theta);
         let mut inputs = Vec::with_capacity(self.layers.len());
         let mut x = self.enter(input);
@@ -263,21 +355,8 @@ impl Model {
             x = sum(x, &crate::model::feed(layer, &quiet));
         }
         let mut scores = self.leave(&x);
-        let (mut loss, mut counted) = (0.0, 0);
-        for ((row, answer), counts) in scores
-            .chunks_mut(config.vocab)
-            .zip(answers)
-            .zip(&counts[1..])
-        {
-            if !counts {
-                row.fill(0.0);
-                continue;
-            }
-            softmax(row);
-            loss -= row[*answer as usize].max(1e-30).ln();
-            row[*answer as usize] -= 1.0;
-            counted += 1;
-        }
+        let rows_of = scores.chunks_mut(config.vocab).enumerate();
+        let loss = rows_of.map(|(at, row)| judge(at, row)).sum();
         let mut back = Back {
             learn,
             slopes: &mut slopes,
@@ -342,7 +421,7 @@ impl Model {
             }
             gather(back.slopes, "model.embed_tokens.weight".to_string(), &own);
         }
-        (loss, counted, slopes)
+        (loss, slopes)
     }
 
     fn back_feed(&self, layer: &Layer, middle: &[f32], slope: &[f32], back: &mut Back) -> Vec<f32> {
@@ -409,6 +488,22 @@ impl Model {
         learn: Learn,
         threads: usize,
     ) -> (f32, usize, Slopes) {
+        Self::together(texts, threads, |(words, counts)| {
+            self.learn(words, counts, learn)
+        })
+    }
+
+    /// Holds the model to several texts side by side.
+    pub fn hold_all(&self, held: &[&Held], learn: Learn, threads: usize) -> (f32, usize, Slopes) {
+        Self::together(held, threads, |held| self.hold(held, learn))
+    }
+
+    fn together<One: Sync>(
+        texts: &[One],
+        threads: usize,
+        work: impl Fn(&One) -> (f32, usize, Slopes) + Sync,
+    ) -> (f32, usize, Slopes) {
+        let work = &work;
         let share = texts.len().div_ceil(threads.max(1)).max(1);
         let parts: Vec<_> = std::thread::scope(|scope| {
             let started: Vec<_> = texts
@@ -416,8 +511,8 @@ impl Model {
                 .map(|texts| {
                     scope.spawn(move || {
                         let mut all = (0.0, 0, Slopes::new());
-                        for (words, counts) in texts {
-                            let (loss, counted, slopes) = self.learn(words, counts, learn);
+                        for text in texts {
+                            let (loss, counted, slopes) = work(text);
                             all.0 += loss;
                             all.1 += counted;
                             slopes

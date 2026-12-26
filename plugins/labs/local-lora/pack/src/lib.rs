@@ -21,7 +21,7 @@ use training_dataset::{may_learn, sha256, verify, Record, Sample};
 
 use crate::card::{all, chosen, file, forget, keep, Card, Chosen, Entry};
 use crate::judge::{questions, unseen, Case};
-use crate::learn::{learn, parts, Lessons};
+use crate::learn::{learn, memories, parts, Lessons};
 
 const MOST_TEXT: u64 = 64 << 20;
 /// Leaves time to write the file before the application ends the run.
@@ -58,6 +58,8 @@ struct Teach {
     batch: usize,
     #[serde(default = "longest")]
     longest: usize,
+    #[serde(default = "hold")]
+    hold: f32,
     #[serde(default = "resting")]
     when: When,
 }
@@ -84,6 +86,10 @@ fn batch() -> usize {
 
 fn longest() -> usize {
     256
+}
+
+fn hold() -> f32 {
+    1.0
 }
 
 fn resting() -> When {
@@ -195,6 +201,16 @@ fn teach(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     if four_bits {
         base.model.shrink();
     }
+    let lessons = Lessons {
+        done,
+        steps: wanted,
+        rate: input.rate,
+        batch: input.batch,
+        hold: input.hold,
+        anytime: input.when == When::Plugged,
+        until: started + LONGEST,
+    };
+    let held = memories(host, &base.model, &base.words, &lessons, &mut dice)?;
     match &earlier {
         Some(earlier) => earlier.on(&mut base)?,
         None => {
@@ -205,15 +221,7 @@ fn teach(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
             }
         }
     }
-    let lessons = Lessons {
-        done,
-        steps: wanted,
-        rate: input.rate,
-        batch: input.batch,
-        anytime: input.when == When::Plugged,
-        until: started + LONGEST,
-    };
-    let learned = learn(host, &mut base.model, &texts, &lessons, &mut dice)?;
+    let learned = learn(host, &mut base.model, &texts, &held, &lessons, &mut dice)?;
     if learned.steps == done {
         let text = "the computer had no time to spare; nothing was learned";
         return Err(PackError::new(ErrorCode::TimedOut, text));

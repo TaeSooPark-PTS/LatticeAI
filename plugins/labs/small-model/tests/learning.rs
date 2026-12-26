@@ -184,3 +184,44 @@ fn layers_run_in_parts_like_all_at_once() {
     let x = model.run(1..2, x, &steps, &mut Cache::default());
     assert_eq!(whole, model.leave(&x));
 }
+
+#[test]
+fn a_model_is_pulled_back_to_what_it_thought() -> Checked {
+    let plain = model(4);
+    let held = plain.remember(&TEXT);
+    let mut moved = with(plain.clone(), Method::Lora, false);
+    let far = |model: &Model| f64::from(model.hold(&held, Learn::Adapters).0);
+    assert!(far(&plain).abs() < 1e-4, "{}", far(&plain));
+    let start = far(&moved);
+    assert!(start > 1e-4, "{start}");
+
+    let (_, places, slopes) = moved.hold(&held, Learn::Adapters);
+    assert_eq!(places, TEXT.len());
+    for (name, slope) in &slopes {
+        let at = (0..slope.len()).max_by(|a, b| slope[*a].abs().total_cmp(&slope[*b].abs()));
+        let at = at.ok_or("empty")?;
+        let there = |step: f32| {
+            let mut other = moved.clone();
+            let mut one = vec![0.0; slope.len()];
+            one[at] = step.signum();
+            let only = Slopes::from([(name.clone(), one)]);
+            Learner::new(step.abs(), 0.0).step(&mut other, &only, 1, 1.0);
+            far(&other)
+        };
+        let measured = (there(-0.004) - there(0.004)) / 0.008;
+        let wanted = f64::from(slope[at]);
+        let off = (measured - wanted).abs() / wanted.abs().max(0.05);
+        assert!(
+            off < 0.05,
+            "{name}[{at}]: {wanted} is measured as {measured}"
+        );
+    }
+
+    let mut learner = Learner::new(0.01, 0.0);
+    for _ in 0..40 {
+        let (_, places, slopes) = moved.hold_all(&[&held, &held], Learn::Adapters, 2);
+        learner.step(&mut moved, &slopes, places, 1.0);
+    }
+    assert!(far(&moved) < start / 4.0, "{start} -> {}", far(&moved));
+    Ok(())
+}
