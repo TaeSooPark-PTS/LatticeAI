@@ -420,8 +420,9 @@ fn press_button(id: i32) {
         assert_eq!(
             under,
             button,
-            "the pointer stands at {pointer:?} and not in {place:?}, {} is in front",
-            title(front_window())
+            "at {pointer:?} the button at {place:?} is covered by {}, and {} is in front",
+            about(under),
+            about(front_window())
         );
         assert_eq!(SendInput(&click[1..], size_of::<INPUT>() as i32), 2);
     }
@@ -435,6 +436,24 @@ fn title(window: HWND) -> String {
         "{:?}",
         String::from_utf16_lossy(&text[..usize::try_from(used).unwrap_or(0)])
     )
+}
+
+/// The kind, title, place and program of a window and of the one that it is a part of.
+fn about(window: HWND) -> String {
+    // SAFETY: The call takes plain values and only reads window state.
+    let whole = unsafe { GetAncestor(window, GA_ROOT) };
+    let one = |window: HWND| {
+        let (mut kind, mut place, mut pid) = ([0u16; 256], RECT::default(), 0);
+        // SAFETY: The buffers are writable, and the size of `kind` is given.
+        let used = unsafe {
+            let _ = GetWindowRect(window, &mut place);
+            GetWindowThreadProcessId(window, Some(&mut pid));
+            GetClassNameW(window, &mut kind)
+        };
+        let kind = String::from_utf16_lossy(&kind[..usize::try_from(used).unwrap_or(0)]);
+        format!("{kind} {} {place:?} of process {pid}", title(window))
+    };
+    format!("[{} in {}]", one(window), one(whole))
 }
 
 /// Waits until the panel has the keyboard. Until it is pressed it only lies on top, so that nobody
