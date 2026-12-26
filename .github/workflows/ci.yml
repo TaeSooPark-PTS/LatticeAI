@@ -395,6 +395,21 @@ jobs:
           test=$(cargo test -p braille-adapter-pack --test kernel --locked --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
           sudo "$test" --ignored --nocapture --test-threads 1
 
+      - name: Talk to a USB serial device that the kernel plugs in
+        working-directory: plugins
+        run: |
+          sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" usbip
+          sudo modprobe usbip-vudc num=1
+          sudo modprobe g_serial
+          sudo modprobe vhci-hcd
+          sudo modprobe cdc-acm
+          sudo usbipd --device -D
+          sleep 1
+          sudo usbip attach -r 127.0.0.1 -d usbip-vudc.0
+          for _ in $(seq 50); do test -e /dev/ttyACM0 && break; sleep 0.2; done
+          test=$(cargo test -p hw-serial-pack --test kernel --locked --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
+          sudo LATTICE_SERIAL_PORT=/dev/ttyACM0 LATTICE_SERIAL_DEVICE=/dev/ttyGS0 LATTICE_SERIAL_UNPLUG="usbip detach -p 00" "$test" --ignored --nocapture --test-threads 1
+
   rust-pack-cases:
     if: github.event_name != 'schedule'
     name: Rust (plugin pack cases)

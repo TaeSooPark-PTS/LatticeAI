@@ -1,4 +1,4 @@
-name: Diagnosis of clients 9 (temporary)
+name: Diagnosis of clients 10 (temporary)
 
 on:
   push:
@@ -15,19 +15,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends "linux-tools-$(uname -r)" usbip || sudo apt-get install -y -q --no-install-recommends linux-tools-azure || true
-          command -v usbip usbipd || ls /usr/lib/linux-tools*/
-          sudo modprobe usbip-vudc num=1 && echo vudc
-          ls /sys/class/udc
-          sudo modprobe g_serial use_acm=1 && echo gadget
-          ls -l /dev/ttyGS* || true
-          sudo modprobe vhci-hcd && sudo modprobe cdc-acm
-          tools=$(command -v usbipd || ls /usr/lib/linux-tools*/usbipd | head -1)
-          dir=$(dirname "$tools")
-          sudo "$dir/usbipd" --device -D && sleep 1
-          sudo "$dir/usbip" attach -r 127.0.0.1 -d usbip-vudc.0 && echo attached
-          sleep 2
-          ls -l /dev/ttyACM* || true
-          sudo dmesg | tail -20
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.0
+      - name: serial
+        working-directory: plugins
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" usbip
+          sudo modprobe usbip-vudc num=1
+          sudo modprobe g_serial
+          sudo modprobe vhci-hcd
+          sudo modprobe cdc-acm
+          sudo usbipd --device -D
+          sleep 1
+          sudo usbip attach -r 127.0.0.1 -d usbip-vudc.0
+          for _ in $(seq 50); do test -e /dev/ttyACM0 && break; sleep 0.2; done
+          test=$(cargo test -p hw-serial-pack --test kernel --locked --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
+          sudo LATTICE_SERIAL_PORT=/dev/ttyACM0 LATTICE_SERIAL_DEVICE=/dev/ttyGS0 LATTICE_SERIAL_UNPLUG="usbip detach -p 00" "$test" --ignored --nocapture --test-threads 1
+
