@@ -21,6 +21,11 @@
   },
   "expect": {
     "output": {
+      "as_seen": {
+        "character_error_rate": 0.0667,
+        "exact": 1,
+        "formula_bleu": 0.8942
+      },
       "character_error_rate": 0.0556,
       "exact": 1,
       "formula_bleu": 0.8848,

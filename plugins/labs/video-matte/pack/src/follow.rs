@@ -15,15 +15,22 @@ const TABLE: usize = BINS * BINS * BINS;
 /// How far around the subject the background counts fully.
 const AROUND: usize = 40;
 /// How far the outline may lie from where it is expected.
-const REACH: usize = 10;
+const REACH: usize = 30;
 /// Strength of the outline's wish to run where colors change.
 const SMOOTH: f64 = 12.0;
 const SURE: f32 = 3.0;
 /// How much colors count where they tell the subject apart.
-const COLORED: f32 = 1.5;
+const COLORED: f32 = 2.0;
+/// How much they count even where they do not tell it apart by themselves.
+const PLAIN: f32 = 0.8;
+/// How much the place in the last frame counts, and the place in the marked one.
+const BEFORE: f32 = 1.5;
+const FIRST: f32 = 1.2;
+/// How fast the colors of the subject follow what is seen.
+const NEWER: f32 = 0.05;
 /// How much a place that nothing in the last frame leads to speaks for the background: what a
 /// moving subject uncovers lies behind it.
-const BARE: f32 = 1.5;
+const BARE: f32 = 0.2;
 
 /// One small picture, ready to be compared with others.
 #[derive(Debug)]
@@ -433,11 +440,11 @@ impl Follower {
         let mut pull = Vec::with_capacity(before.len());
         for (at, rgb) in now.rgb.as_chunks::<3>().0.iter().enumerate() {
             let known = fits[at] * (1.0 - bare[at]);
-            let place = 1.2 * known * lean(before[at]) + 1.2 * key_fits[at] * lean(first[at]);
+            let place = BEFORE * known * lean(before[at]) + FIRST * key_fits[at] * lean(first[at]);
             let share = known * before[at] + key_fits[at] * first[at];
             let least = 0.05 * (1.0 - bare[at]) * before[at];
             expected.push((share + least) / (known + key_fits[at] + 0.05));
-            pull.push(place - BARE * bare[at] + COLORED * told[at] * table[bin(rgb)]);
+            pull.push(place - BARE * bare[at] + COLORED * (told[at] + PLAIN) * table[bin(rgb)]);
         }
         let marks: Vec<bool> = expected.iter().map(|share| *share > 0.5).collect();
         let outer = grown(&marks, size, REACH);
@@ -456,7 +463,7 @@ impl Follower {
         let (old, new) = (area(&self.last_mask), area(&solid_now));
         let unsure = inside(&doubt) < 0.6 || (new - old).abs() > 0.25 * old.max(1.0);
         if new > 0.0 {
-            self.recent.mix(&Colors::of(&now, &mask), 0.15);
+            self.recent.mix(&Colors::of(&now, &mask), NEWER);
         }
         self.last = now;
         self.last_mask = solid_now;
