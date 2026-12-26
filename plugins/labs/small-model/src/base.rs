@@ -22,6 +22,8 @@ pub struct Base {
     pub words: Words,
     /// Words that end an answer.
     pub ends: Vec<u32>,
+    /// The only words that a model for guesses offers. Without any it offers all.
+    pub offers: Vec<u32>,
     /// Tells this model from every other. Its files may come in any order.
     pub sha256: String,
 }
@@ -34,6 +36,8 @@ pub struct Files<'a> {
     pub words: Words,
     /// Words that end an answer.
     pub ends: Vec<u32>,
+    /// The only words that a model for guesses offers. Without any it offers all.
+    pub offers: Vec<u32>,
     pub sha256: String,
     places: BTreeMap<String, (&'a Blob, u64, Place)>,
 }
@@ -56,6 +60,8 @@ enum Ends {
 #[derive(Deserialize)]
 struct Told {
     eos_token_id: Option<Ends>,
+    #[serde(default)]
+    draft_words: Vec<u32>,
 }
 
 fn read_some(host: &dyn Host, blob: &Blob, start: u64, count: usize) -> PackResult<Vec<u8>> {
@@ -97,7 +103,7 @@ pub fn files<'a>(host: &'a dyn Host, request: &'a Request, slot: &str) -> PackRe
     let wrong = |text: &str| PackError::invalid(text).at(&place);
     let mut config = None;
     let mut words = Words::Bytes;
-    let mut ends = Vec::new();
+    let (mut ends, mut offers) = (Vec::new(), Vec::new());
     let mut places = BTreeMap::new();
     let mut sums = Vec::new();
     for blob in request.blobs.iter().filter(|blob| blob.slot == slot) {
@@ -108,6 +114,7 @@ pub fn files<'a>(host: &'a dyn Host, request: &'a Request, slot: &str) -> PackRe
                 config = Some(Config::read(&text)?);
                 let told: Told = serde_json::from_slice(&text)
                     .map_err(|error| wrong(&format!("the configuration: {error}")))?;
+                offers = told.draft_words;
                 ends = match told.eos_token_id {
                     None => Vec::new(),
                     Some(Ends::One(end)) => vec![end],
@@ -147,6 +154,7 @@ pub fn files<'a>(host: &'a dyn Host, request: &'a Request, slot: &str) -> PackRe
         config,
         words,
         ends,
+        offers,
         sha256: Sha256::digest(sums.concat())
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -167,6 +175,7 @@ pub fn base(host: &dyn Host, request: &Request, slot: &str) -> PackResult<Base> 
         model: Model::read(files.config.clone(), &files)?,
         words: files.words,
         ends: files.ends,
+        offers: files.offers,
         sha256: files.sha256,
     })
 }

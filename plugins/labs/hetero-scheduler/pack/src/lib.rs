@@ -186,7 +186,8 @@ impl Ready {
         };
         let told = crew.answer(asked, most, &|| host.cancelled(), ends)?;
         let used = |at: usize| plan.question[at] + plan.answer[at] > 0;
-        let seen = (self.cards.iter().enumerate()).all(|(at, card)| card.shared || !used(at + 1));
+        let seen = (self.cards.iter().enumerate())
+            .all(|(at, card)| (card.shared && Meter::SEES_GRAPHICS) || !used(at + 1));
         let joules = Meter.since(before).filter(|_| seen);
         Ok((told, joules))
     }

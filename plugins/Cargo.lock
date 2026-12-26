@@ -5369,6 +5369,7 @@ version = "1.0.0"
 dependencies = [
  "half",
  "lattice-pack-sdk",
+ "libc",
  "matrixmultiply",
  "serde",
  "serde_json",

@@ -1,9 +1,58 @@
 //! Answers of a large model with the help of a small one that guesses ahead. The large model
 //! checks all guesses in one go, so the answer stays exactly its own.
 
-use small_model::math::{largest, softmax};
+use lattice_pack_sdk::{PackError, PackResult};
+use small_model::math::largest;
 use small_model::model::line;
-use small_model::{Cache, Model, Step};
+use small_model::{Cache, Config, Model, Step};
+
+/// The small model.
+#[derive(Debug, Clone)]
+pub struct Draft {
+    pub(crate) model: Model,
+    /// The word of the large model behind each number that this one offers. Empty when they agree.
+    names: Vec<u32>,
+}
+
+impl From<Model> for Draft {
+    fn from(model: Model) -> Self {
+        let names = Vec::new();
+        Self { model, names }
+    }
+}
+
+impl Draft {
+    /// Offers only some of the words, so that a guess does not have to weigh all of them. It still
+    /// reads every word.
+    pub fn among(mut model: Model, offers: Vec<u32>) -> PackResult<Self> {
+        if offers.is_empty() {
+            return Ok(model.into());
+        }
+        let Config { width, vocab, .. } = model.config;
+        if offers.iter().any(|word| *word as usize >= vocab) {
+            return Err(PackError::invalid("the small model offers unknown words"));
+        }
+        let table = model.out.as_ref().unwrap_or(&model.words);
+        let rows = offers
+            .iter()
+            .map(|word| &table[*word as usize * width..][..width]);
+        let some = rows.flatten().copied().collect();
+        model.out = Some(some);
+        model.config.vocab = offers.len();
+        Ok(Self {
+            model,
+            names: offers,
+        })
+    }
+
+    fn likely(&self, scores: &[f32], count: usize) -> Vec<(u32, f32)> {
+        let mut found = likely(scores, count);
+        for (word, _) in &mut found {
+            *word = self.names.get(*word as usize).copied().unwrap_or(*word);
+        }
+        found
+    }
+}
 
 /// How the small model guesses.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -61,26 +110,70 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// The likeliest words, the best first.
-fn likely(mut scores: Vec<f32>, count: usize) -> Vec<(u32, f32)> {
-    softmax(&mut scores);
-    let mut order: Vec<usize> = (0..scores.len()).collect();
-    let count = count.min(order.len());
-    if count < order.len() {
-        order.select_nth_unstable_by(count, |a, b| scores[*b].total_cmp(&scores[*a]));
-        order.truncate(count);
+const LANES: usize = 16;
+
+/// The exponential function for numbers up to zero, to four digits. A processor can work on many
+/// at once, which matters because every guess has a number for each word of the language.
+fn power(x: f32) -> f32 {
+    const PARTS: [f32; 5] = [
+        0.001_333_4,
+        0.009_618_1,
+        0.055_504_1,
+        0.240_226_5,
+        std::f32::consts::LN_2,
+    ];
+    let x = (x * std::f32::consts::LOG2_E).max(-126.0);
+    let whole = x.floor();
+    let part = PARTS.iter().fold(0.0, |sum, one| (sum + one) * (x - whole));
+    f32::from_bits(((whole as i32 + 127) as u32) << 23) * (1.0 + part)
+}
+
+/// The likeliest words, the best first, with how likely they are.
+fn likely(scores: &[f32], count: usize) -> Vec<(u32, f32)> {
+    let (blocks, rest) = scores.as_chunks::<LANES>();
+    let mut most = [f32::NEG_INFINITY; LANES];
+    for block in blocks {
+        for (most, score) in most.iter_mut().zip(block) {
+            *most = most.max(*score);
+        }
     }
-    order.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]).then(a.cmp(b)));
-    order.iter().map(|at| (*at as u32, scores[*at])).collect()
+    let most = most
+        .iter()
+        .chain(rest)
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    let mut sums = [0.0_f32; LANES];
+    for block in blocks {
+        for (sum, score) in sums.iter_mut().zip(block) {
+            *sum += power(score - most);
+        }
+    }
+    let all = sums.iter().sum::<f32>() + rest.iter().map(|score| power(score - most)).sum::<f32>();
+    let mut best: Vec<(u32, f32)> = Vec::with_capacity(count + 1);
+    let mut least = f32::NEG_INFINITY;
+    for (at, score) in scores.iter().enumerate() {
+        if *score > least || best.len() < count {
+            let place = best.partition_point(|(_, other)| other >= score);
+            best.insert(place, (at as u32, *score));
+            best.truncate(count);
+            if best.len() == count {
+                least = best.last().map_or(least, |(_, score)| *score);
+            }
+        }
+    }
+    best.into_iter()
+        .map(|(word, score)| (word, power(score - most) / all))
+        .collect()
 }
 
 /// Guesses on from a text, level by level, the likeliest ways first. Every guess stands after
 /// the one that it follows. The first `kept` of them are in the cache of the small model.
-fn guess(small: &mut Reader, next: Vec<f32>, shape: &Shape) -> Vec<Guess> {
+fn guess(draft: &Draft, small: &mut Reader, next: &[f32], shape: &Shape) -> Vec<Guess> {
     let vocab = small.model.config.vocab;
     let start = small.cache.len();
     let mut all: Vec<Guess> = Vec::new();
-    let mut open: Vec<Guess> = likely(next, shape.branches)
+    let mut open: Vec<Guess> = draft
+        .likely(next, shape.branches)
         .into_iter()
         .map(|(word, chance)| Guess {
             word,
@@ -111,14 +204,17 @@ fn guess(small: &mut Reader, next: Vec<f32>, shape: &Shape) -> Vec<Guess> {
         let scores = small.model.step(&words, &steps, &mut small.cache);
         let before = std::mem::take(&mut open);
         for (at, (guess, scores)) in before.iter().zip(scores.chunks(vocab)).enumerate() {
-            open.extend(likely(scores.to_vec(), shape.branches).into_iter().map(
-                |(word, chance)| Guess {
-                    word,
-                    after: Some(first + at),
-                    depth,
-                    chance: guess.chance * chance,
-                },
-            ));
+            open.extend(
+                draft
+                    .likely(scores, shape.branches)
+                    .into_iter()
+                    .map(|(word, chance)| Guess {
+                        word,
+                        after: Some(first + at),
+                        depth,
+                        chance: guess.chance * chance,
+                    }),
+            );
         }
     }
 }
@@ -127,7 +223,7 @@ fn guess(small: &mut Reader, next: Vec<f32>, shape: &Shape) -> Vec<Guess> {
 /// the last words and may end the answer.
 pub fn answer(
     large: &Model,
-    small: &Model,
+    draft: &Draft,
     asked: &[u32],
     most: usize,
     shape: &Shape,
@@ -137,7 +233,7 @@ pub fn answer(
     if asked.is_empty() || most == 0 {
         return told;
     }
-    let (mut large, mut small) = (Reader::new(large), Reader::new(small));
+    let (mut large, mut small) = (Reader::new(large), Reader::new(&draft.model));
     let mut unread = asked.to_vec();
     told.words.push(largest(&large.read(asked)) as u32);
     let mut seen = 0;
@@ -146,7 +242,7 @@ pub fn answer(
         let last = told.words[told.words.len() - 1];
         unread.push(last);
         let next = small.read(&unread);
-        let guesses = guess(&mut small, next, shape);
+        let guesses = guess(draft, &mut small, &next, shape);
         let mut words = vec![last];
         let mut steps = vec![Step {
             position: large.cache.len(),
@@ -188,4 +284,30 @@ pub fn answer(
         unread = rest.iter().map(|at| guesses[*at].word).collect();
     }
     told
+}
+
+#[cfg(test)]
+mod tests {
+    use small_model::math::{softmax, Dice};
+
+    use super::*;
+
+    #[test]
+    fn the_likeliest_words_come_first_with_their_chances() {
+        let mut dice = Dice(5);
+        for size in [3, 16, 1_001] {
+            let scores: Vec<f32> = (0..size).map(|_| 6.0 * dice.normal()).collect();
+            let mut exact = scores.clone();
+            softmax(&mut exact);
+            let mut order: Vec<usize> = (0..size).collect();
+            order.sort_by(|a, b| exact[*b].total_cmp(&exact[*a]));
+            let found = likely(&scores, 5);
+            assert_eq!(found.len(), size.min(5));
+            for ((word, chance), at) in found.iter().zip(order) {
+                assert_eq!(*word as usize, at);
+                assert!((chance - exact[at]).abs() < 3e-4 * exact[at] + 1e-7);
+            }
+        }
+        assert!(power(-500.0) < 1e-37 && power(0.0) == 1.0);
+    }
 }

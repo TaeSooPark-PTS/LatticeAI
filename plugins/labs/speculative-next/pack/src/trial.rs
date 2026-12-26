@@ -9,7 +9,7 @@ use small_model::meter::Meter;
 use small_model::model::line;
 use small_model::{Cache, Model};
 
-use crate::draft::{answer, Shape, Told};
+use crate::draft::{answer, Draft, Shape, Told};
 
 /// The tree has to be this much faster than a line of guesses.
 pub const FASTER: f64 = 1.2;
@@ -62,8 +62,11 @@ pub struct Trial {
     pub plain: Way,
     pub line: Way,
     pub tree: Way,
-    /// The least likely guess that was still tried.
+    /// The least likely guess that was still tried in the tree.
     pub floor: f32,
+    /// The same for guesses in a line.
+    #[serde(default = "careful")]
+    pub line_floor: f32,
     /// All three ways gave the same answers.
     pub same: bool,
     pub tree_over_line: f64,
@@ -71,6 +74,10 @@ pub struct Trial {
     pub energy_gain: Option<f64>,
     /// Whether the tree is fast enough to stay in the application.
     pub reached: bool,
+}
+
+const fn careful() -> f32 {
+    0.3
 }
 
 impl Trial {
@@ -104,11 +111,12 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn shape(self, tree: &Shape) -> Shape {
+    pub fn shape(self, tree: &Shape, line_floor: f32) -> Shape {
         match self {
             Self::Plain => Shape { nodes: 0, ..*tree },
             Self::Line => Shape {
                 branches: 1,
+                floor: line_floor,
                 ..*tree
             },
             Self::Tree => *tree,
@@ -134,22 +142,35 @@ fn call(model: &Model, text: &[u32], words: usize) -> f64 {
     best
 }
 
-/// A guess saves a call of the large model when it is right, and costs a place in a call of both
-/// models in any case. Below this likelihood the cost is higher.
-pub fn floor(large: &Model, small: &Model, text: &[u32]) -> f32 {
-    let single = call(large, text, 1);
-    let more = (call(large, text, 1 + WORDS) - single) / WORDS as f64;
-    let guess = call(small, text, 1);
-    ((more + guess) / single).clamp(0.02, 0.95) as f32
+/// How likely a guess has to be, so that it saves more than it costs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Floors {
+    pub line: f32,
+    pub tree: f32,
+}
+
+/// A guess saves a call of the large model with guesses in it when it is right, and costs one more
+/// word in a call of both models in any case. A line needs a call of the small model for each guess, while a tree
+/// has several guesses in one.
+pub fn floors(large: &Model, small: &Draft, text: &[u32]) -> Floors {
+    let small = &small.model;
+    let some = call(large, text, 1 + WORDS);
+    let more = (call(large, text, 1 + 2 * WORDS) - some).max(0.0) / WORDS as f64;
+    let part = |guess: f64| ((more + guess) / some).clamp(0.01, 0.95) as f32;
+    Floors {
+        line: part(call(small, text, 1)),
+        tree: part(call(small, text, WORDS) / WORDS as f64),
+    }
 }
 
 /// Answers every question in all ways, in turn, so that nothing else on the computer favours one.
 pub fn measure(
     host: &dyn Host,
-    (large, small): (&Model, &Model),
+    (large, small): (&Model, &Draft),
     questions: &[Vec<u32>],
     most: usize,
     tree: &Shape,
+    line_floor: f32,
 ) -> PackResult<Trial> {
     let kinds = [Kind::Plain, Kind::Line, Kind::Tree];
     let mut ways = [Way::default(), Way::default(), Way::default()];
@@ -160,7 +181,7 @@ pub fn measure(
             let which = (at + turn) % 3;
             let done = (at * 3 + turn) * 1000 / (questions.len() * 3);
             host.progress(done as u32, "answering in three ways");
-            let shape = kinds[which].shape(tree);
+            let shape = kinds[which].shape(tree, line_floor);
             let (joules, start) = (Meter.joules(), Instant::now());
             let told = answer(large, small, question, most, &shape, |_| host.cancelled());
             let seconds = start.elapsed().as_secs_f64();
@@ -181,6 +202,7 @@ pub fn measure(
         energy_gain: gain.map(|(plain, tree)| plain / tree),
         reached: same && tree_over_line >= FASTER,
         floor: tree.floor,
+        line_floor,
         same,
         plain,
         line,

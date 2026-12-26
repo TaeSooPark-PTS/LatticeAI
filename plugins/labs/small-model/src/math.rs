@@ -33,6 +33,7 @@ impl Matrix<'_> {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn strides(&self) -> (isize, isize) {
         if self.turned {
             (1, self.rows as isize)
@@ -53,6 +54,69 @@ pub fn multiply(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
     if a.rows == 1 && b.turned {
         return single(a.data, b.data, scale, keep, out);
     }
+    whole(a, b, scale, keep, out);
+}
+
+/// The matrices of a Mac multiply on a unit of the processor that only its own library reaches.
+#[cfg(target_os = "macos")]
+mod accelerate {
+    use std::ffi::c_int;
+
+    pub const ROWS: c_int = 101;
+    pub const PLAIN: c_int = 111;
+    pub const TURNED: c_int = 112;
+
+    #[link(name = "Accelerate", kind = "framework")]
+    unsafe extern "C" {
+        pub fn cblas_sgemm(
+            order: c_int,
+            turn_a: c_int,
+            turn_b: c_int,
+            rows: c_int,
+            columns: c_int,
+            between: c_int,
+            scale: f32,
+            a: *const f32,
+            next_a: c_int,
+            b: *const f32,
+            next_b: c_int,
+            keep: f32,
+            out: *mut f32,
+            next_out: c_int,
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn whole(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
+    let kind = |matrix: &Matrix| match matrix.turned {
+        true => (accelerate::TURNED, matrix.rows as i32),
+        false => (accelerate::PLAIN, matrix.columns as i32),
+    };
+    let ((turn_a, next_a), (turn_b, next_b)) = (kind(&a), kind(&b));
+    // SAFETY: `multiply` checked the lengths, the sizes of a model fit, and `out` is borrowed alone.
+    unsafe {
+        accelerate::cblas_sgemm(
+            accelerate::ROWS,
+            turn_a,
+            turn_b,
+            a.rows as i32,
+            b.columns as i32,
+            a.columns as i32,
+            scale,
+            a.data.as_ptr(),
+            next_a.max(1),
+            b.data.as_ptr(),
+            next_b.max(1),
+            keep,
+            out.as_mut_ptr(),
+            b.columns as i32,
+        );
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn whole(a: Matrix, b: Matrix, scale: f32, keep: f32, out: &mut [f32]) {
     let ((down_a, right_a), (down_b, right_b)) = (a.strides(), b.strides());
     let width = b.columns as isize;
     // SAFETY: the lengths were checked above, and `out` is borrowed alone.

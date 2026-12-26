@@ -8,11 +8,16 @@ publish.workspace = true
 [dependencies]
 half = "2"
 lattice-pack-sdk = { workspace = true }
-matrixmultiply = { version = "0.3", features = ["threading"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+matrixmultiply = { version = "0.3", features = ["threading"] }
 
 [lints]
 workspace = true

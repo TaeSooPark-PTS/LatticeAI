@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use small_model::files::{write, Exact, Tensors};
 use small_model::math::Dice;
 use small_model::{Config, Model};
-use speculative_next_pack::draft::{answer, Shape};
+use speculative_next_pack::draft::{answer, Draft, Shape};
 use speculative_next_pack::trial::{Kind, Trial};
 use speculative_next_pack::SpeculativeNext;
 
@@ -48,17 +48,24 @@ const TREE: Shape = Shape {
 fn an_answer_is_the_same_with_any_guesses() -> Checked {
     let large = toy()?;
     let blank = Model::blank(large.config.clone(), &mut Dice(9));
-    for (small, good) in [(worse(0.0)?, true), (worse(0.02)?, false), (blank, false)] {
+    let some = Draft::among(worse(0.0)?, (0..123).rev().collect())?;
+    assert!(Draft::among(worse(0.0)?, vec![70_000]).is_err());
+    for (small, good) in [
+        (worse(0.0)?.into(), true),
+        (some, true),
+        (worse(0.02)?.into(), false),
+        (blank.into(), false),
+    ] {
         for question in ASKED {
             let question = asked(question);
             let ask = |shape: &Shape, most: usize| {
                 answer(&large, &small, &question, most, shape, |_| false)
             };
-            let plain = ask(&Kind::Plain.shape(&TREE), 40);
+            let plain = ask(&Kind::Plain.shape(&TREE, TREE.floor), 40);
             assert_eq!((plain.words.len(), plain.calls, plain.guessed), (40, 39, 0));
             for most in [1, 2, 7, 40] {
                 for kind in [Kind::Line, Kind::Tree] {
-                    let told = ask(&kind.shape(&TREE), most);
+                    let told = ask(&kind.shape(&TREE, TREE.floor), most);
                     assert_eq!(told.words, plain.words[..most]);
                     assert_eq!(told.words.len(), 1 + told.calls + told.right);
                 }
@@ -73,9 +80,9 @@ fn an_answer_is_the_same_with_any_guesses() -> Checked {
 
 #[test]
 fn a_tree_needs_fewer_calls_than_a_line_when_the_small_model_is_unsure() -> Checked {
-    let (large, small) = (toy()?, worse(0.05)?);
+    let (large, small) = (toy()?, Draft::from(worse(0.05)?));
     let calls = |kind: Kind| -> usize {
-        let shape = kind.shape(&TREE);
+        let shape = kind.shape(&TREE, TREE.floor);
         let count = |text: &str| answer(&large, &small, &asked(text), 40, &shape, |_| false).calls;
         ASKED.iter().map(|text| count(text)).sum()
     };

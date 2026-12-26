@@ -11,8 +11,8 @@ use serde::Deserialize;
 use serde_json::json;
 use small_model::base::{base, Base};
 
-use crate::draft::{answer, Shape};
-use crate::trial::{floor, measure, Trial};
+use crate::draft::{answer, Draft, Shape};
+use crate::trial::{floors, measure, Floors, Trial};
 
 const MOST_TEXT: u64 = 4 << 20;
 /// Words of a question that the costs are measured with.
@@ -80,7 +80,14 @@ struct Question {
     prompt: String,
 }
 
-fn pair(host: &dyn Host, request: &Request) -> PackResult<(Base, Base)> {
+/// Both models, and the name of what was measured with them.
+struct Pair {
+    large: Base,
+    small: Draft,
+    key: String,
+}
+
+fn pair(host: &dyn Host, request: &Request) -> PackResult<Pair> {
     let large = base(host, request, "model")?;
     let small = base(host, request, "draft")?;
     let text = "the small model has other words than the large one";
@@ -89,11 +96,10 @@ fn pair(host: &dyn Host, request: &Request) -> PackResult<(Base, Base)> {
     {
         return Err(PackError::invalid(text).at("/inputs/draft"));
     }
-    Ok((large, small))
-}
-
-fn key(large: &Base, small: &Base) -> String {
-    format!("pair/{}/{}", large.sha256, small.sha256)
+    let key = format!("pair/{}/{}", large.sha256, small.sha256);
+    let small =
+        Draft::among(small.model, small.offers).map_err(|error| error.at("/inputs/draft"))?;
+    Ok(Pair { large, small, key })
 }
 
 fn shape(guesses: &Guesses, floor: f32) -> Shape {
@@ -113,7 +119,7 @@ fn try_out(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         .ok_or_else(|| wrong("the questions are missing".into()))?;
     let text = String::from_utf8(read_all(host, blob, MOST_TEXT)?)
         .map_err(|_| wrong("this file is not text".into()))?;
-    let (large, small) = pair(host, request)?;
+    let Pair { large, small, key } = pair(host, request)?;
     let mut questions = Vec::new();
     for (at, line) in text.lines().enumerate().filter(|line| !line.1.is_empty()) {
         let question: Question = serde_json::from_str(line)
@@ -128,11 +134,12 @@ fn try_out(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
         .first()
         .ok_or_else(|| wrong("there are no questions".into()))?;
     let first = &first[..first.len().min(SHORT)];
-    let shape = shape(&input.tree, floor(&large.model, &small.model, first));
-    let models = (&large.model, &small.model);
-    let trial = measure(host, models, &questions, input.most, &shape)?;
+    let floors = floors(&large.model, &small, first);
+    let shape = shape(&input.tree, floors.tree);
+    let models = (&large.model, &small);
+    let trial = measure(host, models, &questions, input.most, &shape, floors.line)?;
     host.store_apply(&[StoreOp::Put {
-        key: key(&large, &small),
+        key,
         value: Bytes(serde_json::to_vec(&trial)?),
         expected: None,
     }])?;
@@ -141,32 +148,33 @@ fn try_out(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
 
 fn ask(host: &dyn Host, request: &Request) -> PackResult<Outcome> {
     let input: Ask = input(request)?;
-    let (large, small) = pair(host, request)?;
-    let trial: Option<Trial> = match host.store_get(&key(&large, &small))? {
+    let Pair { large, small, key } = pair(host, request)?;
+    let trial: Option<Trial> = match host.store_get(&key)? {
         Some(entry) => Some(serde_json::from_slice(&entry.value.0)?),
         None => None,
     };
     let way = Trial::best(trial.as_ref(), host.power()?.mains);
     let asked = large.words.numbers(&input.prompt)?;
-    let known = trial.as_ref().map(|trial| trial.floor);
-    let floor = known.unwrap_or_else(|| {
+    let known = trial.as_ref().map(|trial| Floors {
+        line: trial.line_floor,
+        tree: trial.floor,
+    });
+    let floors = known.unwrap_or_else(|| {
         let first = &asked[..asked.len().min(SHORT)];
         if first.is_empty() {
-            1.0
+            Floors {
+                line: 1.0,
+                tree: 1.0,
+            }
         } else {
-            floor(&large.model, &small.model, first)
+            floors(&large.model, &small, first)
         }
     });
-    let shape = way.shape(&shape(&input.tree, floor));
+    let shape = way.shape(&shape(&input.tree, floors.tree), floors.line);
     let ends = |word: &u32| large.ends.contains(word);
-    let mut told = answer(
-        &large.model,
-        &small.model,
-        &asked,
-        input.most,
-        &shape,
-        |words| words.iter().any(ends) || host.cancelled(),
-    );
+    let mut told = answer(&large.model, &small, &asked, input.most, &shape, |words| {
+        words.iter().any(ends) || host.cancelled()
+    });
     let last = told.words.iter().position(ends);
     told.words
         .truncate(last.map_or(told.words.len(), |last| last + 1));
