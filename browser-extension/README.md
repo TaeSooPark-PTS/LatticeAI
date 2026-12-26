@@ -2,7 +2,7 @@
 
 # Lattice AI — Browser Extension (Manifest V3)
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 The Chrome, Edge and Firefox extension connects to Lattice AI over loopback. It uses the local browser session or an optional Bearer token saved in this browser profile.
 
@@ -27,9 +27,9 @@ On macOS or Linux, copy the extension ID from Chrome and run `ltcai pair-browser
 
 Page capture extracts visible text, keeps the UTF-8 payload within the runtime limit, and sends it to `POST /api/browser/ingest-current-tab`. Selection-only mode sends the selected text with its page URL and title. Recall and approval counts use `/chat` and `/agent/approvals`.
 
-## 16.0.0 implementation boundaries
+## 16.1.0 implementation boundaries
 
-The Rust workspace contains 39 crates across six enforced layers ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, and DFlash-2 speculative decoding, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. The browser extension remains loopback-only (`127.0.0.1`) with explicit origin consent, captures pages directly into the 3D Spatial Knowledge Graph via `lattice-ingest`, and requires no data migration when upgrading from 15.9.0. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 41 crates across six enforced layers ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, and DFlash-2 speculative decoding, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. The browser extension remains loopback-only (`127.0.0.1`) with explicit origin consent, captures pages directly into the 3D Spatial Knowledge Graph via `lattice-ingest`, and keeps no data of its own that needs a migration. The host upgrades the Brain store on its first start and takes a verified copy before that. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Install (developer mode)
 

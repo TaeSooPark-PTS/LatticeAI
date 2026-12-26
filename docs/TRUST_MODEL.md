@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.

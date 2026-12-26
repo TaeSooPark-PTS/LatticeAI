@@ -31,6 +31,8 @@ const JSON_VERSION_FILES: &[&str] = &[
     "browser-extension/manifest.json",
 ];
 
+const JSON_LOCK_FILES: &[&str] = &["package-lock.json", "vscode-extension/package-lock.json"];
+
 const LINE_VERSION_FILES: &[(&str, &str)] = &[
     ("pyproject.toml", "version = "),
     ("latticeai/__init__.py", "__version__ = "),
@@ -203,12 +205,13 @@ fn check_versions(root: &Path) -> Result<String, String> {
             mismatches.push(format!("{rel}: expected {expected}, found {found}"));
         }
     }
-    if root.join("package-lock.json").is_file() {
-        let found = read_json_version(&root.join("package-lock.json"), false)?;
-        if found != expected {
-            mismatches.push(format!(
-                "package-lock.json: expected {expected}, found {found}"
-            ));
+    for rel in JSON_LOCK_FILES {
+        let path = root.join(rel);
+        if path.is_file() {
+            let found = read_json_version(&path, false)?;
+            if found != expected {
+                mismatches.push(format!("{rel}: expected {expected}, found {found}"));
+            }
         }
     }
     for &(rel, prefix) in LINE_VERSION_FILES {
@@ -228,8 +231,11 @@ fn bump_versions(root: &Path, new_version: &str) -> Result<(), String> {
     for rel in JSON_VERSION_FILES {
         update_json_version(&root.join(rel), new_version, false)?;
     }
-    if root.join("package-lock.json").is_file() {
-        update_json_version(&root.join("package-lock.json"), new_version, false)?;
+    for rel in JSON_LOCK_FILES {
+        let path = root.join(rel);
+        if path.is_file() {
+            update_json_version(&path, new_version, false)?;
+        }
     }
     for &(rel, prefix) in LINE_VERSION_FILES {
         replace_line_version(&root.join(rel), prefix, new_version)?;

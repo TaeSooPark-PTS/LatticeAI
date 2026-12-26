@@ -27,6 +27,24 @@ The Windows job builds without bundling, signs the application, bundles the sign
 
 Dependency Audit publishes CycloneDX inventories for both Cargo lockfiles and the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
 
+## v16.1.0 — Trusted Local Workspace (2026-12-27)
+
+Lattice AI 16.1.0, **Trusted Local Workspace**, makes what the app stores, runs and sends easier to check. Agent runs can be taken back and each changing step is proven in the audit chain. The Library lists 47 signed packs that run in a sandbox on macOS and Linux. Voice conversations and meeting notes run on the computer. A decision ledger, questions about a past day and what-if branches keep the evidence as it was. The data folder can be encrypted and two of your own computers can be paired. The Brain store moves to `KG_DB_FORMAT_VERSION = 5`: an older store is copied and the copy verified before the upgrade, and 16.0.0 cannot open an upgraded store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
+Without the secret `LATTICE_PACKS_SIGNING_KEY`, each build signs its packs with a key of its own and trusts only those. A shared release key is not set up yet.
+
+```text
+dist/ltcai-16.1.0-py3-none-any.whl
+dist/ltcai-16.1.0.tar.gz
+dist/ltcai-16.1.0.vsix
+ltcai-16.1.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.0_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.1.0.md).
+
 ## v16.0.0 — Spatial Intelligence Studio (2026-12-20)
 
 Lattice AI 16.0.0 introduces **Spatial Intelligence Studio**: a full UI/UX overhaul across all 10 Web Studio screens (`SpatialShell`, dark/light spatial tokens, 100% Vitest coverage, <= 150 KiB initial JS gzip budget), a Three.js PBR 3D Knowledge Explorer powered by 7 Blender 5.3.1 procedural `.glb` assets, live chat `event: retrieval_edges` SSE beam tracing, 12 `/api/spatial/*` routes with pure-Rust `.glb` (`lattice-render::spatial::glb`) and governed OS-sandboxed Blender 5.3.1 `.blend` exports (SHA-256 TOFU pin + constant-time approval tokens), native **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** speculative decoding (`--spec-type draft-dflash2`) with read-only `POST /models/fit` and `MmprojCompatCache`, zero-worker native `ChatWorker` routing with clean `llama-server` shutdown reaping, and the bilingual 28-crate ownership & change-impact guide (`docs/CRATE_MAP.md`). Existing Brain data stays on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables (`spatial_bookmarks`, `spatial_export_jobs`). Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.

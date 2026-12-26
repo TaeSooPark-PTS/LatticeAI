@@ -2,7 +2,7 @@
 
 # lattice-platform-agent
 
-In the 39-crate workspace this L4 crate exposes agent operations to the host. It consumes L3 [platform](../lattice-platform/ARCHITECTURE.md) state and [agent kernel](../lattice-agent/ARCHITECTURE.md) execution policy.
+In the 41-crate workspace this L4 crate exposes agent operations to the host. It consumes L3 [platform](../lattice-platform/ARCHITECTURE.md) state and [agent kernel](../lattice-agent/ARCHITECTURE.md) execution policy.
 
 ## Governance
 

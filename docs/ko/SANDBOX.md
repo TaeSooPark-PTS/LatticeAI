@@ -2,7 +2,7 @@
 
 # Lattice AI 코드 샌드박스
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 이 문서는 `sandbox_exec` 경계를 설명합니다. 운영체제별로 무엇을 강제하는지, Rust 하네스가 실행 허용 여부를 어떻게 판단하는지, 호출자가 어떤 결과를 받는지를 다룹니다. 기준이 되는 코드는 [`rust/lattice-harness-api/src/sandbox.rs`](../../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../../rust/lattice-harness/src/sandbox.rs), [`rust/lattice-sandbox/src/`](../../rust/lattice-sandbox/src/)입니다.
 
@@ -12,7 +12,7 @@
 
 1. **계약** (`lattice-harness-api`). `SandboxExecutor::isolation(profile)`은 실행 전에 프로필에 대한 `SandboxIsolation` 계획을 반환합니다. 계획에는 백엔드(`macos_seatbelt`, `linux_bwrap`, `windows_job_object`)와 계층별 `IsolationLevel`(`enforced`, `not_applicable`, `unverified`)이 들어 있습니다. 계층은 `filesystem`, `network`, `syscall_filter`, `process_limits`, `app_container`입니다. `ExecResult`에는 실제 적용된 `isolation`과 분류된 `SandboxViolation { kind, detail }` 목록인 `diagnostics`가 담깁니다. 두 필드 모두 값이 없으면 기본값을 쓰므로 이전 IPC 페이로드도 그대로 역직렬화됩니다.
 2. **통제** (`lattice-harness`). `GovernedSandbox`는 플랫폼 실행기를 감쌉니다. 실행 전에 파일 시스템·네트워크·프로세스 제한 계층이 모두 `enforced`인지 확인합니다. 하나라도 아니면 `PolicyDenied { action: "sandbox_exec" }`를 반환하고, 조치 가능한 오류 계층은 이를 `sandbox_denied`로 표시합니다. 샌드박스 없이 실행하는 경우는 없습니다. 실행 후 `reconcile`은 백엔드가 격리 정보를 보고하지 않았으면 계획을 채웁니다. 계획에 있었지만 적용되지 않은 계층은 `isolation_downgraded:<계층>`으로 기록하고, `wall_time_exceeded`와 `memory_exceeded`도 기록합니다. 모든 위반은 `wall_time`, `memory`, `filesystem`, `network`, `syscall`, `process`, `isolation`, `other` 중 하나로 분류합니다.
-3. **호스트** (`lattice-host`). 코드 샌드박스 역할 핸들러(`rust/lattice-host/src/supervisor/role_handlers.rs`)는 정책 엔진이 `Execute` 동작을 승인한 뒤 `GovernedSandbox<PlatformExecutor>`를 실행합니다. 16.0.0의 옵트인 **Blender 5.3.1 `.blend` 공간 내보내기**(`rust/lattice-host/src/gateway/spatial/blender.rs`)도 `--background --factory-startup --disable-autoexec --offline-mode`, SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, `allow_subprocess = false`, `NetworkPolicy::DenyAll` 조건으로 `GovernedSandbox`에서 실행되며, `is_benign_kernel_probe` 허용 목록으로 Seatbelt가 이미 차단한 macOS CoreFoundation/IOKit 초기화 프로브 외의 모든 네트워크·쓰기·실행 위반을 fail-closed로 거부합니다. `GET /harness/status`에는 기본 워크스페이스 프로필 기준의 `SandboxReport`(`backend`, `ready`, `unmet`, `isolation`)가 `sandbox` 필드로 포함됩니다. 그래서 UI와 운영자는 에이전트가 실행을 요청하기 전에 호스트가 무엇을 강제할지 확인할 수 있습니다.
+3. **호스트** (`lattice-host`). 코드 샌드박스 역할 핸들러(`rust/lattice-host/src/supervisor/role_handlers.rs`)는 정책 엔진이 `Execute` 동작을 승인한 뒤 `GovernedSandbox<PlatformExecutor>`를 실행합니다. 옵트인 **Blender 5.3.1 `.blend` 공간 내보내기**(`rust/lattice-host/src/gateway/spatial/blender.rs`)도 `--background --factory-startup --disable-autoexec --offline-mode`, SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, `allow_subprocess = false`, `NetworkPolicy::DenyAll` 조건으로 `GovernedSandbox`에서 실행되며, `is_benign_kernel_probe` 허용 목록으로 Seatbelt가 이미 차단한 macOS CoreFoundation/IOKit 초기화 프로브 외의 모든 네트워크·쓰기·실행 위반을 fail-closed로 거부합니다. `GET /harness/status`에는 기본 워크스페이스 프로필 기준의 `SandboxReport`(`backend`, `ready`, `unmet`, `isolation`)가 `sandbox` 필드로 포함됩니다. 그래서 UI와 운영자는 에이전트가 실행을 요청하기 전에 호스트가 무엇을 강제할지 확인할 수 있습니다.
 
 ## 플랫폼별 백엔드
 

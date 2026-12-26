@@ -2,7 +2,7 @@
 
 # Lattice AI
 
-**Ask your files a question. Explore your knowledge in 3D. Verify every answer at the source.**
+**Ask your files a question. Get an answer with its source. Everything stays on your computer.**
 
 [![PyPI Version](https://img.shields.io/pypi/v/ltcai?label=PyPI)](https://pypi.org/project/ltcai/)
 [![npm Version](https://img.shields.io/npm/v/ltcai?label=npm)](https://www.npmjs.com/package/ltcai)
@@ -12,39 +12,49 @@
 [![CD Status](https://github.com/TaeSooPark-PTS/LatticeAI/actions/workflows/publish.yml/badge.svg)](https://github.com/TaeSooPark-PTS/LatticeAI/actions/workflows/publish.yml)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## Try the app
+![The Lattice AI home screen with its question box](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/home.jpg)
 
-In Capture, choose **Import quarterly quote examples**. Quote A and the correction PDF go to the current workspace. Quote B stays private. Search by filename without a model, inspect the extraction receipt and table location, or open the **3D Spatial Explorer** to fly through your knowledge communities, save camera bookmarks, and export `.glb` or governed Blender 5.3.1 `.blend` scenes.
+## Download
 
-[**Download Lattice AI_16.0.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.0.0/Lattice.AI_16.0.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.0.0/Lattice.AI_16.0.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.0.0/Lattice.AI_16.0.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
+| Apple Silicon Mac | Windows x64 | Command line |
+| --- | --- | --- |
+| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64_en-US.msi) | `npm install -g ltcai` |
 
-[Browse screenshots](output/release/v16.0.0/SCREENSHOT_INDEX.md)
+New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 
-## What runs locally
+## What you can do
 
-The Rust host handles indexing, 3D spatial layout and pure-Rust `.glb` export (`lattice-render::spatial::glb`), text and image embeddings, reranking, image captioning, and image generation with ONNX Runtime. Install the matching model assets explicitly (verified with SHA-256) and rebuild old indexes before using the native vector paths. Without a text model, keyword search remains available; missing modality models surface guided 1-click download, verification, and automatic retry through `ActionableErrorDialog`.
+| | |
+| --- | --- |
+| **Ask** | Chat over your documents and check every citation at the source |
+| **Find** | Search PDF, Word, Excel, PowerPoint, HWP and code, with or without a model |
+| **Explore** | Fly through your knowledge in 3D and see what was true on a past day |
+| **Teach** | Show one good example and let the app repeat the task |
+| **Talk** | Hold a voice conversation or have a meeting written down, without a network |
+| **Extend** | Add signed packs that show their rights and run in a sandbox |
+| **Trust** | Take back an agent run, encrypt the data folder, stop everything with one press |
 
-The Rust harness is enabled by default (`ExecContext`, `InferenceGateway`, and a sealed `HarnessRouter`) to coordinate model backends, retrieval and memory, sandboxed execution, macOS interaction, IPC and approvals, and evaluation; set `LATTICEAI_LEGACY_INFERENCE=1` only as a temporary rollback switch. Local inference supports `llama.cpp` 1.1.1 (`build 12977`) with hardware-measured `FitPlanner` gating (`POST /models/fit`), **Muse Glimmer 1.5 (30B, Apache 2.0)** with **DFlash-2** speculative decoding (when the running `llama-server` offers `--spec-type draft-dflash2`) and automatic `mmproj` compatibility guard (`MmprojCompatCache`), `ngram-simple` speculative decoding, multimodal **Qwen4 35B A3B** (with automatic Engram SSD lazy offload, split-GGUF shard filtering, and companion `--lora` detection), and Apple Silicon MLX prompt caching (`mlx_lm` and `mlx_vlm` APC). Code execution and optional Blender 5.3.1 `.blend` export run only under an enforced OS sandbox: Seatbelt on macOS, bubblewrap with seccomp on Linux, and a Job Object with AppContainer on Windows. If the host cannot enforce one, it refuses the run ([Code Sandbox](docs/SANDBOX.md)). The Python worker exists only for MLX inference on Apple Silicon and starts only when `LATTICEAI_ENABLE_MLX=1` is set; every other platform runs with zero Python processes. When you unload the last llama.cpp or vLLM model or shut down the host, the host stops the server process it started so memory returns immediately to the system.
+| Explore in 3D | Look back in time | Approve changes |
+| --- | --- | --- |
+| ![The 3D knowledge explorer](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/explorer.jpg) | ![The Chronicle screen](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/chronicle.jpg) | ![The Review Center](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/review.jpg) |
 
-## Spatial Intelligence Studio & Teach by Example
-
-- **3D Spatial Explorer & Blender 5.3.1 Pipeline**: Explore deterministic 3D knowledge communities with 7 Blender-sculpted PBR `.glb` assets, 6 camera presets, real-time chat retrieval beams (`event: retrieval_edges` SSE), persistent spatial bookmarks, native `.glb` export, and SHA-256 TOFU-pinned Blender 5.3.1 `.blend` exports (`/api/spatial/*`).
-- **Teach Lattice a task**: Show Lattice one good example in **Work → Recipes → Taught tasks** (`/api/brain/task-specs`). Corrections generalize into reviewed rules that activate only after passing trial cases, pin every run to its revision, expose active rules as `skill.*` tools in agents, the harness, and MCP, report unsupported fields as undecided, and block EN/KO embedded document instructions.
-- **Exact numbers & What-If**: Grounding normalizes thousands separators, Korean unit multipliers, and accounting negatives into exact decimals, while **What-If** (`/api/brain/whatif`) computes break-even points and rankings and refuses mismatched units or currencies. Native ingestion extracts full-length PDF, DOCX, XLSX, PPTX, HTML, `.hwpx`, and `.hwp` (5.0) files up to 4,000,000 characters, and spreadsheet exports keep exact fixed-point values and an Evidence sheet.
+What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.1.0/SCREENSHOT_INDEX.md).
 
 ## Developer Quick Start
 
-On macOS or Linux, install Git, Rust with Cargo, and your platform's build tools. Start the host in one terminal.
+You need Git, Rust 1.100.0 and your platform's build tools, on macOS or Linux.
+
+**1. Start the host**
 
 ```bash
-git clone --branch v16.0.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v16.1.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
     --bind 127.0.0.1 --port 14825 --worker-mode disabled --no-jobs
 ```
 
-From the same checkout in a second terminal, ingest and search a sample file. The result includes `meeting-notes.md`.
+**2. In a second terminal, add a file and find it**
 
 ```bash
 sample_dir="$(mktemp -d)"
@@ -53,16 +63,23 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
   ./rust/target/debug/lattice-host search --port 14825 --mode keyword Aurora
 ```
 
+The result shows `meeting-notes.md`. Next: [your first 30 minutes](docs/MINIMAL_MENTAL_MODEL.md).
+
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [39-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v16.0.0.md) · [Contributing](CONTRIBUTING.md)
+| Use it | Build on it | Run it | Trust it |
+| --- | --- | --- | --- |
+| [Getting started](docs/ONBOARDING.md) | [First 30 minutes](docs/MINIMAL_MENTAL_MODEL.md) | [Operations](docs/OPERATIONS.md) | [Security](SECURITY.md) |
+| [Feature status](FEATURE_STATUS.md) | [Development guide](docs/DEVELOPMENT.md) | [Public deployment](docs/public-deploy.md) | [Privacy](PRIVACY.md) |
+| [Models](docs/MODEL_POLICY.md) | [Architecture](ARCHITECTURE.md) | [Organizations](docs/ENTERPRISE.md) | [Trust model](docs/TRUST_MODEL.md) |
+| [Workflows](docs/WORKFLOW_DESIGNER.md) | [What each of the 41 crates does](docs/CRATE_MAP.md) | [Performance](docs/PERFORMANCE.md) | [Code sandbox](docs/SANDBOX.md) |
+| [VS Code extension](vscode-extension/README.md) | [Write a pack](plugins/PACKS.md) | [Changelog](docs/CHANGELOG.md) | [Permission modes](docs/PERMISSION_MODE.md) |
+| [Roadmap](docs/ROADMAP.md) | [Contributing](CONTRIBUTING.md) | [Release guide](RELEASE.md) | [Third-party licenses](docs/THIRD_PARTY_LICENSES.md) |
 
-The [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) executes live role completions when a local model is loaded. Without one, each role reports `unavailable` and the run stops instead of simulating a result; a mock run must be requested explicitly and can never be marked verified.
+[All documents](docs/README.md)
 
 ## Current Release
 
-Current release: **16.0.0 — Spatial Intelligence Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v16.0.0.md) · [Changelog](docs/CHANGELOG.md) · [16.0.0 Plan](docs/V16_0_0_PLAN.md)
+Current release: **16.1.0 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.1.0.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
 
-## Changes in 16.0.0
-
-Lattice AI 16.0.0 introduces **Spatial Intelligence Studio**: a full UI/UX overhaul across all 10 Web Studio screens, a Three.js PBR 3D Knowledge Explorer powered by 7 Blender 5.3.1 procedural `.glb` assets, live chat `event: retrieval_edges` SSE beam tracing, 12 `/api/spatial/*` routes with pure-Rust `.glb` and governed OS-sandboxed Blender 5.3.1 `.blend` exports, native **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** speculative decoding with `POST /models/fit` and `MmprojCompatCache`, and the complete 28-crate ownership & change-impact map ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)). Existing Brain data stays on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.1.0.md#data-compatibility--rollback)

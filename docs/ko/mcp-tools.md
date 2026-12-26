@@ -2,7 +2,7 @@
 
 # MCP 도구 카탈로그
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 Lattice AI는 MCP(Model Context Protocol) 서버로 동작하여 Claude Desktop, Cursor 등에서 거버넌스가 적용된 도구를 직접 사용할 수 있습니다.
 

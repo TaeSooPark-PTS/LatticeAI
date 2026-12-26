@@ -6,7 +6,7 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
-## [Unreleased]
+## [16.1.0] - 2026-12-27
 
 - **Workspace layout**: 41 crates. `lattice-store-api` and `lattice-graph-store` take over the graph's storage from `lattice-knowledge`, `lattice-egress` builds every HTTP client, and `lattice-control-core` with `lattice-desktop-macos` split the desktop control process. `cargo xtask layers` also checks which heavy crates each program may link.
 - **Store safety**: format 5 with a commit log. An older store is copied and verified before the upgrade. `ltcai doctor` can list and restore those copies and rebuild damaged indexes. SQLite older than 3.51.3 is refused.
@@ -78,6 +78,7 @@ existed at that release.
 - **Sharing with parts hidden**: a stored document can be saved as a file that hides chosen words. The reader can check that the visible text is unchanged and which device made it, without learning what is hidden.
 - **Conversations continue after a restart**: in an encrypted folder the prompt slots of `llama-server` are kept encrypted, so a long conversation does not have to be read again. In a test with a small model, 887 instead of 5,701 tokens were read after a restart. Not available on Windows.
 - **Faster search in large folders**: word search looks up the index instead of reading every node. With 100,000 passages it answers in about 0.05 instead of 0.3 seconds (95th percentile), encrypted or not. Words of fewer than three letters still read everything. The search that combines words, meaning and relationships borrows open connections instead of opening new ones, and reads only the relationships that can be in the answer.
+- **Guides**: the README fits on one screen and shows the app. "First 30 minutes" is now a setup with commands and what to do when one fails, the documentation index is sorted by what a reader wants to do, and the crate map lists the dependencies that the code really has. Screenshots of older versions are gone.
 
 ## [16.0.0] - 2026-12-20
 

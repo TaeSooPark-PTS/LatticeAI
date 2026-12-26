@@ -2,7 +2,7 @@
 
 # Lattice AI — Enterprise Edition
 
-> **Status:** Unreleased builds of the open-source Community edition can put a
+> **Status:** The open-source Community edition can put a
 > signed organization policy in force. That covers part of the capabilities below,
 > as the table says. The rest is an extension seam without an implementation. A
 > machine without such a policy behaves as before.
@@ -54,7 +54,7 @@ then binds every account there: allowed models, cloud models, outside hosts, API
 by role, tenant, mail domain and hour, how long audit records stay, where they are
 sent, and the share of each tenant. An older policy cannot come back, and a
 damaged one closes the machine instead of opening it. So does a missing one where the
-administrator pinned the key. How to use it, and what it does not cover, is in [OPERATIONS.md](OPERATIONS.md#611-organization-policy-offline-machines-and-fair-shares-unreleased).
+administrator pinned the key. How to use it, and what it does not cover, is in [OPERATIONS.md](OPERATIONS.md#611-organization-policy-offline-machines-and-fair-shares).
 
 ## Storage boundary (SQLite primary, PostgreSQL/pgvector export target)
 

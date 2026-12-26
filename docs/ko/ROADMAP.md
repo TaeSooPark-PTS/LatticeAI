@@ -2,22 +2,23 @@
 
 # Lattice AI 갭 로드맵
 
-> **상태: 참고 문서** — **v16.0.0 — Spatial Intelligence Studio** (2026-12-20) 기준으로 갱신된 갭 인벤토리입니다.
+> **상태: 참고 문서** — **v16.1.0 — Trusted Local Workspace** (2026-12-27) 기준으로 갱신된 갭 인벤토리입니다.
 
-기준 시점: **2026-12-20**, **16.0.0 — Spatial Intelligence Studio** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 및 변경 영향도 지도는 [`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md), [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
+기준 시점: **2026-12-27**, **16.1.0 — Trusted Local Workspace** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 및 변경 영향도 지도는 [`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md), [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
 
 난이도: **S** 집중 변경 1건 · **M** 수직 슬라이스 · **L** 복합 프로그램(자격 증명, 모델 하네스, 인덱스 포맷 또는 플랫폼 포트).
 
 ---
 
-## 16.0.0 구현 경계
+## 16.1.0 구현 경계
 
-Rust 워크스페이스는 6개 강제 계층의 39개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 순수 Rust 3D `.glb` 내보내기, `lattice-host::gateway::spatial`은 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 웹 스튜디오는 10개 전면 개편 화면과 백엔드-프런트엔드 100% 패리티를 제공합니다. 미배포 16.1.0 작업에서 Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 올라가며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 순수 Rust 3D `.glb` 내보내기, `lattice-host::gateway::spatial`은 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 웹 스튜디오는 10개 전면 개편 화면과 백엔드-프런트엔드 100% 패리티를 제공합니다. 16.1.0 작업에서 Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 올라가며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
-## 최근 완료 항목 (`v13.0.0` – `v16.0.0`) — 다시 열지 말 것
+## 최근 완료 항목 (`v13.0.0` – `v16.1.0`) — 다시 열지 말 것
 
 | 항목 | 출시 버전 | 해결 내용 |
 | --- | --- | --- |
+| 되돌릴 수 있는 에이전트 실행, 샌드박스에서 도는 서명된 팩, 로컬 음성과 회의 기록, 결정 장부와 과거 날짜 질문, 데이터 폴더 암호화, 기기 연결, 조직 정책, 저장소 포맷 5 | `16.1.0` | [릴리스 노트](releases/RELEASE_NOTES_v16.1.0.md)를 보세요. 아직 재지 못했거나 끝나지 않은 것도 적혀 있습니다. |
 | Spatial Intelligence Studio (3D Blender 5.3.1 `.glb`/`.blend`, 10개 화면 UI/UX 전면 개편, Muse Glimmer 1.5 30B + DFlash-2, `/models/fit`, `retrieval_edges` SSE, 백엔드-프런트엔드 100% 패리티, 33개 크레이트 영향도 지도) | `16.0.0` | Blender 5.3.1 프로시저럴 PBR `.glb` 7종, 순수 Rust `.glb` 및 `GovernedSandbox` Blender `.blend` 내보내기 12개 `/api/spatial/*` 라우트, Muse Glimmer 1.5 30B + DFlash-2 + `MmprojCompatCache`, 워커 없는 네이티브 `ChatWorker` 라우팅, Vitest 100%·150 KiB 이내 번들, `docs/ko/CRATE_MAP.md`를 완료했습니다. |
 | 순수 Rust `lattice-render` · PDF/AST 수집 · 직접 HTTP LLM/임베딩 · SIMD `LATHNSW1` · Leiden 글로벌 GraphRAG · 3D 레이아웃 · `durable_workflow_runs` & `MultiAgentRunner` · 아웃바운드 MCP · WS/SSE · SIEM 감사 · ReactFlow 스튜디오 · 16개 라우트 워커 경량화 & 네이티브 CLI | `15.0.0` | `lattice-host`(`451` 경로 / `496` 오퍼레이션), 10개 Rust 크레이트, Python 워커 슬림화(`20 → 16`), 데스크톱/웹 스튜디오, VS Code 및 브라우저 확장을 포함한 v15.0.0 전체 8개 워크스트림을 완료했습니다. |
 | 네이티브 Rust HNSW·추출·OOXML 파싱·그래프 레이아웃 | `14.9.0` | 1만 벡터 HNSW(`22.78x` p50), 규칙 추출(`300/300` 동등성), HTML/OOXML 파싱(`3.27x`–`42.00x`), 접근 필터 이후 엣지 상한을 적용하는 2D 그래프 레이아웃(`0.285 ms` 웜 p50)을 Rust로 전환했습니다. |

@@ -2,7 +2,7 @@
 
 # 왜 Lattice AI인가
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 **모델은 바꿔도, 내 지식은 남는 로컬 AI 브레인.**
 

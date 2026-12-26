@@ -173,5 +173,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "16.0.0"
+  "version": "16.1.0"
 }

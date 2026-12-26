@@ -2,7 +2,7 @@
 
 # Privacy and Data Policy
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 ## Summary
 
@@ -14,7 +14,7 @@ only with their configured targets.
 All data is stored exclusively on the user's local machine. An administrator can
 encrypt it under **Settings → Data lock and security keys**. Exports, logs,
 models and the folders that agents and packs work in stay plain; see the
-[Operations Guide](OPERATIONS.md#611-encryption-security-keys-and-backups-unreleased).
+[Operations Guide](OPERATIONS.md#613-encryption-security-keys-and-backups).
 
 ## Data Stored Locally
 
@@ -107,8 +107,8 @@ responsibility.
 
 - API keys are stored in the OS keyring (macOS Keychain, Windows Credential
   Manager, Linux Secret Service).
-- Keys are never written to disk in plaintext unless
-  `LATTICEAI_ALLOW_PLAINTEXT_API_KEYS=true` is explicitly set.
+- Where no keyring is available, keys are kept in a file that only the owner of
+  the data folder can read (`0600`).
 - API key, token, and password patterns are automatically masked before saving
   chat history.
 

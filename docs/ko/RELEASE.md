@@ -27,6 +27,24 @@
 
 Dependency Audit에서 Python과 npm 외에 Cargo 잠금 파일 두 개와 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
 
+## v16.1.0 — Trusted Local Workspace (2026-12-27)
+
+Lattice AI 16.1.0 **Trusted Local Workspace**는 앱이 저장하고 실행하고 내보내는 것을 더 쉽게 확인하게 합니다. 에이전트 실행을 되돌릴 수 있고, 무언가를 바꾸는 단계는 모두 감사 기록에 증거가 남습니다. 라이브러리의 서명된 팩 47개는 macOS와 Linux에서 샌드박스로 실행됩니다. 음성 대화와 회의 기록은 컴퓨터 안에서 처리합니다. 결정 장부, 과거 날짜에 묻기, 만약에 분기는 근거를 그때 모습 그대로 보관합니다. 데이터 폴더를 암호화하고 내 컴퓨터 두 대를 연결할 수 있습니다. Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 바뀝니다. 이전 저장소는 사본을 만들고 검증한 뒤 업그레이드하며, 업그레이드한 저장소는 16.0.0에서 열 수 없습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+
+비밀값 `LATTICE_PACKS_SIGNING_KEY`가 없으면 빌드마다 자기 키로 팩에 서명하고 그 팩만 신뢰합니다. 함께 쓰는 릴리스 키는 아직 마련하지 않았습니다.
+
+```text
+dist/ltcai-16.1.0-py3-none-any.whl
+dist/ltcai-16.1.0.tar.gz
+dist/ltcai-16.1.0.vsix
+ltcai-16.1.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.0_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.1.0.md).
+
 ## v16.0.0 — Spatial Intelligence Studio (2026-12-20)
 
 Lattice AI 16.0.0은 **Spatial Intelligence Studio**를 도입합니다. 10개 웹 스튜디오 전 화면 UI/UX 전면 개편(`SpatialShell`, 다크/라이트 공간 토큰, Vitest 100% 커버리지, 초기 JS gzip 150 KiB 이내), Blender 5.3.1 프로시저럴 `.glb` 7종 기반 Three.js PBR 3D 지식 탐색기, 실시간 채팅 `event: retrieval_edges` SSE 검색 빔 시각화, 순수 Rust `.glb`(`lattice-render::spatial::glb`) 및 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기(`/api/spatial/*` 12개 엔드포인트, SHA-256 TOFU 고정 + 상수 시간 승인 토큰), **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** 투기 디코딩(`--spec-type draft-dflash2`) 및 읽기 전용 `POST /models/fit`·`MmprojCompatCache`, Python 워커 없이 동작하는 네이티브 `ChatWorker` 라우팅과 종료 시 `llama-server` 완전 회수, 그리고 33개 크레이트 역할·변경 영향도 가이드(`docs/ko/CRATE_MAP.md`)를 제공합니다. 기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며 트리거 없는 추가형 공간 테이블(`spatial_bookmarks`, `spatial_export_jobs`)만 더합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.

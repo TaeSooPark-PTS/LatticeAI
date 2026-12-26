@@ -2,14 +2,14 @@
 
 # Knowledge Graph Schema
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
-Implementation: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
+Implementation: `rust/lattice-graph-store/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
 
 > **16.0.0 Spatial Studio Ledgers**: 16.0.0 kept `KG_DB_FORMAT_VERSION` at `4`. Two additive, trigger-free local tables (`spatial_bookmarks` with soft-delete and `spatial_export_jobs` with unique idempotency keys) store 3D camera bookmarks and `.glb`/`.blend` export state, paired with deterministic `graph_revision(conn)` hashing and `.latticebrain` archive ledger counts.
 >
-> **Unreleased, format 5**: adds the commit log with its lineage id, per-scope clocks and outbox, the Korean term index, and the scope withdrawal log. `lattice-graph-store` owns the schema. Before the upgrade the host stores a verified copy in `backups/pre-upgrade/` and keeps the newest three. 16.0.0 cannot open an upgraded store; restore the copy to go back.
+> **16.1.0, format 5**: adds the commit log with its lineage id, per-scope clocks and outbox, the Korean term index, and the scope withdrawal log. `lattice-graph-store` owns the schema. Before the upgrade the host stores a verified copy in `backups/pre-upgrade/` and keeps the newest three. 16.0.0 cannot open an upgraded store; restore the copy to go back.
 
 ---
 
@@ -233,7 +233,7 @@ The HTTP routes live in `lattice-ingest`. The route handlers use content hashes 
 
 Legacy `nodes` / `edges` tables written by pre-v2 releases used free-form
 string types (including Korean verb strings).
-`rust/lattice-knowledge/src/graph_write/taxonomy.rs` carries `LEGACY_EDGE_MAP` and
+`rust/lattice-graph-store/src/graph_write/taxonomy.rs` carries `LEGACY_EDGE_MAP` and
 `LEGACY_NODE_MAP` to normalize them into canonical enums (see the
 [Korean mirror](./ko/kg-schema.md) or `taxonomy.rs` for the exact legacy
 Korean verb literals):

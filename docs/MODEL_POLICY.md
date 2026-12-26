@@ -67,12 +67,11 @@ generations.
 
 ## Verification
 
-`scripts/verify_hf_model_registry.py` re-measures every entry against the public
+Entries of the catalog (`rust/lattice-backends/data/model_catalog.json`) are measured by hand against the public
 Hugging Face API — existence, gated flag, canonical casing, `library_name`/tags,
-config architecture, sibling files and their exact byte sum. It **never
-downloads weights and never loads a model**; there is no flag that could.
+config architecture, sibling files and their exact byte sum. No script does this at present.
 
-Its loadability verdict is therefore *static*: MLX library signal + a config
+The loadability verdict is therefore *static*: MLX library signal + a config
 architecture with a loader in mlx-lm / mlx-vlm + community downloads. That means
 "nothing published about this repo rules out a load", not "this loaded". The
 loader plus the on-device smoke test remain the only authority on whether a

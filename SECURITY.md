@@ -5,21 +5,22 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
-## 16.0.0 implementation boundaries
+## 16.1.0 implementation boundaries
 
-The Rust workspace contains 39 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 16.0.0** (the
+The public Git tree keeps release history from **13.0.0 through 16.1.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 16.x, 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 16.0.x (latest) | Supported |
+| 16.1.x (latest) | Supported |
+| 16.0.x | Supported |
 | 15.9.x | Supported |
 | 15.6.x | Supported |
 | 15.5.x | Supported |
@@ -270,11 +271,11 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   `cloud_egress` audit record before calling the provider, and stages extracted
   knowledge as a `kg_cloud_expansion` Review Center proposal (`auto_commit`
   default `false`). Per-request `network_mode: "local_only"` always wins.
-- **One rule per purpose (unreleased):** Every HTTP client names its purpose in
+- **One rule per purpose:** Every HTTP client names its purpose in
   `lattice-egress`. Requests and redirects outside that purpose's rule are
   refused before a connection opens, and a redirect never carries content to
   another origin.
-- **One way out (unreleased):** `lattice-host` and the desktop app install one
+- **One way out:** `lattice-host` and the desktop app install one
   outbound proxy at startup. Each request to another machine is stored in the
   audit chain as `egress_send` before it is sent, and is not sent when that
   fails. API keys wait in the proxy's vault and join a request only for their
@@ -307,7 +308,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   `programs_confined` is `false` and only the proxy settings steer the program.
   `brew` on macOS brings its own sandbox and could ignore the proxy settings. An LM Studio app keeps its own
   connections.
-- **Connections of packs (unreleased):** A pack that keeps a connection open uses
+- **Connections of packs:** A pack that keeps a connection open uses
   the same proxy. `lattice-egressd` encrypts it, checks the certificate against
   the system's list and signs in to IMAP, SMTP and MQTT. Every piece that the
   pack writes is searched for secrets, recorded and charged to a permit, and the
@@ -318,7 +319,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   read (`LATTICEAI_DEVICE_KEY_STORE=file` forces the file). Connections are
   unencrypted only on this machine and to a broker at port 1883 on the local
   network, where a password is refused.
-- **Paired devices (unreleased):** Off until an administrator turns it on. Until
+- **Paired devices:** Off until an administrator turns it on. Until
   then no port is open and no key exists. QUIC runs over UDP, which the outbound
   proxy cannot carry, so `lattice-egress` opens this one socket itself under its
   own purpose, `paired_device`. It needs a permit and an audit record first,
@@ -339,14 +340,14 @@ Network peer exchange, update checks, marketplace refreshes, or consented
     otherwise in a file that only the account can read
     (`LATTICEAI_DEVICE_KEY_STORE=file` forces the file). A revoked device keeps
     what it already received.
-- **Speech (unreleased):** Listening, reading aloud and meeting notes run in
+- **Speech:** Listening, reading aloud and meeting notes run in
   `lattice-inferd`, a sandboxed process without a network that reads only the
   speech models. Sound is never stored or sent anywhere. The live socket checks
   the origin and the session, and it asks again whether the person may hear an
   answer before every piece of sound. Notes and transcripts are private to the
   person and wait for a decision before they enter the graph. A model is
   downloaded only when an admin asks for it, and its SHA-256 is checked.
-- **Packs (unreleased):** A pack bundle is installed only when a trusted key
+- **Packs:** A pack bundle is installed only when a trusted key
   signed it, and a changed bundle is refused. A pack runs only after an admin
   agreed to exactly the rights of that version. New rights need new consent.
   WASM packs run in `lattice-pluginhostd`. Native packs run in a Seatbelt or
@@ -359,7 +360,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   on a loopback port of its own (4845 to 4854) and shown in a sandboxed frame
   without network, storage, same-origin or Tauri access. It can only ask the
   application to run the pack's own actions.
-- **Pages for nearby devices (unreleased):** Off until an administrator opens the
+- **Pages for nearby devices:** Off until an administrator opens the
   page of one pack, for at most two hours. Until then no port is open and no
   certificate exists. It then listens on one port (4855 to 4864) of the private
   network only, over TLS with an authority made on this computer that is valid
@@ -367,7 +368,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   What devices leave is sealed with a secret that stays in the link, so the
   listener stores or passes on only data it cannot read, within fixed limits. The
   page can talk to nothing else, and the application's own routes are not there.
-- **Capability tokens (unreleased):** Each agent run gets a signed token that
+- **Capability tokens:** Each agent run gets a signed token that
   names its user, workspace, tools, files, web ports, budget and a life of 15
   minutes, which only the run itself can renew. Every tool call, catalog call and
   web redirect is checked against it. Whoever works for a run gets a token that
@@ -395,7 +396,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
 
 - Conversation-derived graph nodes owned by another user are hidden from graph,
   search, context, memory, brain, chronicle, and command center reads when
-  authentication is required (`rust/lattice-knowledge/src/viewer_scope.rs`). Earlier
+  authentication is required (`rust/lattice-graph-store/src/viewer_scope.rs`). Earlier
   versions let one signed-in user retrieve another user's chat text.
 - Documents and uploads are scoped by workspace only; there is no per-user
   privacy for them inside a workspace.
@@ -415,7 +416,7 @@ If exposing Lattice AI beyond localhost:
 2. Keep open registration closed; use the signed invitation gate if onboarding
    additional users.
 3. Terminate HTTPS at a reverse proxy (nginx / Caddy) and configure
-   `CSRF_TRUSTED_ORIGINS`.
+   `LATTICEAI_CSRF_TRUSTED_ORIGINS`.
 4. Mount persistent storage and restrict port `4825` at the firewall.
 5. Review `ALLOWED_COMMANDS`, CORS, rate limits, and graph exposure settings
    before launch.

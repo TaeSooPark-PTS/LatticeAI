@@ -14,9 +14,9 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**16.0.0 — Spatial Intelligence Studio**
+**16.1.0 — Trusted Local Workspace**
 
-Lattice AI 16.0.0 ships **Spatial Intelligence Studio** on top of the 28-crate Rust workspace ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): full Web Studio UI/UX overhaul, Three.js PBR 3D Knowledge Explorer with Blender 5.3.1 `.glb`/`.blend` pipelines, native **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** speculative decoding with `POST /models/fit`, and zero-worker native `ChatWorker` routing. Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+Lattice AI 16.1.0, **Trusted Local Workspace**, makes what the app stores, runs and sends easier to check. Agent runs can be taken back and each changing step is proven in the audit chain. The Library lists 47 signed packs that run in a sandbox on macOS and Linux. Voice conversations and meeting notes run on the computer. A decision ledger, questions about a past day and what-if branches keep the evidence as it was. The data folder can be encrypted and two of your own computers can be paired. The Brain store moves to `KG_DB_FORMAT_VERSION = 5`: an older store is copied and the copy verified before the upgrade, and 16.0.0 cannot open an upgraded store. The extension checks open files as soon as the editor starts, has a sidebar of its own, and can tell the app which file is in front, without its text, once you turn that on. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

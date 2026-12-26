@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-20. Current release: **16.0.0 — Spatial Intelligence Studio**.
+> **Status: canonical** — updated 2026-12-20. Current release: **16.1.0 — Trusted Local Workspace**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection

@@ -2,7 +2,7 @@
 
 # Lattice AI — 브라우저 확장 (Manifest V3)
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 **로컬** Lattice AI 지식 그래프를 위한 경량 Chrome/Edge/Firefox(Manifest V3) 확장 프로그램입니다. 클라우드 모델 연동은 호스트 측에 머무르며(선택 사항, 기본값 로컬), 이 확장은 오직 `127.0.0.1`로만 요청을 보냅니다. 핵심 기능은 세 가지입니다.
 
@@ -21,9 +21,9 @@
 
 두 스위치를 켜지 않으면 지금까지처럼 포인터를 쓰기 전에 묻기만 하고, 페이지에 대해서는 알지 못합니다.
 
-## 16.0.0 구현 경계
+## 16.1.0 구현 경계
 
-Rust 워크스페이스는 6개 강제 계층의 39개 크레이트로 책임을 명시합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2 투기 디코딩, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 브라우저 확장은 `127.0.0.1` 루프백 전용과 명시적 오리진 동의를 유지하며 `lattice-ingest`를 통해 3D 공간 지식 그래프로 페이지를 캡처합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명시합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2 투기 디코딩, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 브라우저 확장은 `127.0.0.1` 루프백 전용과 명시적 오리진 동의를 유지하며 `lattice-ingest`를 통해 3D 공간 지식 그래프로 페이지를 캡처합니다. 확장이 따로 보관해 옮겨야 할 데이터는 없으며, 호스트는 첫 실행 때 검증한 사본을 만든 뒤 Brain 저장소를 올립니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 로컬 우선 보장
 

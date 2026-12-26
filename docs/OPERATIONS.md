@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v16.0.0)
+# Lattice AI — Operations Guide (v16.1.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -249,7 +249,7 @@ pip install --upgrade ltcai
 - Harness memory promotions wait in the review queue. Pending items do not
   change recall until they are approved.
 
-### 6.8 Harness Default and Model Engine Settings (Unreleased)
+### 6.8 Harness Default and Model Engine Settings
 
 - The harness now starts by default. Set `LATTICEAI_LEGACY_INFERENCE=1` or
   `LATTICEAI_HARNESS=0` to turn it off; the switch is kept for one release.
@@ -297,7 +297,7 @@ pip install --upgrade ltcai
   `LATTICEAI_LEGACY_AGENT_LAYOUT=1` to send the previous single sliding
   context; the switch is kept for one release. Set `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1` to try retaining the prior user instruction and clean replies within the transcript budget for the duration of the run. The legacy switch takes precedence.
 
-### 6.9 Brain Store Format 5 and Repair (Unreleased)
+### 6.9 Brain Store Format 5 and Repair
 
 - The first start copies the Brain store, verifies the copy, and only then
   upgrades it. Without room for the copy the host refuses to open the store.
@@ -325,7 +325,7 @@ pip install --upgrade ltcai
 - Background upkeep runs when the computer is quiet and on mains power.
   Scheduled workflows may start up to about 40 seconds late.
 
-### 6.10 Paired Devices (Unreleased)
+### 6.10 Paired Devices
 
 1. As an administrator open Settings, My devices, and turn it on on both
    computers. The operating system may ask to allow incoming connections. The
@@ -354,7 +354,7 @@ archive. Do not copy them to another computer. After a restore on new hardware,
 revoke the old device and pair again. Synced knowledge is in the Brain store and
 is backed up with it.
 
-### 6.11 Organization Policy, Offline Machines and Fair Shares (Unreleased)
+### 6.11 Organization Policy, Offline Machines and Fair Shares
 
 **Signed policy.** The organization keeps a key, signs its policy with it and installs
 the signed file on each machine. From then on every account of that machine is bound
@@ -477,7 +477,7 @@ Work without a tenant counts as one group of its own. Reading files and searchin
 shared out, a running answer is not interrupted, and the weights of a model serve
 everybody. A reader that takes nothing for 60 seconds loses its answer.
 
-### 6.12 What Stays Compatible (Unreleased)
+### 6.12 What Stays Compatible
 
 - Backups of 16.0.0 and later restore into every later version of the same archive
   format without losing a row or a file. The tests restore one that 16.0.0 wrote.
@@ -498,7 +498,7 @@ python3 scripts/soak_host.py rust/target/release/lattice-host 60
 It adds and finds notes, makes and restores encrypted backups, restarts the host, and
 fails when a note is lost, a request fails, or memory, open files or threads keep growing.
 
-### 6.13 Encryption, Security Keys and Backups (Unreleased)
+### 6.13 Encryption, Security Keys and Backups
 
 All of this is off until an administrator turns it on, under **Settings → Data
 lock and security keys**, **Encrypted backups**, **Erase a workspace for good**
@@ -583,13 +583,12 @@ there.
 
 Verify every item before exposing an instance to the public internet:
 
-- [ ] Set `LATTICEAI_SECRET_KEY` (random string of 32+ characters)
 - [ ] Verify `LATTICEAI_MODE=public` and `Secure` cookie behavior over HTTPS
 - [ ] If using the invite gate, set a random invite code or persist the
       generated per-install secret on durable storage
 - [ ] Set `LATTICEAI_ENABLE_GRAPH=false` if Graph is not needed
 - [ ] Configure an HTTPS-terminating reverse proxy (nginx / Caddy)
-- [ ] Configure the `CSRF_TRUSTED_ORIGINS` allowlist
+- [ ] Configure the `LATTICEAI_CSRF_TRUSTED_ORIGINS` allowlist
 - [ ] Review `ALLOWED_COMMANDS` — remove unnecessary interpreters such as
       `python3` or `node`
 - [ ] Restrict port 4825 at the firewall so only the reverse proxy can reach it
@@ -639,7 +638,7 @@ Verify every item before exposing an instance to the public internet:
 ltcai serve
 
 # Start with environment variables
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
+LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # Bind an external interface such as a container (requires LATTICEAI_REQUIRE_AUTH=true; refuses to start without it)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825

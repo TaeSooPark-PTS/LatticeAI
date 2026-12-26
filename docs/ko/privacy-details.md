@@ -2,7 +2,7 @@
 
 # 개인정보 및 데이터 정책
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 ## 요약
 
@@ -12,7 +12,7 @@
 
 모든 데이터는 사용자의 로컬 머신에만 저장됩니다. 관리자가 **설정 → 데이터 잠금과 보안 키**에서
 암호화할 수 있습니다. 내보낸 파일, 로그, 모델, 에이전트와 팩이 작업하는 폴더는 암호화하지 않습니다.
-자세한 내용은 [운영 가이드](OPERATIONS.md#611-암호화-보안-키-백업-미배포)에 있습니다.
+자세한 내용은 [운영 가이드](OPERATIONS.md#613-암호화-보안-키-백업)에 있습니다.
 
 ## 저장되는 데이터
 
@@ -73,7 +73,7 @@ Discord 등의 권한 요청 알림에는 전체 승인 토큰이 아닌 짧은 
 ## API 키 보안
 
 - API 키는 OS keyring(macOS Keychain, Windows Credential Manager, Linux Secret Service)에 저장됩니다
-- `LATTICEAI_ALLOW_PLAINTEXT_API_KEYS=true` 설정 없이는 디스크에 평문 저장되지 않습니다
+- 키 보관함이 없는 컴퓨터에서는 데이터 폴더 주인만 읽을 수 있는 파일(`0600`)에 저장합니다
 - 채팅 히스토리 저장 전 API key/token/password 패턴 자동 마스킹
 
 ## 데이터 삭제

@@ -60,7 +60,7 @@ npm run release:validate
 5. `scripts/check_i18n_literals.mjs` — no user-facing string literals in `frontend/src` TS/TSX. Move the words into the matching `frontend/src/i18n/` namespace (both `ko` and `en`).
 6. `check:i18n-namespaces` — a lazy chunk may only read keys whose namespace it imports. Import the namespace module from the route, do not reach into a sibling dictionary.
 7. `check:bundle` — initial JS gzip closure stays under 150 KiB. Heavy UI belongs behind `React.lazy`. Do not raise the budget to hide a sync import.
-8. `check:server-i18n` — routers listed in `scripts/check_server_i18n.mjs` (`LOCALIZED`) must raise through `http_error` / `translate`, never a quoted `detail=`, and non-router helpers (`worker_resilience.py`) are explicitly registered in `NON_ROUTER_HELPERS`. The gate fails closed (`exit 1`) on any unclassified `latticeai/api/*.py` module (`0 unclaimed`).
+8. `check:server-i18n` — server messages come from `lattice_base::messages`. The script checks routers of a Python product API and passes when, as now, there is none.
 9. `scripts/check_release_evidence_bound.mjs` — see the binding paragraph below.
 10. `check:max-file-lines` — see the line-limit paragraph below.
 

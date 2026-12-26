@@ -2,7 +2,7 @@
 
 # lattice-platform-agent
 
-39개 크레이트 워크스페이스에서 이 L4 크레이트는 호스트에 에이전트 작업을 제공합니다. L3 [플랫폼](./lattice-platform-ARCHITECTURE.md)의 상태와 [에이전트 커널](./lattice-agent-ARCHITECTURE.md)의 실행 정책을 사용합니다.
+41개 크레이트 워크스페이스에서 이 L4 크레이트는 호스트에 에이전트 작업을 제공합니다. L3 [플랫폼](./lattice-platform-ARCHITECTURE.md)의 상태와 [에이전트 커널](./lattice-agent-ARCHITECTURE.md)의 실행 정책을 사용합니다.
 
 ## 거버넌스
 

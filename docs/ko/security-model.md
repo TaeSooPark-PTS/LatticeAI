@@ -48,12 +48,12 @@ Lattice AI는 **개인 AI 워크스페이스**로 설계되었습니다. 기본�
 ## API 키 보안
 
 - OS keyring (macOS Keychain, Windows Credential Manager, Linux Secret Service) 저장
-- 평문 디스크 저장은 `LATTICEAI_ALLOW_PLAINTEXT_API_KEYS=true` 명시 시에만
+- 키 보관함이 없으면 데이터 폴더 주인만 읽을 수 있는 파일(`0600`)에 저장
 - 채팅 히스토리 저장 전 API key/token/password 패턴 자동 마스킹
 
 ## 저장된 데이터의 암호화
 
-기본으로 꺼져 있습니다. 쓰는 방법은 [암호화, 보안 키, 백업](OPERATIONS.md#611-암호화-보안-키-백업-미배포)을 보세요.
+기본으로 꺼져 있습니다. 쓰는 방법은 [암호화, 보안 키, 백업](OPERATIONS.md#613-암호화-보안-키-백업)을 보세요.
 
 - **데이터베이스**: SQLCipher 4(AES-256, 페이지마다 HMAC-SHA256). 임시 데이터는 메모리에만 두고 메모리 매핑은
   쓰지 않습니다.
@@ -79,32 +79,18 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:4825", "http://127.0.0.1:4825"]
 
 ## Rate Limiting
 
-토큰 버킷 알고리즘, per-user:
+| 대상 | 제한 |
+|------|------|
+| 채팅, 사용자별 | 한 번에 30회, 이후 분당 30회 |
+| 로그인, 주소별 | 5분에 10회 |
+| 새 계정, 주소별 | 1시간에 5회 |
 
-| 엔드포인트 | burst | 지속 |
-|-----------|-------|------|
-| `/chat` | 30 | 30/분 |
-| `/agent` | 10 | 6/분 |
-| `/upload` | 20 | 12/분 |
-
-`LATTICEAI_RATE_LIMIT=0`으로 비활성화 (개발 환경용).
+`LATTICEAI_RATE_LIMIT=0`으로 채팅 제한 비활성화 (개발 환경용).
 
 ## 파일 업로드
 
-```python
-MAGIC_NUMBERS = {
-    ".pdf": b"%PDF",
-    ".docx": b"PK\x03\x04",
-    ".xlsx": b"PK\x03\x04",
-    ".pptx": b"PK\x03\x04",
-    ".png": b"\x89PNG",
-    ".jpg": b"\xff\xd8\xff",
-    ".zip": b"PK\x03\x04",
-}
-```
-
-- 업로드 시 파일 첫 바이트와 확장자 매핑 검증
-- 불일치 시 400 에러
+- 이름으로 형식을 알 수 없으면 PDF, Office, HWP 파일의 첫 바이트로 형식을 정합니다
+- 파서가 읽지 못하는 파일은 거절하거나 추출하지 못했다고 알립니다. 파일을 실행하지는 않습니다
 
 ## 수집 & 그래프 포터빌리티 보안 (v3.6.0)
 

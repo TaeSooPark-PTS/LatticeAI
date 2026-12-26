@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 

@@ -2,7 +2,7 @@
 
 # lattice-platform
 
-In the 39-crate workspace this L3 crate combines agent-free routes, knowledge exchange and durable state. The host mounts its routers directly without loading the agent kernel. Put handlers requiring agent execution in [lattice-platform-agent](../lattice-platform-agent/ARCHITECTURE.md).
+In the 41-crate workspace this L3 crate combines agent-free routes, knowledge exchange and durable state. The host mounts its routers directly without loading the agent kernel. Put handlers requiring agent execution in [lattice-platform-agent](../lattice-platform-agent/ARCHITECTURE.md).
 
 ## Routes and trust boundaries
 

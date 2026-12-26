@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v16.0.0)
+# Lattice AI — 운영 가이드 (v16.1.0)
 
-> **상태: 정본 (16.0.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (16.1.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -203,7 +203,7 @@ pip install --upgrade ltcai
 - 하네스 기억 승격은 검토 대기열에서 기다립니다. 대기 중인 항목은 승인되기 전까지
   회상 결과를 바꾸지 않습니다.
 
-### 6.8 하네스 기본값과 모델 엔진 설정 (미배포)
+### 6.8 하네스 기본값과 모델 엔진 설정
 
 - 하네스는 이제 기본으로 시작합니다. `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있으며, 이 스위치는 한 릴리스 동안 유지합니다. 켜져 있는 동안 `/agent/llm`과 문서 추출은 추론 관문을 거치며, 관문은 반복 루프를 감지하면 샘플링을 조정해 한 번 다시 시도합니다.
 - `/host/metrics`는 네이티브 런타임(`surface="runtime"`)과 채팅(`surface="chat"`)의 `lattice_inference_calls_total{surface, path}`를 보고합니다. 하네스가 켜져 있으면 모든 호출이 `path="gateway"`로 집계됩니다. `path="direct"`가 0이 아니면 하네스가 꺼져 있거나 관문을 건너뛴 호출이 있다는 뜻입니다. MLX 모델에 보낸 이미지 질문과 CLI로 로그인한 클라우드 제공자(`cli_oauth`)도 포함됩니다.
@@ -215,7 +215,7 @@ pip install --upgrade ltcai
 - 채팅 요청은 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 검색한 출처는 마지막 사용자 차례에 넣습니다. `LATTICEAI_LEGACY_CHAT_LAYOUT=1`이면 최근 대화와 출처를 다시 시스템 프롬프트에 넣으며, 이 스위치는 한 릴리스 동안 유지합니다.
 - 에이전트 실행 단계는 고정 시스템 메시지 뒤에 이전 단계를 어시스턴트·사용자 메시지로 보내고, `LATTICEAI_AGENT_CONTEXT_CHARS`(기본 24,000)의 75%에 닿으면 오래된 단계를 요약으로 접습니다. `LATTICEAI_LEGACY_AGENT_LAYOUT=1`이면 이전의 미끄러지는 단일 문맥을 보내며, 이 스위치는 한 릴리스 동안 유지합니다. `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1`은 실행 중에만 이전 사용자 지시문과 축약 예산 안에 드는 원래 응답을 보존하는 실험 옵션입니다. 두 옵션을 함께 켜면 이전 배치가 우선합니다.
 
-### 6.9 Brain 저장소 포맷 5와 복구 (미배포)
+### 6.9 Brain 저장소 포맷 5와 복구
 
 - 처음 시작할 때 Brain 저장소를 복사하고 사본을 검증한 뒤에만 업그레이드합니다. 사본을 둘 공간이 없으면 저장소를 열지 않습니다. `knowledge_graph.sqlite` 크기 이상의 빈 공간을 확보하세요.
 - `ltcai doctor --backups`는 사본 목록을 보여 줍니다. 호스트를 멈춘 뒤 `ltcai doctor --restore-upgrade latest`를 실행하면 최신 사본으로 되돌립니다.
@@ -225,7 +225,7 @@ pip install --upgrade ltcai
 - 관리자·에이전트 동작은 감사 기록이 저장된 뒤에 실행합니다. 감사 대기열이 가득 차면 기록 없이 실행하지 않고 `503`으로 답합니다.
 - 백그라운드 정리는 컴퓨터가 한가하고 전원에 연결됐을 때 합니다. 예약 워크플로는 최대 40초쯤 늦게 시작할 수 있습니다.
 
-### 6.10 연결된 기기 (미배포)
+### 6.10 연결된 기기
 
 1. 관리자로 설정의 내 기기를 열고 두 컴퓨터에서 모두 켭니다. 운영체제가 들어오는 연결을 허용할지 물을 수 있습니다. 포트는 처음에 한 번 정해지고 그대로 유지됩니다. 두 컴퓨터는 같은 네트워크에 있어야 합니다.
 2. 한 컴퓨터에서 코드를 보고 다른 컴퓨터에 입력한 뒤, 숫자 6자리를 비교하고 양쪽에서 확인합니다.
@@ -237,7 +237,7 @@ pip install --upgrade ltcai
 
 **백업.** `device_sync.sqlite`, `device_sync.key`, `device_sync.json`, `device_files/`는 한 컴퓨터에만 속하며 `.latticebrain` 아카이브에 들어가지 않습니다. 다른 컴퓨터로 복사하지 마세요. 새 장비에 복구했다면 이전 기기를 해제하고 다시 연결하세요. 동기화한 지식은 Brain 저장소에 있으므로 함께 백업됩니다.
 
-### 6.11 조직 정책, 오프라인 컴퓨터, 공평한 분배 (미배포)
+### 6.11 조직 정책, 오프라인 컴퓨터, 공평한 분배
 
 **서명된 정책.** 조직이 키를 보관하고, 그 키로 정책에 서명한 뒤 서명된 파일을 각 컴퓨터에 설치합니다. 그때부터 관리자를 포함해 그 컴퓨터의 모든 계정이 정책을 따릅니다.
 
@@ -328,7 +328,7 @@ ltcai bundle install ./bundle-1 --public-key acme.pub.json
 
 **공평한 분배.** 정책에 `tenants`가 있으면 테넌트끼리 번갈아 모델 답변을 시작하고, 컴퓨터를 가장 적게 차지한 쪽이 먼저입니다. 자기 한도를 넘은 테넌트는 기다립니다. 저장된 답변은 같은 테넌트 안에서만 다시 씁니다. 테넌트가 없는 작업은 별도의 한 묶음으로 셉니다. 파일 읽기와 검색은 나누지 않고, 진행 중인 답변은 끊지 않으며, 모델 가중치는 모두가 함께 씁니다. 60초 동안 아무것도 받지 않는 쪽은 답변을 잃습니다.
 
-### 6.12 호환성을 지키는 범위 (미배포)
+### 6.12 호환성을 지키는 범위
 
 - 16.0.0 이후의 백업은 같은 아카이브 포맷을 쓰는 이후 버전에서 행이나 파일을 잃지 않고 복원됩니다. 테스트는 16.0.0이 만든 백업을 복원합니다.
 - 더 새 버전의 백업은 아무것도 바꾸지 않고 거절하며, 업데이트하라고 알려 줍니다. 더 새 아카이브 포맷도 같습니다.
@@ -344,7 +344,7 @@ python3 scripts/soak_host.py rust/target/release/lattice-host 60
 
 노트를 추가하고 찾고, 암호화 백업을 만들어 복원하고, 호스트를 다시 시작합니다. 노트가 없어지거나 요청이 실패하거나 메모리, 열린 파일, 스레드가 계속 늘면 실패합니다.
 
-### 6.13 암호화, 보안 키, 백업 (미배포)
+### 6.13 암호화, 보안 키, 백업
 
 모두 관리자가 켜기 전에는 꺼져 있습니다. 설정의 **데이터 잠금과 보안 키**,
 **암호화 백업**, **작업 공간 완전 삭제**, **가린 문서 공유**에 있습니다.
@@ -411,12 +411,11 @@ Windows에는 그런 폴더가 없어 꺼져 있습니다.
 
 공개 인터넷에 노출할 경우 반드시 확인:
 
-- [ ] `LATTICEAI_SECRET_KEY` 환경변수 설정 (32자 이상 랜덤 문자열)
 - [ ] `LATTICEAI_MODE=public` 및 HTTPS에서 Secure cookie 동작 확인
 - [ ] 초대 게이트 사용 시 랜덤 invite code 또는 생성된 설치별 secret 영구 보관
 - [ ] `LATTICEAI_ENABLE_GRAPH=false` (불필요 시 Graph 비활성화)
 - [ ] `HTTPS` 종단 프록시 설정 (nginx / Caddy)
-- [ ] `CSRF_TRUSTED_ORIGINS` 화이트리스트 설정
+- [ ] `LATTICEAI_CSRF_TRUSTED_ORIGINS` 화이트리스트 설정
 - [ ] `ALLOWED_COMMANDS` 검토 — python3/node 등 불필요한 실행 도구 제거
 - [ ] 방화벽으로 4825 포트를 프록시만 접근 허용
 
@@ -461,7 +460,7 @@ Windows에는 그런 폴더가 없어 꺼져 있습니다.
 ltcai serve
 
 # 환경변수와 함께 시작
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
+LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # 컨테이너 등 외부 인터페이스 바인딩 (LATTICEAI_REQUIRE_AUTH=true 필수, 미설정 시 기동 거부)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825

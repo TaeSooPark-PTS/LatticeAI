@@ -67,11 +67,10 @@ WorkspaceOSStore.event_sink ──► RealtimeBus.publish(event)
                          GET /realtime/stream  (SSE frames)
 ```
 
-The bus is created once and wired into the store in `server_app.py`:
+The bus is created once and wired into the store by the Rust host (`rust/lattice-platform/src/workspaceos/realtime.rs`):
 
-```python
-REALTIME_BUS = RealtimeBus()
-WORKSPACE_OS = WorkspaceOSStore(DATA_DIR, event_sink=REALTIME_BUS)
+```rust
+bus: Arc::new(RealtimeBus::new()),
 ```
 
 ### The key integration: a single `event_sink`
@@ -273,7 +272,7 @@ def sse_format(event: Dict[str, Any]) -> str:
 All endpoints require an authenticated user via `require_user`. In local mode
 with auth disabled, `require_user` returns an empty string and the request
 proceeds; the resolved scope is then `None` (see everything). The realtime
-router is mounted in `server_app.py` with the live bus, the auth helpers, and
+router is mounted by `lattice-host` with the live bus, the auth helpers, and
 `PlatformRuntime.allowed_scopes` as the scope resolver.
 
 ### `GET /activity`

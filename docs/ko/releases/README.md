@@ -6,6 +6,7 @@ Lattice AI(`v13.0.0` 이후)의 버전별 상세 릴리스 노트입니다. 통�
 
 | 버전 | 테마 | 릴리스 노트 |
 | --- | --- | --- |
+| 16.1.0 | Trusted Local Workspace | [RELEASE_NOTES_v16.1.0.md](./RELEASE_NOTES_v16.1.0.md) |
 | 16.0.0 | Spatial Intelligence Studio | [RELEASE_NOTES_v16.0.0.md](./RELEASE_NOTES_v16.0.0.md) |
 | 15.9.0 | Lean 28-Crate Core & Native Engine | [RELEASE_NOTES_v15.9.0.md](./RELEASE_NOTES_v15.9.0.md) |
 | 15.8.0 | Verified Runtime & Studio | [RELEASE_NOTES_v15.8.0.md](./RELEASE_NOTES_v15.8.0.md) |
