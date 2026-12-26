@@ -1,4 +1,4 @@
-name: Diagnosis 5 (temporary)
+name: Diagnosis 6 (temporary)
 on:
   push:
     branches: [feat/v16.1.0-cloud-merge]

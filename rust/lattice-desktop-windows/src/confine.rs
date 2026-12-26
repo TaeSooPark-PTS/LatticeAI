@@ -6,7 +6,7 @@
 //! and the program checks at every start that it holds.
 
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
@@ -84,8 +84,8 @@ fn is_blocked(tried: std::io::Result<()>) -> bool {
 pub fn deny_network() -> HarnessResult<()> {
     let own = SocketAddr::from((Ipv4Addr::LOCALHOST, OUTSIDE.1));
     let inside = TcpStream::connect_timeout(&own, PROBE).map(|_| ());
-    let outside =
-        UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|socket| socket.connect(OUTSIDE));
+    // WHY: Windows applies its rules to a datagram only when it is sent, and drops it without a word.
+    let outside = TcpStream::connect_timeout(&SocketAddr::from(OUTSIDE), PROBE).map(|_| ());
     if !(is_blocked(inside) && is_blocked(outside)) {
         return Err(HarnessError::unsupported(
             "desktop control, because Windows does not block the network for the control program; \
