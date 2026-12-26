@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::{parse_iso, recency_score, round6};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::filter_scoped_nodes;
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_graph_store::read::filter_scoped_nodes;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -174,11 +174,7 @@ pub fn hybrid_search(
         Err(CoreError::InvalidRequest(reason.clone()))
     } else {
         let query_input = match options.query_embedding.as_ref() {
-            Some(ovr) => crate::vector::VectorQueryInput::Precomputed {
-                model_id: &ovr.model_id,
-                vector: &ovr.vector,
-                is_hash_fallback: ovr.is_hash_fallback,
-            },
+            Some(ovr) => ovr.input(),
             None => crate::vector::VectorQueryInput::Model(model),
         };
         let vector_scope = crate::service::Scope {

@@ -20,7 +20,7 @@ async fn post_json(
     bearer: Option<&str>,
     extra_headers: &[(&str, &str)],
     body: Value,
-) -> reqwest::Response {
+) -> lattice_egress::Response {
     let mut req = client()
         .post(url)
         .header("content-type", "application/json")
@@ -34,7 +34,7 @@ async fn post_json(
     req.send().await.expect("send request")
 }
 
-async fn json_body(resp: reqwest::Response) -> Value {
+async fn json_body(resp: lattice_egress::Response) -> Value {
     let bytes = resp.bytes().await.expect("bytes");
     serde_json::from_slice(&bytes).expect("json")
 }
@@ -144,7 +144,14 @@ async fn multi_user_gateway_isolates_agent_tools_mcp_skills_cu_automation_and_te
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        sources: None,
+        code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
+        procedures: None,
+        journals: None,
+        bench: None,
     };
 
     let product = OneDoorState::open_with_auth(
@@ -443,7 +450,7 @@ async fn spawn_multi_agent_worker() -> (String, u16) {
     (format!("http://{addr}"), addr.port())
 }
 
-async fn get_as(url: String, bearer: &str) -> reqwest::Response {
+async fn get_as(url: String, bearer: &str) -> lattice_egress::Response {
     client()
         .get(url)
         .bearer_auth(bearer)
@@ -452,13 +459,13 @@ async fn get_as(url: String, bearer: &str) -> reqwest::Response {
         .expect("get")
 }
 
-async fn text_of(resp: reqwest::Response) -> (StatusCode, String) {
+async fn text_of(resp: lattice_egress::Response) -> (StatusCode, String) {
     let status = resp.status();
     (status, resp.text().await.unwrap_or_default())
 }
 
 async fn read_sse_until(
-    resp: reqwest::Response,
+    resp: lattice_egress::Response,
     needle: &str,
     within: std::time::Duration,
 ) -> String {
@@ -513,7 +520,14 @@ async fn multi_agent_runs_are_bound_to_their_verified_owner_and_workspace() {
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        sources: None,
+        code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
+        procedures: None,
+        journals: None,
+        bench: None,
     };
     let product = OneDoorState::open_with_auth(
         config,

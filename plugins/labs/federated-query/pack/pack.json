@@ -1,0 +1,1385 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "federated-query",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Questions between organisations",
+    "ko": "조직 간 집계 질의"
+  },
+  "description": {
+    "en": "Lets another organisation ask for totals that you approved, and never for records. Every answer gets random noise, needs your confirmation and uses up a privacy budget. Questions and answers are signed files that you hand over yourself; nothing is sent.",
+    "ko": "상대 조직이 원본 기록 대신 미리 승인한 집계값만 물어볼 수 있게 합니다. 답마다 무작위 잡음을 넣고, 내보내기 전에 확인을 받으며, 개인정보 예산에서 비용을 뺍니다. 질문과 답은 서명된 파일로 직접 주고받으며, 앱이 전송하지 않습니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 512,
+    "timeout_ms": 120000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "native": {},
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 256,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "identity",
+      "title": {
+        "en": "Show your key",
+        "ko": "내 키 보기"
+      },
+      "description": {
+        "en": "Shows the key that a partner needs to pair with you. Compare it by phone or in person.",
+        "ko": "상대 조직이 연결할 때 쓰는 키를 보여 줍니다. 전화나 대면으로 대조하세요."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pair",
+      "title": {
+        "en": "Pair with an organisation",
+        "ko": "조직 연결"
+      },
+      "description": {
+        "en": "Allows one organisation to ask, up to a limit for each table.",
+        "ko": "조직 하나가 표마다 정한 한도까지 물어볼 수 있게 합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "key": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "Key of the other organisation, 64 hexadecimal digits. / 상대 조직의 키(16진수 64자)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Most it may cost each table, in thousandths. / 표마다 쓸 수 있는 최대 비용(1/1000 단위)",
+            "default": 250
+          }
+        },
+        "required": [
+          "name",
+          "key",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "name",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "left": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "limit",
+                "left"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "measure": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "count"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "groups"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "groups"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "sum"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "most": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "most"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "within_at_100": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "title",
+                "measure",
+                "within_at_100"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "partners",
+          "budgets",
+          "totals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "unpair",
+      "title": {
+        "en": "End a pairing",
+        "ko": "연결 해제"
+      },
+      "description": {
+        "en": "Refuses all further questions of an organisation.",
+        "ko": "그 조직의 질문을 더 받지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "Key of the other organisation, 64 hexadecimal digits. / 상대 조직의 키(16진수 64자)"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "name",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "left": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "limit",
+                "left"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "measure": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "count"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "groups"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "groups"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "sum"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "most": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "most"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "within_at_100": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "title",
+                "measure",
+                "within_at_100"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "partners",
+          "budgets",
+          "totals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "publish",
+      "title": {
+        "en": "Offer totals",
+        "ko": "집계 항목 등록"
+      },
+      "description": {
+        "en": "Takes a table and the totals that may be asked for. Only the columns that these need are kept.",
+        "ko": "표와 물어볼 수 있는 집계 항목을 등록합니다. 필요한 열만 보관합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the table. / 표 이름"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Privacy budget of this table for all partners together, in thousandths. / 모든 상대를 합친 이 표의 예산(1/1000 단위)",
+            "default": 500
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "person": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Column that says to whom a row belongs. / 누구의 행인지 나타내는 열"
+                },
+                "only": {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "is": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "is"
+                  ],
+                  "additionalProperties": false
+                },
+                "measure": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "count"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "groups"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "groups"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "sum"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "most": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "most"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "person",
+                "measure"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "table",
+          "limit",
+          "totals"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "name",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "left": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "limit",
+                "left"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "measure": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "count"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "groups"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "groups"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "sum"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "most": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "most"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "within_at_100": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "title",
+                "measure",
+                "within_at_100"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "partners",
+          "budgets",
+          "totals"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "table",
+          "media_types": [
+            "text/csv",
+            "text/plain"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "title": {
+        "en": "Take back a table",
+        "ko": "표 내리기"
+      },
+      "description": {
+        "en": "Deletes the kept table. What it has cost stays on record, with marks that recognise the same people.",
+        "ko": "보관한 표를 지웁니다. 이미 쓴 예산과, 같은 사람을 알아보는 표식은 남습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the table. / 표 이름"
+          }
+        },
+        "required": [
+          "table"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "name",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "left": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "limit",
+                "left"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "measure": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "count"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "groups"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "groups"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "sum"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "most": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "most"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "within_at_100": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "title",
+                "measure",
+                "within_at_100"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "partners",
+          "budgets",
+          "totals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "status",
+      "title": {
+        "en": "Show partners and budgets",
+        "ko": "연결과 예산 보기"
+      },
+      "description": {
+        "en": "Shows partners, what is left of every budget and what may be asked for.",
+        "ko": "연결된 조직, 남은 예산, 물어볼 수 있는 항목을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "name",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "left": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "limit",
+                "left"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "measure": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "count"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "groups"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "minItems": 1,
+                          "maxItems": 100
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "groups"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "sum"
+                        },
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "most": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "column",
+                        "most"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "within_at_100": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "title",
+                "measure",
+                "within_at_100"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "partners",
+          "budgets",
+          "totals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ask",
+      "title": {
+        "en": "Ask a question",
+        "ko": "질문 만들기"
+      },
+      "description": {
+        "en": "Writes a signed question for a partner.",
+        "ko": "상대 조직에 보낼 서명된 질문 파일을 만듭니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "Key of the other organisation, 64 hexadecimal digits. / 상대 조직의 키(16진수 64자)"
+          },
+          "total": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 130,
+            "description": "What to ask for, from the partner's list. / 상대가 준 목록에 있는 항목"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Privacy cost in thousandths. More gives a closer number. / 개인정보 비용(1/1000 단위). 클수록 수치가 정확해집니다."
+          }
+        },
+        "required": [
+          "to",
+          "total",
+          "cost"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "total",
+          "cost"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "review",
+      "title": {
+        "en": "Look at a question",
+        "ko": "질문 살펴보기"
+      },
+      "description": {
+        "en": "Shows who asks for what and what it would cost, without answering.",
+        "ko": "답하지 않고, 누가 무엇을 묻는지와 비용만 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partner": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "within": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "partner",
+          "total",
+          "title",
+          "cost",
+          "left",
+          "within",
+          "problem"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "question",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "answer",
+      "title": {
+        "en": "Answer a question",
+        "ko": "질문에 답하기"
+      },
+      "description": {
+        "en": "Writes a signed answer with noise after you confirm it. The same question always gets the same answer.",
+        "ko": "확인을 받은 뒤 잡음을 넣은 답을 서명된 파일로 만듭니다. 같은 질문에는 항상 같은 답을 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "partner": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "again": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "partner",
+          "total",
+          "cost",
+          "left",
+          "again"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "question",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        }
+      ],
+      "effects": [
+        "answer.release"
+      ]
+    },
+    {
+      "name": "read",
+      "title": {
+        "en": "Read an answer",
+        "ko": "답 읽기"
+      },
+      "description": {
+        "en": "Checks an answer and shows its numbers.",
+        "ko": "답의 서명을 확인하고 수치를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "figures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "integer"
+                },
+                "within": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "value",
+                "within"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "total",
+          "title",
+          "cost",
+          "figures"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "answer",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "answer.release",
+      "grade": "a4",
+      "title": {
+        "en": "Give out a noisy total",
+        "ko": "잡음을 넣은 집계값 내보내기"
+      }
+    }
+  ]
+}

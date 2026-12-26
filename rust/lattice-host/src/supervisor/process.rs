@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::process::Stdio;
 
+use lattice_egress::child::{confine, ChildReach};
 use tokio::process::{Child, Command};
 
 use super::command::{HostProbe, WorkerCommand};
@@ -94,8 +95,8 @@ pub fn spawn_worker(
         runtime: runtime_dir,
         logs: log_dir,
     } = dirs;
-    let mut cmd = Command::new(&command.program);
-    cmd.args(&command.args);
+    let confined = confine(&command.program, &command.args, ChildReach::ThisMachine);
+    let mut cmd = Command::from(confined);
     for (key, value) in worker_env(command, port, gateway_port, runtime_dir, probe) {
         cmd.env(key, value);
     }

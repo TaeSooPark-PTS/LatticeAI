@@ -76,12 +76,31 @@ fn audit_path(state: &WorkspaceState) -> std::path::PathBuf {
         .join(lattice_base::store::tables::state_files::AUDIT_LOG)
 }
 
+fn payload_of(fields: &[(&str, Value)]) -> Map<String, Value> {
+    fields
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), value.clone()))
+        .collect()
+}
+
 fn audit(state: &WorkspaceState, event_type: &str, fields: &[(&str, Value)]) {
-    let mut payload = Map::new();
-    for (key, value) in fields {
-        payload.insert((*key).into(), value.clone());
-    }
-    append_audit_event(&audit_path(state), event_type, payload);
+    append_audit_event(&audit_path(state), event_type, payload_of(fields));
+}
+
+/// Records a change of access before it is made, or answers why it was not made.
+fn begin(
+    state: &WorkspaceState,
+    headers: &HeaderMap,
+    event_type: &str,
+    fields: &[(&str, Value)],
+) -> Result<(), Response> {
+    lattice_auth::audit::begin_action(&state.data_dir, event_type, payload_of(fields)).map_err(
+        |error| {
+            tracing::error!(target: "lattice_audit", event_type, %error, "action refused");
+            let lang = lattice_auth::http_reply::language_of(headers);
+            lattice_auth::http_reply::message_error(503, "audit.unavailable", lang, &[])
+        },
+    )
 }
 
 pub async fn agents_list(

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Lattice network rule" Language="1033" Version="1.0.0" Manufacturer="Lattice" UpgradeCode="0d4a9f4e-0d8e-4a38-8a5a-3c5d3c1f9b77">
+    <Package InstallerVersion="450" Compressed="yes" InstallScope="perMachine" />
+    <MediaTemplate EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="Lattice network rule">
+          <Directory Id="Helpers" Name="helpers">
+            <Component Id="Control" Guid="*">
+              <File Id="Control" Source="$(var.Control)" KeyPath="yes" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="Control" />
+      <ComponentRef Id="NetworkRule" />
+    </Feature>
+  </Product>
+</Wix>

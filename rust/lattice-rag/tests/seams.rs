@@ -4,13 +4,13 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
+use lattice_egress::embed_http::Protocol;
+use lattice_egress::text_models::{FnReranker, TextModels};
 use lattice_harness_api::ids::ChunkId;
 use lattice_harness_api::retrieval::{
     EmbedKind, Embedder, Reranker, RetrievalChannel, RetrievedChunk,
 };
 use lattice_harness_api::HarnessError;
-use lattice_knowledge::embed_http::Protocol;
-use lattice_knowledge::text_models::{FnReranker, TextModels};
 use lattice_rag::{HashEmbedder, HttpEmbedding, IndexedEmbedder, ModelsReranker};
 use lattice_search::rerank::RerankConfig;
 use serde_json::{json, Value};
@@ -163,6 +163,7 @@ fn chunk(id: &str, text: &str) -> RetrievedChunk {
 fn config(timeout_ms: u64) -> RerankConfig {
     RerankConfig {
         enabled: true,
+        always: false,
         timeout: Duration::from_millis(timeout_ms),
         candidates: 8,
         promote: 3,

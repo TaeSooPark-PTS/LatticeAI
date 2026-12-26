@@ -1,0 +1,233 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "audio-stem",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Song separation",
+    "ko": "노래 분리"
+  },
+  "description": {
+    "en": "Takes a song apart into voice, drums, bass and the rest, on this computer. You bring the model: one file of the HTDemucs kind for all four parts, which gives the best sound, or files of the Open-Unmix kind, one for each part. Both work as published or as safetensors. The song never changes. Check the licence of a model before you use its results.",
+    "ko": "노래를 보컬, 드럼, 베이스, 나머지로 이 컴퓨터에서 나눕니다. 모델은 직접 넣어 주세요. 네 파트를 한 번에 나누는 HTDemucs 방식 파일 하나(소리가 가장 좋음)나, Open-Unmix 방식의 파트별 파일을 공개된 그대로 또는 safetensors로 쓸 수 있습니다. 원래 노래는 바뀌지 않습니다. 결과를 쓰기 전에 모델의 사용 조건을 확인해 주세요."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "actions": [
+    {
+      "name": "separate",
+      "title": {
+        "en": "Take a song apart",
+        "ko": "노래 나누기"
+      },
+      "description": {
+        "en": "One HTDemucs file gives all four parts. Open-Unmix files say their part in their name, like vocals.pth. With fewer than four of them, everything else becomes one more file. Mono songs come back in stereo, at 44.1 kHz.",
+        "ko": "HTDemucs 파일은 하나로 네 파트가 모두 나옵니다. Open-Unmix 파일은 이름에 파트가 들어 있어야 합니다. 예: vocals.pth. 넷보다 적으면 나머지 소리가 파일 하나로 더 나옵니다. 결과는 44.1 kHz 스테레오입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "refine": {
+            "type": "boolean",
+            "default": true,
+            "description": "Use where each part stands between left and right, for fewer leftovers of other parts. Only for Open-Unmix files. / 좌우 위치까지 써서 다른 소리가 덜 남게 하기. Open-Unmix 파일에만 쓰입니다"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pcm16",
+              "pcm24",
+              "float32"
+            ],
+            "description": "How exactly the files keep the sound. / 파일에 담는 정밀도",
+            "default": "pcm24"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string",
+                  "enum": [
+                    "vocals",
+                    "drums",
+                    "bass",
+                    "other",
+                    "rest"
+                  ]
+                },
+                "level_db": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "part",
+                "level_db"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weights": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "parts",
+          "duration_ms",
+          "weights"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "song",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "model",
+          "media_types": [
+            "application/octet-stream",
+            "application/zip",
+            "application/x-safetensors",
+            "application/vnd.pytorch"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "measure",
+      "title": {
+        "en": "Compare with the true parts",
+        "ko": "실제 파트와 비교"
+      },
+      "description": {
+        "en": "For songs whose parts are known: how close each separated file is to the true one, second by second, in the way the public contests count. With the song itself, also how close it was before.",
+        "ko": "파트별 원본이 있는 노래에서, 나눈 결과가 원본에 얼마나 가까운지 1초마다 재어 공개 대회와 같은 방식으로 보여 줍니다. 노래도 함께 넣으면 나누기 전 값도 나옵니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string",
+                  "enum": [
+                    "vocals",
+                    "drums",
+                    "bass",
+                    "other",
+                    "rest"
+                  ]
+                },
+                "sdr_db": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "song_sdr_db": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "part",
+                "sdr_db",
+                "song_sdr_db"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "mean_sdr_db": {
+            "type": "number"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "parts",
+          "mean_sdr_db",
+          "seconds"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "truth",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "found",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "song",
+          "media_types": [
+            "audio/*"
+          ],
+          "required": false,
+          "many": false
+        }
+      ]
+    }
+  ]
+}

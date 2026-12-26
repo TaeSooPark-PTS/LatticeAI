@@ -3,6 +3,8 @@ use std::sync::OnceLock;
 use fancy_regex::Regex;
 use serde_json::{json, Value};
 
+use lattice_base::zone::Zone;
+
 use super::calendar::{
     date_epoch, iso, month_start_offset, next_month_epoch, today_start, week_start,
     year_start_offset, DAY_SECS,
@@ -267,7 +269,16 @@ fn window(since: Option<f64>, until: Option<f64>, label: &str) -> TimeWindow {
     }
 }
 
-fn relative_window(scan: &mut Scan, p: &Patterns, now: f64) -> Option<TimeWindow> {
+/// A window between two midnights on the wall, in UTC.
+pub(super) fn in_zone(window: TimeWindow, zone: Zone) -> TimeWindow {
+    TimeWindow {
+        since: window.since.map(|since| zone.utc_of(since)),
+        until: window.until.map(|until| zone.utc_of(until)),
+        ..window
+    }
+}
+
+fn relative_window(scan: &mut Scan, p: &Patterns, now: f64, zone: Zone) -> Option<TimeWindow> {
     for pattern in [&p.relative_n_ko, &p.relative_n_en] {
         if let Some(groups) = scan.take(pattern, false) {
             let count = groups.get(1).cloned().flatten()?.parse::<f64>().ok()?;
@@ -284,6 +295,8 @@ fn relative_window(scan: &mut Scan, p: &Patterns, now: f64) -> Option<TimeWindow
             ));
         }
     }
+    let utc = now;
+    let now = zone.wall_of(utc);
     let today = today_start(now);
     let week = week_start(now);
     for (label, pattern) in &p.named {
@@ -295,19 +308,25 @@ fn relative_window(scan: &mut Scan, p: &Patterns, now: f64) -> Option<TimeWindow
             "today" => (today, None),
             "yesterday" => (today - DAY_SECS, Some(today)),
             "this_week" => (week, None),
-            "past_week" => (now - 7.0 * DAY_SECS, None),
+            "past_week" => (zone.wall_of(utc - 7.0 * DAY_SECS), None),
             "last_week" => (week - 7.0 * DAY_SECS, Some(week)),
             "this_month" => (month_start_offset(now, 0), None),
             "last_month" => (month_start_offset(now, 1), Some(month_start_offset(now, 0))),
             "this_year" => (year_start_offset(now, 0), None),
             _ => (year_start_offset(now, 1), Some(year_start_offset(now, 0))),
         };
-        return Some(window(Some(since), until, label));
+        return Some(window(
+            Some(zone.utc_of(since)),
+            until.map(|until| zone.utc_of(until)),
+            label,
+        ));
     }
     None
 }
 
-pub fn parse_time_intent(query: &str, now: f64) -> TimeIntent {
+/// Reads the time a question speaks of. `now` and the windows are in UTC. A day begins and ends
+/// at midnight in `zone`, except in `as_of`, which names a day of the calendar and has no zone.
+pub fn parse_time_intent(query: &str, now: f64, zone: Zone) -> TimeIntent {
     let p = patterns();
     let original = query.trim().to_string();
     let mut scan = Scan {
@@ -324,7 +343,9 @@ pub fn parse_time_intent(query: &str, now: f64) -> TimeIntent {
             .or_else(|| groups.get(2).cloned().flatten());
     }
     intent.as_of = explicit_as_of(&mut scan, p);
-    intent.window = absolute_window(&mut scan, p).or_else(|| relative_window(&mut scan, p, now));
+    intent.window = absolute_window(&mut scan, p)
+        .map(|found| in_zone(found, zone))
+        .or_else(|| relative_window(&mut scan, p, now, zone));
     if intent.as_of.is_none() {
         intent.as_of = year_as_of(&mut scan, p);
     }

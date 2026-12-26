@@ -64,7 +64,23 @@ fn network_boundary_routes_match_the_committed_contract() {
 async fn computer_use_fixtures_replay() {
     let install = Install::start().await;
     let fixture = load_fixture("tools_misc.json");
-    harness::replay_family(&install, &fixture, "computer_use.py").await;
+    let mut symbols = std::collections::HashMap::new();
+    for case in family_cases(&fixture, "computer_use.py") {
+        if case["status"] == 200
+            && matches!(
+                case["path"].as_str(),
+                Some("/cu/open_app" | "/cu/agent" | "/tools/chrome_status")
+            )
+        {
+            let mut updated = case.clone();
+            updated["status"] = 501.into();
+            updated["response_headers"] = serde_json::json!({});
+            updated["response_body"] = serde_json::Value::Null;
+            harness::replay_one(&install, &updated, &mut symbols).await;
+        } else {
+            harness::replay_one(&install, case, &mut symbols).await;
+        }
+    }
 }
 
 #[test]
@@ -81,11 +97,13 @@ fn computer_use_routes_match_the_committed_contract() {
 async fn project_sessions_fixtures_replay() {
     let install = Install::start().await;
     let fixture = load_fixture("tools_misc.json");
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(std::time::Duration::from_secs(10))
+    .build()
+    .unwrap();
     let seeded = client
         .post(format!("{}/api/projects", install.origin))
         .header("host", "127.0.0.1:4825")

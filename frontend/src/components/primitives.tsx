@@ -467,6 +467,25 @@ export function focusTabButton(button: HTMLButtonElement | null | undefined) {
   button?.focus();
 }
 
+export function PageTabs({ active, children }: { active: string; children: React.ReactNode }) {
+  const barRef = React.useRef<HTMLDivElement>(null);
+  const shownRef = React.useRef(active);
+  React.useLayoutEffect(() => {
+    const bar = barRef.current!;
+    bar.querySelectorAll("[aria-selected='true'], [aria-pressed='true']")
+      .forEach((tab) => tab.scrollIntoView?.({ block: "nearest", inline: "nearest" }));
+    if (shownRef.current === active) return;
+    shownRef.current = active;
+    const body = bar.closest(".brain-shell-content");
+    if (!body) return;
+    bar.style.position = "static";
+    const above = bar.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    bar.style.position = "";
+    if (above < 0) body.scrollTop += above;
+  }, [active]);
+  return <div ref={barRef} className="page-tabs" data-testid="page-tabs">{children}</div>;
+}
+
 export function Tabs({
   tabs,
   value,

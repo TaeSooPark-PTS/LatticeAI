@@ -3,6 +3,7 @@ use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 
 use lattice_knowledge::archive_limits::MAX_ENTRY_BYTES;
+use lattice_vault::files;
 
 use super::archive_merge::ChangeCounts;
 use super::bounded_io::copy_entry;
@@ -18,6 +19,7 @@ impl StagedBlobs {
         archive: &mut zip::ZipArchive<R>,
         names: &[String],
         root: PathBuf,
+        dest: &Path,
     ) -> Result<Self, String> {
         fs::create_dir(&root).map_err(|err| err.to_string())?;
         let mut files = Vec::new();
@@ -38,7 +40,10 @@ impl StagedBlobs {
                 .open(&path)
                 .map_err(|err| err.to_string())?;
             let entry = archive.by_name(name).map_err(|err| err.to_string())?;
-            copy_entry(entry, file, MAX_ENTRY_BYTES)?;
+            let mut stored =
+                files::Writer::new(&dest.join(relative), file).map_err(|err| err.to_string())?;
+            copy_entry(entry, &mut stored, MAX_ENTRY_BYTES)?;
+            stored.finish().map_err(|err| err.to_string())?;
             files.push(relative.to_owned());
         }
         Ok(Self { root, files })
@@ -129,7 +134,7 @@ fn compare_blob(dest: &Path, staged: &Path, name: &str) -> io::Result<BlobMatch>
     let path = path.join(relative.file_name().ok_or(io::ErrorKind::InvalidInput)?);
     match fs::symlink_metadata(&path) {
         Ok(meta) if meta.is_file() => {
-            if contents_match(File::open(path)?, File::open(staged.join(relative))?)? {
+            if contents_match(files::open(path)?, files::open(staged.join(relative))?)? {
                 Ok(BlobMatch::Identical)
             } else {
                 Ok(BlobMatch::Conflict)
@@ -141,8 +146,8 @@ fn compare_blob(dest: &Path, staged: &Path, name: &str) -> io::Result<BlobMatch>
     }
 }
 
-fn contents_match(left: File, right: File) -> io::Result<bool> {
-    if left.metadata()?.len() != right.metadata()?.len() {
+fn contents_match(left: files::Reader, right: files::Reader) -> io::Result<bool> {
+    if left.size()? != right.size()? {
         return Ok(false);
     }
     let mut left = BufReader::new(left);

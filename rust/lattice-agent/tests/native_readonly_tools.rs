@@ -6,7 +6,7 @@ use serde_json::{json, Map};
 
 #[tokio::test]
 async fn twenty_five_readonly_tools_run_natively_and_block_symlink_escape() {
-    assert_eq!(READONLY_TOOLS.len(), 25);
+    assert_eq!(READONLY_TOOLS.len(), 27);
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("workspace");
     let outside = dir.path().join("outside");
@@ -40,6 +40,9 @@ async fn twenty_five_readonly_tools_run_natively_and_block_symlink_escape() {
         brain_dir: brain,
         user_email: Some("owner@lattice.test".into()),
         workspace_id: Some("personal".into()),
+        formats: None,
+        sources: None,
+        code: Default::default(),
     };
 
     for (tool, args) in [

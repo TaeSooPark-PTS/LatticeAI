@@ -1,16 +1,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use lattice_base::embeddings::QueryEmbeddingPlan;
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::clean_text;
 use lattice_base::store::Store;
-use lattice_knowledge::embeddings::QueryEmbeddingPlan;
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{TextModelError, TextModels, TextPurpose};
+use lattice_egress::text_models::{TextModelError, TextModels, TextPurpose};
+use lattice_graph_store::graph_write::GraphWriter;
 use rusqlite::Connection;
 
 use crate::bm25::QueryVectorOverride;
+use crate::fresh_chunks::{embed_fresh_chunks, pending_chunks};
 use crate::policy::{resolve_policy, rewrite_query};
+use crate::service::Scope;
 use crate::vector_alignment::inspect_stored_embedding_models;
 
 pub const DEFAULT_QUERY_EMBED_TIMEOUT_MS: u64 = 1_500;
@@ -83,8 +85,26 @@ fn degraded(contract: EmbeddingIndexContract, reason: String) -> QueryEmbedResol
     }
 }
 
-pub async fn resolve_query_embedding_with_contract(
+/// What the store says about its embeddings when a query starts.
+#[derive(Debug, Clone, Default)]
+pub struct SemanticIndex {
     contract: Option<EmbeddingIndexContract>,
+    pending: Vec<(String, String)>,
+}
+
+impl SemanticIndex {
+    pub fn read(conn: &Connection, scope: &Scope) -> Self {
+        let contract = active_semantic_contract(conn);
+        let pending = match contract {
+            Some(_) => pending_chunks(conn, scope).unwrap_or_default(),
+            None => Vec::new(),
+        };
+        Self { contract, pending }
+    }
+}
+
+pub async fn resolve_query_embedding_in(
+    index: SemanticIndex,
     models: &TextModels,
     query: &str,
 ) -> QueryEmbedResolution {
@@ -92,7 +112,7 @@ pub async fn resolve_query_embedding_with_contract(
     if trimmed.is_empty() {
         return QueryEmbedResolution::default();
     }
-    let contract = match QueryEmbeddingPlan::for_contract(contract.as_ref()) {
+    let contract = match QueryEmbeddingPlan::for_contract(index.contract.as_ref()) {
         QueryEmbeddingPlan::Neural(active) => active,
         QueryEmbeddingPlan::LocalFallback(_) => return QueryEmbedResolution::default(),
     };
@@ -120,38 +140,42 @@ pub async fn resolve_query_embedding_with_contract(
     if let Some(reason) = contract.query_vector_mismatch(&model_id, vector.len()) {
         return degraded(contract, format!("query_embed_contract_mismatch: {reason}"));
     }
+    let mut query_vector = QueryVectorOverride {
+        model_id,
+        vector,
+        is_hash_fallback,
+        fresh: Vec::new(),
+    };
+    embed_fresh_chunks(models, index.pending, &mut query_vector).await;
     QueryEmbedResolution {
         semantic_contract: Some(contract),
-        query_vector: Some(QueryVectorOverride {
-            model_id,
-            vector,
-            is_hash_fallback,
-        }),
+        query_vector: Some(query_vector),
         degraded_reason: None,
     }
 }
 
+/// Resolves the query vector and embeds the newest chunks of the scope that have none yet.
 pub async fn resolve_query_embedding(
     store: &Arc<Store>,
     models: &TextModels,
     query: &str,
+    scope: &Scope,
 ) -> QueryEmbedResolution {
     let trimmed = query.trim().to_string();
     if trimmed.is_empty() {
         return QueryEmbedResolution::default();
     }
     let store_ref = Arc::clone(store);
-    let contract = tokio::task::spawn_blocking(move || {
-        store_ref
-            .with_read_conn(|conn| Ok(active_semantic_contract(conn)))
-            .ok()
-            .flatten()
+    let scope = scope.clone();
+    let index = tokio::task::spawn_blocking(move || {
+        store_ref.with_read_conn(|conn| Ok(SemanticIndex::read(conn, &scope)))
     })
     .await
     .ok()
-    .flatten();
+    .and_then(Result::ok)
+    .unwrap_or_default();
 
-    resolve_query_embedding_with_contract(contract, models, &trimmed).await
+    resolve_query_embedding_in(index, models, &trimmed).await
 }
 
 #[cfg(test)]

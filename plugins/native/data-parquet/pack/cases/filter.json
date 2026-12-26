@@ -1,0 +1,63 @@
+{
+  "action": "query",
+  "input": {
+    "filter": {
+      "column": "날짜",
+      "op": "ge",
+      "value": "2024-02-01"
+    },
+    "columns": [
+      "주문",
+      "금액"
+    ]
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "sales.parquet",
+      "media_type": "application/vnd.apache.parquet"
+    }
+  ],
+  "expect": {
+    "output": {
+      "columns": [
+        {
+          "name": "주문",
+          "nullable": true,
+          "type": "string"
+        },
+        {
+          "name": "금액",
+          "nullable": true,
+          "type": "float64"
+        }
+      ],
+      "rows": [
+        [
+          "003",
+          null
+        ],
+        [
+          "004",
+          45.5
+        ]
+      ],
+      "scan": {
+        "bytes": 2198,
+        "bytes_read": 2409,
+        "mapped": false,
+        "pages": 1,
+        "pages_read": 1,
+        "row_groups": 2,
+        "row_groups_read": 1,
+        "rows_matched": 2
+      },
+      "source": {
+        "file": "sales.parquet",
+        "sha256": "7a51584c6771071cc9d14f8e6aa32efb2797e271ae8ef95a0b2c9275d6ca36e2"
+      },
+      "total_rows": 2,
+      "truncated": false
+    }
+  }
+}

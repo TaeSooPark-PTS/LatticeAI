@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use lattice_base::runtime::org_limits;
 use serde_json::{Map, Value};
 
 use crate::pyvalue::{text as py_text, truthy};
@@ -116,7 +117,7 @@ pub fn blocked_reason_for_policy(node: &Value, policy: &HybridPolicy) -> Option<
 }
 
 fn read_store(path: &Path) -> Map<String, Value> {
-    let mut data = std::fs::read_to_string(path)
+    let mut data = lattice_vault::files::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.as_object().cloned())
@@ -179,6 +180,9 @@ pub fn request_network_mode(
     user_email: Option<&str>,
     workspace_id: Option<&str>,
 ) -> NetworkMode {
+    if !org_limits::current().cloud_models {
+        return NetworkMode::LocalOnly;
+    }
     match request_mode.filter(|mode| !mode.is_empty()) {
         Some(mode) => normalize_network_mode(mode),
         None => resolve_network_mode(data_dir, env_default_mode(), user_email, workspace_id),

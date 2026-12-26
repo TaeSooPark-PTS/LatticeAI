@@ -10,7 +10,7 @@ use axum::Router;
 use lattice_auth::AuthState;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::RuntimeConfig;
-use lattice_knowledge::cloud_budget::{budget_for, scope_key};
+use lattice_graph_store::cloud_budget::{budget_for, scope_key};
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, missing_fields, parse_json_object};
@@ -49,7 +49,7 @@ pub struct NetworkBoundaryState {
     pub boundary: Arc<BoundaryStore>,
     pub policy: Arc<PolicyStore>,
     preview_tokens: fn(&str, &str) -> i64,
-    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
+    pub graph: Option<lattice_graph_store::graph_write::GraphWriter>,
     pub workspaces: Option<Arc<crate::workspace::WorkspaceService>>,
 }
 
@@ -251,7 +251,10 @@ async fn set_network_boundary(
         .boundary
         .set_mode(mode, user.as_deref(), ws.as_deref(), ack)
     {
-        Ok(payload) => json_ok(payload),
+        Ok(payload) => {
+            lattice_base::runtime::epoch::advance_policy();
+            json_ok(payload)
+        }
         Err(message) => detail(StatusCode::BAD_REQUEST, &message),
     }
 }
@@ -473,6 +476,7 @@ async fn set_policy(
         Ok(ws) => ws,
         Err(err) => return detail(StatusCode::FORBIDDEN, &err),
     };
+    lattice_base::runtime::epoch::advance_policy();
     json_ok(
         state
             .policy

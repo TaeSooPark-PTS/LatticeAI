@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
+use lattice_graph_store::entity_resolution_ext::Separations;
 use lattice_search::state::shared::BrainState;
 use lattice_search::state::{kg, wsos};
 
@@ -17,6 +18,7 @@ pub struct Sample {
     pub nodes: Vec<Value>,
     pub edges: Vec<Value>,
     pub available: bool,
+    pub separations: Separations,
 }
 
 pub async fn graph_sample(
@@ -29,16 +31,20 @@ pub async fn graph_sample(
     }
     let allowed: Option<BTreeSet<String>> = state.scoped_workspace(workspace_id, user_email);
     let slice = state
-        .read(move |conn| Ok(kg::graph_slice(conn, GRAPH_SAMPLE_LIMIT, allowed.as_ref()).ok()))
+        .read(move |conn| {
+            let slice = kg::graph_slice(conn, GRAPH_SAMPLE_LIMIT, allowed.as_ref()).ok();
+            Ok(slice.zip(Some(Separations::load(conn)?)))
+        })
         .await
         .unwrap_or(None);
-    let Some(slice) = slice else {
+    let Some((slice, separations)) = slice else {
         return Sample::default();
     };
     Sample {
         nodes: slice.nodes,
         edges: slice.edges.into_iter().map(normalise_edge).collect(),
         available: true,
+        separations,
     }
 }
 

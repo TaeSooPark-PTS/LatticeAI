@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -99,15 +99,14 @@ pub fn trajectory_path(data_dir: &Path, run_id: &RunId) -> PathBuf {
 }
 
 pub fn read_trajectory(path: &Path) -> HarnessResult<Vec<TrajectoryRecord>> {
-    let file = File::open(path).map_err(io_error)?;
+    let text = lattice_vault::files::read_to_string(path).map_err(io_error)?;
     let mut records = Vec::new();
-    for (index, line) in BufReader::new(file).lines().enumerate() {
-        let line = line.map_err(io_error)?;
+    for (index, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
         let record: TrajectoryRecord =
-            serde_json::from_str(&line).map_err(|error| HarnessError::Storage {
+            serde_json::from_str(line).map_err(|error| HarnessError::Storage {
                 detail: format!("{} line {}: {error}", path.display(), index + 1),
             })?;
         records.push(record);
@@ -143,11 +142,9 @@ struct RunCursor {
 
 impl RunCursor {
     fn load(path: &Path) -> Self {
-        let last_written = File::open(path).ok().and_then(|file| {
-            BufReader::new(file)
-                .lines()
-                .map_while(Result::ok)
-                .filter_map(|line| serde_json::from_str::<TrajectoryRecord>(&line).ok())
+        let last_written = lattice_vault::files::read(path).ok().and_then(|text| {
+            text.split(|byte| *byte == b'\n')
+                .filter_map(|line| serde_json::from_slice::<TrajectoryRecord>(line).ok())
                 .map(|record| record.sequence)
                 .max()
         });
@@ -238,12 +235,15 @@ impl Writer {
             buffer.push('\n');
         }
         fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
+        let path = self.dir.join(file_name_for(run_id));
+        let stored = lattice_vault::files::lines_to_store(&path, &buffer)
+            .map_err(|error| error.to_string())?;
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(self.dir.join(file_name_for(run_id)))
+            .open(&path)
             .map_err(|error| error.to_string())?;
-        file.write_all(buffer.as_bytes())
+        file.write_all(stored.as_bytes())
             .and_then(|()| file.flush())
             .map_err(|error| error.to_string())
     }

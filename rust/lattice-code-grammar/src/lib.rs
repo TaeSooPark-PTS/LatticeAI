@@ -1,4 +1,13 @@
 pub mod ast;
+pub mod diff;
+pub mod graph;
+pub mod impact;
+pub mod links;
+pub mod manifest;
+mod modules;
+mod reach;
+pub mod resolve;
+pub mod symbols;
 
 use std::path::Path;
 

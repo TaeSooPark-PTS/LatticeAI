@@ -8,6 +8,7 @@ use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
+use super::document_edits::{self, is_document_kind, NotApplied};
 use lattice_auth::audit as admin;
 use lattice_base::runtime::sha256_text;
 use lattice_platform::review_queue;
@@ -254,7 +255,8 @@ pub async fn apply_proposal(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    if kind != "file_update" && kind != "file_delete" && kind != REORG_KIND {
+    let known = ["file_update", "file_delete", REORG_KIND].contains(&kind.as_str());
+    if !known && !is_document_kind(&kind) {
         return Err(ProposalConflict::BadRequest(format!(
             "unknown change proposal kind: {kind}"
         )));
@@ -277,6 +279,14 @@ pub async fn apply_proposal(
     let workspace = Workspace::new(&state.agent_root).map_err(|error| {
         ProposalConflict::Unavailable(format!("agent workspace is unavailable: {error}"))
     })?;
+    let mut started = serde_json::Map::new();
+    started.insert("user_email".into(), json!(user.email));
+    started.insert("workspace_id".into(), json!(scope));
+    started.insert("proposal_id".into(), json!(item_id));
+    started.insert("path".into(), json!(path));
+    started.insert("kind".into(), json!(kind));
+    lattice_auth::audit::begin_action(&state.data_dir, "change_proposal_applied", started)
+        .map_err(ProposalConflict::Unavailable)?;
     let mut moves = apply_staged_change(&workspace, &payload, &path, &kind)?;
     let undo_proposal_id = if kind == REORG_KIND {
         stage_reorganization_undo(state, item_id, &path, &payload, moves.as_mut(), user, scope)
@@ -440,6 +450,11 @@ pub fn apply_staged_change(
     if kind == REORG_KIND {
         return apply_reorganization(workspace, payload).map(Some);
     }
+    if is_document_kind(kind) {
+        return document_edits::apply(workspace, path, kind, payload)
+            .map(|()| None)
+            .map_err(|refused| document_conflict(refused, payload, path, kind));
+    }
     check_base_unchanged(workspace, payload, path, kind)?;
     let target = resolve(workspace, path)?;
     if kind == "file_update" {
@@ -454,6 +469,31 @@ pub fn apply_staged_change(
         let _ = std::fs::remove_file(&target);
     }
     Ok(None)
+}
+
+fn document_conflict(
+    refused: NotApplied,
+    payload: &Value,
+    path: &str,
+    kind: &str,
+) -> ProposalConflict {
+    let base = payload
+        .get("base_sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let (reason, current) = match refused {
+        NotApplied::Invalid(detail) => return ProposalConflict::BadRequest(detail),
+        NotApplied::Missing => ("file_deleted_since_proposal", String::new()),
+        NotApplied::Changed { current_sha256 } => ("file_modified_since_proposal", current_sha256),
+    };
+    ProposalConflict::Conflict(conflict_body(
+        reason,
+        path,
+        kind,
+        base,
+        &current,
+        REBASE_HINT,
+    ))
 }
 
 fn check_base_unchanged(

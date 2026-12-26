@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -140,48 +140,46 @@ pub fn write_v2_file(
     header[48..56].copy_from_slice(&csr_offset.to_le_bytes());
     header[56..64].copy_from_slice(&csr_len.to_le_bytes());
 
-    let tmp = path.with_extension("v2.tmp");
-    let file =
-        File::create(&tmp).map_err(|e| SnapshotError(format!("create {}: {e}", tmp.display())))?;
-    let mut writer = BufWriter::with_capacity(64 * 1024, file);
-    let mut hasher = Sha256::new();
-
-    let mut emit = |slice: &[u8]| -> Result<(), SnapshotError> {
-        writer
-            .write_all(slice)
-            .map_err(|e| SnapshotError(format!("write failed: {e}")))?;
-        hasher.update(slice);
-        Ok(())
-    };
-
-    emit(&header)?;
-    emit(&vec_buf)?;
-    let pad_len = csr_offset.saturating_sub(vectors_offset.saturating_add(vectors_len)) as usize;
-    if pad_len > 0 {
-        let zeros = vec![0u8; pad_len];
-        emit(&zeros)?;
-    }
-    emit(&csr_buf)?;
-    let digest = hasher.finalize();
-    writer
-        .write_all(&digest)
-        .map_err(|e| SnapshotError(format!("checksum write: {e}")))?;
-    writer
-        .flush()
-        .map_err(|e| SnapshotError(format!("flush: {e}")))?;
-    drop(writer);
-    fs::rename(&tmp, path).map_err(|e| SnapshotError(format!("rename {}: {e}", path.display())))?;
+    let mut body = header;
+    body.extend(vec_buf);
+    body.resize(csr_offset as usize, 0);
+    body.extend(csr_buf);
+    let digest = Sha256::digest(&body);
+    body.extend_from_slice(&digest);
+    patch_pages(path, &body).map_err(|e| SnapshotError(e.to_string()))?;
     Ok(csr_offset
         .saturating_add(csr_len)
         .saturating_add(digest.len() as u64))
 }
 
+fn patch_pages(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let stored = lattice_vault::files::to_store(path, bytes)?;
+    if matches!(stored, std::borrow::Cow::Owned(_)) {
+        // WHY: every sealed copy differs from the last one, so there is no page to keep.
+        return lattice_vault::files::replace(path, &stored);
+    }
+    let mut file = File::options()
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .create(true)
+        .open(path)?;
+    file.lock()?;
+    let mut old = [0; PAGE_ALIGN_BYTES];
+    for (page, chunk) in bytes.chunks(PAGE_ALIGN_BYTES).enumerate() {
+        let pos = SeekFrom::Start((page * PAGE_ALIGN_BYTES) as u64);
+        file.seek(pos)?;
+        if file.read(&mut old)? != chunk.len() || &old[..chunk.len()] != chunk {
+            file.seek(pos)?;
+            file.write_all(chunk)?;
+        }
+    }
+    file.set_len(bytes.len() as u64)?;
+    file.sync_data()
+}
+
 pub fn read_v2_file(path: &Path) -> Result<SnapshotV2Data, SnapshotError> {
-    let file =
-        File::open(path).map_err(|e| SnapshotError(format!("open {}: {e}", path.display())))?;
-    let mut raw = Vec::new();
-    BufReader::new(file)
-        .read_to_end(&mut raw)
+    let raw = lattice_vault::files::read(path)
         .map_err(|e| SnapshotError(format!("read {}: {e}", path.display())))?;
     if raw.len() < PAGE_ALIGN_BYTES + 32 || &raw[0..8] != SNAPSHOT_V2_MAGIC {
         return Err(SnapshotError("bad v2 magic or truncated header".into()));

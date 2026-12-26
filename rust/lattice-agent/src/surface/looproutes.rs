@@ -13,14 +13,17 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::kernel::agentloop::planning::steps_that_need_a_press;
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::plan::normalize_plan;
+use crate::kernel::procedure::ProcedureBook;
 use crate::kernel::runs::{
     approval_deadline, approval_expired_payload, token_matches, token_urlsafe, AgentRunStore,
     PausedRun,
 };
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::trace::epoch_now;
+use crate::seam::interruptions::Interruptions;
 use crate::surface::bad_request;
 use crate::surface::runbody::{finish_payload, pause_payload, ResumeBody, RunBody};
 use crate::surface::worker::{CompletionTransport, WorkerClient};
@@ -31,12 +34,23 @@ use lattice_harness_api::exec::{ExecContext, Principal, Priority, RunScope, Work
 pub struct LoopConfig {
     pub worker_origin: String,
     pub runs_dir: std::path::PathBuf,
-    pub client: Option<reqwest::Client>,
+    pub client: Option<lattice_egress::Client>,
     pub proposals: Option<Arc<dyn lattice_auth::governance::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
+    pub formats: Option<Arc<dyn crate::tools::formats::DocumentFormats>>,
+    pub sources: Option<Arc<dyn crate::tools::sources::SourceBook>>,
+    pub code: Arc<crate::tools::code_index::CodeIndex>,
     pub completion: Option<Arc<dyn CompletionTransport>>,
+    /// Stops the runs of a person who interrupts them.
+    pub interruptions: Interruptions,
+    /// What earlier runs taught, and where finished runs are kept for learning.
+    pub procedures: Option<Arc<dyn ProcedureBook>>,
+    /// Where the changes of a run are kept so that they can be taken back.
+    pub journals: Option<Arc<dyn crate::tools::journal::JournalBook>>,
+    /// Where builds and tests of a workspace run. Without it they do not run.
+    pub bench: Option<Arc<crate::tools::bench::CodeBench>>,
 }
 
 impl LoopConfig {
@@ -49,8 +63,30 @@ impl LoopConfig {
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            sources: None,
+            code: Arc::default(),
             completion: None,
+            interruptions: Interruptions::default(),
+            procedures: None,
+            journals: None,
+            bench: None,
         }
+    }
+
+    pub fn with_bench(mut self, bench: Arc<crate::tools::bench::CodeBench>) -> Self {
+        self.bench = Some(bench);
+        self
+    }
+
+    pub fn with_journals(mut self, book: Arc<dyn crate::tools::journal::JournalBook>) -> Self {
+        self.journals = Some(book);
+        self
+    }
+
+    pub fn with_procedures(mut self, book: Arc<dyn ProcedureBook>) -> Self {
+        self.procedures = Some(book);
+        self
     }
 
     pub fn with_completion(mut self, completion: Arc<dyn CompletionTransport>) -> Self {
@@ -63,6 +99,19 @@ impl LoopConfig {
         pointer: Arc<dyn crate::tools::pointer::PointerActuator>,
     ) -> Self {
         self.pointer = Some(pointer);
+        self
+    }
+
+    pub fn with_formats(
+        mut self,
+        formats: Arc<dyn crate::tools::formats::DocumentFormats>,
+    ) -> Self {
+        self.formats = Some(formats);
+        self
+    }
+
+    pub fn with_sources(mut self, sources: Arc<dyn crate::tools::sources::SourceBook>) -> Self {
+        self.sources = Some(sources);
         self
     }
 
@@ -257,12 +306,30 @@ impl LoopState {
             Some(exec) => self.config.worker_within(exec),
             None => self.config.worker(),
         };
+        let journal = self.config.journals.as_ref().map(|book| {
+            book.open(crate::tools::journal::RunIdentity {
+                user_email: body.user_email.clone(),
+                workspace_id: body.workspace_id.clone(),
+                request: body.message.clone(),
+                root: workspace.root().to_path_buf(),
+            })
+        });
+        let workspace = workspace.with_journal(journal);
+        let ticket = self.config.interruptions.ticket(body.user_email.as_deref());
+        let worker = worker.interruptible(ticket);
         let mut deps = body.to_deps_with_ports(
             worker,
             workspace,
-            self.config.hooks.clone(),
-            self.config.external.clone(),
-            self.config.pointer.clone(),
+            crate::surface::runbody::Ports {
+                hooks: self.config.hooks.clone(),
+                external: self.config.external.clone(),
+                pointer: self.config.pointer.clone(),
+                formats: self.config.formats.clone(),
+                sources: self.config.sources.clone(),
+                code: Arc::clone(&self.config.code),
+                procedures: self.config.procedures.clone(),
+                bench: self.config.bench.clone(),
+            },
         );
         if let Some(store) = &self.config.proposals {
             deps.proposals = Arc::clone(store);
@@ -355,7 +422,10 @@ async fn drive(
     let outcome = runtime.run_to_completion(&mut ctx, request).await;
     set_dropped_steps(&mut ctx, stream.as_ref());
     match outcome {
-        Ok(()) => Outcome::Finished(ctx, runtime.audit, workspace),
+        Ok(()) => {
+            runtime.remember_run(&ctx, request).await;
+            Outcome::Finished(ctx, runtime.audit, workspace)
+        }
         Err(error) => Outcome::Unreachable(error.0, ctx.trace.summary()),
     }
 }
@@ -451,45 +521,49 @@ async fn run(
 
     let (sender, receiver) = mpsc::channel::<String>(256);
     let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    lattice_base::resource::tasks::spawn("agent.loop_stream", async move {
-        let payload = match drive(
-            &state,
-            &body,
-            &request,
-            exec,
-            Some((sender.clone(), dropped)),
-        )
-        .await
-        {
-            Outcome::Finished(ctx, audit, workspace) => {
-                let deps = state.deps_for(&body);
-                finish_payload(&ctx, &body, &workspace, &deps.file_create_actions, &audit)
+    lattice_base::resource::tasks::spawn(
+        "agent.loop_stream",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let payload = match drive(
+                &state,
+                &body,
+                &request,
+                exec,
+                Some((sender.clone(), dropped)),
+            )
+            .await
+            {
+                Outcome::Finished(ctx, audit, workspace) => {
+                    let deps = state.deps_for(&body);
+                    finish_payload(&ctx, &body, &workspace, &deps.file_create_actions, &audit)
+                }
+                Outcome::Paused(mut ctx, requirements) => {
+                    let response = pause(&state, &body, &mut ctx, &requirements);
+                    body_json(response).await
+                }
+                Outcome::Unreachable(detail, summary) => json!({"error": detail, "loop": summary}),
+                Outcome::Denied(_status, detail) => json!({"error": detail}),
+            };
+            let answer = payload
+                .get("response")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            for frame in [
+                json!({"chunk": answer, "agent": payload.clone()}),
+                json!({"chunk": "", "agent": payload}),
+            ] {
+                let _ = sender
+                    .send(format!(
+                        "data: {}\n\n",
+                        serde_json::to_string(&frame).unwrap_or_default()
+                    ))
+                    .await;
             }
-            Outcome::Paused(mut ctx, requirements) => {
-                let response = pause(&state, &body, &mut ctx, &requirements);
-                body_json(response).await
-            }
-            Outcome::Unreachable(detail, summary) => json!({"error": detail, "loop": summary}),
-            Outcome::Denied(_status, detail) => json!({"error": detail}),
-        };
-        let answer = payload
-            .get("response")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        for frame in [
-            json!({"chunk": answer, "agent": payload.clone()}),
-            json!({"chunk": "", "agent": payload}),
-        ] {
-            let _ = sender
-                .send(format!(
-                    "data: {}\n\n",
-                    serde_json::to_string(&frame).unwrap_or_default()
-                ))
-                .await;
-        }
-        let _ = sender.send("data: [DONE]\n\n".to_string()).await;
-    });
+            let _ = sender.send("data: [DONE]\n\n".to_string()).await;
+        },
+    );
 
     Response::builder()
         .header(header::CONTENT_TYPE, "text/event-stream")
@@ -585,6 +659,17 @@ async fn resume(
             json!("Invalid approval token for this run."),
         );
     }
+    if body.by_voice && body.is_approved() {
+        let paused = AgentRunContext::restore(&record["ctx"]);
+        let policies = stored_request.policies.clone().unwrap_or_default();
+        let steps = steps_that_need_a_press(&policies, &paused);
+        if !steps.is_empty() || body.plan_edit().is_some() {
+            return refuse(
+                StatusCode::CONFLICT,
+                json!({"error": "needs_press", "steps": steps}),
+            );
+        }
+    }
     state.store.delete(&run_id);
 
     if !body.is_approved() {
@@ -624,16 +709,20 @@ async fn resume(
     if let Some(model) = body.reviewing_model.clone() {
         ctx.reviewing_model = Some(model);
     }
+    ctx.approved_by_voice = body.by_voice;
     runtime.approve(&mut ctx, &request, true);
     match runtime.run_to_completion(&mut ctx, &request).await {
-        Ok(()) => Json(finish_payload(
-            &ctx,
-            &stored_request,
-            &workspace,
-            &file_create_actions,
-            &runtime.audit,
-        ))
-        .into_response(),
+        Ok(()) => {
+            runtime.remember_run(&ctx, &request).await;
+            Json(finish_payload(
+                &ctx,
+                &stored_request,
+                &workspace,
+                &file_create_actions,
+                &runtime.audit,
+            ))
+            .into_response()
+        }
         Err(error) => refuse(StatusCode::BAD_GATEWAY, json!(error.0)),
     }
 }

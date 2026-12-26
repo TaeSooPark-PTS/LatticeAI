@@ -1,7 +1,7 @@
 mod preparation;
 use preparation::{prepare_model, prepare_model_stream};
 mod generation;
-use generation::{agent_llm, worker_llm_stream};
+use generation::{agent_llm, person_of, worker_llm_stream};
 mod perception;
 use perception::{worker_asr, worker_extract, worker_parse};
 use std::convert::Infallible;
@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use base64::Engine as _;
-use lattice_auth::AuthState;
+use lattice_auth::{AuthState, Identity};
 use lattice_backends::pdf::PdfiumParser;
 use lattice_backends::runtime::fit_api::FitApiRequest;
 use lattice_backends::runtime::load::LoadRequest;
@@ -27,6 +27,7 @@ use lattice_backends::runtime::{
     Generation, ModelRuntime, ReadyProbe, RuntimeConfig, RuntimeError, SharedEnv,
 };
 use lattice_backends::speech::{selected_whisper_model, whisper_dir, WhisperTranscriber};
+use lattice_base::resource::tenants;
 use lattice_harness_api::perception::{
     DocumentParseOptions, DocumentParseRequest, DocumentParser, Transcriber, TranscriptionRequest,
 };
@@ -64,7 +65,7 @@ impl NativeRuntime {
     pub fn new(
         auth: Arc<AuthState>,
         data_dir: PathBuf,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         mlx_origin: OriginProbe,
         mlx_ready: ReadyProbe,
     ) -> Self {
@@ -74,7 +75,7 @@ impl NativeRuntime {
     pub fn with_worker_token(
         auth: Arc<AuthState>,
         data_dir: PathBuf,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         mlx_origin: OriginProbe,
         mlx_ready: ReadyProbe,
         worker_token: Option<Arc<str>>,
@@ -414,7 +415,11 @@ mod tests {
         Arc::new(NativeRuntime::new(
             auth,
             dir.to_path_buf(),
-            reqwest::Client::new(),
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
             Arc::new(|| None),
             Arc::new(|| false),
         ))
@@ -537,5 +542,34 @@ mod tests {
             .expect("bytes");
         let parsed: Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(parsed["status"], "unavailable");
+    }
+
+    #[tokio::test]
+    async fn a_parsed_document_keeps_the_merged_cells_of_its_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<table><tr><td rowspan=2>서울<td>1<tr><td>2</table>";
+        let request = Request::builder()
+            .method("POST")
+            .uri("/worker/parse")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({
+                    "filename": "a.html",
+                    "content_b64": base64::engine::general_purpose::STANDARD.encode(page),
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let response = router(test_state(dir.path()))
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let answer: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(answer["table_blocks"][0]["cells"][0]["row_span"], 2);
+        assert_eq!(answer["table_issues"], json!([]));
     }
 }

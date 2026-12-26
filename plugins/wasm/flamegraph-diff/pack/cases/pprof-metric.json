@@ -1,0 +1,16 @@
+{
+  "action": "pprof",
+  "input": {
+    "metric": 1
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "main.pb",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

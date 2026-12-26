@@ -5,6 +5,7 @@ pub fn build_pattern(pattern: &str) -> fancy_regex::Regex {
 }
 
 pub mod bm25;
+mod channels;
 pub mod clock;
 pub mod communities;
 pub mod context;
@@ -15,6 +16,7 @@ pub mod docgen_context;
 #[cfg(feature = "eval")]
 pub mod eval;
 pub mod expansion;
+pub mod fresh_chunks;
 pub mod graph_layout;
 pub mod graph_reads;
 pub mod grounding;
@@ -22,13 +24,16 @@ pub mod history;
 pub mod hnsw;
 pub mod hybrid;
 pub mod keyword;
+mod linked;
 pub mod mmr;
 pub mod native_hnsw;
 pub mod neighborhood_synthesis;
+mod neighbours;
 pub mod policy;
 pub mod query_embed;
 pub mod query_plan;
 pub mod rerank;
+pub mod route;
 pub mod self_model;
 pub mod self_rag;
 pub mod service;
@@ -36,6 +41,7 @@ pub mod service_hybrid;
 pub mod shape;
 pub mod state;
 pub mod temporal;
+mod trigrams;
 pub mod vector;
 pub mod vector_alignment;
 pub mod vector_hnsw;
@@ -63,7 +69,7 @@ pub use keyword::search;
 pub use policy::{class_weights, classify_query, resolve_policy, rewrite_query, Policy};
 pub use self_model::summary_for_prompt;
 pub use service::{graph_search, vector_search_aligned_service, GraphSearchOptions};
-pub use service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+pub use service_hybrid::{service_hybrid_search, LeaveOut, ServiceHybridOptions};
 pub use vector::{
     vector_search, vector_search_aligned, StoredEmbeddingSummary, VectorProviderStatus,
     VectorQueryInput, VectorSearchOptions,

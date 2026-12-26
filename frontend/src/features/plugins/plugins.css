@@ -1,0 +1,22 @@
+.plugin-screens,
+.plugin-slot {
+  display: grid;
+  gap: var(--lt-space-3);
+  font-size: var(--lt-type-small);
+}
+
+.plugin-slot iframe {
+  display: block;
+  width: 100%;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-radius-md);
+  background: hsl(var(--surface));
+}
+
+.plugin-slot [data-level="error"] {
+  color: hsl(var(--danger));
+}
+
+.plugin-slot [data-level="warning"] {
+  color: hsl(var(--warning));
+}

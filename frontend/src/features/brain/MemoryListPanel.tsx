@@ -1,3 +1,4 @@
+import { localDay } from "@/lib/storedTime";
 import * as React from "react";
 import "@/i18n/brain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -158,7 +159,7 @@ export function MemoryListPanel() {
                     <p className="whitespace-pre-wrap break-words text-sm">{memory.content}</p>
                     <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                       {kindLabel(language, memory.kind)}
-                      {memory.created_at ? ` · ${memory.created_at.slice(0, 10)}` : ""}
+                      {memory.created_at ? ` · ${localDay(memory.created_at)}` : ""}
                     </p>
                   </div>
                   {confirmId === memory.id ? null : (

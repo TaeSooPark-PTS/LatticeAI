@@ -2,6 +2,8 @@ use lopdf::{Document, LoadOptions};
 use serde::Serialize;
 
 use super::pdf_walk::{page_resources, Scope, VisualRow, Walker};
+use super::tables::pdf::{page_frame, PageGeometry};
+use super::tables::TableSink;
 use super::ParseError;
 
 pub const BROKEN_GLYPH_LIMIT: f64 = 0.3;
@@ -150,6 +152,13 @@ fn tables(page: u32, rows: &[VisualRow]) -> Vec<PdfTable> {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<ParseOutcome, ParseError> {
+    parse_with_tables(bytes, None)
+}
+
+pub(super) fn parse_with_tables(
+    bytes: &[u8],
+    mut sink: Option<&mut TableSink>,
+) -> Result<ParseOutcome, ParseError> {
     if bytes.len() > MAX_BYTES {
         return Err(ParseError::Limit);
     }
@@ -182,8 +191,14 @@ pub fn parse(bytes: &[u8]) -> Result<ParseOutcome, ParseError> {
             xobjects: &xobjects,
             parent: None,
         };
-        let mut walker = Walker::new(&doc, remaining, MAX_BYTES);
+        let mut walker = Walker::new(&doc, id, page_frame(&doc, id), remaining, MAX_BYTES);
+        if sink.is_some() {
+            walker.record_geometry(PageGeometry::default());
+        }
         walker.walk(&content, &scope, 0).map_err(pdf_error)?;
+        if let (Some(sink), Some(geometry)) = (sink.as_deref_mut(), walker.take_geometry()) {
+            geometry.collect(page, sink);
+        }
         remaining = walker.remaining();
         let scan = walker.finish();
         let rows = scan.rows;

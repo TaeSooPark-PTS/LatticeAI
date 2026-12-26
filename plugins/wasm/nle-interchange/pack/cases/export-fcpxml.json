@@ -1,0 +1,20 @@
+{
+  "action": "export",
+  "input": {
+    "format": "fcpxml",
+    "cuts": [
+      {
+        "source": 0,
+        "length": 24,
+        "marker": "시작",
+        "caption": "서울",
+        "graph": "kg"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": 1
+    }
+  }
+}

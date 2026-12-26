@@ -1,0 +1,104 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "device-simulator",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Device simulator",
+    "ko": "장치 시뮬레이터"
+  },
+  "description": {
+    "en": "Plays UART, Modbus and MQTT devices, with faults, without real hardware.",
+    "ko": "실제 장비 없이 UART, Modbus, MQTT 장치와 고장 상황을 흉내 냅니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "uart",
+      "title": {
+        "en": "Simulate UART lines",
+        "ko": "UART 줄 단위 모의 실행"
+      },
+      "description": {
+        "en": "Simulate UART lines",
+        "ko": "UART 줄 단위 모의 실행"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scenario",
+      "title": {
+        "en": "Run Modbus, MQTT and UART with faults",
+        "ko": "고장 주입 및 장치 통신 시나리오 실행"
+      },
+      "description": {
+        "en": "Run Modbus, MQTT and UART with faults",
+        "ko": "고장 주입 및 장치 통신 시나리오 실행"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

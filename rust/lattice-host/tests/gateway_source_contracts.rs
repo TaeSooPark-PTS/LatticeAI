@@ -69,6 +69,46 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     (
+        "/admin/org-policy",
+        "lattice-host/src/gateway/org_guard.rs",
+        "the route of this program that a signed policy never closes to administrators",
+    ),
+    (
+        "/org/freedesktop/secrets",
+        "lattice-vault/src/device/linux.rs",
+        "the D-Bus object of the keystore of the desktop",
+    ),
+    (
+        "/org/freedesktop/secrets/aliases/default",
+        "lattice-vault/src/device/linux.rs",
+        "the D-Bus object of the default collection of that keystore",
+    ),
+    (
+        "/opt/homebrew/Cellar",
+        "lattice-packs/src/child.rs",
+        "the folder where Homebrew keeps its programs",
+    ),
+    (
+        "/org/a11y/atspi/accessible/root",
+        "lattice-desktop-linux/src/atspi.rs",
+        "the D-Bus object of a program's accessibility tree",
+    ),
+    (
+        "/org/a11y/atspi/null",
+        "lattice-desktop-linux/src/atspi.rs",
+        "the D-Bus object that stands for no element",
+    ),
+    (
+        "/org/freedesktop/Notifications",
+        "lattice-desktop-linux/src/panel.rs",
+        "the D-Bus object of the desktop's notifications",
+    ),
+    (
+        "/org/freedesktop/portal/desktop",
+        "lattice-desktop-linux/src/probe.rs",
+        "the D-Bus object of the desktop portal",
+    ),
+    (
         "/worker/graph/mutate",
         "lattice-host/src/worker_gateway/allowlist.rs",
         "the retired graph-write seam, named only by the proxy allowlist's own \
@@ -90,6 +130,23 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
         "lattice-sandbox/src/config.rs",
         "the macOS Seatbelt launcher binary the sandbox executor spawns; a \
          filesystem path, never an HTTP request to the worker",
+    ),
+    (
+        "/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin",
+        "lattice-platform-agent/src/isolated.rs",
+        "the fixed executable search path an isolated hook or MCP subprocess is \
+         resolved against and started with; a list of filesystem directories, \
+         never an HTTP request to the worker",
+    ),
+    (
+        "/proc/pressure/memory",
+        "lattice-sys/src/events/linux.rs",
+        "the kernel's memory pressure file, watched for a shortage",
+    ),
+    (
+        "/sys/firmware/acpi/platform_profile",
+        "lattice-sys/src/events/linux.rs",
+        "the firmware's power profile file, watched for a change",
     ),
 ];
 

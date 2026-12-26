@@ -13,6 +13,8 @@ use crate::kernel::transcript::{
 use crate::seam::worker::{Completion, WorkerError};
 use lattice_base::pystr::py_str;
 use lattice_text::parse::action::extract_verdict_details;
+use lattice_text::units::check_answer;
+use lattice_text::untrusted::guard_untrusted_content;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \
@@ -44,6 +46,14 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), WorkerError> {
+        if let Some(verdict) = self.procedure_verdict(ctx, req).await {
+            let coverage = requirement_coverage(
+                &req.message,
+                &ctx.transcript,
+                &self.deps.file_create_actions,
+            );
+            return self.settle_verdict(ctx, req, Some(verdict), &coverage);
+        }
         let model_id = ctx.reviewing_model.clone().or(req.reviewing_model.clone());
         let guided_verdict = if self.profile(model_id.as_deref()).decomposed {
             self.guided_verdict(ctx, req, model_id.as_deref()).await?
@@ -76,7 +86,7 @@ impl Runtime {
         } else {
             format!(
                 "\n\nThe answer this run will give the user:\n{}",
-                ctx.final_message.trim()
+                guard_untrusted_content("answer", ctx.final_message.trim()).framed_text
             )
         };
         let context = format!(
@@ -456,6 +466,21 @@ impl Runtime {
             complete_created_files(&ctx.final_message, &ctx.transcript, file_create_actions);
         ctx.final_message =
             complete_counted_and_summarized(&ctx.final_message, &req.message, &ctx.transcript);
+        let (checked, calculations) = check_answer(&ctx.final_message);
+        if !calculations.is_empty() {
+            ctx.trace.decision(
+                "verify",
+                "calculations_checked",
+                &[("calculations", json!(calculations))],
+            );
+        }
+        if calculations.marked() > 0 {
+            ctx.final_message = checked;
+            const CAVEAT: &str = "답변의 계산을 다시 해 보니 맞지 않는 값이 있어 완료로 처리하지 \
+않았습니다. 대괄호로 표시한 값을 확인해 주세요.";
+            Self::hold_for_review(ctx, req, file_create_actions, CAVEAT);
+            return true;
+        }
         if answer_owes_a_count(&ctx.final_message, &req.message, &ctx.transcript) {
             ctx.trace.decision("verify", "needs_review_no_count", &[]);
             const CAVEAT: &str =

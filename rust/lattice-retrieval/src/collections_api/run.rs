@@ -1,6 +1,6 @@
 use axum::response::Response;
 use lattice_base::store::CoreError;
-use lattice_knowledge::viewer_scope::{
+use lattice_graph_store::viewer_scope::{
     conversation_derived_sql, private_visibility_sql, NODES_V2_OWNER_COLUMNS,
 };
 use rusqlite::{Connection, OptionalExtension};
@@ -92,7 +92,7 @@ pub(super) fn results(
     let matches = scope_matches(conn, candidates, scope)?;
     let privacy = private_visibility_sql(&NODES_V2_OWNER_COLUMNS);
     let conversation = conversation_derived_sql(&NODES_V2_OWNER_COLUMNS);
-    let (nodes, _) = lattice_knowledge::read::read_tables(conn);
+    let (nodes, _) = lattice_graph_store::read::read_tables(conn);
     let mut lookup = conn.prepare(&format!(
         "SELECT n.created_at, n.metadata_json, COALESCE((SELECT ({privacy} OR {conversation}) FROM nodes_v2 WHERE id = n.id), 0) FROM {nodes} n WHERE n.id = ?"
     ))?;
@@ -118,8 +118,8 @@ pub(super) fn results(
         let metadata: Value = metadata
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default();
-        let is_new =
-            lattice_knowledge::temporal::recording_time(&metadata, &created).is_some_and(|stamp| {
+        let is_new = lattice_graph_store::temporal::recording_time(&metadata, &created)
+            .is_some_and(|stamp| {
                 saved
                     .last_seen_at
                     .is_none_or(|seen| stamp.min(run_watermark) > seen)

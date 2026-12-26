@@ -1,24 +1,51 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, OnceLock};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::{parse_iso, recency_score, round6};
 use lattice_base::store::CoreError;
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
+use crate::channels;
 use crate::expansion::{
     expansion_enabled, one_hop, rrf_enabled, rrf_scores, EXPANSION_SCORE_FACTOR, EXPANSION_SEEDS,
 };
+use crate::keyword::{Asked, SharedWords, Words};
 use crate::policy::{class_weights, resolve_policy};
 use crate::service::{
-    graph_search, keyword_search_ranked, vector_search, GraphSearchOptions, Scope,
+    graph_answer, keyword_answer, vector_search, word_matches, GraphSearchOptions, Scope,
 };
 use crate::shape::{truthy, DEFAULT_EXPANSION_CAP};
 
 pub const DEFAULT_HYBRID_WEIGHTS: [(&str, f64); 3] =
     [("keyword", 0.35), ("vector", 0.40), ("graph", 0.25)];
 
-const CHANNELS: [&str; 3] = ["keyword", "vector", "graph"];
+/// Picks the matches that a search counts as if they were not there.
+#[derive(Clone)]
+pub struct LeaveOut(Arc<dyn Fn(&Value) -> bool + Send + Sync>);
+
+impl LeaveOut {
+    pub fn new(picks: impl Fn(&Value) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(picks))
+    }
+
+    pub fn picks(&self, item: &Value) -> bool {
+        (self.0)(item)
+    }
+
+    fn apply(&self, payload: &mut Value) {
+        if let Some(matches) = payload.get_mut("matches").and_then(Value::as_array_mut) {
+            matches.retain(|item| !self.picks(item));
+        }
+    }
+}
+
+impl std::fmt::Debug for LeaveOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LeaveOut")
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ServiceHybridOptions {
@@ -34,6 +61,7 @@ pub struct ServiceHybridOptions {
     pub recency: Option<crate::temporal::RecencyDecay>,
     pub include_historical: bool,
     pub keyword_ranking: crate::keyword::KeywordRanking,
+    pub leave_out: Option<LeaveOut>,
 }
 
 impl Default for ServiceHybridOptions {
@@ -51,6 +79,7 @@ impl Default for ServiceHybridOptions {
             recency: None,
             include_historical: false,
             keyword_ranking: crate::keyword::KeywordRanking::Legacy,
+            leave_out: None,
         }
     }
 }
@@ -126,7 +155,7 @@ fn expand_matches(conn: &Connection, matches: &mut Vec<Value>) -> Result<Option<
     Ok(Some(report.as_json(DEFAULT_EXPANSION_CAP)))
 }
 
-fn node_row_to_item(node: &lattice_knowledge::read::NodeRow) -> Map<String, Value> {
+fn node_row_to_item(node: &lattice_graph_store::read::NodeRow) -> Map<String, Value> {
     let mut item = Map::new();
     item.insert("id".into(), Value::String(node.id.clone()));
     item.insert("node_id".into(), Value::String(node.id.clone()));
@@ -175,20 +204,16 @@ pub fn service_hybrid_search(
     let mut search_query = query.to_string();
     let mut rewrite_rules: Vec<String> = Vec::new();
     let mut recency_half_life: Option<f64> = None;
-    let weights = match options.weights.as_ref() {
+    let pinned = match options.weights.as_ref() {
         None => {
             let policy = resolve_policy(query);
-            let mut resolved = Map::new();
-            for (channel, weight) in class_weights(&policy.query_class) {
-                resolved.insert(channel.to_string(), Value::from(weight));
-            }
             if !policy.search_query.is_empty() && policy.search_query != policy.original_query {
                 search_query = policy.search_query.clone();
             }
             rewrite_rules = policy.rewrite_rules.clone();
             recency_half_life = policy.recency_half_life_days;
             query_class = Some(policy.query_class);
-            resolved
+            None
         }
         Some(pinned) => {
             let mut merged = Map::new();
@@ -198,79 +223,112 @@ pub fn service_hybrid_search(
             for (key, value) in pinned {
                 merged.insert(key.clone(), value.clone());
             }
-            merged
+            Some(merged)
         }
     };
 
     let scope = &options.scope;
-    let vector_payload = if let Some(ovr) = options.query_embedding.as_ref() {
-        crate::service::vector_search_aligned_service(
-            conn,
-            crate::vector::VectorQueryInput::Precomputed {
-                model_id: &ovr.model_id,
-                vector: &ovr.vector,
-                is_hash_fallback: ovr.is_hash_fallback,
-            },
-            &search_query,
-            options.vector_limit,
-            0.0,
-            scope,
-            options.include_historical,
-        )?
-    } else if let Some(reason) = options.semantic_degraded.as_ref() {
-        serde_json::json!({
-            "query": search_query,
-            "mode": "vector",
-            "provider_status": "degraded",
-            "degraded_reason": reason,
-            "matches": [],
-        })
-    } else {
-        vector_search(
-            conn,
-            model,
-            &search_query,
-            options.vector_limit,
-            0.0,
-            scope,
-            options.include_historical,
-        )?
-    };
-    let channels: Vec<(&str, Value)> = vec![
-        (
-            "keyword",
-            keyword_search_ranked(
+    let find_near = |conn: &Connection| {
+        if let Some(ovr) = options.query_embedding.as_ref() {
+            crate::service::vector_search_aligned_service(
                 conn,
+                ovr.input(),
                 &search_query,
-                options.keyword_limit,
+                options.vector_limit,
+                0.0,
                 scope,
-                options.keyword_ranking,
-            )?,
-        ),
-        ("vector", vector_payload),
-        (
-            "graph",
-            graph_search(
+                options.include_historical,
+            )
+        } else if let Some(reason) = options.semantic_degraded.as_ref() {
+            Ok(serde_json::json!({
+                "query": search_query,
+                "mode": "vector",
+                "provider_status": "degraded",
+                "degraded_reason": reason,
+                "matches": [],
+            }))
+        } else {
+            vector_search(
                 conn,
+                model,
                 &search_query,
-                &GraphSearchOptions {
-                    limit: options.graph_limit,
-                    expand_depth: 1,
-                    scope: scope.clone(),
-                    keyword_ranking: options.keyword_ranking,
-                },
-            )?,
-        ),
-    ];
+                options.vector_limit,
+                0.0,
+                scope,
+                options.include_historical,
+            )
+        }
+    };
+    let graph_options = GraphSearchOptions {
+        limit: options.graph_limit,
+        expand_depth: 1,
+        scope: scope.clone(),
+        keyword_ranking: options.keyword_ranking,
+    };
+    let same_words = options.keyword_limit == graph_options.word_limit();
+    let shared = OnceLock::new();
+    let ahead = SharedWords::default();
+    let words = |conn: &Connection, limit: i64| {
+        let find = |ahead: &SharedWords| {
+            let ranking = options.keyword_ranking;
+            let mut words = word_matches(conn, &search_query, limit, scope, ranking, ahead)?;
+            if let Some(leave_out) = options.leave_out.as_ref() {
+                leave_out.apply(&mut words.found);
+            }
+            Ok::<_, CoreError>(words)
+        };
+        if !same_words {
+            return find(&SharedWords::default()).map(Arc::new);
+        }
+        let found: &Option<Arc<Words>> = shared.get_or_init(|| find(&ahead).ok().map(Arc::new));
+        found.clone().map_or_else(|| find(&ahead).map(Arc::new), Ok)
+    };
+    let keyword_channel = |conn: &Connection| {
+        let words = words(conn, options.keyword_limit)?;
+        keyword_answer(conn, &search_query, &words.found, scope)
+    };
+    let asked = |conn: &Connection| {
+        let (limit, legacy) = (graph_options.word_limit(), scope.include_legacy_global);
+        Asked::new(conn, &search_query, limit, scope.allowed(), legacy)
+    };
+    let vector_channel = |conn: &Connection| {
+        let near = find_near(conn)?;
+        if same_words {
+            asked(conn)?.help(conn, &ahead);
+        }
+        Ok(near)
+    };
+    let graph_channel = |conn: &Connection| {
+        if same_words {
+            asked(conn)?.worded(conn, &ahead)?;
+        }
+        let words = words(conn, graph_options.word_limit())?;
+        graph_answer(conn, &search_query, &graph_options, &words)
+    };
+    let mut found = channels::run(conn, &keyword_channel, &vector_channel, &graph_channel)?;
+    if let Some(leave_out) = options.leave_out.as_ref() {
+        leave_out.apply(&mut found.vector);
+        leave_out.apply(&mut found.graph);
+    }
+    let class = query_class.as_deref().unwrap_or("fact");
+    let routed =
+        pinned.is_none() && options.keyword_ranking == crate::keyword::KeywordRanking::Relevance;
+    let choice = routed.then(|| crate::route::choose(query, class, &found.graph));
+    let weights = pinned.unwrap_or_else(|| {
+        crate::route::weights_map(
+            choice
+                .as_ref()
+                .map_or_else(|| class_weights(class), |choice| choice.weights(class)),
+        )
+    });
 
     let mut order: Vec<Fused> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
-    for source in CHANNELS {
-        let payload = channels
-            .iter()
-            .find(|(name, _)| *name == source)
-            .map(|(_, payload)| payload)
-            .expect("every channel was pushed above");
+    for (source, payload) in [
+        ("keyword", &found.keyword),
+        ("vector", &found.vector),
+        ("graph", &found.graph),
+    ] {
         let source_weight = weights_value(&weights, source);
         let empty: Vec<Value> = Vec::new();
         for (rank, result) in payload["matches"]
@@ -348,7 +406,7 @@ pub fn service_hybrid_search(
                 let mut merge_channel =
                     |channel: &str,
                      weight: f64,
-                     entries: Vec<(&lattice_knowledge::NodeRow, f64)>| {
+                     entries: Vec<(&lattice_graph_store::NodeRow, f64)>| {
                         let max_raw = entries.first().map(|(_, s)| *s).unwrap_or(1.0).max(1e-6);
                         for (rank, (node, raw_score)) in entries.into_iter().enumerate() {
                             let key = node.id.clone();
@@ -477,7 +535,11 @@ pub fn service_hybrid_search(
     }
 
     let mut channel_report = Map::new();
-    for (name, payload) in channels {
+    for (name, payload) in [
+        ("keyword", &found.keyword),
+        ("vector", &found.vector),
+        ("graph", &found.graph),
+    ] {
         let mut echo = payload.as_object().cloned().unwrap_or_default();
         echo.remove("matches");
         channel_report.insert(name.to_string(), Value::Object(echo));
@@ -503,6 +565,9 @@ pub fn service_hybrid_search(
         query_class.map(Value::String).unwrap_or(Value::Null),
     );
     report.insert("weights".into(), Value::Object(weights));
+    if let Some(choice) = choice {
+        report.insert("route".into(), choice.as_json());
+    }
     report.insert("policy".into(), Value::Object(policy));
     report.insert("channels".into(), Value::Object(channel_report));
     report.insert("matches".into(), Value::Array(matches));
@@ -568,7 +633,6 @@ mod tests {
             defaults.insert(channel.into(), Value::from(weight));
         }
         assert_eq!(fact, defaults);
-        assert_eq!(CHANNELS, ["keyword", "vector", "graph"]);
     }
 
     #[test]

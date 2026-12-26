@@ -1,0 +1,214 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "cad-2d-sketch",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "2D CAD sketch",
+    "ko": "2D CAD 스케치"
+  },
+  "description": {
+    "en": "Reads DXF lines, solves constraints and exports drawings in millimeters.",
+    "ko": "DXF 선분을 읽고 제약을 계산해 밀리미터 단위 도면으로 내보냅니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "lines",
+      "title": {
+        "en": "Read DXF lines",
+        "ko": "DXF 선분 읽기"
+      },
+      "description": {
+        "en": "Read DXF lines",
+        "ko": "DXF 선분 읽기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "text/plain",
+            "image/vnd.dxf",
+            "application/dxf"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "solve",
+      "title": {
+        "en": "Solve constraints and report degrees of freedom",
+        "ko": "제약 계산 및 자유도 진단"
+      },
+      "description": {
+        "en": "Solve constraints and report degrees of freedom",
+        "ko": "제약 계산 및 자유도 진단"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          },
+          "constraints": {
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "constraints",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Export DXF and SVG in millimeters",
+        "ko": "밀리미터 DXF 및 SVG 내보내기"
+      },
+      "description": {
+        "en": "Export DXF and SVG in millimeters",
+        "ko": "밀리미터 DXF 및 SVG 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "circles": {
+            "type": "array"
+          },
+          "arcs": {
+            "type": "array"
+          },
+          "constraints": {
+            "type": "array"
+          },
+          "segments": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagnose",
+      "title": {
+        "en": "Classify degrees of freedom and constraint conflicts",
+        "ko": "자유도와 제약 충돌 진단"
+      },
+      "description": {
+        "en": "Classify degrees of freedom and constraint conflicts",
+        "ko": "자유도와 제약 충돌 진단"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          },
+          "constraints": {
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "constraints",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

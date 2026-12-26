@@ -106,6 +106,15 @@ function mockRebaseWrites({
 const MISSING_FILE = { ok: false, status: 404, source: "unavailable", data: { content: "" } };
 
 describe("rebaseProposal", () => {
+  it.each(["hwpx", "docx"])("leaves a %s document alone, whose bytes are not text", async (format) => {
+    mockProposalDetail({ path: `docs/a.${format}` }, { kind: `${format}_update` });
+    const { read, create, reject } = mockRebaseWrites();
+    await expect(rebaseProposal("prop-1")).rejects.toThrow(`${format}_update`);
+    expect(read).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(reject).not.toHaveBeenCalled();
+  });
+
   it("re-reads the file, stages a fresh proposal, and retires the old one", async () => {
     mockProposalDetail({ path: "docs/a.md", new_content: "new body", diff: [] });
     vi.spyOn(latticeApi, "readWorkspaceFile").mockResolvedValue({

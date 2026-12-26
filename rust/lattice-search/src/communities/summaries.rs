@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
 
 use lattice_base::store::CoreError;
 use rusqlite::Connection;
@@ -70,20 +71,44 @@ fn shorten(text: &str, limit: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-fn top_terms(input: &CommunityInput, members: &[usize]) -> Vec<String> {
-    let mut frequency: BTreeMap<String, usize> = BTreeMap::new();
-    for &member in members {
-        let node = &input.nodes[member];
-        let mut tokens = content_tokens(&format!("{} {}", node.title, node.summary));
-        tokens.sort();
-        tokens.dedup();
-        for token in tokens.into_iter().filter(|t| t.chars().count() >= 2) {
-            *frequency.entry(token).or_insert(0) += 1;
+/// The words of each node, taken from its text once however many levels ask.
+struct Words<'a> {
+    input: &'a CommunityInput,
+    of: Vec<OnceCell<Vec<String>>>,
+}
+
+impl<'a> Words<'a> {
+    fn new(input: &'a CommunityInput) -> Self {
+        Self {
+            input,
+            of: vec![OnceCell::new(); input.nodes.len()],
         }
     }
-    let mut ranked: Vec<(String, usize)> = frequency.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    ranked.into_iter().take(TOP_TERMS).map(|(t, _)| t).collect()
+
+    fn of(&self, member: usize) -> &[String] {
+        self.of[member].get_or_init(|| {
+            let node = &self.input.nodes[member];
+            let mut tokens = content_tokens(&format!("{} {}", node.title, node.summary));
+            tokens.sort();
+            tokens.dedup();
+            tokens.retain(|token| token.chars().count() >= 2);
+            tokens
+        })
+    }
+
+    fn top_terms(&self, members: &[usize]) -> Vec<String> {
+        let mut frequency: BTreeMap<&str, usize> = BTreeMap::new();
+        for token in members.iter().flat_map(|member| self.of(*member)) {
+            *frequency.entry(token).or_insert(0) += 1;
+        }
+        let mut ranked: Vec<(&str, usize)> = frequency.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        ranked
+            .into_iter()
+            .take(TOP_TERMS)
+            .map(|(term, _)| term.to_string())
+            .collect()
+    }
 }
 
 struct LevelView<'a> {
@@ -181,12 +206,8 @@ fn describe(
     (title, summary)
 }
 
-pub fn summarize(
-    input: &CommunityInput,
-    graph: &WeightedGraph,
-    levels: &[HierarchyLevel],
-) -> Vec<CommunitySummary> {
-    let count = input.nodes.len();
+/// Places every node in space, near the others of its finest community.
+pub fn positions(input: &CommunityInput, levels: &[HierarchyLevel]) -> Vec<Position3> {
     let Some(base) = levels.first() else {
         return Vec::new();
     };
@@ -201,7 +222,21 @@ pub fn summarize(
         })
         .collect();
     let pairs: Vec<(usize, usize)> = input.edges.iter().map(|(a, b, _)| (*a, *b)).collect();
-    let spatial = layout_3d(count, &pairs, &layout_groups);
+    layout_3d(input.nodes.len(), &pairs, &layout_groups).positions
+}
+
+/// Describes every community of every level.
+///
+/// `known_terms` holds the terms of communities, by id, whose members and their texts are the same
+/// as before.
+pub fn summarize(
+    input: &CommunityInput,
+    graph: &WeightedGraph,
+    levels: &[HierarchyLevel],
+    positions: &[Position3],
+    known_terms: &HashMap<&str, &[String]>,
+) -> Vec<CommunitySummary> {
+    let words = Words::new(input);
     let ids_per_level: Vec<Vec<String>> = levels
         .iter()
         .map(|level| {
@@ -224,7 +259,9 @@ pub fn summarize(
         };
         for (group, members) in groups_of(&level.assignment).iter().enumerate() {
             let central = view.central(members);
-            let terms = top_terms(input, members);
+            let terms = known_terms
+                .get(ids_per_level[depth][group].as_str())
+                .map_or_else(|| words.top_terms(members), |terms| terms.to_vec());
             let bridge_ids = view.bridges(members);
             let (title, summary) =
                 describe(input, &central, &terms, bridge_ids.len(), members.len());
@@ -232,9 +269,9 @@ pub fn summarize(
             let centroid = members
                 .iter()
                 .fold(Position3::default(), |acc, m| Position3 {
-                    x: acc.x + spatial.positions[*m].x * scale,
-                    y: acc.y + spatial.positions[*m].y * scale,
-                    z: acc.z + spatial.positions[*m].z * scale,
+                    x: acc.x + positions[*m].x * scale,
+                    y: acc.y + positions[*m].y * scale,
+                    z: acc.z + positions[*m].z * scale,
                 });
             let mut node_types: BTreeMap<String, usize> = BTreeMap::new();
             for member in members {

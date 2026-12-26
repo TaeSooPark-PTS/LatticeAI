@@ -7,6 +7,7 @@ impl Orchestrator {
         state: &mut RunState,
         answer: String,
     ) -> HarnessResult<StepResult> {
+        let (answer, _) = lattice_text::units::check_answer(&answer);
         state
             .transcript
             .push(ChatMessage::text(Role::Assistant, answer.clone()));

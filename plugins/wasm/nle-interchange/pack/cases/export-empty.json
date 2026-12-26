@@ -1,0 +1,10 @@
+{
+  "action": "export",
+  "input": {
+    "format": "edl",
+    "cuts": []
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

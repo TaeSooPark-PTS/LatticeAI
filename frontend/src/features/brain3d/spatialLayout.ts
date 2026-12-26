@@ -3,6 +3,21 @@ import { layoutBrainHemispheres, type Brain3DNodeInput, type BrainGrowthMetrics 
 type Position = { x: number; y: number; z: number };
 export type CommunityHull = { id: string; index: number; center: Position; radius: number };
 
+const SCENE_REACH = 2.4;
+
+function sceneScale(nodes: Brain3DNodeInput[]) {
+  let reach = SCENE_REACH;
+  for (const node of nodes) {
+    const point = (node.raw ?? node).position3d;
+    if (position(point)) reach = Math.max(reach, Math.abs(point.x), Math.abs(point.y), Math.abs(point.z));
+  }
+  return SCENE_REACH / reach;
+}
+
+function scaled({ x, y, z }: Position, scale: number): Position {
+  return { x: x * scale, y: y * scale, z: z * scale };
+}
+
 function position(value: unknown): value is Position {
   const point = value as Position;
   return !!point && [point.x, point.y, point.z].every(Number.isFinite);
@@ -17,6 +32,7 @@ export function spatialLayout(nodes: Brain3DNodeInput[], growth: BrainGrowthMetr
   const graph = (data?.data ?? data) as Record<string, unknown> | undefined;
   const snapshot = graph?.snapshot_id;
   const rawHulls = graph?.community_hulls;
+  const scale = sceneScale(nodes);
   const hulls: CommunityHull[] = [];
   const indices = new Map<string, number>();
   if (Array.isArray(rawHulls)) {
@@ -25,7 +41,7 @@ export function spatialLayout(nodes: Brain3DNodeInput[], growth: BrainGrowthMetr
           !Number.isFinite(raw.radius) || raw.radius <= 0) return;
       const index = communityIndex(raw.community_index, rank)!;
       indices.set(raw.community_id, index);
-      hulls.push({ id: raw.community_id, center: raw.center, radius: raw.radius, index });
+      hulls.push({ id: raw.community_id, center: scaled(raw.center, scale), radius: raw.radius * scale, index });
     });
   }
   const normalized = nodes.map((node) => {
@@ -34,7 +50,7 @@ export function spatialLayout(nodes: Brain3DNodeInput[], growth: BrainGrowthMetr
     const id = raw.community_id;
     return {
       ...node,
-      ...(position(point) ? { x: point.x, y: point.y, z: point.z } : {}),
+      ...(position(point) ? scaled(point, scale) : {}),
       communityId: communityIndex(raw.community_index, typeof id === "string" ? indices.get(id) : node.communityId),
     };
   });

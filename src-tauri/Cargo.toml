@@ -1,6 +1,6 @@
 [package]
 name = "lattice-ai-desktop"
-version = "16.0.0"
+version = "16.1.0"
 description = "Lattice AI Digital Brain desktop shell"
 authors = ["TaeSoo Park"]
 edition = "2021"
@@ -13,18 +13,22 @@ tauri = { version = "=2.13.0", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
-reqwest = { version = "=0.13.5", default-features = false, features = ["json"] }
 # The supervisor (command resolution, spawn, HTTP health gate, backoff restart,
 # graceful stop) and, since 11.5.0, the gateway this shell serves as its front
 # door. A path dependency, not a workspace member: `rust/` must stay buildable
 # on a CI runner with no tauri system libraries, so this crate deliberately sits
 # outside that workspace.
 lattice-host = { path = "../rust/lattice-host" }
+# The names of HTTP headers, and the only HTTP client that the shell may use.
+lattice-egress = { path = "../rust/lattice-egress" }
 # The jobs scheduler type the shell holds while the gateway exposes it on
 # `/host/jobs`. Same reason for the path form.
 lattice-ingest = { path = "../rust/lattice-ingest" }
 # The per-install token the shell hands to its own webview and tray requests.
 lattice-auth = { path = "../rust/lattice-auth" }
+# The switch that stops all work on the screen, held here so that the tray needs no request.
+lattice-control-core = { path = "../rust/lattice-control-core" }
+lattice-harness-api = { path = "../rust/lattice-harness-api" }
 # The gateway is an axum server and the shell drives it on tokio's runtime,
 # which tauri already embeds.
 tokio = { version = "1", features = ["sync", "time", "rt"] }

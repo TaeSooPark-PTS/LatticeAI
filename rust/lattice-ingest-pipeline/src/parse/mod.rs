@@ -1,14 +1,32 @@
+mod archive;
 mod docx;
+pub mod docx_document;
+mod formulas;
 mod html;
 pub mod hwp;
 pub mod hwpx;
+pub mod hwpx_document;
 mod ooxml;
 pub mod pdf;
+mod pdf_cursor;
+mod pdf_font;
+mod pdf_grid;
+mod pdf_korean;
 pub mod pdf_walk;
 mod pptx;
+mod rewrite;
+mod tables;
+mod workbook;
 mod xlsx;
 
 use serde_json::{json, Map, Value};
+
+use crate::doc_ir::DocIR;
+use tables::TableSink;
+pub use tables::{TableIssue, TableIssueReason};
+pub use workbook::{
+    change_workbook, read_workbook, ChangedWorkbook, SheetChange, SheetChangeKind, SheetEditError,
+};
 
 const CONTENT_CHARS: usize = 50_000;
 pub const FULL_CONTENT_CHARS: usize = 4_000_000;
@@ -106,6 +124,70 @@ pub async fn native_parse_full(
     run_native_parse(filename, bytes, FULL_CONTENT_CHARS, true).await
 }
 
+/// A document read once: the fields of [`native_parse_full`] and its tables with merged cells.
+#[derive(Debug, Clone, Default)]
+pub struct ParsedDocument {
+    pub fields: Map<String, Value>,
+    pub blocks: Vec<DocIR>,
+    /// Tables that could not be represented. An empty list means that none was lost.
+    pub table_issues: Vec<TableIssue>,
+}
+
+/// Parses a supported document and keeps its tables as [`DocIR::Table`] blocks, followed by its
+/// formulas as [`DocIR::Math`] blocks.
+///
+/// Tables cover every supported format.
+/// Formulas cover DOCX and HTML.
+pub fn parse_document_bytes(
+    filename: &str,
+    bytes: &[u8],
+) -> Result<Option<ParsedDocument>, ParseError> {
+    let Some((format, ext)) = checked_format(filename, bytes)? else {
+        return Ok(None);
+    };
+    let mut sink = TableSink::default();
+    let limit = FULL_CONTENT_CHARS;
+    let fields = parse_bytes(filename, bytes, format, ext, limit, true, Some(&mut sink))?;
+    let (mut blocks, table_issues) = sink.finish();
+    let formulas = match format {
+        Format::Docx => formulas::docx(bytes)?,
+        Format::Html => formulas::html(bytes),
+        _ => Vec::new(),
+    };
+    blocks.extend(formulas.into_iter().map(DocIR::Math));
+    Ok(Some(ParsedDocument {
+        fields,
+        blocks,
+        table_issues,
+    }))
+}
+
+/// Runs [`parse_document_bytes`] on a blocking thread.
+pub async fn parse_document(
+    filename: &str,
+    bytes: &[u8],
+) -> Result<Option<ParsedDocument>, ParseError> {
+    if checked_format(filename, bytes)?.is_none() {
+        return Ok(None);
+    }
+    let filename = filename.to_owned();
+    let bytes = bytes.to_vec();
+    on_parser_thread(move || parse_document_bytes(&filename, &bytes)).await
+}
+
+async fn on_parser_thread<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ParseError> + Send + 'static,
+) -> Result<T, ParseError> {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let permit = SLOTS.acquire().await.map_err(|_| ParseError::Task)?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        work()
+    })
+    .await
+    .map_err(|_| ParseError::Task)?
+}
+
 async fn run_native_parse(
     filename: &str,
     bytes: &[u8],
@@ -115,16 +197,12 @@ async fn run_native_parse(
     let Some((format, ext)) = checked_format(filename, bytes)? else {
         return Ok(None);
     };
-    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
-    let permit = SLOTS.acquire().await.map_err(|_| ParseError::Task)?;
     let filename = filename.to_owned();
     let bytes = bytes.to_vec();
-    tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        parse_bytes(&filename, &bytes, format, ext, char_limit, full_mode).map(Some)
+    on_parser_thread(move || {
+        parse_bytes(&filename, &bytes, format, ext, char_limit, full_mode, None).map(Some)
     })
     .await
-    .map_err(|_| ParseError::Task)?
 }
 
 pub fn native_parse_bytes(
@@ -134,7 +212,7 @@ pub fn native_parse_bytes(
     let Some((format, ext)) = checked_format(filename, bytes)? else {
         return Ok(None);
     };
-    parse_bytes(filename, bytes, format, ext, CONTENT_CHARS, false).map(Some)
+    parse_bytes(filename, bytes, format, ext, CONTENT_CHARS, false, None).map(Some)
 }
 
 /// Synchronous full-document native parser without the legacy 50,000-character truncation cap.
@@ -145,7 +223,7 @@ pub fn native_parse_bytes_full(
     let Some((format, ext)) = checked_format(filename, bytes)? else {
         return Ok(None);
     };
-    parse_bytes(filename, bytes, format, ext, FULL_CONTENT_CHARS, true).map(Some)
+    parse_bytes(filename, bytes, format, ext, FULL_CONTENT_CHARS, true, None).map(Some)
 }
 
 fn checked_format(filename: &str, bytes: &[u8]) -> Result<Option<(Format, String)>, ParseError> {
@@ -178,9 +256,10 @@ fn parse_bytes(
     ext: String,
     char_limit: usize,
     full_mode: bool,
+    tables: Option<&mut TableSink>,
 ) -> Result<Map<String, Value>, ParseError> {
     if matches!(format, Format::Pdf) {
-        let parsed = match pdf::parse(bytes) {
+        let parsed = match pdf::parse_with_tables(bytes, tables) {
             Err(ParseError::Pdf(_)) if bytes.starts_with(b"%PDF-") => {
                 pdf::ParseOutcome::unreadable()
             }
@@ -246,19 +325,19 @@ fn parse_bytes(
     let mut damaged = false;
     match format {
         Format::Html => {
-            html::read(bytes, &mut output);
+            html::read(bytes, &mut output, tables);
         }
         Format::Docx => {
-            extras.push(("paragraphs", json!(docx::read(bytes, &mut output)?)));
+            extras.push(("paragraphs", json!(docx::read(bytes, &mut output, tables)?)));
         }
         Format::Xlsx => {
-            extras.push(("sheets", json!(xlsx::read(bytes, &mut output)?)));
+            extras.push(("sheets", json!(xlsx::read(bytes, &mut output, tables)?)));
         }
         Format::Pptx => {
-            extras.push(("slides", json!(pptx::read(bytes, &mut output)?)));
+            extras.push(("slides", json!(pptx::read(bytes, &mut output, tables)?)));
         }
         Format::Hwpx => {
-            let outcome = hwpx::read(bytes, &mut output)?;
+            let outcome = hwpx::read(bytes, &mut output, tables)?;
             extras.push(("sections", json!(outcome.sections)));
             extras.push(("paragraphs", json!(outcome.paragraphs)));
             extras.push(("expanded_bytes", json!(outcome.expanded_bytes)));
@@ -268,7 +347,7 @@ fn parse_bytes(
             }
         }
         Format::Hwp => {
-            let outcome = hwp::read(bytes, &mut output)?;
+            let outcome = hwp::read(bytes, &mut output, tables)?;
             extras.push(("sections", json!(outcome.sections)));
             extras.push(("paragraphs", json!(outcome.paragraphs)));
             extras.push(("expanded_bytes", json!(outcome.expanded_bytes)));

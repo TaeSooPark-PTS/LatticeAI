@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./STYLE_SYSTEM.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/STYLE_SYSTEM.md)
 
-# Lattice AI style system (v16.0.0)
+# Lattice AI style system (v16.1.0)
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 The React Studio source is the visual source of truth. `frontend/src/main.tsx` loads `styles.css` and `styles/experience.css`. Vite generates content-hashed assets; `scripts/build_frontend_assets.mjs` records the package version in `static/app/asset-manifest.json` and updates the service-worker cache version. Generated bundles stay outside Git.
 

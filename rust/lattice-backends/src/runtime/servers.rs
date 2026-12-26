@@ -4,6 +4,8 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use lattice_base::resource::kv::SlotKeeper;
+use lattice_egress::child::{confine, ChildGateway, ChildReach};
 use serde_json::{json, Value};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -12,16 +14,19 @@ use super::providers::{endpoint, EnvLookup};
 
 mod arguments;
 mod binaries;
+pub(crate) mod eye;
 mod llama;
 pub mod llama_mmproj;
 mod lmstudio;
 #[cfg(unix)]
 pub mod native;
+mod slot_files;
 pub use arguments::omlx_args;
 pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};
 use lmstudio::{lmstudio_auth, LmStudioCache};
 
+pub(crate) use llama::drafting_pays;
 pub(crate) use llama::llama_bundle;
 pub use llama::{
     free_loopback_port, parse_version, random_key, ready_timeout, EngineFacts, LaunchEngine,
@@ -112,27 +117,38 @@ pub fn measured_hardware_probe() -> HardwareProbe {
     Arc::new(move |model_dir| measured.profile(model_dir))
 }
 
+/// Where an Ollama that this program started loads models from.
+const OLLAMA_HOSTS: [&str; 3] = [
+    "registry.ollama.ai",
+    "ollama.com",
+    ".r2.cloudflarestorage.com",
+];
+
 #[derive(Clone)]
 pub struct ServerManager {
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     processes: Arc<Mutex<BTreeMap<String, Child>>>,
+    ollama_gateway: Arc<Mutex<Option<ChildGateway>>>,
     lmstudio_cache: LmStudioCache,
     published: PublishedEndpoints,
     log_dir: Option<PathBuf>,
     runtime_dir: Option<PathBuf>,
+    slot_keeper: Arc<std::sync::OnceLock<Arc<dyn SlotKeeper>>>,
     engine_facts: Arc<std::sync::RwLock<Option<EngineFacts>>>,
     hardware: HardwareProbe,
 }
 
 impl ServerManager {
-    pub fn new(client: reqwest::Client) -> Self {
+    pub fn new(client: lattice_egress::Client) -> Self {
         Self {
             client,
             processes: Arc::new(Mutex::new(BTreeMap::new())),
+            ollama_gateway: Arc::new(Mutex::new(None)),
             lmstudio_cache: Arc::new(Mutex::new(None)),
             published: PublishedEndpoints::default(),
             log_dir: None,
             runtime_dir: None,
+            slot_keeper: Arc::default(),
             engine_facts: Arc::default(),
             hardware: measured_hardware_probe(),
         }
@@ -141,9 +157,11 @@ impl ServerManager {
     pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
         let probe = Arc::clone(&self.hardware);
         let dir = model_dir.to_path_buf();
-        match lattice_base::resource::tasks::spawn_cpu("runtime.hardware_probe", move || {
-            probe(&dir)
-        })
+        match lattice_base::resource::tasks::spawn_cpu(
+            "runtime.hardware_probe",
+            lattice_base::resource::WorkClass::Interactive,
+            move || probe(&dir),
+        )
         .await
         {
             Ok(profile) => profile,
@@ -166,6 +184,11 @@ impl ServerManager {
         self
     }
 
+    /// Lets the servers started from now on continue prompts of an earlier run.
+    pub fn install_slot_keeper(&self, keeper: Arc<dyn SlotKeeper>) -> bool {
+        self.slot_keeper.set(keeper).is_ok()
+    }
+
     pub fn mmproj_cache(&self) -> Option<llama_mmproj::MmprojCompatCache> {
         self.runtime_dir
             .as_deref()
@@ -175,7 +198,7 @@ impl ServerManager {
     async fn get_json(&self, url: &str, auth: Option<&str>, timeout: Duration) -> Option<Value> {
         let mut request = self.client.get(url).timeout(timeout);
         if let Some(auth) = auth {
-            request = request.header(reqwest::header::AUTHORIZATION, auth);
+            request = request.header(lattice_egress::header::AUTHORIZATION, auth);
         }
         let response = request.send().await.ok()?;
         if !response.status().is_success() {
@@ -304,8 +327,17 @@ impl ServerManager {
         args: &[String],
         envs: &[(&str, String)],
     ) -> Result<(), ServerError> {
-        let child = Command::new(program)
-            .args(args)
+        let command = confine(program, args, ChildReach::ThisMachine);
+        self.spawn_as(label, command, envs).await
+    }
+
+    async fn spawn_as(
+        &self,
+        label: &str,
+        command: std::process::Command,
+        envs: &[(&str, String)],
+    ) -> Result<(), ServerError> {
+        let child = Command::from(command)
             .envs(envs.iter().map(|(key, value)| (*key, value.as_str())))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -318,12 +350,18 @@ impl ServerManager {
     }
 
     async fn reap(&self, label: &str) -> Result<bool, ServerError> {
-        self.published.withdraw(label);
+        let slots = self.published.withdraw(label);
         let Some(mut child) = self.processes.lock().await.remove(label) else {
             return Ok(false);
         };
         if child.try_wait().ok().flatten().is_some() {
             return Ok(false);
+        }
+        if let Some(slots) = slots {
+            let kept = tokio::time::timeout(slot_files::FAREWELL, slots.keep_all()).await;
+            if kept.is_err() {
+                tracing::warn!("{label} stopped before every prompt was kept");
+            }
         }
         let _ = child.start_kill();
         match tokio::time::timeout(Duration::from_secs(15), child.wait()).await {
@@ -378,8 +416,12 @@ impl ServerManager {
         } else {
             vec![("OLLAMA_CONTEXT_LENGTH", context_tokens.to_string())]
         };
-        self.spawn("ollama", &binary, &["serve".into()], &envs)
-            .await?;
+        let gateway = ChildGateway::open(OLLAMA_HOSTS)
+            .await
+            .map_err(|error| ServerError::new(500, format!("ollama 서버 시작 실패: {error}")))?;
+        let command = confine(&binary, ["serve"], ChildReach::Serving(&gateway));
+        self.spawn_as("ollama", command, &envs).await?;
+        *self.ollama_gateway.lock().await = Some(gateway);
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if self.ollama_alive(binaries.env).await {
@@ -422,8 +464,10 @@ impl ServerManager {
                 "LM Studio CLI를 찾지 못했습니다. LM Studio를 설치한 뒤 다시 시도하세요.",
             )
         })?;
-        self.spawn("lmstudio", &cli, &["server".into(), "start".into()], &[])
-            .await?;
+        // WHY: this only wakes the LM Studio app of the user, which keeps its own connections.
+        let mut command = std::process::Command::new(&cli);
+        command.args(["server", "start"]);
+        self.spawn_as("lmstudio", command, &[]).await?;
         let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
             if self
@@ -451,7 +495,7 @@ impl ServerManager {
         let response = self
             .client
             .post(url)
-            .header(reqwest::header::AUTHORIZATION, auth)
+            .header(lattice_egress::header::AUTHORIZATION, auth)
             .json(body)
             .timeout(timeout)
             .send()
@@ -659,7 +703,7 @@ impl ServerManager {
         let base = endpoint("omlx", env, None)
             .map(|endpoint| endpoint.base_url)
             .unwrap_or_else(|| "http://127.0.0.1:8000/v1".into());
-        let port = reqwest::Url::parse(&base)
+        let port = lattice_egress::Url::parse(&base)
             .ok()
             .and_then(|url| url.port())
             .unwrap_or(8000);
@@ -690,4 +734,4 @@ impl ServerManager {
 
 #[cfg(test)]
 #[path = "servers_tests.rs"]
-mod tests;
+pub(super) mod tests;

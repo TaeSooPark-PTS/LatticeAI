@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
 use lattice_knowledge::archive_limits::{
-    self, ArchiveBudget, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES, MAX_ENTRIES,
+    self, ArchiveBudget, MAX_DOC_ENTRIES, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES,
 };
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
@@ -12,14 +12,18 @@ use super::ParseError;
 
 pub(super) struct Package<'a> {
     archive: ZipArchive<Cursor<&'a [u8]>>,
+    names: HashSet<String>,
     opened: ArchiveBudget,
 }
 
 impl<'a> Package<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self, ParseError> {
         let mut archive = ZipArchive::new(Cursor::new(bytes))?;
-        let mut budget =
-            ArchiveBudget::with_limits(MAX_ENTRIES, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES);
+        let mut budget = ArchiveBudget::with_limits(
+            MAX_DOC_ENTRIES,
+            MAX_DOC_ENTRY_BYTES,
+            MAX_DOC_EXPANDED_BYTES,
+        );
         let mut names = HashSet::new();
         for index in 0..archive.len() {
             let entry = archive.by_index_raw(index)?;
@@ -38,8 +42,9 @@ impl<'a> Package<'a> {
         }
         let mut package = Self {
             archive,
+            names,
             opened: ArchiveBudget::with_limits(
-                MAX_ENTRIES,
+                MAX_DOC_ENTRIES,
                 MAX_DOC_ENTRY_BYTES,
                 MAX_DOC_EXPANDED_BYTES,
             ),
@@ -47,6 +52,10 @@ impl<'a> Package<'a> {
         let types = package.part("[Content_Types].xml")?;
         visit(&types, "Types", |_, _| Ok(()))?;
         Ok(package)
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().map(String::as_str)
     }
 
     pub fn part(&mut self, name: &str) -> Result<Vec<u8>, ParseError> {

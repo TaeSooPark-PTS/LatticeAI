@@ -434,6 +434,13 @@ impl FeatureService {
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut stored = self.read();
         let previous = Self::resolve(def, &stored).0;
+        let mut started = Map::new();
+        started.insert("feature".into(), json!(def.id));
+        started.insert("previous".into(), previous.clone());
+        started.insert("value".into(), coerced.clone());
+        started.insert("user_email".into(), json!(user_email));
+        lattice_auth::audit::begin_action(data_dir, "feature_toggle_changed", started)
+            .map_err(FeatureError::Unrecorded)?;
         stored.insert(def.id.to_string(), coerced.clone());
         self.write(&stored);
         drop(_g);
@@ -467,6 +474,8 @@ fn value_as_display(value: &Value) -> String {
 pub enum FeatureError {
     Unknown,
     Invalid(String),
+    /// The change could not be audited, so it was not made.
+    Unrecorded(String),
 }
 
 #[derive(Clone)]
@@ -535,6 +544,10 @@ async fn set_feature(
             let mut body = OrderedMap::new();
             body.insert("detail", json!(detail));
             Err(admin::json_status(StatusCode::BAD_REQUEST, &body))
+        }
+        Err(FeatureError::Unrecorded(error)) => {
+            tracing::error!(target: "lattice_audit", %error, "feature change refused");
+            Err(message_error(503, "audit.unavailable", language, &[]))
         }
     }
 }

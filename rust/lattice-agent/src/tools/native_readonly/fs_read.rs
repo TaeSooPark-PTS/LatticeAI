@@ -109,7 +109,8 @@ fn extension(path: &Path) -> String {
 
 fn read_text(workspace: &Workspace, path: &Path) -> Result<String, ToolError> {
     let bytes = safe_read_bytes(workspace, path, MAX_FILE_BYTES)?;
-    String::from_utf8(bytes).map_err(|_| ToolError::tool("File is not valid UTF-8 text."))
+    lattice_text::legacy::readable_text(&bytes)
+        .ok_or_else(|| ToolError::tool("File is not text in a known encoding."))
 }
 
 pub fn list_dir(workspace: &Workspace, args: &Map<String, Value>) -> Result<Value, ToolError> {

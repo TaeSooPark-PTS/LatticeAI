@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::chunk_parents::{
+use lattice_graph_store::graph_write::chunk_parents::{
     chunk_parents_exist, export_chunk_parents, PARENT_INDEX_FIELD,
 };
-use lattice_knowledge::graph_write::types::{ChunkParentPiece, ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::portability::{self, PortabilityState};
+use lattice_store_api::graph::{ChunkParentPiece, ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 
 struct Install {
@@ -64,17 +64,19 @@ impl Install {
     }
 
     async fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("client")
-            .post(format!("{}{path}", self.origin))
-            .header("content-type", "application/json")
-            .body(serde_json::to_vec(&body).expect("encode"))
-            .send()
-            .await
-            .expect("request");
+        let response = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("client")
+        .post(format!("{}{path}", self.origin))
+        .header("content-type", "application/json")
+        .body(serde_json::to_vec(&body).expect("encode"))
+        .send()
+        .await
+        .expect("request");
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
         (

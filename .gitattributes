@@ -3,3 +3,6 @@
 
 *.onnx binary
 rust/lattice-rag/assets/korean/dict.txt -text
+rust/fixtures/compat/*.sql -text
+rust/fixtures/compat/*.latticebrain binary
+rust/fixtures/compat/*.latticepack binary

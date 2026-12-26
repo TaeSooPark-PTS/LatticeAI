@@ -12,9 +12,9 @@ use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::CoreError;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::types::RebuildRequest;
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::text_models::TextModels;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::RebuildRequest;
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -330,8 +330,8 @@ mod tests {
         py_str, sha256_text, source_items, truthy, vector_index_selection, vector_text_for_node,
     };
     use super::*;
+    use lattice_base::embeddings::LocalEmbeddingModel;
     use lattice_base::pytext::clean_text;
-    use lattice_knowledge::LocalEmbeddingModel;
     use rusqlite::Connection;
     use serde_json::{json, Value};
 

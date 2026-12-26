@@ -37,6 +37,7 @@ pub async fn host_health(State(state): State<Arc<GatewayState>>) -> Response {
 }
 
 pub async fn host_status(State(state): State<Arc<GatewayState>>) -> Response {
+    let eco = lattice_base::resource::EcoScheduler::process();
     Json(serde_json::json!({
         "gateway": {
             "version": VERSION,
@@ -44,6 +45,7 @@ pub async fn host_status(State(state): State<Arc<GatewayState>>) -> Response {
             "worker_mode": state.worker_mode().as_str(),
         },
         "worker": state.status(),
+        "energy": {"state": eco.state(), "profile": eco.profile()},
     }))
     .into_response()
 }
@@ -61,11 +63,8 @@ async fn diagnostics_report(state: &GatewayState) -> serde_json::Value {
         if !db_path.exists() {
             return serde_json::json!({"present": false});
         }
-        match rusqlite::Connection::open_with_flags(
-            &db_path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ) {
-            Ok(conn) => match lattice_knowledge::graph_integrity::check_graph_integrity(&conn) {
+        match lattice_base::store::open_read_only(&db_path) {
+            Ok(conn) => match lattice_graph_store::graph_integrity::check_graph_integrity(&conn) {
                 Ok(rep) => serde_json::json!({
                     "present": true,
                     "healthy": rep.healthy,

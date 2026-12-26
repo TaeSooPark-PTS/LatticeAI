@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CAD parts and STEP</title>
+  <link rel="stylesheet" href="cad.css">
+  <script src="view.js" defer></script>
+  <script src="cad.js" defer></script>
+</head>
+<body>
+  <div class="row">
+    <label><span id="model-name"></span> <select id="models" disabled></select></label>
+    <span id="views" class="row"></span>
+  </div>
+  <div class="split">
+    <canvas id="page" width="960" height="640" tabindex="0" aria-describedby="hint"></canvas>
+    <section id="tree" hidden>
+      <h2 id="sizes-title"></h2>
+      <div id="sizes"></div>
+      <h2 id="features-title"></h2>
+      <div id="features"></div>
+      <h2 id="places-title" hidden></h2>
+      <ul id="places"></ul>
+      <button type="button" id="save" disabled></button>
+    </section>
+  </div>
+  <p id="hint"></p>
+  <p><output id="state"></output></p>
+  <ul id="facts"></ul>
+</body>
+</html>

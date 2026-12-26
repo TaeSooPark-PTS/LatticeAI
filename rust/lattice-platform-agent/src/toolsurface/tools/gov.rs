@@ -33,6 +33,7 @@ FILESYSTEM  : list_dir  workspace_tree  read_file  write_file  edit_file  grep  
 PLANNING    : todo_read  todo_write
 PROJECT     : run_command  build_project  deploy_project  create_web_project
 GIT (read)  : git_status  git_diff  git_log  git_show
+CODE (read) : code_usages  code_impact
 LOCAL FS    : local_list  local_read  local_write  read_document
 DOCS        : create_docx  create_xlsx  create_pptx  create_pdf
 KNOWLEDGE   : knowledge_save  knowledge_search  knowledge_tree
@@ -88,6 +89,8 @@ pub(crate) const HANDLERS: &[&str] = &[
     "git_diff",
     "git_log",
     "git_show",
+    "code_usages",
+    "code_impact",
     "run_command",
     "build_project",
     "deploy_project",
@@ -145,6 +148,8 @@ pub(crate) const DESCRIPTIONS: &[(&str, &str)] = &[
     ("git_diff", "Read-only local git diff inside the workspace."),
     ("git_log", "Read-only local git log inside the workspace."),
     ("git_show", "Read-only local git show --stat inside the workspace."),
+    ("code_usages", "Find where a function, type or method is defined, who calls it, what it calls and which documents name it."),
+    ("code_impact", "List what the uncommitted changes of a git repository affect and the smallest set of tests that covers them."),
     ("network_status", "Get current local/private IP, public IP, hostname, and Wi-Fi info."),
     ("run_command", "Run an allowlisted local command inside the workspace."),
     ("build_project", "Run an allowlisted package.json build/compile/typecheck/test script to verify changes actually work."),
@@ -297,10 +302,10 @@ const fn ec() -> Gov {
 pub(crate) fn gov_named(name: &str) -> Option<Gov> {
     Some(match name {
         "list_dir" | "workspace_tree" | "read_file" | "search_files" | "grep" | "inspect_html"
-        | "preview_url" | "todo_read" => r(),
+        | "preview_url" | "todo_read" | "code_usages" => r(),
         "local_list" | "local_read" => rc("home", None, None),
         "read_document" => rc("home", None, None),
-        "git_status" | "git_diff" | "git_log" | "git_show" => rs(),
+        "git_status" | "git_diff" | "git_log" | "git_show" | "code_impact" => rs(),
         "knowledge_search" | "knowledge_tree" | "obsidian_search" | "obsidian_tree" => {
             rc("workspace", Some("workspace:read"), Some("workspace_user"))
         }

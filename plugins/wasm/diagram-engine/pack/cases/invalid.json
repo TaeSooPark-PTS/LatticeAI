@@ -1,0 +1,9 @@
+{
+  "action": "layout",
+  "input": {
+    "source": ">"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

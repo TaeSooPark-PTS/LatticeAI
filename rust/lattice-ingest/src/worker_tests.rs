@@ -2,8 +2,8 @@ use super::*;
 
 use std::sync::Arc;
 
-use lattice_base::inference::worker::DEFAULT_TIMEOUT;
 use lattice_base::store::Store;
+use lattice_egress::worker::DEFAULT_TIMEOUT;
 
 fn writer(dir: &Path) -> GraphWriter {
     let store = Arc::new(Store::open(&dir.join("knowledge_graph.sqlite")).expect("store"));
@@ -66,6 +66,8 @@ fn without_a_watch_id_the_key_is_absent_rather_than_null() {
         content: "c".into(),
         source: None,
         metadata: Map::new(),
+        table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     assert_eq!(bare.content_request(None, None).source_uri, None);
     assert_eq!(bare.enrichment_text(), "c", "no title, no leading newline");
@@ -392,6 +394,8 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
             content: text.into(),
             source: Some(uri.into()),
             metadata,
+            table_chunks: Vec::new(),
+            parts: Default::default(),
         };
         let receipt = ingestor.ingest_note(&note, None, None).await.expect("note");
         ids.push(receipt.node_id);
@@ -419,13 +423,13 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
 #[tokio::test]
 async fn a_failing_native_embedder_keeps_the_local_ingest_path_available() {
     let dir = tempfile::tempdir().unwrap();
-    let broken = lattice_knowledge::text_models::FnEmbedder::new(
+    let broken = lattice_egress::text_models::FnEmbedder::new(
         "onnx",
         "onnx:broken:4",
         4,
         std::sync::Arc::new(|_texts, _purpose| {
             Box::pin(async {
-                Err(lattice_knowledge::text_models::TextModelError::failed(
+                Err(lattice_egress::text_models::TextModelError::failed(
                     "session is restarting",
                     true,
                 ))
@@ -433,7 +437,7 @@ async fn a_failing_native_embedder_keeps_the_local_ingest_path_available() {
         }),
     );
     let models =
-        lattice_knowledge::text_models::TextModels::fixed(Some(std::sync::Arc::new(broken)), None)
+        lattice_egress::text_models::TextModels::fixed(Some(std::sync::Arc::new(broken)), None)
             .with_configured_embedding(false);
     let ingest = NoteIngestor::new(writer(dir.path())).with_text_models(models);
     let note = NoteSubmission::from_watched_file(dir.path(), "note.md", "The text survives.", None);

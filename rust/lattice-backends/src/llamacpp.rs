@@ -2,12 +2,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
+use lattice_egress::StatusCode;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, GenerationRequest, GenerationResponse, ModelBackend,
     ModelCapabilityProfile, PrewarmReport, PromptCaching, SamplingParams, TokenSink,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use reqwest::StatusCode;
 use serde_json::Value;
 
 use crate::http::{
@@ -163,7 +163,7 @@ impl LlamaCppBackend {
         }
     }
 
-    fn post(&self, body: &Value) -> reqwest::RequestBuilder {
+    fn post(&self, body: &Value) -> lattice_egress::RequestBuilder {
         self.core
             .client
             .post(self.core.url("/v1/chat/completions"))

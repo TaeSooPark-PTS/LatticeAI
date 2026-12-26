@@ -1,7 +1,7 @@
 use lattice_text::sanitize::{looks_like_refusal, sanitize_write_content, validate_file_content};
 use serde_json::{json, Value};
 
-use crate::pipeline::model::collect_completion;
+use crate::pipeline::model::{collect_completion, Completion};
 use crate::state::ChatState;
 
 use super::prompts;
@@ -150,7 +150,11 @@ pub(crate) async fn author_file(
             None => prompts::instructions(target),
             Some(reason) => prompts::correction(target, reason),
         };
-        let (reply, stream_error) = collect_completion(
+        let Completion {
+            text: reply,
+            error: stream_error,
+            ..
+        } = collect_completion(
             state.worker.as_ref(),
             Some(model_id),
             &user_turn,

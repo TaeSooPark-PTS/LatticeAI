@@ -1,0 +1,1 @@
+<fcpxml version="1.10"><project><sequence><spine><asset-clip name="AX" duration="1s"><timeMap><timept time="0s" value="0s"/><timept time="1s" value="2s"/></timeMap></asset-clip><transition duration="1/4s" offset="0s"/><asset-clip name="BX" lane="1" duration="1s"/></spine></sequence></project></fcpxml>

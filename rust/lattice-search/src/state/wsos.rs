@@ -36,7 +36,7 @@ pub fn load_from(conn: &rusqlite::Connection, data_dir: &Path) -> Value {
         .filter(Value::is_object);
     from_sqlite
         .or_else(|| {
-            std::fs::read_to_string(data_dir.join("workspace_os.json"))
+            lattice_vault::files::read_to_string(data_dir.join("workspace_os.json"))
                 .ok()
                 .and_then(|text| serde_json::from_str::<Value>(&text).ok())
                 .filter(Value::is_object)

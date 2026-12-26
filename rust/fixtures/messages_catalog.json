@@ -1,36 +1,40 @@
 {
   "catalog": {
-    "archive.confirm_replacement": {
-      "en": "Set confirm to true to replace the Knowledge Graph.",
-      "ko": "그래프를 교체하려면 confirm: true로 확인해 주세요."
-    },
-    "archive.invalid_import_mode": {
-      "en": "Archive import mode must be merge or replace.",
-      "ko": "가져오기 모드는 merge 또는 replace여야 합니다."
-    },
-    "archive.invalid_restore_mode": {
-      "en": "Archive restore mode must be replace.",
-      "ko": "복원 모드는 replace여야 합니다."
-    },
-    "archive.merge_requires_export": {
-      "en": "Merge requires graph_export.json. Use replace mode to restore a SQLite-only archive.",
-      "ko": "병합하려면 graph_export.json이 필요합니다. 이 아카이브는 교체 모드로 복원할 수 있습니다."
-    },
-    "agent.failed_fallback": {
-      "en": "The task could not be completed.",
-      "ko": "작업을 완료하지 못했습니다."
-    },
     "agent.approval_checkpoint_failed": {
       "en": "The approval checkpoint could not be saved.",
       "ko": "승인 대기 상태를 저장할 수 없습니다."
+    },
+    "agent.changes_left": {
+      "en": "Some changes could not be taken back and need your attention: {items}",
+      "ko": "되돌리지 못해 직접 확인해야 하는 변경이 있습니다: {items}"
+    },
+    "agent.changes_undone": {
+      "en": "The run did not finish, so {count} changed files were put back as they were: {files}",
+      "ko": "실행이 끝나지 않아 바꾼 파일 {count}개를 실행 전으로 되돌렸습니다: {files}"
     },
     "agent.completed_fallback": {
       "en": "The task is complete.",
       "ko": "작업을 완료했습니다."
     },
-    "auth.session_persistence_failed": {
-      "en": "The session change could not be saved.",
-      "ko": "세션 변경 사항을 저장할 수 없습니다."
+    "agent.failed_fallback": {
+      "en": "The task could not be completed.",
+      "ko": "작업을 완료하지 못했습니다."
+    },
+    "agent.run_not_finished": {
+      "en": "The run failed and was stopped.",
+      "ko": "실행이 실패해 멈췄습니다."
+    },
+    "agent.step_unproven": {
+      "en": "How the last change ended could not be put on the audit record, so no later change was made. Please check the changed files yourself.",
+      "ko": "마지막 변경 단계가 어떻게 끝났는지 감사 기록에 남기지 못해, 그 뒤의 변경은 실행하지 않았습니다. 바뀐 파일을 직접 확인해 주세요."
+    },
+    "agent.tests_dropped": {
+      "en": "These tests were not kept, because they pass even when the code is broken: {files}",
+      "ko": "코드를 일부러 망가뜨려도 통과하는 테스트라서 저장하지 않았습니다: {files}"
+    },
+    "agent.tests_unproven": {
+      "en": "It could not be checked whether these tests catch a mistake. Please look at them: {files}",
+      "ko": "오류를 실제로 잡아내는지 확인하지 못한 테스트가 있습니다. 직접 확인해 주세요: {files}"
     },
     "agent_seam.disabled": {
       "en": "The worker seam is off. It opens only in a worker the host started itself.",
@@ -60,9 +64,41 @@
       "en": "A tool name to run is required.",
       "ko": "실행할 도구 이름이 필요합니다."
     },
+    "archive.confirm_replacement": {
+      "en": "Set confirm to true to replace the Knowledge Graph.",
+      "ko": "그래프를 교체하려면 confirm: true로 확인해 주세요."
+    },
+    "archive.invalid_import_mode": {
+      "en": "Archive import mode must be merge or replace.",
+      "ko": "가져오기 모드는 merge 또는 replace여야 합니다."
+    },
+    "archive.invalid_restore_mode": {
+      "en": "Archive restore mode must be replace.",
+      "ko": "복원 모드는 replace여야 합니다."
+    },
+    "archive.merge_requires_export": {
+      "en": "Merge requires graph_export.json. Use replace mode to restore a SQLite-only archive.",
+      "ko": "병합하려면 graph_export.json이 필요합니다. 이 아카이브는 교체 모드로 복원할 수 있습니다."
+    },
+    "auth.session_persistence_failed": {
+      "en": "The session change could not be saved.",
+      "ko": "세션 변경 사항을 저장할 수 없습니다."
+    },
     "auth.user_not_found": {
       "en": "No such user.",
       "ko": "사용자를 찾을 수 없습니다."
+    },
+    "changes.moved_on": {
+      "en": "Nothing was changed, because these files changed after the run: {files}",
+      "ko": "실행 뒤에 바뀐 파일이 있어 되돌리지 않았습니다: {files}"
+    },
+    "changes.not_found": {
+      "en": "That run was not found.",
+      "ko": "실행 기록을 찾을 수 없습니다."
+    },
+    "changes.not_possible": {
+      "en": "This is not possible right now. Refresh the list and try again.",
+      "ko": "지금은 할 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요."
     },
     "chat.model_not_loaded": {
       "en": "Model '{model}' is not loaded.",
@@ -71,6 +107,18 @@
     "common.file_not_found": {
       "en": "File not found.",
       "ko": "파일을 찾을 수 없습니다."
+    },
+    "learned.not_found": {
+      "en": "That learned procedure was not found.",
+      "ko": "배운 작업 순서를 찾을 수 없습니다."
+    },
+    "learned.not_usable": {
+      "en": "This procedure cannot be used right now. Refresh the list and try again.",
+      "ko": "이 작업 순서는 지금 쓸 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요."
+    },
+    "learned.review_summary": {
+      "en": "This task finished the same way {runs} times. Once approved, these steps run without asking the model.",
+      "ko": "같은 순서로 {runs}번 끝낸 작업입니다. 승인하면 다음부터 이 단계는 모델에게 묻지 않고 실행합니다."
     },
     "models.download_consent_required": {
       "en": "Model downloads require explicit consent (allow_download=true).",
@@ -107,6 +155,14 @@
     "models.pull_failed": {
       "en": "The model download failed.",
       "ko": "모델 내려받기에 실패했습니다."
+    },
+    "taught.suggestion_unavailable": {
+      "en": "The model could not propose rules. Check the model and try again.",
+      "ko": "모델이 규칙을 제안하지 못했습니다. 모델 상태를 확인한 뒤 다시 시도하세요."
+    },
+    "taught.suggestion_unreadable": {
+      "en": "The model's answer could not be read as rules, so nothing was saved.",
+      "ko": "모델의 답을 규칙으로 읽을 수 없어 아무것도 저장하지 않았습니다."
     },
     "tools.path_outside_workspace": {
       "en": "That path is outside the workspace.",
@@ -159,6 +215,22 @@
     "workflow.checkpoint_failed": {
       "en": "The workflow checkpoint could not be saved.",
       "ko": "워크플로 실행 상태를 저장하지 못했습니다."
+    },
+    "workflow.handoff_agent_unfit": {
+      "en": "This agent can only read, so it cannot take the remaining steps. Choose an agent that can act.",
+      "ko": "이 에이전트는 읽기만 할 수 있어 남은 단계를 맡을 수 없습니다. 실행 역할의 에이전트를 고르세요."
+    },
+    "workflow.handoff_agent_unknown": {
+      "en": "That agent was not found or is switched off.",
+      "ko": "그 에이전트를 찾을 수 없거나 꺼져 있습니다."
+    },
+    "workflow.handoff_incomplete": {
+      "en": "The handoff leaves out completed steps, so it was refused.",
+      "ko": "이미 끝난 단계가 빠진 인계라서 받지 않았습니다."
+    },
+    "workflow.handoff_refused": {
+      "en": "The handoff does not match the record of this run, so it was refused.",
+      "ko": "인계 내용이 이 실행의 기록과 맞지 않아 받지 않았습니다."
     },
     "workflow.recovery_required": {
       "en": "Review this run. The last step may already have applied changes.",

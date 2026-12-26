@@ -18,6 +18,7 @@ import {
   LoadingPanel,
   ModeGate,
   OperationResult,
+  PageTabs,
   SourceBadge,
   StatGrid,
   StructuredView,
@@ -530,6 +531,44 @@ describe("ActionButton beyond the happy path", () => {
 
     release();
     expect(await screen.findByText(t("ko", "ui.done"))).toBeTruthy();
+  });
+});
+
+describe("PageTabs", () => {
+  const bar = (active: string) => <PageTabs active={active}><button type="button" aria-pressed="true">{active}</button></PageTabs>;
+  const at = (barTop: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { top: this.className === "page-tabs" ? barTop : 56 } as DOMRect;
+  });
+
+  it("goes back to the start of the panel when a tab changes far down the page", () => {
+    const rect = at(-844);
+    const { container, rerender } = render(<div className="brain-shell-content">{bar("a")}</div>);
+    const body = container.firstElementChild!;
+    body.scrollTop = 1200;
+    rerender(<div className="brain-shell-content">{bar("a")}</div>);
+    expect(body.scrollTop).toBe(1200);
+    rerender(<div className="brain-shell-content">{bar("b")}</div>);
+    expect(body.scrollTop).toBe(300);
+    expect(screen.getByTestId("page-tabs").style.position).toBe("");
+    rect.mockRestore();
+  });
+
+  it("leaves the page alone when the tabs are still in their own place", () => {
+    const rect = at(200);
+    const { container, rerender } = render(<div className="brain-shell-content">{bar("a")}</div>);
+    container.firstElementChild!.scrollTop = 40;
+    rerender(<div className="brain-shell-content">{bar("b")}</div>);
+    expect(container.firstElementChild!.scrollTop).toBe(40);
+    rect.mockRestore();
+  });
+
+  it("keeps the chosen tab in sight and works outside the shell", () => {
+    const seen = vi.fn();
+    HTMLElement.prototype.scrollIntoView = seen;
+    const { rerender } = render(bar("a"));
+    rerender(bar("b"));
+    expect(seen).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   });
 });
 

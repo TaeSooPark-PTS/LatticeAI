@@ -1,0 +1,279 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "vector-prepress",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Print preparation",
+    "ko": "인쇄 준비"
+  },
+  "description": {
+    "en": "Checks bleed and overprint, separates colors and edits vector shapes.",
+    "ko": "도련과 오버프린트를 검사하고 색을 분리하며 벡터 도형을 편집합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "split",
+      "title": {
+        "en": "Split a Bezier curve",
+        "ko": "베지어 곡선 분할"
+      },
+      "description": {
+        "en": "Split a Bezier curve",
+        "ko": "베지어 곡선 분할"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "curve": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "t": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "curve",
+          "t"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "boolean",
+      "title": {
+        "en": "Combine closed polygons",
+        "ko": "닫힌 다각형 불리언 연산"
+      },
+      "description": {
+        "en": "Combine closed polygons",
+        "ko": "닫힌 다각형 불리언 연산"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "array"
+          },
+          "b": {
+            "type": "array"
+          },
+          "op": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "op"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inspect",
+      "title": {
+        "en": "Check bleed, trim and overprint",
+        "ko": "도련·재단선·오버프린트 검사"
+      },
+      "description": {
+        "en": "Check bleed, trim and overprint",
+        "ko": "도련·재단선·오버프린트 검사"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array"
+          },
+          "bleed": {
+            "type": "array"
+          },
+          "required": {
+            "type": "integer"
+          },
+          "marks": {
+            "type": "boolean"
+          },
+          "white": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channels",
+          "bleed",
+          "required",
+          "marks",
+          "white"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "profile",
+          "media_types": [
+            "application/octet-stream",
+            "application/vnd.iccprofile"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "separate",
+      "title": {
+        "en": "Separate RGB through CMYK profile",
+        "ko": "ICC 기반 CMYK 분리"
+      },
+      "description": {
+        "en": "Separate RGB through CMYK profile",
+        "ko": "ICC 기반 CMYK 분리"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rgb": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "rgb"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "profile",
+          "media_types": [
+            "application/octet-stream",
+            "application/vnd.iccprofile"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "paths",
+      "title": {
+        "en": "Extract SVG and PDF paths",
+        "ko": "SVG 및 PDF 패스 추출"
+      },
+      "description": {
+        "en": "Extract SVG and PDF paths",
+        "ko": "SVG 및 PDF 패스 추출"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "image/svg+xml",
+            "application/pdf",
+            "text/plain"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

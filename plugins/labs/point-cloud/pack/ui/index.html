@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Point cloud viewer</title>
+  <link rel="stylesheet" href="cloud.css">
+  <script src="view.js" defer></script>
+  <script src="cloud.js" defer></script>
+</head>
+<body>
+  <div class="row">
+    <label><span id="cloud-name"></span> <select id="clouds" disabled></select></label>
+    <label><span id="mode-name"></span> <select id="modes" disabled></select></label>
+    <button type="button" id="home" disabled></button>
+    <button type="button" id="above" disabled></button>
+  </div>
+  <canvas id="page" width="960" height="540" tabindex="0" aria-describedby="hint"></canvas>
+  <p id="hint"></p>
+  <p><output id="state"></output></p>
+  <p><output id="places"></output></p>
+</body>
+</html>

@@ -13,9 +13,17 @@ struct ToyRuntime {
     prompt_chars: usize,
     slots: BTreeMap<i32, Vec<u32>>,
     decoded: Arc<AtomicUsize>,
+    window: Option<(u32, usize)>,
+    oldest: BTreeMap<i32, usize>,
 }
 
 impl ToyRuntime {
+    /// Keeps only the last `window` tokens plus `spare`, as sliding-window layers do.
+    fn windowed(mut self, window: u32, spare: usize) -> Self {
+        self.window = Some((window, spare));
+        self
+    }
+
     fn new(target: &str, prompt_chars: usize, decoded: Arc<AtomicUsize>) -> Self {
         let mut pieces = vec![String::new()];
         pieces.extend((0x20u8..0x7f).map(|b| (b as char).to_string()));
@@ -27,6 +35,8 @@ impl ToyRuntime {
             prompt_chars,
             slots: BTreeMap::new(),
             decoded,
+            window: None,
+            oldest: BTreeMap::new(),
         }
     }
 
@@ -71,6 +81,10 @@ impl EngineRuntime for ToyRuntime {
         self.pieces.len()
     }
 
+    fn swa_window(&self) -> u32 {
+        self.window.map_or(0, |(window, _)| window)
+    }
+
     fn tokenize(&self, text: &str, _: bool, _: bool) -> Result<Vec<u32>, String> {
         text.chars()
             .map(|c| {
@@ -105,6 +119,11 @@ impl EngineRuntime for ToyRuntime {
         history.truncate(start_pos);
         history.extend_from_slice(tokens);
         self.decoded.fetch_add(tokens.len(), Ordering::SeqCst);
+        if let Some((window, spare)) = self.window {
+            let oldest = history.len().saturating_sub(window as usize + spare);
+            let kept = self.oldest.entry(slot).or_default();
+            *kept = oldest.max(*kept);
+        }
         let snapshot = history.clone();
         Ok(self.logits(&snapshot))
     }
@@ -112,10 +131,19 @@ impl EngineRuntime for ToyRuntime {
     fn copy_slot(&mut self, src: i32, dst: i32) -> Result<(), String> {
         let history = self.slots.get(&src).cloned().unwrap_or_default();
         self.slots.insert(dst, history);
+        let oldest = self.oldest.get(&src).copied().unwrap_or(0);
+        self.oldest.insert(dst, oldest);
         Ok(())
     }
 
     fn truncate_slot(&mut self, slot: i32, len: usize) -> Result<(), String> {
+        let oldest = self.oldest.get(&slot).copied().unwrap_or(0);
+        if self
+            .window
+            .is_some_and(|(window, _)| oldest > 0 && oldest >= len.saturating_sub(window as usize))
+        {
+            return Err(lattice_ipc_proto::engine::REWIND_UNSUPPORTED.into());
+        }
         if let Some(history) = self.slots.get_mut(&slot) {
             history.truncate(len);
         }
@@ -124,6 +152,7 @@ impl EngineRuntime for ToyRuntime {
 
     fn clear_slot(&mut self, slot: i32) -> Result<(), String> {
         self.slots.remove(&slot);
+        self.oldest.remove(&slot);
         Ok(())
     }
 
@@ -609,4 +638,72 @@ fn forking_fresh_prompt_evaluates_it_once_for_all_branches() {
         state.handle(EngineCommand::DeleteSeq { seq_id });
     }
     assert_eq!(decoded.load(Ordering::SeqCst), len + 3 * 2);
+}
+
+fn create<R: EngineRuntime>(state: &mut EngineState<R>, text: &str) -> (u64, usize) {
+    let EngineReply::Tokenized { tokens } = state
+        .handle(EngineCommand::Tokenize {
+            text: text.into(),
+            add_special: true,
+            parse_special: true,
+        })
+        .0
+    else {
+        panic!("tokenize")
+    };
+    match state.handle(EngineCommand::CreateSeq { tokens }).0 {
+        EngineReply::SeqCreated { seq_id, len } => (seq_id, len),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn a_refused_rewind_leaves_the_sequence_usable() {
+    let decoded = Arc::new(AtomicUsize::new(0));
+    let runtime = ToyRuntime::new("ok", 40, Arc::clone(&decoded)).windowed(8, 4);
+    let mut state = EngineState::with_runtime("tok", 64, runtime, 4);
+    state.handle(EngineCommand::Hello {
+        version: ENGINE_PROTO_VERSION,
+        token: "tok".into(),
+    });
+    assert_eq!(state.memory_report().swa_window, 8);
+    let (seq_id, len) = create(&mut state, &"p".repeat(40));
+    assert_eq!(
+        state.handle(EngineCommand::Prefill { seq_id }).0,
+        EngineReply::SeqUpdated { seq_id, len }
+    );
+    assert_eq!(
+        state
+            .handle(EngineCommand::RewindSeq {
+                seq_id,
+                new_len: 20
+            })
+            .0,
+        EngineReply::Error {
+            message: lattice_ipc_proto::engine::REWIND_UNSUPPORTED.into()
+        }
+    );
+    assert_eq!(state.memory_report().total_tokens_resident, len);
+    let before = decoded.load(Ordering::SeqCst);
+    assert_eq!(generate(&mut state, seq_id, None, vec![]).0, "ok");
+    assert_eq!(decoded.load(Ordering::SeqCst) - before, 2);
+    let back = state
+        .handle(EngineCommand::RewindSeq {
+            seq_id,
+            new_len: len,
+        })
+        .0;
+    assert_eq!(back, EngineReply::SeqUpdated { seq_id, len });
+    assert_eq!(generate(&mut state, seq_id, None, vec![]).0, "ok");
+}
+
+#[test]
+fn a_prefilled_sequence_answers_as_a_cold_one_and_evaluates_only_what_is_new() {
+    let (mut state, decoded) = toy_state("ok");
+    let (seq_id, len) = prompt_seq(&mut state);
+    state.handle(EngineCommand::Prefill { seq_id });
+    state.handle(EngineCommand::Prefill { seq_id });
+    assert_eq!(decoded.load(Ordering::SeqCst), len);
+    assert_eq!(generate(&mut state, seq_id, None, vec![]).0, "ok");
+    assert_eq!(decoded.load(Ordering::SeqCst), len + 2);
 }

@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::truncate_chars;
 use lattice_base::store::CoreError;
 use lattice_base::tokens::{estimate_tokens, truncate_to_tokens};
-use lattice_knowledge::graph_write::chunk_parents::ChunkParentRow;
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_graph_store::graph_write::chunk_parents::ChunkParentRow;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -54,6 +54,8 @@ pub struct ContextRequest {
     pub as_of: Option<String>,
     pub sub_queries: Vec<String>,
     pub annotate_temporal: bool,
+    /// Records that count as if they were not there.
+    pub leave_out: Option<crate::LeaveOut>,
 }
 
 pub const SUB_QUERY_WEIGHT: f64 = 0.9;

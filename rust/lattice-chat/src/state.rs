@@ -2,17 +2,20 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lattice_auth::{AuthState, WorkspaceResolver};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::text_models::TextModels;
+use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::Value;
 
 use crate::cloud::keyref::CloudKeyStore;
 use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
 use crate::inference::{ChatCaller, ChatInference};
+use crate::noticed::NoticedTexts;
+use crate::publication::{PublicationGate, PublicationMode};
 use crate::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 use lattice_harness_api::exec::ExecContext;
+use lattice_store_api::answers::AnswerMemory;
 
 pub const DEFAULT_PUBLIC_MODEL: &str = "openai:gpt-4o-mini";
 pub const AUTO_READ_ENV: &str = "LATTICEAI_AUTO_READ_CHAT_PATHS";
@@ -104,6 +107,10 @@ pub struct ChatState {
     pub config: ChatConfig,
     pub worker: Option<ChatWorker>,
     pub text_models: TextModels,
+    /// Earlier answers that may be given again. Without it every question is answered anew.
+    pub answers: Option<Arc<dyn AnswerMemory>>,
+    /// What this device noticed, for its owner alone.
+    pub noticed: Option<Arc<dyn NoticedTexts>>,
     pub graph: Option<GraphWriter>,
     pub workspace: Option<Arc<dyn WorkspaceResolver>>,
     pub review: Option<Arc<dyn ReviewSink>>,
@@ -118,6 +125,10 @@ pub struct ChatState {
     pub coverage: Arc<GatewayCoverage>,
     pub request: Option<ExecContext>,
     pub cloud_keys: CloudKeyStore,
+    /// Revoke a scope here to stop every answer being written from it.
+    pub publication: Arc<PublicationGate>,
+    /// The least restrictive publication mode any turn may use.
+    pub publication_floor: PublicationMode,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -127,6 +138,8 @@ impl std::fmt::Debug for ChatState {
             .field("config", &self.config)
             .field("worker", &self.worker.as_ref().map(ChatWorker::origin))
             .field("text_models", &self.text_models)
+            .field("answers", &self.answers.is_some())
+            .field("noticed", &self.noticed.is_some())
             .field("graph", &self.graph.is_some())
             .field("workspace", &self.workspace.is_some())
             .field("review", &self.review.is_some())
@@ -153,6 +166,8 @@ impl ChatState {
             config,
             worker: None,
             text_models: TextModels::none(),
+            answers: None,
+            noticed: None,
             graph: None,
             workspace: None,
             review: None,
@@ -167,7 +182,19 @@ impl ChatState {
             coverage: Arc::default(),
             request: None,
             cloud_keys,
+            publication: Arc::default(),
+            publication_floor: PublicationMode::default(),
         }
+    }
+
+    pub fn with_publication(mut self, gate: Arc<PublicationGate>) -> Self {
+        self.publication = gate;
+        self
+    }
+
+    pub fn with_publication_floor(mut self, floor: PublicationMode) -> Self {
+        self.publication_floor = floor;
+        self
     }
 
     pub fn within_request(mut self, request: Option<ExecContext>) -> Self {
@@ -223,6 +250,23 @@ impl ChatState {
     pub fn with_text_models(mut self, models: TextModels) -> Self {
         self.text_models = models;
         self
+    }
+
+    pub fn with_answers(mut self, answers: Arc<dyn AnswerMemory>) -> Self {
+        self.answers = Some(answers);
+        self
+    }
+
+    pub fn with_noticed(mut self, noticed: Arc<dyn NoticedTexts>) -> Self {
+        self.noticed = Some(noticed);
+        self
+    }
+
+    /// Drops the answers that could be given again to a reader who clears their history.
+    pub fn forget_answers(&self, reader: Option<&str>) {
+        if let Some(answers) = self.answers.as_ref() {
+            answers.forget(reader);
+        }
     }
 
     pub fn with_graph(mut self, graph: GraphWriter) -> Self {

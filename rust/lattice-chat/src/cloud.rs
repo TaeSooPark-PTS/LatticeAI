@@ -54,7 +54,7 @@ mod tests {
         cloud_egress_event, extract_candidates, ingest_expansion, plan_kg_expansion,
         plan_kg_expansion_rich, CloudTurnResult, OpenAiCompatibleAdapter, ReviewSink,
     };
-    use lattice_knowledge::cloud_budget::{
+    use lattice_graph_store::cloud_budget::{
         budget_for, record_budget, reset_budget, scope_key, TokenBudget,
     };
     use serde_json::{json, Value};
@@ -185,7 +185,14 @@ mod tests {
 
     #[tokio::test]
     async fn an_unconfigured_adapter_refuses_before_it_dials() {
-        let adapter = OpenAiCompatibleAdapter::from_env(reqwest::Client::new()).with_api_key("");
+        let adapter = OpenAiCompatibleAdapter::from_env(
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+        )
+        .with_api_key("");
         assert!(!adapter.configured());
         let mut pieces: Vec<String> = Vec::new();
         let error = adapter

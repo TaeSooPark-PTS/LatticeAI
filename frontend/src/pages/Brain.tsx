@@ -1,12 +1,13 @@
 import { MemoryStageHeader } from "@/features/brain/MemoryStageHeader";
 import * as React from "react";
 import "@/i18n/brain";
+import "@/i18n/canvas";
 import "@/i18n/workspace";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BrainCircuit, DatabaseBackup, Layers3, Search, Share2, Sparkles } from "lucide-react";
+import { ArrowLeft, BrainCircuit, DatabaseBackup, Frame, Layers3, Search, Share2, Sparkles } from "lucide-react";
 import { latticeApi, type SearchSortBy } from "@/api/client";
 import { LazyPanel } from "@/components/ErrorBoundary";
-import { ActionButton, DataPanel, EmptyState, LoadingPanel, OperationResult, StatGrid, Tabs } from "@/components/primitives";
+import { ActionButton, DataPanel, EmptyState, LoadingPanel, OperationResult, PageTabs, StatGrid, Tabs } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +31,8 @@ const DigitalBrainExplorer = React.lazy(() =>
   import("./brain/DigitalBrainExplorer").then((module) => ({ default: module.DigitalBrainExplorer })),
 );
 
+const ConnectedCanvas = React.lazy(() => import("@/features/canvas/ConnectedCanvas"));
+
 const BrainGovernanceHub = React.lazy(() =>
   import("@/features/brain/governance/BrainGovernanceHub").then((module) => ({
     default: module.BrainGovernanceHub,
@@ -38,7 +41,7 @@ const BrainGovernanceHub = React.lazy(() =>
 
 type BrainTab = "knowledge" | "memory";
 
-type BrainView = BrainTab | "graph";
+type BrainView = BrainTab | "graph" | "canvas";
 
 const tabs: Array<{ id: BrainTab; labelKey: string }> = [
   { id: "knowledge", labelKey: "brain.tab.knowledge" },
@@ -49,6 +52,7 @@ const viewPaths: Record<BrainView, string> = {
   knowledge: "hybrid-search",
   memory: "memory",
   graph: "knowledge-graph",
+  canvas: "brain/canvas",
 };
 
 const SavedCollections = React.lazy(() => import("@/features/search/SavedCollections").then((module) => ({ default: module.SavedCollections })));
@@ -65,7 +69,9 @@ export function BrainPage({ initialTab, collectionId }: { initialTab?: string; c
     navigateHash("/" + viewPaths[next]);
   };
   const isGraph = view === "graph";
-  const graph = useQuery({ queryKey: ["graph"], queryFn: latticeApi.graph, enabled: isGraph });
+  const isCanvas = view === "canvas";
+  const mapped = isGraph || isCanvas;
+  const graph = useQuery({ queryKey: ["graph"], queryFn: latticeApi.graph, enabled: mapped });
   const coverage = useQuery({ queryKey: ["coverage"], queryFn: latticeApi.graphCoverage });
 
   return (
@@ -73,21 +79,23 @@ export function BrainPage({ initialTab, collectionId }: { initialTab?: string; c
       <header className="brain-layer-header">
         <div>
           <div className="page-kicker"><BrainCircuit className="h-4 w-4" /> {viewLabel(language, view)}</div>
-          <h1>{t(language, `brain.headline.${view}`)}</h1>
+          <h1>{t(language, isCanvas ? "canvas.title" : `brain.headline.${view}`)}</h1>
         </div>
         <CoverageMeter language={language} data={coverage.data?.data as Record<string, unknown> | undefined} />
       </header>
-      {isGraph ? (
-        <nav className="memory-subview-bar" aria-label={t(language, "brain.graph.subviewAria")}>
-          <button type="button" className="memory-subview-back" onClick={() => selectView("knowledge")}>
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            {t(language, "brain.graph.back")}
-          </button>
-          <span className="memory-subview-title">{t(language, "brain.tab.graph")}</span>
-        </nav>
-      ) : (
-        <Tabs tabs={tabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))} value={view} onChange={(id) => selectView(id as BrainTab)} />
-      )}
+      <PageTabs active={view}>
+        {mapped ? (
+          <nav className="memory-subview-bar" aria-label={t(language, "brain.graph.subviewAria")}>
+            <button type="button" className="memory-subview-back" onClick={() => selectView("knowledge")}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              {t(language, "brain.graph.back")}
+            </button>
+            <span className="memory-subview-title">{viewLabel(language, view)}</span>
+          </nav>
+        ) : (
+          <Tabs tabs={tabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))} value={view} onChange={(id) => selectView(id as BrainTab)} />
+        )}
+      </PageTabs>
       <StaleEmbedderNotice language={language} />
       <VectorFreshnessNotice language={language} />
 
@@ -103,35 +111,54 @@ export function BrainPage({ initialTab, collectionId }: { initialTab?: string; c
         <React.Suspense fallback={null}><SavedCollections key={workspace} language={language} focusId={collectionId} /></React.Suspense>
       ) : null}
       {view === "memory" ? <UnifiedMemoryPanel /> : null}
-      {isGraph ? (
+      {mapped ? (
         graph.isLoading ? (
-          <LoadingPanel title={t(language, "graph.deep.title")} />
+          <LoadingPanel title={t(language, isCanvas ? "canvas.title" : "graph.deep.title")} />
         ) : graph.data?.ok === false ? (
           <OperationResult result={graph.data} />
+        ) : isCanvas ? (
+          <LazyPanel language={language} resetKey="knowledge-canvas">
+            <ConnectedCanvas key={workspace} graph={graph.data} language={language} refresh={graph.refetch} />
+          </LazyPanel>
         ) : (
           <LazyPanel language={language} resetKey="brain-graph">
             <DigitalBrainExplorer data={graph.data?.data ?? graph.data} />
           </LazyPanel>
         )
       ) : (
-        <button
-          type="button"
-          className="memory-map-entry"
-          data-testid="open-connections-map"
-          onClick={() => selectView("graph")}
-        >
-          <Share2 className="h-4 w-4" aria-hidden="true" />
-          <span className="memory-map-entry-copy">
-            <strong>{t(language, "brain.graph.open")}</strong>
-            <small>{t(language, "brain.graph.openHint")}</small>
-          </span>
-        </button>
+        <>
+          <button
+            type="button"
+            className="memory-map-entry"
+            data-testid="open-connections-map"
+            onClick={() => selectView("graph")}
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <span className="memory-map-entry-copy">
+              <strong>{t(language, "brain.graph.open")}</strong>
+              <small>{t(language, "brain.graph.openHint")}</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="memory-map-entry"
+            data-testid="open-knowledge-canvas"
+            onClick={() => selectView("canvas")}
+          >
+            <Frame className="h-4 w-4" aria-hidden="true" />
+            <span className="memory-map-entry-copy">
+              <strong>{t(language, "canvas.open")}</strong>
+              <small>{t(language, "canvas.openHint")}</small>
+            </span>
+          </button>
+        </>
       )}
     </div>
   );
 }
 
 function normalizeBrainView(tab?: string): BrainView {
+  if (tab === "canvas") return "canvas";
   if (tab === "graph" || tab === "knowledge-graph") return "graph";
   if (tab === "memory" || tab === "relationships" || tab === "provenance" || tab === "sources" || tab === "portability" || tab === "care") return "memory";
   return "knowledge";
@@ -159,6 +186,7 @@ function CoverageMeter({ language, data }: { language: Language; data: Record<st
 }
 
 export function viewLabel(language: Language, view: BrainView) {
+  if (view === "canvas") return t(language, "canvas.title");
   if (view === "graph") return t(language, "brain.tab.graph");
   const labelKey = tabs.find((item) => item.id === view)?.labelKey;
   return labelKey ? t(language, labelKey) : t(language, "brain.title");

@@ -1,3 +1,6 @@
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+
 const WIDTHS = [
   [1024, 768],
   [1280, 800],
@@ -6,19 +9,16 @@ const WIDTHS = [
   [390, 844],
 ];
 
-const ROUTES = [
-  "brain",
-  "capture",
-  "hybrid-search",
-  "knowledge-graph",
-  "chronicle",
-  "review",
-  "runs",
-  "models",
-  "settings",
-  "pipeline",
-  "admin/users",
-];
+const ROUTE_SOURCE = readFileSync(join(__dirname, "../../frontend/src/routes.ts"), "utf8");
+const ROUTES = Array.from(new Set(["directProductRoutes", "compatibilityRouteAliases"].flatMap((name) => {
+  const start = ROUTE_SOURCE.indexOf(`export const ${name}`);
+  const table = ROUTE_SOURCE.slice(start, ROUTE_SOURCE.indexOf("\n};", start));
+  const paths = Array.from(table.matchAll(/^ {2}"?([a-z/-]+)"?: \{ primary:/gm), (match) => match[1]);
+  if (start < 0 || !paths.length) throw new Error(`routes.ts no longer lists ${name}`);
+  return paths;
+}).concat("brain/canvas")));
+
+const WITHOUT_TABS = /^(chronicle|timeline|admin\/.+)$/;
 
 function collectViolations() {
   const violations = [];
@@ -26,7 +26,8 @@ function collectViolations() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (root.scrollWidth - root.clientWidth > 1) violations.push(`outer horizontal scroll ${root.scrollWidth - root.clientWidth}px`);
-  if (width > 760 && document.querySelector(".brain-space .brain-shell-page") && root.scrollHeight - root.clientHeight > 1) {
+  const homeOnPhone = width <= 760 && document.querySelector(".brain-home");
+  if (!homeOnPhone && document.querySelector(".brain-space .brain-shell-page") && root.scrollHeight - root.clientHeight > 1) {
     violations.push(`outer vertical scroll ${root.scrollHeight - root.clientHeight}px`);
   }
   const name = (element) => {
@@ -109,4 +110,50 @@ function collectViolations() {
   return Array.from(new Set(violations));
 }
 
-module.exports = { WIDTHS, ROUTES, collectViolations };
+function collectScrollViolations(expectsTabs) {
+  const body = document.querySelector(".brain-space > .admin-console, .brain-shell-content");
+  if (!body) return ["no scroll area"];
+  if (body.querySelector(".brain-home")) return [];
+  const violations = [];
+  const frame = body.getBoundingClientRect();
+  const rail = document.querySelector(".spatial-rail");
+  const left = rail && getComputedStyle(rail).display !== "none" ? rail.getBoundingClientRect().right : 0;
+  if (Math.abs(frame.right - window.innerWidth) > 1 || Math.abs(frame.left - left) > 1) {
+    violations.push(`scroll area spans ${Math.round(frame.left)}-${Math.round(frame.right)}px, not ${Math.round(left)}-${window.innerWidth}px`);
+  }
+  if (frame.bottom > window.innerHeight + 1) violations.push("scroll area runs past the window");
+
+  const floating = (element) => {
+    for (let node = element; node && node !== body; node = node.parentElement) {
+      if (/absolute|fixed/.test(getComputedStyle(node).position)) return true;
+    }
+    return false;
+  };
+  for (const element of body.querySelectorAll("*")) {
+    const style = getComputedStyle(element);
+    if (!/auto|scroll/.test(style.overflowY) || element.matches("textarea, select")) continue;
+    if (!element.checkVisibility() || floating(element)) continue;
+    const scrolls = element.scrollHeight - element.clientHeight > 0;
+    if (scrolls || style.maxHeight !== "none") {
+      violations.push(`scroll box inside the page: ${element.tagName.toLowerCase()}.${String(element.getAttribute("class") || "").slice(0, 60)}`);
+    }
+  }
+
+  const bar = body.querySelector(".page-tabs");
+  if (!expectsTabs) return violations;
+  if (!bar) return violations.concat("no pinned tabs");
+  if (getComputedStyle(bar).position !== "sticky") violations.push("tabs are not pinned");
+  const before = body.scrollTop;
+  body.scrollTop = body.scrollHeight;
+  const box = bar.getBoundingClientRect();
+  if (box.top < frame.top - 1 || box.bottom > frame.bottom + 1) violations.push(`tabs scrolled to ${Math.round(box.top)}px`);
+  for (const tab of bar.querySelectorAll("[aria-selected='true'], [aria-pressed='true'], .memory-subview-back")) {
+    const rect = tab.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (!hit || !tab.contains(hit)) violations.push(`pinned tab "${tab.textContent.trim()}" is covered`);
+  }
+  body.scrollTop = before;
+  return violations;
+}
+
+module.exports = { WIDTHS, ROUTES, WITHOUT_TABS, collectViolations, collectScrollViolations };

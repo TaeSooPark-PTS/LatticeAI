@@ -2,10 +2,10 @@
 
 # Lattice AI — Enterprise Edition
 
-> **Status:** Foundation / extension seam only. The open-source Community
-> edition in this repository ships **none** of the capabilities below enabled,
-> and contains **no** Enterprise implementation. This document describes the
-> boundary and the roadmap, not shipped code.
+> **Status:** The open-source Community edition can put a
+> signed organization policy in force. That covers part of the capabilities below,
+> as the table says. The rest is an extension seam without an implementation. A
+> machine without such a policy behaves as before.
 
 Lattice AI follows an **open-core** model:
 
@@ -44,8 +44,17 @@ shown in the Enterprise Admin UI at `/admin#enterprise`.
 
 Community also exposes descriptive admin surfaces at `GET /admin/enterprise`
 and `GET /admin/enterprise/siem-export`: they show policy/export/envelope
-shapes while reporting Enterprise-only capabilities disabled and never
-streaming external events.
+shapes. Without a signed policy they report every capability disabled, and no event
+leaves the machine. With one they report as enabled what the policy uses.
+
+## The signed organization policy
+
+An organization signs one policy with its own key and installs it on its machines. It
+then binds every account there: allowed models, cloud models, outside hosts, API paths
+by role, tenant, mail domain and hour, how long audit records stay, where they are
+sent, and the share of each tenant. An older policy cannot come back, and a
+damaged one closes the machine instead of opening it. So does a missing one where the
+administrator pinned the key. How to use it, and what it does not cover, is in [OPERATIONS.md](OPERATIONS.md#611-organization-policy-offline-machines-and-fair-shares).
 
 ## Storage boundary (SQLite primary, PostgreSQL/pgvector export target)
 
@@ -64,22 +73,23 @@ as its single authoritative runtime store:
 ## Enterprise capability roadmap
 
 These are declared in `EnterpriseCapability` so the seam is stable and
-discoverable. None are implemented in Community.
+discoverable. "Signed policy" marks what a signed organization policy already covers in
+Community, and how far.
 
-| Capability | Enum | Summary |
-|-----------|------|---------|
-| Advanced SSO | `SSO_ADVANCED` | Enforced SSO, session policy, SAML/OIDC federation |
-| IdP provisioning | `IDP_PROVISIONING` | Entra ID / Okta user & group provisioning |
-| SCIM | `SCIM` | SCIM 2.0 user/group lifecycle sync |
-| Advanced RBAC/ABAC | `RBAC_ABAC_ADVANCED` | Custom roles, attribute-based policy beyond the 4 base roles |
-| Tenant isolation | `TENANT_ISOLATION` | Hard multi-tenant data isolation |
-| Compliance retention | `COMPLIANCE_RETENTION` | Legal-hold, retention windows, immutable audit |
-| SIEM export | `SIEM_EXPORT` | Streaming audit/event export to Splunk/Sentinel/etc. |
-| Private VPC | `PRIVATE_VPC` | Private-network / customer-VPC deployment controls |
-| Air-gapped deployment | `AIR_GAPPED_DEPLOYMENT` | Fully offline install & update channel |
-| DLP policy | `DLP_POLICY` | Data-loss-prevention scanning & enforcement |
-| eDiscovery | `EDISCOVERY` | Search, hold, and export for legal discovery |
-| Admin policy packs | `ADMIN_POLICY_PACKS` | Centrally-managed org policy bundles |
+| Capability | Enum | Summary | Signed policy |
+|-----------|------|---------|---------|
+| Advanced SSO | `SSO_ADVANCED` | Enforced SSO, session policy, SAML/OIDC federation | — |
+| IdP provisioning | `IDP_PROVISIONING` | Entra ID / Okta user & group provisioning | — |
+| SCIM | `SCIM` | SCIM 2.0 user/group lifecycle sync | — |
+| Advanced RBAC/ABAC | `RBAC_ABAC_ADVANCED` | Custom roles, attribute-based policy beyond the 4 base roles | Rules on API paths; no custom roles |
+| Tenant isolation | `TENANT_ISOLATION` | Hard multi-tenant data isolation | Model shares and answer cache per tenant; no separate stores |
+| Compliance retention | `COMPLIANCE_RETENTION` | Legal-hold, retention windows, immutable audit | Retention of audit records; no legal hold |
+| SIEM export | `SIEM_EXPORT` | Streaming audit/event export to Splunk/Sentinel/etc. | Events sent as JSON to one collector |
+| Private VPC | `PRIVATE_VPC` | Private-network / customer-VPC deployment controls | — |
+| Air-gapped deployment | `AIR_GAPPED_DEPLOYMENT` | Fully offline install & update channel | Sovereign profile and offline bundles; installing the application stays manual |
+| DLP policy | `DLP_POLICY` | Data-loss-prevention scanning & enforcement | — |
+| eDiscovery | `EDISCOVERY` | Search, hold, and export for legal discovery | — |
+| Admin policy packs | `ADMIN_POLICY_PACKS` | Centrally-managed org policy bundles | One policy per organization |
 
 ## How an Enterprise plugin attaches (illustrative)
 
@@ -103,5 +113,5 @@ class EnterpriseProvider:
 capability_registry.register_provider(EnterpriseProvider())
 ```
 
-No Enterprise code or credentials live in this repository; the Community build
-imports none of the above.
+No code or credentials of a separate Enterprise plugin live in this repository; the
+Community build imports none of the above.

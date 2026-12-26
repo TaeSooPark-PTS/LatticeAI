@@ -1,3 +1,4 @@
+import { localDay } from "@/lib/storedTime";
 import "@/i18n/studio";
 import { cycleQuality } from "../shell/useSpatialLayout";
 import { openSpatialGraph } from "../spatial/navigation";
@@ -195,7 +196,7 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
             id: `conv-${remote.length}-${conversationId}`,
             group: "conversation",
             title: String(raw.snippet || ""),
-            detail: String(raw.timestamp || "").slice(0, 10),
+            detail: localDay(String(raw.timestamp || "")),
             icon: <MessageCircle className="h-4 w-4" />,
             target: "/brain",
             conversationId,

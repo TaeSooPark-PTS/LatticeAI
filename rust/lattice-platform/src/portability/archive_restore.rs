@@ -1,7 +1,7 @@
-use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::PathBuf;
 
+use lattice_graph_store::graph_write::schema::KG_DB_FORMAT_VERSION;
 use lattice_knowledge::archive_limits::{check_size, MAX_ENTRY_BYTES, MAX_PAYLOAD_BYTES};
 use serde_json::{json, Value};
 
@@ -12,13 +12,25 @@ use super::archive_tables::{
     check_sqlite_integrity, query_live_counts, restore_tables_transactionally,
     verify_post_restore_counts, LiveTableCounts,
 };
-use super::bounded_io::{copy_entry, read_entry};
-use super::graph::{blobs_dir, sha256_file, snapshot_live_db, write_backup_snapshot};
+use super::bounded_io::read_entry;
+use super::graph::{blobs_dir, place_database, snapshot_live_db, write_backup_snapshot};
 use super::PortabilityState;
+
+/// Refuses a graph that a newer build wrote, before anything of this installation is replaced.
+pub(super) fn refuse_newer_graph(format: i64) -> Result<(), String> {
+    if format > KG_DB_FORMAT_VERSION {
+        return Err(format!(
+            "This backup holds knowledge graph format {format}, newer than this build reads \
+             ({KG_DB_FORMAT_VERSION}). Nothing was changed. Update Lattice AI, then restore it."
+        ));
+    }
+    Ok(())
+}
 
 pub(super) struct PreparedRestore {
     stage: tempfile::TempDir,
     sqlite: Option<PathBuf>,
+    sqlite_sha: String,
     json: Option<Value>,
     blobs: StagedBlobs,
 }
@@ -41,36 +53,52 @@ impl PreparedRestore {
     ) -> Result<Self, String> {
         let stage = tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;
         let has = |wanted| names.iter().any(|name| name == wanted);
+        let mut sqlite_sha = String::new();
         let sqlite = if mode == ArchiveMode::Replace && has(SQLITE_ENTRY) {
             let path = stage.path().join("replacement.sqlite");
-            let file = File::create(&path).map_err(|err| err.to_string())?;
-            let entry = archive
-                .by_name(SQLITE_ENTRY)
-                .map_err(|err| err.to_string())?;
-            copy_entry(entry, file, MAX_ENTRY_BYTES)?;
+            sqlite_sha = place_database(archive, SQLITE_ENTRY, &path)?;
             check_sqlite_integrity(&path)?;
             let conn = lattice_base::store::open_read_only(&path).map_err(|err| err.to_string())?;
+            refuse_newer_graph(
+                conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+                    .map_err(|err| err.to_string())?,
+            )?;
             for table in ["nodes", "edges", "chunks"] {
                 conn.prepare(&format!("SELECT id FROM {table} LIMIT 0"))
                     .map_err(|_| format!("Archive snapshot is missing a valid {table} table."))?;
             }
             let mut schema_stmt = conn
-                .prepare("SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')")
+                .prepare("SELECT type, name, COALESCE(sql, '') FROM sqlite_master WHERE type IN ('trigger', 'view')")
                 .map_err(|err| err.to_string())?;
-            let unexpected: Vec<String> = schema_stmt
+            let objects = schema_stmt
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
                 })
-                .map_err(|err| err.to_string())?
-                .filter_map(Result::ok)
-                .filter(|(kind, name)| {
+                .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+                .map_err(|err| err.to_string())?;
+            let unexpected: Vec<String> = objects
+                .into_iter()
+                .filter(|(kind, name, sql)| {
                     !matches!(
                         (kind.as_str(), name.as_str()),
                         ("view", "kgv2_nodes" | "kgv2_edges")
                             | ("trigger", "node_fts_ai" | "node_fts_au" | "node_fts_ad")
-                    )
+                    ) && !lattice_base::store::workspace::is_schema_object(sql)
+                        && !(kind == "trigger"
+                            && (lattice_graph_store::is_touch_trigger(name, sql)
+                                || lattice_graph_store::node_terms::is_term_trigger(name, sql)
+                                || lattice_graph_store::decision_store::is_decision_guard(
+                                    name, sql,
+                                )
+                                || state
+                                    .known_index_trigger
+                                    .is_some_and(|known| known(name, sql))))
                 })
-                .map(|(kind, name)| format!("{kind}:{name}"))
+                .map(|(kind, name, _)| format!("{kind}:{name}"))
                 .collect();
             if !unexpected.is_empty() {
                 return Err(format!(
@@ -98,10 +126,16 @@ impl PreparedRestore {
         } else {
             None
         };
-        let blobs = StagedBlobs::extract(archive, names, stage.path().join("attachments"))?;
+        let blobs = StagedBlobs::extract(
+            archive,
+            names,
+            stage.path().join("attachments"),
+            &blobs_dir(state),
+        )?;
         Ok(Self {
             stage,
             sqlite,
+            sqlite_sha,
             json: data,
             blobs,
         })
@@ -111,11 +145,10 @@ impl PreparedRestore {
         if expected.is_empty() {
             return Ok(());
         }
-        let snapshot = self
-            .sqlite
-            .as_deref()
-            .ok_or("Backup SQLite snapshot is missing.")?;
-        if super::crypto::ct_eq(sha256_file(snapshot)?.as_bytes(), expected.as_bytes()) {
+        if self.sqlite.is_none() {
+            return Err("Backup SQLite snapshot is missing.".into());
+        }
+        if super::crypto::ct_eq(self.sqlite_sha.as_bytes(), expected.as_bytes()) {
             Ok(())
         } else {
             Err("Backup SQLite snapshot checksum does not match the manifest.".into())
@@ -163,6 +196,8 @@ impl PreparedRestore {
             check_size(size, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
             let mut conn =
                 lattice_base::store::open_read_write(&stage_db).map_err(|err| err.to_string())?;
+            lattice_graph_store::register_graph_writer_functions(&mut conn)
+                .map_err(|err| err.to_string())?;
             let data = self.json.as_ref().ok_or("Archive graph data is missing.")?;
             merge = restore_tables_transactionally(&mut conn, data, replace)
                 .map_err(|err| format!("Transactional archive restore failed: {err}"))?;
@@ -171,7 +206,7 @@ impl PreparedRestore {
         if !dry_run {
             let mut conn =
                 lattice_base::store::open_read_write(staged).map_err(|e| e.to_string())?;
-            lattice_knowledge::graph_write::GraphWriter::restore_spatial_exports(
+            lattice_graph_store::graph_write::GraphWriter::restore_spatial_exports(
                 &mut conn,
                 state.config.data_dir(),
             )

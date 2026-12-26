@@ -1,6 +1,7 @@
+use lattice_egress::header::HeaderName;
+use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::BackendKind;
 use lattice_harness_api::HarnessResult;
-use reqwest::RequestBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -87,7 +88,7 @@ async fn authorize(
     let secret = key.resolve().await?;
     Ok(if kind == BackendKind::Anthropic {
         builder
-            .header("x-api-key", secret.expose())
+            .secret(HeaderName::from_static("x-api-key"), "", secret.expose())
             .header("anthropic-version", "2023-06-01")
     } else {
         builder.bearer_auth(secret.expose())

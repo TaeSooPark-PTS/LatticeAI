@@ -44,7 +44,7 @@ async fn clear_writes_the_audit_event_through_graph_writer() {
 
     use lattice_auth::AuthConfig;
     use lattice_base::store::Store;
-    use lattice_knowledge::graph_write::GraphWriter;
+    use lattice_graph_store::graph_write::GraphWriter;
 
     use crate::state::{ChatConfig, ChatState};
 
@@ -100,14 +100,14 @@ fn brain_state(
     dir: &Path,
 ) -> (
     crate::state::ChatState,
-    lattice_knowledge::graph_write::GraphWriter,
+    lattice_graph_store::graph_write::GraphWriter,
 ) {
     use std::collections::HashMap;
     use std::sync::Arc;
 
     use lattice_auth::AuthConfig;
     use lattice_base::store::Store;
-    use lattice_knowledge::graph_write::GraphWriter;
+    use lattice_graph_store::graph_write::GraphWriter;
 
     use crate::state::{ChatConfig, ChatState};
 

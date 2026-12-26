@@ -8,11 +8,11 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 pub(crate) mod enrich;
@@ -30,7 +30,7 @@ pub(crate) mod upload_parse;
 mod watch_bridge;
 
 pub use local::{indexing_sources, set_indexing_watch, IndexingError};
-pub use watch_bridge::{resume_watches, scan_watches};
+pub use watch_bridge::{forget_watches, resume_watches, scan_watches};
 
 pub use http::{detail, language, ok, FieldSpec, Kind, Model, Query};
 

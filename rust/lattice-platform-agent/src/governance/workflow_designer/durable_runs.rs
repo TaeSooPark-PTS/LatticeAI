@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
 use lattice_agent::kernel::workflow::{
-    DurableWorkflowStore, StepReceipt, WorkflowRunRecord, WorkflowSpec, WorkflowStatus,
-    WorkflowStepSpec, WorkflowStepStatus,
+    DurableWorkflowStore, SaveError, StepErrorKind, StepReceipt, WorkflowRunRecord, WorkflowSpec,
+    WorkflowStatus, WorkflowStepSpec, WorkflowStepStatus,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,6 +13,7 @@ use super::executor::{
     evaluate_condition, execute_step, remember_result, requires_approval, step_id, step_kind,
     store_data_dir, ToolContext, WorkflowPath,
 };
+use super::proofs;
 use super::store::WorkflowStore;
 use super::time::{now_epoch, now_iso};
 
@@ -26,7 +27,7 @@ pub(super) enum RunError {
 #[derive(Serialize, Deserialize)]
 pub(super) struct DesignerContext {
     definition: Value,
-    inputs: Value,
+    pub(super) inputs: Value,
     created_at: String,
     current: Option<usize>,
     pub(super) order: Vec<String>,
@@ -35,13 +36,19 @@ pub(super) struct DesignerContext {
 }
 
 #[derive(Default)]
-struct Activity {
+pub(super) struct Activity {
     executing: bool,
+}
+
+impl Activity {
+    pub(super) fn is_executing(&self) -> bool {
+        self.executing
+    }
 }
 
 type RunActivities = HashMap<(PathBuf, String), Weak<Mutex<Activity>>>;
 
-fn activity(store: &WorkflowStore, id: &str) -> Arc<Mutex<Activity>> {
+pub(super) fn activity(store: &WorkflowStore, id: &str) -> Arc<Mutex<Activity>> {
     static ACTIVITIES: Mutex<Option<RunActivities>> = Mutex::new(None);
     let mut guard = ACTIVITIES.lock().unwrap_or_else(|error| error.into_inner());
     let locks = guard.get_or_insert_with(HashMap::new);
@@ -55,7 +62,7 @@ fn activity(store: &WorkflowStore, id: &str) -> Arc<Mutex<Activity>> {
     lock
 }
 
-fn checkpoints(store: &WorkflowStore) -> DurableWorkflowStore {
+pub(super) fn checkpoints(store: &WorkflowStore) -> DurableWorkflowStore {
     DurableWorkflowStore::new(store_data_dir(store).join("durable_workflows"))
 }
 
@@ -84,7 +91,7 @@ pub(super) fn current_step(record: &WorkflowRunRecord) -> Option<&WorkflowStepSp
         .map(|step| &step.spec)
 }
 
-fn load(store: &WorkflowStore, id: &str) -> Result<WorkflowRunRecord, RunError> {
+pub(super) fn load(store: &WorkflowStore, id: &str) -> Result<WorkflowRunRecord, RunError> {
     let record = checkpoints(store)
         .read_checkpoint(id)
         .map_err(|_| RunError::Persistence)?
@@ -108,12 +115,17 @@ fn load(store: &WorkflowStore, id: &str) -> Result<WorkflowRunRecord, RunError> 
     Ok(record)
 }
 
-fn save(store: &WorkflowStore, record: &WorkflowRunRecord) -> Result<(), RunError> {
+pub(super) fn save(store: &WorkflowStore, record: &mut WorkflowRunRecord) -> Result<(), RunError> {
+    let saved = checkpoints(store).save(record);
     let id = &record.spec.workflow_id;
     let scope = record.spec.workspace_id.as_deref().unwrap_or("personal");
-    if checkpoints(store).save(record).is_err() {
-        warn_history(store, id, scope);
-        return Err(RunError::Persistence);
+    match saved {
+        Ok(()) => {}
+        Err(SaveError::Superseded) => return Err(RunError::Conflict),
+        Err(SaveError::Failed(_)) => {
+            warn_history(store, id, scope);
+            return Err(RunError::Persistence);
+        }
     }
     let context = context(record)?;
     let results: Vec<_> = context
@@ -305,7 +317,7 @@ pub(crate) fn start_run(
             },
         )?;
         checkpoints(store)
-            .create_checkpoint(&record)
+            .create_checkpoint(&mut record)
             .map_err(|_| RunError::Persistence)?;
         drive(store, &id, tools, data_dir)
     })();
@@ -335,7 +347,10 @@ pub(super) fn retryable(record: &WorkflowRunRecord, context: &DesignerContext, s
         && context.retries.get(step).copied().unwrap_or(0) < 3
 }
 
-fn recover(store: &WorkflowStore, record: &mut WorkflowRunRecord) -> Result<(), RunError> {
+pub(super) fn recover(
+    store: &WorkflowStore,
+    record: &mut WorkflowRunRecord,
+) -> Result<(), RunError> {
     let mut recovered = false;
     for step in record
         .steps
@@ -409,7 +424,7 @@ fn drive(
         let path = WorkflowPath::new(&ctx.definition);
         let Some(index) = ctx.current else {
             record.status = WorkflowStatus::Completed;
-            return save(store, &record);
+            return save(store, &mut record);
         };
         let step = &path.steps[index];
         let sid = step_id(step);
@@ -427,14 +442,14 @@ fn drive(
                 ctx.current = None;
             }
             save_context(&mut record, &ctx)?;
-            save(store, &record)?;
+            save(store, &mut record)?;
             continue;
         }
         if !state.approved {
             record
                 .request_step_approval(&sid, now_epoch())
                 .map_err(|_| RunError::Persistence)?;
-            return save(store, &record);
+            return save(store, &mut record);
         }
         let now = now_epoch();
         let state = record.steps.get_mut(&sid).ok_or(RunError::Persistence)?;
@@ -456,7 +471,7 @@ fn drive(
             .filter(|index| !ctx.order.contains(&step_id(&path.steps[*index])));
         let step = step.clone();
         save_context(&mut record, &ctx)?;
-        save(store, &record)?;
+        save(store, &mut record)?;
         control.executing = true;
         drop(control);
         let executing_guard = ExecutingGuard(&activity, true);
@@ -464,33 +479,118 @@ fn drive(
         let result = match spec.action.as_str() {
             "condition" => json!({"status": "ok", "result": branch}),
             "approval" => json!({"status": "ok"}),
-            _ => execute_step(
-                &step,
-                &spec.action,
-                &ctx.inputs,
-                tools,
-                data_dir,
-                record.spec.workspace_id.as_deref().unwrap_or("personal"),
-                record.spec.user_email.as_deref(),
-                store,
-            ),
+            _ => proofs::proven(store, &record, &spec, &step, &ctx, || {
+                execute_step(
+                    &step,
+                    &spec.action,
+                    &ctx.inputs,
+                    tools,
+                    data_dir,
+                    record.spec.workspace_id.as_deref().unwrap_or("personal"),
+                    record.spec.user_email.as_deref(),
+                    store,
+                )
+            }),
         };
 
         let _control = executing_guard.finish();
+        let ended = EndedStep {
+            step: sid,
+            key,
+            result,
+            next,
+        };
+        if !settle(store, id, &ended, &mut ctx)? {
+            return Ok(());
+        }
+    }
+}
+
+struct EndedStep {
+    step: String,
+    key: String,
+    result: Value,
+    next: Option<usize>,
+}
+
+/// Writes how a step ended on the run as it is stored now, and answers whether the run goes on
+/// here. When another process changed the run while the step ran, its decision stands and only the
+/// receipt is added, so that the step does not run twice.
+fn settle(
+    store: &WorkflowStore,
+    id: &str,
+    ended: &EndedStep,
+    ctx: &mut DesignerContext,
+) -> Result<bool, RunError> {
+    loop {
         let mut record = load(store, id)?;
+        let state = record.steps.get(&ended.step).ok_or(RunError::Persistence)?;
+        let ours = state.status == WorkflowStepStatus::Running;
+        if ours {
+            ended.write(&mut record, ctx)?;
+            save_context(&mut record, ctx)?;
+        } else if !ended.receipt(&mut record) {
+            return Ok(false);
+        }
+        match save(store, &mut record) {
+            Err(RunError::Conflict) => {}
+            saved => return saved.map(|()| ours && record.status == WorkflowStatus::Pending),
+        }
+    }
+}
+
+impl EndedStep {
+    fn failed(&self) -> bool {
+        self.result["status"] == "failed"
+    }
+
+    fn receipt(&self, record: &mut WorkflowRunRecord) -> bool {
+        if self.failed() || record.idempotency_ledger.contains_key(&self.key) {
+            return false;
+        }
+        let Some(action) = record.steps.get(&self.step).map(|step| &step.spec.action) else {
+            return false;
+        };
+        let result = &self.result;
+        let output = json!({
+            "node": self.step, "type": action, "status": result["status"],
+            "detail": result["detail"], "result": result["result"], "timestamp": now_iso(),
+        });
+        let made = result["result"]["node_id"].as_str();
+        let made = made.filter(|_| action == "graph").map(str::to_owned);
+        record.idempotency_ledger.insert(
+            self.key.clone(),
+            StepReceipt {
+                idempotency_key: self.key.clone(),
+                step_id: self.step.clone(),
+                generated_artifacts: made.into_iter().collect(),
+                output,
+                completed_at: now_epoch(),
+            },
+        );
+        true
+    }
+
+    fn write(
+        &self,
+        record: &mut WorkflowRunRecord,
+        ctx: &mut DesignerContext,
+    ) -> Result<(), RunError> {
         let now = now_epoch();
-        let state = record.steps.get_mut(&sid).ok_or(RunError::Persistence)?;
+        self.receipt(record);
+        let receipt = record.idempotency_ledger.get(&self.key);
+        let output = receipt.map(|receipt| receipt.output.clone());
+        let state = record.steps.get_mut(&self.step);
+        let state = state.ok_or(RunError::Persistence)?;
         state.updated_at = now;
-        if result["status"] == "failed" {
+        if self.failed() {
             state.status = WorkflowStepStatus::Failed;
             state.last_error = Some("workflow.step_failed".into());
+            let detail = self.result["detail"].as_str().unwrap_or_default();
             record.status = if state.spec.mutating {
                 WorkflowStatus::NeedsReview
             } else if state.attempts <= state.spec.max_retries
-                && lattice_agent::kernel::workflow::StepErrorKind::classify(
-                    result["detail"].as_str().unwrap_or_default(),
-                )
-                .is_retryable()
+                && StepErrorKind::classify(detail).is_retryable()
             {
                 state.status = WorkflowStepStatus::Pending;
                 WorkflowStatus::Pending
@@ -498,32 +598,10 @@ fn drive(
                 WorkflowStatus::Failed
             };
         } else {
-            let output = json!({
-                "node": sid, "type": spec.action, "status": result["status"],
-                "detail": result["detail"], "result": result["result"], "timestamp": now_iso(),
-            });
-            record.idempotency_ledger.insert(
-                key.clone(),
-                StepReceipt {
-                    idempotency_key: key,
-                    step_id: sid,
-                    generated_artifacts: if spec.action == "graph" {
-                        result["result"]["node_id"]
-                            .as_str()
-                            .map(str::to_string)
-                            .into_iter()
-                            .collect()
-                    } else {
-                        Vec::new()
-                    },
-                    output: output.clone(),
-                    completed_at: now,
-                },
-            );
             state.status = WorkflowStepStatus::Completed;
-            state.output = Some(output);
-            ctx.current = next;
-            record.status = if next.is_some() {
+            state.output = output;
+            ctx.current = self.next;
+            record.status = if self.next.is_some() {
                 WorkflowStatus::Pending
             } else {
                 WorkflowStatus::Completed
@@ -532,11 +610,7 @@ fn drive(
         if record.cancel_reason.is_some() && record.status == WorkflowStatus::Pending {
             record.mark_cancelled("cancelled", now);
         }
-        save_context(&mut record, &ctx)?;
-        save(store, &record)?;
-        if record.status != WorkflowStatus::Pending {
-            return Ok(());
-        }
+        Ok(())
     }
 }
 
@@ -576,7 +650,7 @@ pub(super) fn control(
             let (token, expires_at) = record
                 .request_step_approval(step, now)
                 .map_err(|_| RunError::Conflict)?;
-            save(store, &record)?;
+            save(store, &mut record)?;
             return Ok(json!({"step_id": step, "approval_token": token, "expires_at": expires_at}));
         }
         Action::Approve(step, token, email) => {
@@ -609,14 +683,14 @@ pub(super) fn control(
             } else {
                 record.mark_cancelled("cancelled", now);
             }
-            save(store, &record)?;
+            save(store, &mut record)?;
             return Ok(
                 json!({"stopped": true, "run_id": id, "status": history_status(&record, &[])}),
             );
         }
         _ => return Err(RunError::Conflict),
     }
-    save(store, &record)?;
+    save(store, &mut record)?;
     drop(guard);
     drive(store, id, tools, Some(&store_data_dir(store)))?;
     let scope = record.spec.workspace_id.as_deref().unwrap_or("personal");

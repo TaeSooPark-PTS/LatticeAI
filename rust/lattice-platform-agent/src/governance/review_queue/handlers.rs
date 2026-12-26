@@ -7,6 +7,7 @@ use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::governance::change_proposals::{self, ProposalConflict};
+use crate::governance::learned_procedures;
 
 use super::http::{
     detail_to_string, gate_read, gate_write, http_detail, into_value, json_ok, json_status,
@@ -149,13 +150,38 @@ pub(crate) async fn get_item(
     Ok(json_ok(&review_item_view(&item, None)))
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct Spoken {
+    #[serde(default)]
+    by_voice: bool,
+}
+
+/// Whether a spoken approval is enough for an item. It is for a staged change to a file's text,
+/// which keeps what was there before. Deletions, automations, procedures and anything else that
+/// lets more happen later need a press on the screen.
+fn voice_may_approve(item: &Value) -> bool {
+    let risk = item["provenance"]["risk"].as_str().unwrap_or_default();
+    item["source"] == "change_proposal"
+        && item["kind"] == "file_update"
+        && !matches!(risk, "exec" | "destructive")
+}
+
 pub(crate) async fn approve_item(
     State(state): State<GovernanceState>,
     headers: HeaderMap,
     AxumPath(item_id): AxumPath<String>,
+    Query(spoken): Query<Spoken>,
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
+    if spoken.by_voice {
+        let item = load_review_item(&state, &item_id, scope.as_deref())
+            .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
+        if !voice_may_approve(&item) {
+            let detail = json!({"detail": {"error": "needs_press", "reason": "needs_press"}});
+            return Err(json_status(StatusCode::CONFLICT, &detail));
+        }
+    }
     let item = approve_one(&state, &headers, &item_id, &user, scope.as_deref()).await?;
     Ok(json_ok(&review_item_view(&item, None)))
 }
@@ -501,7 +527,35 @@ pub(crate) async fn approve_one_result(
                 Err(ReviewError::Failed(msg))
             }
         }
+    } else if stored.get("source").and_then(Value::as_str)
+        == Some(learned_procedures::REVIEW_SOURCE)
+    {
+        learned_procedures::ProcedureLedger::approve(state, &stored, user, scope)
     } else {
+        carry_out(state, stored, user, scope).await?;
         transition_approve(state, item_id, scope)
     }
+}
+
+/// Does what an open item says before it counts as approved.
+async fn carry_out(
+    state: &GovernanceState,
+    item: Value,
+    user: &Identity,
+    scope: Option<&str>,
+) -> Result<(), ReviewError> {
+    let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+    let effective = effective_status(&item);
+    let Some(effects) = state
+        .effects(kind)
+        .filter(|_| effective == "pending" || effective == "snoozed")
+    else {
+        return Ok(());
+    };
+    let (user, scope) = (user.email.clone(), scope.map(str::to_owned));
+    tokio::task::spawn_blocking(move || effects.carry_out(&item, &user, scope.as_deref()))
+        .await
+        .map_err(|error| ReviewError::Failed(error.to_string()))?
+        .map(drop)
+        .map_err(ReviewError::Failed)
 }

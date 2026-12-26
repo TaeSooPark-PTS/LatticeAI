@@ -128,12 +128,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/v1/models":
             return self.reply(200, {"data": [{"id": alias}]})
         self.reply(404, {})
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        said = json.dumps(body)
+        once = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "crashed")
+        if "always crash" in said or ("crash once" in said and not os.path.exists(once)):
+            open(once, "w").close()
+            os._exit(9)
+        if body.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            piece = json.dumps({"choices": [{"delta": {"content": "half "}}]})
+            self.wfile.write(("data: " + piece + chr(10) + chr(10)).encode())
+            self.wfile.flush()
+            if "crash midway" in said:
+                time.sleep(0.2)
+                os._exit(9)
+            self.wfile.write(("data: [DONE]" + chr(10) + chr(10)).encode())
+            return
+        if "image_url" in said:
+            if "slowly" in said:
+                time.sleep(1.5)
+            sent = body["messages"][1]["content"]
+            answer = "saw " + sent[0]["image_url"]["url"] + " for " + sent[1]["text"]
+            return self.reply(200, {"choices": [{"message": {"content": answer}}]})
+        self.reply(200, {"choices": [{"message": {"content": "answer from " + str(os.getpid())}}]})
 print("argv " + json.dumps(args), flush=True)
 http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 "#;
 
 #[cfg(unix)]
-fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
+pub(crate) fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
     fake_llama_server_with(dir, crash, false)
 }
 
@@ -170,9 +196,15 @@ async fn llamacpp_launches_on_a_private_port_with_a_per_run_key() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager = ServerManager::new(reqwest::Client::new())
-        .with_log_dir(Some(dir.path().join("logs")))
-        .with_hardware(roomy_host());
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_log_dir(Some(dir.path().join("logs")))
+    .with_hardware(roomy_host());
     let published = manager.published();
     let env = move |key: &str| match key {
         "PATH" => Some(path.clone()),
@@ -206,9 +238,15 @@ async fn llamacpp_launches_on_a_private_port_with_a_per_run_key() {
     assert_eq!(base, format!("http://127.0.0.1:{port}/v1"));
     let key = manager.published().get(LLAMACPP_API_KEY_ENV).expect("key");
     assert_eq!(key.len(), 64);
-    let anonymous = reqwest::get(format!("{base}/models"))
-        .await
-        .expect("anonymous");
+    let anonymous = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client")
+    .get(format!("{base}/models"))
+    .send()
+    .await
+    .expect("anonymous");
     assert_eq!(anonymous.status(), 401);
     assert_eq!(
         manager.served_models("llamacpp", &env).await,
@@ -241,9 +279,15 @@ async fn llamacpp_reports_an_engine_that_exits_while_loading() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager = ServerManager::new(reqwest::Client::new())
-        .with_log_dir(Some(dir.path().join("logs")))
-        .with_hardware(roomy_host());
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_log_dir(Some(dir.path().join("logs")))
+    .with_hardware(roomy_host());
     let env = move |key: &str| (key == "PATH").then(|| path.clone());
     let binaries = Binaries {
         home: &home,
@@ -331,9 +375,15 @@ async fn llamacpp_launch_uses_manifest_and_fit_planner_for_valid_gguf() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager = ServerManager::new(reqwest::Client::new())
-        .with_log_dir(Some(dir.path().join("logs")))
-        .with_hardware(roomy_host());
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_log_dir(Some(dir.path().join("logs")))
+    .with_hardware(roomy_host());
     let published = manager.published();
     let env = move |key: &str| match key {
         "PATH" => Some(path.clone()),
@@ -375,8 +425,14 @@ async fn llamacpp_launch_refuses_oversized_gguf_before_spawning() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager =
-        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_log_dir(Some(dir.path().join("logs")));
     let env = move |key: &str| (key == "PATH").then(|| path.clone());
     let binaries = Binaries {
         home: &home,
@@ -425,9 +481,15 @@ async fn an_unknown_projector_is_cached_and_the_engine_retries_once_as_text_only
     );
     let home = dir.path().join("home");
     let runtime_dir = dir.path().join("runtime");
-    let manager = ServerManager::new(reqwest::Client::new())
-        .with_runtime_dir(Some(runtime_dir.clone()))
-        .with_hardware(roomy_host());
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_runtime_dir(Some(runtime_dir.clone()))
+    .with_hardware(roomy_host());
     let published = manager.published();
     let env = move |key: &str| match key {
         "PATH" => Some(path.clone()),

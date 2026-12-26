@@ -1,0 +1,219 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "sheet-coauthor",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Spreadsheet drafts",
+    "ko": "시트 변경 초안"
+  },
+  "description": {
+    "en": "Drafts changes to a spreadsheet for you to look at first.",
+    "ko": "스프레드시트 변경을 먼저 확인할 수 있는 초안으로 만듭니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "draft",
+      "title": {
+        "en": "Draft a change",
+        "ko": "시트 변경 초안"
+      },
+      "description": {
+        "en": "Draft a change",
+        "ko": "시트 변경 초안"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "document": {
+            "type": "string",
+            "description": "Path of an .xlsx workbook inside the agent folder. The change then waits in the review queue. 에이전트 폴더 안 엑셀 파일의 경로이며, 변경은 검토 대기열에서 승인을 기다립니다."
+          },
+          "cells": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "instruction",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "target",
+              "value",
+              "revision"
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "batch",
+      "title": {
+        "en": "Draft multiple changes",
+        "ko": "여러 셀 변경 제안"
+      },
+      "description": {
+        "en": "Draft multiple changes",
+        "ko": "여러 셀 변경 제안"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": "array"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "document": {
+            "type": "string",
+            "description": "Path of an .xlsx workbook inside the agent folder. The change then waits in the review queue. 에이전트 폴더 안 엑셀 파일의 경로이며, 변경은 검토 대기열에서 승인을 기다립니다."
+          },
+          "cells": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "instructions",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "structured",
+      "title": {
+        "en": "Structured change",
+        "ko": "구조화된 변경 제안"
+      },
+      "description": {
+        "en": "Use column, formula or conditional_format with a target, value and optional condition expression.",
+        "ko": "column, formula, conditional_format 종류와 대상, 값, 조건식을 지정합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "document": {
+            "type": "string",
+            "description": "Path of an .xlsx workbook inside the agent folder. The change then waits in the review queue. 에이전트 폴더 안 엑셀 파일의 경로이며, 변경은 검토 대기열에서 승인을 기다립니다."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "kind",
+          "target",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "target",
+              "value",
+              "revision",
+              "kind"
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "condition": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

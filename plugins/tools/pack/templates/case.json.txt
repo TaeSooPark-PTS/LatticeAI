@@ -1,0 +1,5 @@
+{
+  "action": "greet",
+  "input": { "name": "Mina" },
+  "expect": { "output": { "greeting": "Hello, Mina!" } }
+}

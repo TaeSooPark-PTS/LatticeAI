@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "@/store/appStore";
+import { useLabs } from "@/features/labs/labs";
+import { resetVoiceSession, useVoiceSession } from "@/features/voice/session";
 
 vi.mock("@/components/ProductFlow", () => ({
   ProductFlow: ({ onComplete }: { onComplete: () => void }) => (
@@ -57,6 +59,8 @@ vi.mock("@/features/admin/AdminConsole", () => ({
     </div>
   ),
 }));
+vi.mock("@/features/voice/VoiceHost", () => ({ default: () => <div data-testid="voice-host" /> }));
+vi.mock("@/features/labs/LabsHost", () => ({ default: () => <div data-testid="labs-host" /> }));
 vi.mock("@/features/command/CommandPaletteHost", () => ({
   CommandPaletteHost: () => null,
 }));
@@ -410,6 +414,19 @@ describe("shell chrome", () => {
     expect(document.activeElement?.id).toBe("brain-main-content");
   });
 
+  it("puts an open menu away when the skip link is used", async () => {
+    renderApp("#/capture");
+    await screen.findByTestId("page-capture");
+    const triggers = screen.getAllByRole("button", { name: "Open menu" });
+    fireEvent.click(triggers[triggers.length - 1]!);
+    await screen.findByRole("dialog");
+
+    fireEvent.click(screen.getByText("Skip to content"));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.id).toBe("brain-main-content");
+  });
+
   it("flips the appearance both ways from the topbar", async () => {
     renderApp("#/brain");
     await screen.findByTestId("page-brain-home");
@@ -490,4 +507,29 @@ describe("the VS Code link indicator", () => {
     fireEvent.click(await screen.findByLabelText("VS Code: Synced"));
     expect(window.location.hash).toBe("#/settings");
   });
+});
+
+describe("voice across pages", () => {
+  it("stays while the person moves and is not there before", async () => {
+    resetVoiceSession();
+    renderApp("#/brain");
+    await screen.findByTestId("page-brain-home");
+    expect(screen.queryByTestId("voice-host")).toBeNull();
+    act(() => useVoiceSession.setState({ wanted: true }));
+    const host = await screen.findByTestId("voice-host");
+    act(() => { window.location.hash = "/models"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
+    expect(await screen.findByTestId("page-library")).toBeTruthy();
+    expect(screen.getByTestId("voice-host")).toBe(host);
+    resetVoiceSession();
+  });
+});
+
+it("shows the experiments only while one is on", async () => {
+  renderApp("#/brain");
+  await screen.findByTestId("page-brain-home");
+  expect(screen.queryByTestId("labs-host")).toBeNull();
+  act(() => useLabs.setState({ on: ["ambient-proactive"] }));
+  expect(await screen.findByTestId("labs-host")).toBeTruthy();
+  act(() => useLabs.setState({ on: [] }));
+  expect(screen.queryByTestId("labs-host")).toBeNull();
 });

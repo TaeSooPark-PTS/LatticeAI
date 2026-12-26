@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
@@ -6,6 +6,7 @@ use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::archive_limits::{
     check_size, copy_bounded, MAX_ARCHIVE_BYTES, MAX_ENTRIES, MAX_METADATA_BYTES,
 };
+use lattice_vault::files;
 use serde_json::{json, Value};
 
 pub fn sqlite_capabilities(db_path: &Path) -> OrderedMap {
@@ -141,15 +142,15 @@ pub fn peek_backup_manifest(path: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-pub fn open_archive(path: &Path) -> Result<zip::ZipArchive<File>, String> {
+pub fn open_archive(path: &Path) -> Result<zip::ZipArchive<files::Reader>, String> {
     let metadata = fs::metadata(path).map_err(|err| err.to_string())?;
     if !metadata.is_file() {
         return Err("Archive path must refer to a regular file.".into());
     }
     check_size(metadata.len(), MAX_ARCHIVE_BYTES).map_err(|err| err.to_string())?;
-    let file = File::open(path).map_err(|err| err.to_string())?;
+    let file = files::open(path).map_err(|err| err.to_string())?;
     check_size(
-        file.metadata().map_err(|err| err.to_string())?.len(),
+        file.size().map_err(|err| err.to_string())?,
         MAX_ARCHIVE_BYTES,
     )
     .map_err(|err| err.to_string())?;
@@ -160,7 +161,7 @@ pub fn open_zip<R: Read + Seek>(mut reader: R) -> Result<zip::ZipArchive<R>, Str
     use std::io::SeekFrom;
 
     const EOCD_LEN: usize = 22;
-    const MAX_CENTRAL_DIRECTORY: u64 = 8 * 1024 * 1024;
+    const MAX_CENTRAL_DIRECTORY: u64 = 32 * 1024 * 1024;
     let size = reader
         .seek(SeekFrom::End(0))
         .map_err(|err| err.to_string())?;

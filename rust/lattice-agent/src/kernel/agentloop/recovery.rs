@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use super::{RunRequest, Runtime, GIT_ROLLBACK_TIMEOUT_SECS};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use lattice_base::pystr::{is_truthy, py_list_repr, py_str};
+use lattice_egress::child::{confine, ChildReach};
 
 impl Runtime {
     fn snapshot_for(ctx: &AgentRunContext, path: &str) -> Option<Value> {
@@ -46,9 +47,9 @@ impl Runtime {
     }
 
     async fn git_checkout(&self, path: &str) -> Value {
-        let mut command = tokio::process::Command::new("git");
+        let confined = confine("git", ["checkout", "--", path], ChildReach::Nothing);
+        let mut command = tokio::process::Command::from(confined);
         command
-            .args(["checkout", "--", path])
             .current_dir(self.deps.workspace.root())
             .stdin(std::process::Stdio::null());
         let spawned = tokio::time::timeout(
@@ -73,6 +74,13 @@ impl Runtime {
     }
 
     pub async fn rollback(&mut self, ctx: &mut AgentRunContext, req: &RunRequest) {
+        if self.deps.workspace.journal().is_some() {
+            ctx.trace.decision("rollback", "left_to_the_journal", &[]);
+            ctx.final_message =
+                super::localized_run_message("agent.run_not_finished", &req.language_hint);
+            ctx.state = AgentState::Failed;
+            return;
+        }
         let mut rolled: Vec<Value> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
         for step in ctx.transcript.clone() {

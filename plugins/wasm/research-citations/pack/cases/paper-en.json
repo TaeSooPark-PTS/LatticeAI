@@ -1,0 +1,28 @@
+{
+  "action": "parse",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "en.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "title": "T",
+        "abstract": "A",
+        "sections": [
+          {
+            "heading": "1. Introduction",
+            "body": "B"
+          }
+        ],
+        "references": [
+          "[1] R"
+        ]
+      }
+    }
+  }
+}

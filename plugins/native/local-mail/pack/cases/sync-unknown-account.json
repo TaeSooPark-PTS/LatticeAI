@@ -1,0 +1,9 @@
+{
+  "action": "sync",
+  "input": {
+    "account": "회사"
+  },
+  "expect": {
+    "error": "not_found"
+  }
+}

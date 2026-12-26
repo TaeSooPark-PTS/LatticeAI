@@ -1,0 +1,205 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "nle-interchange",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Video timeline exchange",
+    "ko": "영상 타임라인 변환"
+  },
+  "description": {
+    "en": "Moves edits between video programs as EDL, OTIO and FCPXML.",
+    "ko": "EDL, OTIO, FCPXML로 편집 프로그램 사이에 타임라인을 옮깁니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "import",
+      "title": {
+        "en": "Read a video timeline",
+        "ko": "영상 편집 타임라인 가져오기"
+      },
+      "description": {
+        "en": "Read a video timeline",
+        "ko": "영상 편집 타임라인 가져오기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "format",
+          "fps"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "fps",
+              "drop_frame",
+              "items",
+              "losses"
+            ],
+            "properties": {
+              "fps": {
+                "type": "number"
+              },
+              "drop_frame": {
+                "type": "boolean"
+              },
+              "items": {
+                "type": "array"
+              },
+              "losses": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "text/plain",
+            "application/json",
+            "application/xml",
+            "text/xml",
+            "application/vnd.apple.fcpxml"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Export EDL, OTIO or FCPXML",
+        "ko": "EDL, OTIO, FCPXML 내보내기"
+      },
+      "description": {
+        "en": "Exchange cuts, markers, captions and graph links at the selected frame rate",
+        "ko": "선택한 프레임레이트로 컷, 마커, 자막과 그래프 링크 교환"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "cuts": {
+            "type": "array"
+          },
+          "fps": {
+            "type": "number",
+            "default": 24
+          }
+        },
+        "required": [
+          "format",
+          "cuts"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "decode",
+      "title": {
+        "en": "Recover cuts and fill missing captions",
+        "ko": "컷 복원 및 빈 자막 채우기"
+      },
+      "description": {
+        "en": "Exchange cuts, markers, captions and graph links at the selected frame rate",
+        "ko": "선택한 프레임레이트로 컷, 마커, 자막과 그래프 링크 교환"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "captions": {
+            "type": "array"
+          },
+          "fps": {
+            "type": "number",
+            "default": 24
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/xml",
+            "text/xml",
+            "application/vnd.apple.fcpxml"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import { t, type Language } from "@/i18n";
 import { asArray } from "@/lib/utils";
 import { clearScopedClientState } from "@/queryClient";
 import { useAppStore } from "@/store/appStore";
+import { adoptAppearance } from "@/features/theme/appearance";
 
 export function useAccountPanel() {
   const qc = useQueryClient();
@@ -23,6 +24,7 @@ export function useAccountPanel() {
     if (!result.ok) return;
     clearScopedClientState();
     setWorkspaceId(null);
+    void adoptAppearance("other");
   };
 
   const login = useMutation({ mutationFn: () => latticeApi.login(email, password), onSuccess: resetIdentityScope });

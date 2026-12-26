@@ -206,9 +206,10 @@ async fn the_child_environment_is_replaced_not_extended() {
         "the child starts inside the workspace"
     );
     let resolved = which("ls").expect("ls");
-    assert_eq!(
-        standard.get_program(),
-        resolved.as_os_str(),
+    // WHY: macOS starts it through the program that closes its network.
+    let mut words = std::iter::once(standard.get_program()).chain(standard.get_args());
+    assert!(
+        words.any(|word| word == resolved.as_os_str()),
         "the program is the resolved binary, not the bare name"
     );
 

@@ -78,6 +78,17 @@ impl AgentRegistryState {
     }
 }
 
+/// The type of an agent that is registered here and switched on.
+pub(crate) fn enabled_agent_type(state: &AgentRegistryState, agent_id: &str) -> Option<String> {
+    let agent = all_agents(&state.load())
+        .into_iter()
+        .find(|agent| agent.get("id").and_then(Value::as_str) == Some(agent_id))?;
+    let enabled = agent.get("enabled").and_then(Value::as_bool);
+    (enabled != Some(false))
+        .then(|| agent.get("type")?.as_str().map(str::to_owned))
+        .flatten()
+}
+
 pub fn router(state: AgentRegistryState) -> Router {
     Router::new()
         .route(

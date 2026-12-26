@@ -17,7 +17,12 @@ async fn multi_agent_run_detail_and_sse_stream_complete_cleanly() {
         let _ = axum::serve(listener, router(state)).await;
     });
     let origin = format!("http://{addr}");
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let refused = client
         .post(format!("{origin}/agents/api/multi-agent/run"))

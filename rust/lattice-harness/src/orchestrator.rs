@@ -1,5 +1,6 @@
 mod conclusion;
 mod history;
+mod prefix;
 mod recall;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use serde_json::Value;
 use crate::breaker::{signature, CircuitBreaker};
 use crate::compaction::{fit_prefix, OutputCompactor};
 use crate::context::{default_budget, PromptBuilder, PromptInput};
+use crate::model_gateway::InferenceGovernor;
 use crate::router::estimate_difficulty;
 use crate::runtime::{CancelToken, TrajectoryRecorder};
 use crate::scheduler::{DagScheduler, SchedulerDeps};
@@ -184,19 +186,6 @@ impl Orchestrator {
         let assembled = self.assemble(context, lane, &specs, state).await?;
         let model = lane.profile.model_id.clone();
 
-        let warm = lane.profile.is_local()
-            && lane.profile.prompt_caching == PromptCaching::KvPrefix
-            && assembled.stable_prefix_messages > 0
-            && state.prewarmed.as_deref() != Some(assembled.prefix_hash.as_str());
-        if warm {
-            let prefix = assembled.messages[..assembled.stable_prefix_messages].to_vec();
-            let _ = lane
-                .backend
-                .prewarm(prefix, assembled.prefix_hash.clone())
-                .await;
-            state.prewarmed = Some(assembled.prefix_hash.clone());
-        }
-
         let egress = ActionRequest {
             actor: self.config.actor,
             run_id: Some(context.request.run_id.clone()),
@@ -223,8 +212,22 @@ impl Orchestrator {
             ));
         }
 
+        let exec = branch_exec.or(self.exec.as_ref());
+        let label = prefix::label(context.stable, &specs);
+        let cache_key = prefix::cache_key(&assembled.prefix_hash, label);
+        let warm = lane.profile.is_local()
+            && lane.profile.prompt_caching == PromptCaching::KvPrefix
+            && assembled.stable_prefix_messages > 0
+            && state.prewarmed.as_deref() != Some(cache_key.as_str());
+        if let (true, Some(exec)) = (warm, exec) {
+            let stable = assembled.messages[..assembled.stable_prefix_messages].to_vec();
+            let backend = lane.backend.as_ref();
+            let _ = InferenceGovernor::prewarm(exec, backend, stable, label, &cache_key).await;
+            state.prewarmed = Some(cache_key.clone());
+        }
+
         let mut base = GenerationRequest::new(model.clone(), assembled.messages.clone());
-        base.cache_key = assembled.prefix_hash.clone();
+        base.cache_key = exec.map(|_| cache_key).unwrap_or_default();
         base.stable_prefix_messages = assembled.stable_prefix_messages;
         base.run_id = Some(context.request.run_id.clone());
         base.timeout_ms = self.config.generation_timeout_ms;
@@ -257,7 +260,7 @@ impl Orchestrator {
             _ => None,
         };
         let decode = async {
-            match branch_exec.or(self.exec.as_ref()) {
+            match exec {
                 Some(exec) => {
                     exec.generate_branch(
                         generation,

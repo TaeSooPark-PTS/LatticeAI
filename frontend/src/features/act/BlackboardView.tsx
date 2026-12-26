@@ -32,6 +32,7 @@ export type MultiAgentRunView = {
   roles: MultiAgentRoleView[];
   blackboard: MultiAgentArtifact[];
   conflicts: MultiAgentConflict[];
+  handoffs?: { from: string; to: string; sha256: string }[];
   final_answer?: string | null;
   review_reason?: string | null;
   verification?: { verdict: string; reasons: string[]; evidence: string[] } | null;
@@ -89,6 +90,19 @@ export function BlackboardView({
           <div className="text-xs text-muted-foreground">{t(language, "act.multiAgent.empty")}</div>
         )}
       </div>
+
+      {run.handoffs?.length ? (
+        <details className="text-xs">
+          <summary className="cursor-pointer font-medium text-muted-foreground">
+            {t(language, "act.multiAgent.handoffs", { count: run.handoffs.length })}
+          </summary>
+          <ul className="m-0 mt-1 list-none space-y-0.5 p-0">
+            {run.handoffs.map((handoff) => (
+              <li key={handoff.sha256}>{`${handoff.from} → ${handoff.to} `}<code>{handoff.sha256.slice(0, 12)}</code></li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
 
       {run.conflicts.length > 0 ? (
         <div className="space-y-1">

@@ -2,8 +2,9 @@ use serde_json::{json, Map, Value};
 
 use super::{RunRequest, Runtime};
 use crate::kernel::mode::plan_requires_approval;
-use crate::kernel::permission::{non_auto_plan_steps, PlanStep};
+use crate::kernel::permission::{needs_a_press, non_auto_plan_steps, PlanStep, SPOKEN};
 use crate::kernel::plan::normalize_plan;
+use crate::kernel::policy::PolicyTable;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::{Completion, WorkerError};
 use lattice_base::pystr::{char_slice, is_truthy, py_str};
@@ -15,6 +16,11 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), WorkerError> {
+        if let Some(plan) = self.plan_from_procedure(req).await {
+            ctx.plan = plan;
+            self.settle_plan(ctx, req, &[]);
+            return Ok(());
+        }
         let model_id = req.planning_model.as_deref();
         let context = format!(
             "{}\n\n[LANGUAGE HINT: {}]\nWorkspace root: {}{}\n\nUser request: {}",
@@ -59,7 +65,11 @@ impl Runtime {
         let (plan, fixes) = normalize_plan(&parsed, &req.message);
         ctx.trace.repair("plan", &fixes);
         ctx.plan = plan;
+        self.settle_plan(ctx, req, &fixes);
+        Ok(())
+    }
 
+    fn settle_plan(&self, ctx: &mut AgentRunContext, req: &RunRequest, fixes: &[String]) {
         let field = |key: &str, fallback: Value| ctx.plan.get(key).cloned().unwrap_or(fallback);
         let mut step = Map::new();
         step.insert("state".into(), json!(AgentState::Planning.as_str()));
@@ -96,7 +106,6 @@ impl Runtime {
             ],
         );
         ctx.state = AgentState::WaitingApproval;
-        Ok(())
     }
 
     pub fn approval_requirements(&self, ctx: &AgentRunContext, req: &RunRequest) -> Value {
@@ -118,11 +127,14 @@ impl Runtime {
             Vec::new()
         };
         let non_auto = non_auto_plan_steps(mode, &plan_steps, &self.deps.policies, &governed);
-        let requires = plan_requires_approval(
-            mode,
-            &non_auto,
-            ctx.plan.get("requires_approval").is_some_and(is_truthy),
-        );
+        let spoken_reach = req.source.as_deref() == Some(SPOKEN)
+            && !steps_that_need_a_press(&self.deps.policies, ctx).is_empty();
+        let requires = spoken_reach
+            || plan_requires_approval(
+                mode,
+                &non_auto,
+                ctx.plan.get("requires_approval").is_some_and(is_truthy),
+            );
 
         let lines: Vec<String> = steps
             .iter()
@@ -189,15 +201,16 @@ impl Runtime {
             )],
         );
         self.emit_step("approval", "decision", &[("decision", json!(decision))]);
-        self.audit(
-            "agent_approval",
-            &[
-                ("user_email", json!(req.user_email)),
-                ("requires_approval", json!(requires)),
-                ("non_auto_steps", non_auto),
-                ("decision", json!(decision)),
-            ],
-        );
+        let mut told = vec![
+            ("user_email", json!(req.user_email)),
+            ("requires_approval", json!(requires)),
+            ("non_auto_steps", non_auto),
+            ("decision", json!(decision)),
+        ];
+        if ctx.approved_by_voice {
+            told.push(("by_voice", json!(true)));
+        }
+        self.audit("agent_approval", &told);
 
         if requires && !approved_by_human {
             ctx.final_message = "이 작업에는 명시 승인이 필요한 도구가 포함되어 있어 자동 \
@@ -209,6 +222,20 @@ impl Runtime {
         ctx.approved_by_human = approved_by_human;
         ctx.state = AgentState::Executing;
     }
+}
+
+/// The planned steps that a spoken approval does not cover.
+pub fn steps_that_need_a_press(policies: &PolicyTable, ctx: &AgentRunContext) -> Vec<String> {
+    let mut names: Vec<String> = ctx
+        .steps()
+        .iter()
+        .filter_map(|step| step.get("action").and_then(Value::as_str))
+        .filter(|name| !name.is_empty() && needs_a_press(policies, name, policies.get(name)))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 #[cfg(test)]

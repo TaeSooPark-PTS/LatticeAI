@@ -90,8 +90,16 @@ async fn start(router: Option<Arc<dyn ModelRouter>>, enabled: bool) -> Harness {
             .policy_config(),
         ));
         let secrets: Arc<dyn SecretStore> = Arc::new(MemorySecretStore::new(policy));
-        let mut runtime = HarnessRuntime::from_product(&product, ORIGIN, reqwest::Client::new())
-            .with_secret_store(secrets);
+        let mut runtime = HarnessRuntime::from_product(
+            &product,
+            ORIGIN,
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+        )
+        .with_secret_store(secrets);
         if let Some(router) = router {
             runtime = runtime.with_router(router);
         }
@@ -99,7 +107,11 @@ async fn start(router: Option<Arc<dyn ModelRouter>>, enabled: bool) -> Harness {
     });
     let state = GatewayState::with_client(
         Arc::new(FixedProvider::new(ORIGIN.to_string(), 1)),
-        reqwest::Client::new(),
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
     )
     .expect("state")
     .with_agent_root(&product.agent_root)
@@ -129,7 +141,12 @@ async fn start(router: Option<Arc<dyn ModelRouter>>, enabled: bool) -> Harness {
 }
 
 impl Harness {
-    async fn call(&self, method: reqwest::Method, path: &str, body: Value) -> reqwest::Response {
+    async fn call(
+        &self,
+        method: lattice_egress::Method,
+        path: &str,
+        body: Value,
+    ) -> lattice_egress::Response {
         client()
             .request(method, self.gateway.url(path))
             .header("authorization", format!("Bearer {}", self.token))
@@ -165,9 +182,13 @@ fn frames(body: &str) -> Vec<(String, Value)> {
 
 async fn run(harness: &Harness, task: &str) -> (Vec<(String, Value)>, Value) {
     let response = harness
-        .call(reqwest::Method::POST, "/harness/run", json!({"task": task}))
+        .call(
+            lattice_egress::Method::POST,
+            "/harness/run",
+            json!({"task": task}),
+        )
         .await;
-    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert_eq!(response.status(), lattice_egress::StatusCode::OK);
     assert_eq!(
         response.headers()["content-type"].to_str().unwrap(),
         "text/event-stream"
@@ -202,15 +223,19 @@ fn the_flag_reads_exactly_one() {
 async fn with_the_flag_off_every_harness_route_is_a_404() {
     let harness = start(None, false).await;
     for (method, path) in [
-        (reqwest::Method::POST, "/harness/run"),
-        (reqwest::Method::GET, "/harness/status"),
-        (reqwest::Method::POST, "/harness/kill"),
-        (reqwest::Method::POST, "/harness/secrets/migrate"),
-        (reqwest::Method::GET, "/harness/images/status"),
-        (reqwest::Method::POST, "/harness/images/search"),
+        (lattice_egress::Method::POST, "/harness/run"),
+        (lattice_egress::Method::GET, "/harness/status"),
+        (lattice_egress::Method::POST, "/harness/kill"),
+        (lattice_egress::Method::POST, "/harness/secrets/migrate"),
+        (lattice_egress::Method::GET, "/harness/images/status"),
+        (lattice_egress::Method::POST, "/harness/images/search"),
     ] {
         let response = harness.call(method, path, json!({"task": "x"})).await;
-        assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(
+            response.status(),
+            lattice_egress::StatusCode::NOT_FOUND,
+            "{path}"
+        );
         let body: Value = response.json().await.expect("json");
         assert_eq!(body, json!({"detail": "Not Found"}));
     }
@@ -301,7 +326,7 @@ async fn role_servers_answer_over_their_sockets_and_status_reports_them() {
     assert_eq!(states.len(), 3);
     assert!(states.iter().all(|state| state.running), "{states:?}");
     let status: Value = harness
-        .call(reqwest::Method::GET, "/harness/status", json!({}))
+        .call(lattice_egress::Method::GET, "/harness/status", json!({}))
         .await
         .json()
         .await
@@ -388,7 +413,7 @@ async fn the_kill_switch_blocks_computer_steps_and_new_runs() {
     let harness = start(Some(scripted(&[json!("unused")])), true).await;
     let engaged: Value = harness
         .call(
-            reqwest::Method::POST,
+            lattice_egress::Method::POST,
             "/harness/kill",
             json!({"engage": true, "reason": "test stop"}),
         )
@@ -431,13 +456,17 @@ async fn the_kill_switch_blocks_computer_steps_and_new_runs() {
     );
 
     let refused = harness
-        .call(reqwest::Method::POST, "/harness/run", json!({"task": "go"}))
+        .call(
+            lattice_egress::Method::POST,
+            "/harness/run",
+            json!({"task": "go"}),
+        )
         .await;
-    assert_eq!(refused.status(), reqwest::StatusCode::CONFLICT);
+    assert_eq!(refused.status(), lattice_egress::StatusCode::CONFLICT);
 
     let reset: Value = harness
         .call(
-            reqwest::Method::POST,
+            lattice_egress::Method::POST,
             "/harness/kill",
             json!({"engage": false}),
         )
@@ -448,12 +477,12 @@ async fn the_kill_switch_blocks_computer_steps_and_new_runs() {
     assert_eq!(reset["kill_switch"]["engaged"], false);
     let invalid = harness
         .call(
-            reqwest::Method::POST,
+            lattice_egress::Method::POST,
             "/harness/kill",
             json!({"engage": "yes"}),
         )
         .await;
-    assert_eq!(invalid.status(), reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(invalid.status(), lattice_egress::StatusCode::BAD_REQUEST);
     harness.gateway.stop().await;
 }
 
@@ -461,27 +490,35 @@ async fn the_kill_switch_blocks_computer_steps_and_new_runs() {
 async fn secret_migration_is_explicit_and_admin_only() {
     let harness = start(Some(scripted(&[])), true).await;
     let response = harness
-        .call(reqwest::Method::POST, "/harness/secrets/migrate", json!({}))
+        .call(
+            lattice_egress::Method::POST,
+            "/harness/secrets/migrate",
+            json!({}),
+        )
         .await;
-    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
-    let response = harness
-        .call(reqwest::Method::POST, "/harness/run", json!({"task": "  "}))
-        .await;
-    assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(response.status(), lattice_egress::StatusCode::FORBIDDEN);
     let response = harness
         .call(
-            reqwest::Method::POST,
+            lattice_egress::Method::POST,
+            "/harness/run",
+            json!({"task": "  "}),
+        )
+        .await;
+    assert_eq!(response.status(), lattice_egress::StatusCode::BAD_REQUEST);
+    let response = harness
+        .call(
+            lattice_egress::Method::POST,
             "/harness/run",
             json!({"task": "x", "autonomy": "bypass"}),
         )
         .await;
-    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+    assert_eq!(response.status(), lattice_egress::StatusCode::FORBIDDEN);
     let anonymous = client()
         .get(harness.gateway.url("/harness/status"))
         .send()
         .await
         .expect("send");
-    assert_eq!(anonymous.status(), reqwest::StatusCode::UNAUTHORIZED);
+    assert_eq!(anonymous.status(), lattice_egress::StatusCode::UNAUTHORIZED);
     harness.gateway.stop().await;
 }
 
@@ -524,7 +561,7 @@ fn fixture_body(origin: &str, tokenizer: &str, model_sha: String) -> Value {
 async fn native_models_are_reported_honestly_and_installed_only_by_explicit_admin_setup() {
     let harness = start(Some(scripted(&[])), true).await;
     let status: Value = harness
-        .call(reqwest::Method::GET, "/harness/status", json!({}))
+        .call(lattice_egress::Method::GET, "/harness/status", json!({}))
         .await
         .json()
         .await
@@ -552,9 +589,13 @@ async fn native_models_are_reported_honestly_and_installed_only_by_explicit_admi
     .await;
     let good = fixture_body(&origin, &tokenizer, sha256_hex(&model));
     let response = harness
-        .call(reqwest::Method::POST, "/harness/models/setup", good.clone())
+        .call(
+            lattice_egress::Method::POST,
+            "/harness/models/setup",
+            good.clone(),
+        )
         .await;
-    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+    assert_eq!(response.status(), lattice_egress::StatusCode::FORBIDDEN);
     assert!(!models_root(&harness.product.data_dir)
         .join("tiny-embed")
         .exists());
@@ -611,8 +652,12 @@ fn colour_png(colour: [u8; 3]) -> String {
     base64::engine::general_purpose::STANDARD.encode(out.into_inner())
 }
 
-async fn post_json(harness: &Harness, path: &str, body: Value) -> (reqwest::StatusCode, Value) {
-    let response = harness.call(reqwest::Method::POST, path, body).await;
+async fn post_json(
+    harness: &Harness,
+    path: &str,
+    body: Value,
+) -> (lattice_egress::StatusCode, Value) {
+    let response = harness.call(lattice_egress::Method::POST, path, body).await;
     let status = response.status();
     (status, response.json().await.expect("json"))
 }
@@ -621,7 +666,11 @@ async fn post_json(harness: &Harness, path: &str, body: Value) -> (reqwest::Stat
 async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
     let harness = start(Some(scripted(&[])), true).await;
     let status: Value = harness
-        .call(reqwest::Method::GET, "/harness/images/status", json!({}))
+        .call(
+            lattice_egress::Method::GET,
+            "/harness/images/status",
+            json!({}),
+        )
         .await
         .json()
         .await
@@ -629,7 +678,7 @@ async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
     assert_eq!(status["available"], false);
     assert_eq!(status["vision"]["state"], "not_installed");
     let (code, body) = post_json(&harness, "/harness/images/search", json!({"query": "red"})).await;
-    assert_eq!(code, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code, lattice_egress::StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["error"], "vision_model_unavailable");
     let (code, _) = post_json(
         &harness,
@@ -637,7 +686,7 @@ async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
         json!({"images": [{"source": "a.png", "data": colour_png([255, 0, 0])}]}),
     )
     .await;
-    assert_eq!(code, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code, lattice_egress::StatusCode::SERVICE_UNAVAILABLE);
 
     let (image_model, text_model, tokenizer) = colour_vision_fixture();
     let origin = serve_files(vec![
@@ -675,7 +724,7 @@ async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
     .collect();
     let (code, indexed) =
         post_json(&harness, "/harness/images/index", json!({"images": images})).await;
-    assert_eq!(code, reqwest::StatusCode::OK, "{indexed}");
+    assert_eq!(code, lattice_egress::StatusCode::OK, "{indexed}");
     assert_eq!(indexed["model_id"], "onnx-vision:tiny-vision:3");
     assert_eq!(indexed["total"], 3);
     assert_eq!(indexed["indexed"][0]["width"], 24);
@@ -686,7 +735,7 @@ async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
         json!({"query": "blue", "top_k": 2}),
     )
     .await;
-    assert_eq!(code, reqwest::StatusCode::OK, "{found}");
+    assert_eq!(code, lattice_egress::StatusCode::OK, "{found}");
     assert_eq!(found["mode"], "text");
     assert_eq!(found["hits"].as_array().map(Vec::len), Some(2));
     assert_eq!(found["hits"][0]["source"], "ocean.png");
@@ -697,26 +746,30 @@ async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
         json!({"image": format!("data:image/png;base64,{}", colour_png([250, 10, 10]))}),
     )
     .await;
-    assert_eq!(code, reqwest::StatusCode::OK, "{similar}");
+    assert_eq!(code, lattice_egress::StatusCode::OK, "{similar}");
     assert_eq!(similar["mode"], "image");
     assert_eq!(similar["hits"][0]["source"], "sunset.png");
 
     let (code, _) = post_json(&harness, "/harness/images/search", json!({})).await;
-    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(code, lattice_egress::StatusCode::BAD_REQUEST);
     let (code, bad) = post_json(
         &harness,
         "/harness/images/index",
         json!({"images": [{"source": "x", "data": "bm90IGFuIGltYWdl"}]}),
     )
     .await;
-    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST, "{bad}");
+    assert_eq!(code, lattice_egress::StatusCode::BAD_REQUEST, "{bad}");
 
     let id = found["hits"][0]["id"].clone();
     let (code, removed) = post_json(&harness, "/harness/images/remove", json!({"id": id})).await;
-    assert_eq!(code, reqwest::StatusCode::OK);
+    assert_eq!(code, lattice_egress::StatusCode::OK);
     assert_eq!(removed["removed"], 1);
     let status: Value = harness
-        .call(reqwest::Method::GET, "/harness/images/status", json!({}))
+        .call(
+            lattice_egress::Method::GET,
+            "/harness/images/status",
+            json!({}),
+        )
         .await
         .json()
         .await

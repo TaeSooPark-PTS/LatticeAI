@@ -1,5 +1,4 @@
 pub mod approvals;
-pub mod audit;
 pub mod client;
 pub mod keychain;
 pub mod migration;
@@ -8,7 +7,6 @@ pub mod server;
 mod transport;
 
 pub use approvals::ProposalApprovalBroker;
-pub use audit::JsonlAuditSink;
 pub use client::IpcClient;
 pub use keychain::{secret_ref_from_json, KeychainSecretStore};
 pub use lattice_harness_api::API_VERSION;

@@ -42,6 +42,10 @@ pub trait VisionEncoder: Send + Sync {
     fn embed_texts(&self, texts: Vec<String>) -> BoxFuture<'_, HarnessResult<Vec<Vec<f32>>>>;
 }
 
+pub fn vision_model_id(manifest: &ModelManifest) -> String {
+    format!("onnx-vision:{}:{}", manifest.name, manifest.dimensions)
+}
+
 struct VisionInner {
     image_session: OnnxSession,
     text_session: OnnxSession,
@@ -250,17 +254,20 @@ impl VisionInner {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
-    lattice_base::resource::tasks::spawn_cpu("onnx.vision", work)
-        .await
-        .map_err(|error| HarnessError::internal(format!("onnx vision task: {error}")))?
+    lattice_base::resource::tasks::spawn_cpu(
+        "onnx.vision",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        work,
+    )
+    .await
+    .map_err(|error| HarnessError::internal(format!("onnx vision task: {error}")))?
 }
 
 impl VisionEncoder for OrtVisionEncoder {
     fn model_id(&self) -> String {
-        format!(
-            "onnx-vision:{}:{}",
-            self.inner.manifest.name, self.inner.manifest.dimensions
-        )
+        vision_model_id(&self.inner.manifest)
     }
 
     fn dimensions(&self) -> usize {

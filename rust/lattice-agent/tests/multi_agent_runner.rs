@@ -176,6 +176,21 @@ async fn live_success_with_cited_receipts_completes() {
 }
 
 #[tokio::test]
+async fn a_wrong_calculation_of_a_role_is_marked_before_others_read_it() {
+    let worker: RoleWorker = Arc::new(|req| {
+        Box::pin(async move { Ok(live_output(req.role, "The total is 12 * 12 = 145.")) })
+    });
+    let view = run("ma-sum", worker).await;
+    let builder = view
+        .roles
+        .iter()
+        .find(|role| role.role == RunnerRole::Builder)
+        .and_then(|role| role.summary.clone())
+        .expect("builder summary");
+    assert!(builder.contains("144"), "{builder}");
+}
+
+#[tokio::test]
 async fn a_missing_model_stops_the_run_as_unavailable() {
     let worker: RoleWorker = Arc::new(|_req| {
         Box::pin(async {

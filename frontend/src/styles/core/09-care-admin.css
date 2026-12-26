@@ -312,9 +312,9 @@
 .admin-console {
   position: relative;
   z-index: 2;
-  width: min(1180px, calc(100vw - 2rem));
-  margin: 0 auto;
-  padding: clamp(1rem, 3vw, 2.25rem) 0 3rem;
+  width: 100%;
+  margin: 0;
+  padding: clamp(1rem, 3vw, 2.25rem) max(1rem, calc((100% - 1180px) / 2)) 3rem;
 }
 
 .admin-console-header {

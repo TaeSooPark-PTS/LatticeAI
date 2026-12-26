@@ -20,6 +20,12 @@ pub fn block_reason_for_tool(
             "BLOCKED: destructive action '{name}' not permitted in agent mode."
         ));
     }
+    if crate::kernel::mode::requires_launch_approval(name) && !approved_by_human {
+        return Some(format!(
+            "BLOCKED: action '{name}' requires explicit approval (mode={}).",
+            mode.as_str()
+        ));
+    }
     if approved_by_human || governor_allows_additive {
         return None;
     }
@@ -33,6 +39,40 @@ pub fn block_reason_for_tool(
         "BLOCKED: action '{name}' requires explicit approval (mode={}).",
         mode.as_str()
     ))
+}
+
+/// The source name of a request that was spoken.
+pub const SPOKEN: &str = "voice";
+
+/// Whether only a press on the screen may allow this step. A spoken approval never covers a step
+/// that runs, opens, deletes or sends something, nor one whose effect is not known.
+pub fn needs_a_press(governance: &PolicyTable, name: &str, policy: &ToolPolicy) -> bool {
+    !governance.has(name)
+        || crate::kernel::mode::requires_launch_approval(name)
+        || policy.is_destructive()
+        || policy.risk() == "exec"
+        || (policy.risk() != "read" && (policy.shell || policy.network))
+}
+
+/// Whether the plan that a person approved holds exactly this call.
+///
+/// Every argument has to be the one that the person saw, so that nothing read later in the run can
+/// put another command in the place of the approved one.
+pub fn plan_holds(steps: &[Value], name: &str, args: &Map<String, Value>) -> bool {
+    steps
+        .iter()
+        .filter(|step| step.get("action").and_then(Value::as_str) == Some(name))
+        .any(|step| match step.get("args").and_then(Value::as_object) {
+            Some(shown) => {
+                let told = |args: &Map<String, Value>| {
+                    let mut args = args.clone();
+                    args.retain(|_, value| !value.is_null());
+                    args
+                };
+                told(shown) == told(args)
+            }
+            None => args.is_empty(),
+        })
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +90,10 @@ pub fn non_auto_plan_steps(
     for step in steps {
         let name = step.action.as_str();
         if name.is_empty() {
+            continue;
+        }
+        if crate::kernel::mode::requires_launch_approval(name) {
+            non_auto.push(name.to_string());
             continue;
         }
         if mode == PermissionMode::Strict && governed_tools.iter().any(|tool| tool == name) {
@@ -80,6 +124,31 @@ mod tests {
                 action: (*action).to_string(),
             })
             .collect()
+    }
+
+    #[test]
+    fn an_approved_plan_holds_only_the_calls_that_it_shows() {
+        let steps = [
+            json!({"action": "run_command", "args": {"command": "npm test", "cwd": null}}),
+            json!({"action": "computer_screenshot"}),
+        ];
+        let holds = |name: &str, given: Value| plan_holds(&steps, name, &args(given));
+        assert!(holds("run_command", json!({"command": "npm test"})));
+        assert!(!holds(
+            "run_command",
+            json!({"command": "npm test; rm -r ."})
+        ));
+        assert!(!holds(
+            "run_command",
+            json!({"command": "npm test", "cwd": ".."})
+        ));
+        assert!(!holds("run_command", json!({})));
+        assert!(holds("computer_screenshot", json!({})));
+        assert!(!holds("computer_screenshot", json!({"app": "Mail"})));
+        assert!(!holds(
+            "computer_open_url",
+            json!({"url": "https://a.example"})
+        ));
     }
 
     fn table() -> PolicyTable {
@@ -363,5 +432,29 @@ mod tests {
             &["run_command".to_string()],
             true
         ));
+    }
+
+    #[test]
+    fn bypass_cannot_authorize_desktop_launch() {
+        for name in ["computer_open_app", "computer_open_url"] {
+            let policy = ToolPolicy {
+                auto_approve: true,
+                ..Default::default()
+            };
+            assert!(block_reason_for_tool(
+                PermissionMode::Bypass,
+                name,
+                &policy,
+                &Map::new(),
+                false,
+                true
+            )
+            .is_some());
+            assert!(crate::kernel::mode::plan_requires_approval(
+                PermissionMode::Bypass,
+                &[name.into()],
+                false
+            ));
+        }
     }
 }

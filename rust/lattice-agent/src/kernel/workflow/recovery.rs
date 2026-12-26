@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::dag::{WorkflowSpec, WorkflowStatus, WorkflowStepSpec, WorkflowStepStatus};
+use super::handoff::IssuedHandoff;
 use super::provenance::compute_idempotency_key;
 use super::sha256_hex;
 use crate::kernel::runs::{token_matches, token_urlsafe, APPROVAL_TTL_SECONDS};
@@ -24,6 +25,9 @@ pub(super) struct FileRollbackSnapshot {
     path: PathBuf,
     existed_before: bool,
     prior_bytes: Option<Vec<u8>>,
+    /// The file was there but could not be read, so that nothing is known to go back to.
+    #[serde(default)]
+    unreadable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -55,8 +59,14 @@ pub struct WorkflowRunRecord {
     pub crash_recoveries: u32,
     pub cancel_reason: Option<String>,
     pub updated_at: f64,
+    /// Counts the times this run was written. A writer that has not seen the last one is refused.
+    #[serde(default)]
+    pub(super) revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub designer_context: Option<Value>,
+    /// Handoffs of this run to other agents: every accepted one and at most one open one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handoffs: Vec<IssuedHandoff>,
     pub(super) pending_approval: Option<PendingStepApproval>,
     pub(super) rollback_snapshots: Vec<FileRollbackSnapshot>,
 }
@@ -90,10 +100,17 @@ impl WorkflowRunRecord {
             crash_recoveries: 0,
             cancel_reason: None,
             updated_at: now_secs,
+            revision: 0,
             designer_context: None,
+            handoffs: Vec::new(),
             pending_approval: None,
             rollback_snapshots: Vec::new(),
         })
+    }
+
+    /// Makes this record the successor of what is stored now, or of nothing.
+    pub fn succeed_to(&mut self, stored: Option<&Self>) {
+        self.revision = stored.map_or(0, |stored| stored.revision);
     }
 
     pub fn request_step_approval(
@@ -165,6 +182,28 @@ impl WorkflowRunRecord {
         Ok(())
     }
 
+    pub(super) fn retry(&mut self, step_id: &str, now_secs: f64) -> Result<(), String> {
+        let step = self
+            .steps
+            .get_mut(step_id)
+            .ok_or_else(|| format!("unknown step '{step_id}'"))?;
+        if step.status != WorkflowStepStatus::Failed {
+            return Err(format!("step '{step_id}' is not in failed state"));
+        }
+        if step.attempts > step.spec.max_retries {
+            return Err(format!(
+                "step '{step_id}' exhausted max_retries ({})",
+                step.spec.max_retries
+            ));
+        }
+        step.status = WorkflowStepStatus::Pending;
+        step.last_error = None;
+        step.updated_at = now_secs;
+        self.status = WorkflowStatus::Pending;
+        self.updated_at = now_secs;
+        Ok(())
+    }
+
     pub fn mark_cancelled(&mut self, reason: &str, now_secs: f64) {
         self.status = WorkflowStatus::Cancelled;
         self.cancel_reason = Some(reason.to_string());
@@ -210,28 +249,41 @@ pub(super) fn capture_rollback_snapshot(snapshots: &mut Vec<FileRollbackSnapshot
     if snapshots.iter().any(|s| s.path == path) {
         return;
     }
-    match std::fs::read(path) {
-        Ok(bytes) => snapshots.push(FileRollbackSnapshot {
-            path: path.to_path_buf(),
-            existed_before: true,
-            prior_bytes: Some(bytes),
-        }),
-        Err(_) => snapshots.push(FileRollbackSnapshot {
-            path: path.to_path_buf(),
-            existed_before: false,
-            prior_bytes: None,
-        }),
-    }
+    let read = std::fs::read(path);
+    let missing = matches!(&read, Err(error) if error.kind() == std::io::ErrorKind::NotFound);
+    snapshots.push(FileRollbackSnapshot {
+        path: path.to_path_buf(),
+        existed_before: !missing,
+        unreadable: read.is_err() && !missing,
+        prior_bytes: read.ok(),
+    });
 }
 
-pub(super) fn restore_rollback_snapshots(snapshots: &[FileRollbackSnapshot]) {
-    for snap in snapshots.iter().rev() {
-        if snap.existed_before {
-            if let Some(bytes) = &snap.prior_bytes {
-                let _ = std::fs::write(&snap.path, bytes);
-            }
-        } else {
-            let _ = std::fs::remove_file(&snap.path);
-        }
+fn put_back(snapshot: &FileRollbackSnapshot) -> std::io::Result<()> {
+    let Some(bytes) = &snapshot.prior_bytes else {
+        return match std::fs::remove_file(&snapshot.path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    let mut name = snapshot.path.clone().into_os_string();
+    name.push(".rollback");
+    let temporary = PathBuf::from(name);
+    std::fs::write(&temporary, bytes)?;
+    if let Ok(meta) = std::fs::metadata(&snapshot.path) {
+        std::fs::set_permissions(&temporary, meta.permissions())?;
     }
+    std::fs::rename(&temporary, &snapshot.path)
 }
+
+/// Puts every file back and answers whether all of them hold their earlier state again.
+pub(super) fn restore_rollback_snapshots(snapshots: &[FileRollbackSnapshot]) -> bool {
+    let mut whole = true;
+    for snapshot in snapshots.iter().rev() {
+        whole &= !snapshot.unreadable && put_back(snapshot).is_ok();
+    }
+    whole
+}
+
+#[cfg(kani)]
+mod proofs;

@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
+import { ProposalDocumentNotes } from "./ProposalDocumentNotes";
+import { LearnedProcedureDraft } from "./LearnedProcedureSteps";
 import { ProposalConflictNote } from "./ProposalConflictNote";
 import {
   formatSnoozedUntil,
@@ -88,7 +90,8 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
   const snoozed = item.effective_status === "snoozed";
   const actionable = isActionableReview(item);
   const isProposal = item.source === "change_proposal";
-  const canRunNow = item.source !== "chat_followup" && item.source !== "agent_followup" && !isProposal;
+  const isLearned = item.source === "skill_distillation";
+  const canRunNow = item.source !== "chat_followup" && item.source !== "agent_followup" && item.source !== "device_sync" && !isLearned && !isProposal;
   const diff = Array.isArray(payload.diff) ? (payload.diff as string[]) : [];
   const proposalTier = String(payload.tier || "small");
   const diffPath = typeof payload.path === "string" && payload.path.trim() ? payload.path : undefined;
@@ -106,7 +109,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
   const proposedBy = typeof provenance.proposed_by === "string" && provenance.proposed_by.trim() ? provenance.proposed_by : "";
   const showTechnical = mode !== "basic";
   const hasEvidence = Boolean(
-    (isProposal && diff.length > 0) || snoozed || riskLabel || changeLabel || toolName || proposedBy || showTechnical,
+    (isProposal && diff.length > 0) || isLearned || snoozed || riskLabel || changeLabel || toolName || proposedBy || showTechnical,
   );
 
   return (
@@ -137,10 +140,12 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
       <div className={`grid items-start gap-5 ${hasEvidence ? "md:grid-cols-12" : ""}`}>
         <div className={hasEvidence ? "md:col-span-7 space-y-3" : "hidden"}>
           {isProposal && diff.length > 0 ? (
-            <div className="rounded-lg border border-border/60 bg-muted/20 p-3 max-h-64 overflow-y-auto">
+            <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
               <ProposalDiff language={language} diff={diff} path={diffPath} />
             </div>
           ) : null}
+          {isLearned ? <LearnedProcedureDraft language={language} payload={payload} /> : null}
+          {isProposal ? <ProposalDocumentNotes language={language} notes={payload.notes} /> : null}
 
           {snoozed ? (
             <div className="review-card-snooze">
@@ -212,6 +217,8 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
                   canRunNow ? "review.runNow.detail"
                     : isProposal ? "review.proposal.detail"
                     : item.source === "agent_followup" ? "review.agent.detail"
+                    : isLearned ? "review.learned.detail"
+                    : item.source === "device_sync" ? "review.device.detail"
                     : "review.chat.detail",
                 )}
               </p>
@@ -277,7 +284,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
           )}
 
           {feedback?.conflict && isProposal ? (
-            <ProposalConflictNote language={language} itemId={item.id} />
+            <ProposalConflictNote language={language} itemId={item.id} kind={item.kind} />
           ) : feedback ? (
             <p className={`review-card-feedback ${feedback.tone === "error" ? "is-error" : "is-ok"}`}>
               {feedback.message} - {t(language, "review.feedback.open")}

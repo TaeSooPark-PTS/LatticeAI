@@ -1,0 +1,214 @@
+{
+  "action": "profile",
+  "input": {
+    "bars": 4,
+    "top": 2,
+    "save_as": "주문"
+  },
+  "files": [
+    {
+      "slot": "table",
+      "path": "orders-1.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "output": {
+      "columns": [
+        {
+          "distinct": 12,
+          "distinct_exact": true,
+          "histogram": {
+            "above": 0,
+            "below": 0,
+            "counts": [
+              4,
+              5,
+              3
+            ],
+            "edges": [
+              0,
+              5,
+              10,
+              15
+            ]
+          },
+          "kind": "whole",
+          "missing": 0,
+          "missing_share": 0.0,
+          "name": "order_id",
+          "nullable": true,
+          "numbers": {
+            "deviation": 3.60555127546,
+            "infinite": 0,
+            "largest": 12,
+            "mean": 6.5,
+            "median": 6.5,
+            "negatives": 0,
+            "not_a_number": 0,
+            "quantiles": {
+              "p01": 1.11,
+              "p05": 1.55,
+              "p25": 3.75,
+              "p75": 9.25,
+              "p95": 11.45,
+              "p99": 11.89
+            },
+            "skew": 0.0,
+            "smallest": 1,
+            "zeros": 0
+          },
+          "top": [
+            {
+              "count": 1,
+              "share": 0.0833,
+              "value": 1
+            },
+            {
+              "count": 1,
+              "share": 0.0833,
+              "value": 10
+            }
+          ],
+          "type": "int64",
+          "unique": true
+        },
+        {
+          "distinct": 2,
+          "distinct_exact": true,
+          "kind": "text",
+          "missing": 0,
+          "missing_share": 0.0,
+          "name": "city",
+          "nullable": true,
+          "texts": {
+            "average_length": 2.0,
+            "blank": 0,
+            "longest": 2,
+            "placeholders": 0,
+            "shortest": 2
+          },
+          "top": [
+            {
+              "count": 8,
+              "share": 0.6667,
+              "value": "서울"
+            },
+            {
+              "count": 4,
+              "share": 0.3333,
+              "value": "부산"
+            }
+          ],
+          "type": "string",
+          "unique": false
+        },
+        {
+          "distinct": 12,
+          "distinct_exact": true,
+          "histogram": {
+            "above": 0,
+            "below": 0,
+            "counts": [
+              5,
+              5,
+              2
+            ],
+            "edges": [
+              1000.0,
+              1500.0,
+              2000.0,
+              2500.0
+            ]
+          },
+          "kind": "real",
+          "missing": 0,
+          "missing_share": 0.0,
+          "name": "amount",
+          "nullable": true,
+          "numbers": {
+            "deviation": 360.555127546,
+            "infinite": 0,
+            "largest": 2100.0,
+            "mean": 1550.0,
+            "median": 1550.0,
+            "negatives": 0,
+            "not_a_number": 0,
+            "quantiles": {
+              "p01": 1011.0,
+              "p05": 1055.0,
+              "p25": 1275.0,
+              "p75": 1825.0,
+              "p95": 2045.0,
+              "p99": 2089.0
+            },
+            "skew": 0.0,
+            "smallest": 1000.0,
+            "zeros": 0
+          },
+          "top": [
+            {
+              "count": 1,
+              "share": 0.0833,
+              "value": 1000.0
+            },
+            {
+              "count": 1,
+              "share": 0.0833,
+              "value": 1100.0
+            }
+          ],
+          "type": "float64",
+          "unique": true
+        },
+        {
+          "distinct": 12,
+          "distinct_exact": true,
+          "kind": "text",
+          "missing": 0,
+          "missing_share": 0.0,
+          "name": "email",
+          "nullable": true,
+          "texts": {
+            "average_length": 17.1666666667,
+            "blank": 0,
+            "form": "email",
+            "form_share": 1.0,
+            "longest": 18,
+            "placeholders": 0,
+            "shortest": 17
+          },
+          "top": [
+            {
+              "count": 1,
+              "share": 0.0833,
+              "value": "user0@example.com"
+            },
+            {
+              "count": 1,
+              "share": 0.0833,
+              "value": "user10@example.com"
+            }
+          ],
+          "type": "string",
+          "unique": true
+        }
+      ],
+      "issues": [],
+      "repeated_rows": 0,
+      "rows": 12,
+      "saved": {
+        "columns": 4,
+        "file": "orders-1.arrow",
+        "name": "주문",
+        "rows": 12,
+        "taken_ms": 1798761600000
+      },
+      "source": {
+        "file": "orders-1.arrow",
+        "sha256": "412d21b0a36a7e3ad3f383c3dced2085ce0353c0c7d2f54bfb4e48d40276f098"
+      },
+      "suggested_rules": []
+    }
+  }
+}

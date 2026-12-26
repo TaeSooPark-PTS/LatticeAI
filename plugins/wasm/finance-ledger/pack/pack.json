@@ -1,0 +1,268 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "finance-ledger",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Ledger",
+    "ko": "장부"
+  },
+  "description": {
+    "en": "Posts receipts as balanced entries and keeps balances for every currency.",
+    "ko": "영수증을 차대가 맞는 분개로 기록하고 통화별 잔액을 관리합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 64,
+      "encrypted": true
+    },
+    "documents": [
+      "tables"
+    ]
+  },
+  "actions": [
+    {
+      "name": "balance",
+      "title": {
+        "en": "Balance a receipt by currency",
+        "ko": "통화별 영수증 분개"
+      },
+      "description": {
+        "en": "Balance a receipt by currency",
+        "ko": "통화별 영수증 분개"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "string"
+          },
+          "payment": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "account, amount",
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "evidence",
+          "payment",
+          "currency",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "post",
+      "title": {
+        "en": "Post balanced receipt or correction",
+        "ko": "영수증 분개 및 정정"
+      },
+      "description": {
+        "en": "Post balanced receipt or correction",
+        "ko": "영수증 분개 및 정정"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "payment": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array"
+          },
+          "document": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "evidence",
+          "payment",
+          "currency",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "history",
+      "title": {
+        "en": "Read posting history",
+        "ko": "분개 이력 조회"
+      },
+      "description": {
+        "en": "Read posting history",
+        "ko": "분개 이력 조회"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "balances",
+      "title": {
+        "en": "Sum latest account balances by currency",
+        "ko": "통화별 계정 잔액"
+      },
+      "description": {
+        "en": "Sum latest account balances by currency",
+        "ko": "통화별 계정 잔액"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "journal",
+      "title": {
+        "en": "Validate manual journal postings",
+        "ko": "수기 분개 차대 검증"
+      },
+      "description": {
+        "en": "Validate manual journal postings",
+        "ko": "수기 분개 차대 검증"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "string"
+          },
+          "postings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "evidence",
+          "postings"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

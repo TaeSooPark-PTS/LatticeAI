@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use lattice_search::eval::rag_eval_chat::{
-    evaluate_chat_path, process_flags_overridden, ChatPathEvalReport,
+    evaluate_chat_path, evaluate_chat_path_with, process_flags_overridden, ChatEvalOptions,
+    ChatPathEvalReport, RerankRequestRecord, RerankScores,
 };
 use lattice_search::eval::rag_eval_dataset::{
     load_versioned_dataset, UpdatedAtMode, VersionedRagDataset,
@@ -98,4 +99,91 @@ fn every_set_clears_its_committed_hash_floor() {
             );
         }
     }
+}
+
+/// Scores that put the right documents first and keep the order otherwise, better than any model.
+fn perfect_scores(set: &VersionedRagDataset, asked: &[RerankRequestRecord]) -> RerankScores {
+    asked
+        .iter()
+        .map(|record| {
+            let right = expected(set, record);
+            let scores = record
+                .candidates
+                .iter()
+                .enumerate()
+                .map(|(rank, item)| {
+                    let base = if right.contains(&item.id) { 1.0 } else { 0.0 };
+                    (item.id.clone(), base - rank as f64 / 1_000.0)
+                })
+                .collect();
+            (record.key.clone(), scores)
+        })
+        .collect()
+}
+
+fn expected<'a>(set: &'a VersionedRagDataset, record: &RerankRequestRecord) -> &'a [String] {
+    set.queries
+        .iter()
+        .find(|query| query.id == record.query_id)
+        .map(|query| query.supporting_span_doc_ids.as_slice())
+        .unwrap_or_default()
+}
+
+/// Compares asking the model only in doubt with always asking one that never errs.
+fn spare_calls(name: &str) {
+    let set = load(name);
+    let run = |scores: Option<&RerankScores>, always| {
+        evaluate_chat_path_with(
+            &set,
+            UpdatedAtMode::ValidFrom,
+            ChatEvalOptions {
+                embeddings: None,
+                rerank_scores: scores,
+                rerank_always: always,
+            },
+        )
+        .expect("evaluation")
+    };
+    let (without, all) = run(None, true);
+    let perfect = perfect_scores(&set, &all);
+    let (best, _) = run(Some(&perfect), true);
+    let (sparing, asked) = run(Some(&perfect), false);
+    let needless: Vec<&str> = all
+        .iter()
+        .filter(|record| expected(&set, record).contains(&record.candidates[0].id))
+        .map(|record| record.key.as_str())
+        .collect();
+    let kept = asked
+        .iter()
+        .filter(|record| needless.contains(&record.key.as_str()))
+        .count();
+    let saved = 1.0 - kept as f64 / needless.len() as f64;
+    println!(
+        "{name}: {} of {} calls made, {saved:.2} of {} needless ones saved; \
+         recall@5 {:.3} of {:.3}, nDCG@10 {:.3} of {:.3}, {:.3} without a model",
+        asked.len(),
+        all.len(),
+        needless.len(),
+        sparing.recall_at_5,
+        best.recall_at_5,
+        sparing.ndcg_at_10,
+        best.ndcg_at_10,
+        without.ndcg_at_10,
+    );
+    assert!(saved >= 0.5, "{name}: {saved}");
+    assert!(sparing.recall_at_5 >= best.recall_at_5 - 0.01, "{name}");
+    let (gain, possible) = (
+        sparing.ndcg_at_10 - without.ndcg_at_10,
+        best.ndcg_at_10 - without.ndcg_at_10,
+    );
+    assert!(gain >= possible / 2.0, "{name}: {gain} of {possible}");
+}
+
+#[test]
+fn the_reranker_rests_where_the_order_is_clear_and_no_document_is_lost() {
+    std::thread::scope(|scope| {
+        for name in SETS {
+            scope.spawn(move || spare_calls(name));
+        }
+    });
 }

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::NodeRow;
+use lattice_graph_store::NodeRow;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 
 use crate::service::Scope;

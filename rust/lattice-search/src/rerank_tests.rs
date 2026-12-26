@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use lattice_knowledge::text_models::FnReranker;
+use lattice_egress::text_models::FnReranker;
 
 fn item(id: &str, title: &str, summary: &str, score: f64) -> Value {
     json!({"id": id, "title": title, "summary": summary, "score": score})
@@ -270,4 +270,63 @@ fn conflict_queries_keep_the_provisional_peer_of_the_scoped_alias() {
     assert_eq!(results[2]["score"], 0.7);
     super::rank_source_status("Orion policy", &mut results);
     assert!(results[1]["score"].as_f64().expect("score") < 0.5);
+}
+
+fn scored(id: &str, score: f64, channels: Value) -> Value {
+    json!({"id": id, "title": id, "summary": "s", "score": score, "source_scores": channels})
+}
+
+#[tokio::test]
+async fn a_clear_order_is_left_alone_unless_the_model_is_always_asked() {
+    let clear = vec![
+        scored(
+            "a",
+            0.8,
+            json!({"keyword": 1.0, "vector": 0.7, "graph": 1.0}),
+        ),
+        scored("b", 0.4, json!({"keyword": 0.5, "vector": 0.6})),
+        scored("c", 0.1, json!({"keyword": 0.1})),
+    ];
+    let (models, calls) = spawn("ok", Duration::ZERO);
+    let config = RerankConfig::from_lookup(|_| None);
+    let mut matches = clear.clone();
+    let outcome = rerank_matches(&models, "q", &mut matches, &config).await;
+    assert_eq!(outcome.reason.as_deref(), Some(RERANK_NOT_NEEDED));
+    assert_eq!(
+        (calls.load(Ordering::SeqCst), ids(&matches)),
+        (0, ids(&clear))
+    );
+
+    let always = RerankConfig::from_lookup(|key| (key == RERANK_ENV).then(|| "Always".into()));
+    assert!(always.enabled && always.always);
+    let outcome = rerank_matches(&models, "q", &mut matches, &always).await;
+    assert!(outcome.applied);
+    assert_ne!(ids(&matches), ids(&clear));
+}
+
+#[test]
+fn a_close_or_disputed_or_single_channel_lead_is_not_clear() {
+    let config = RerankConfig::from_lookup(|_| None);
+    let asked = |first: Value, second: Value| {
+        let last = scored("c", 0.1, json!({}));
+        rerank_candidate_count("q", &[first, second, last], &config).is_ok()
+    };
+    let next = scored("b", 0.4, json!({"keyword": 0.5, "vector": 0.6}));
+    let strong = json!({"keyword": 1.0, "vector": 0.7});
+    assert!(!asked(scored("a", 0.8, strong.clone()), next.clone()));
+    assert!(asked(scored("a", 0.45, strong), next.clone()));
+    assert!(asked(
+        scored("a", 0.8, json!({"keyword": 1.0, "vector": 0.5})),
+        next.clone()
+    ));
+    assert!(asked(
+        scored("a", 0.8, json!({"keyword": 1.0})),
+        scored("b", 0.4, json!({}))
+    ));
+    let two = [
+        scored("a", 0.8, json!({"keyword": 1.0, "vector": 0.7})),
+        next.clone(),
+    ];
+    assert_eq!(rerank_candidate_count("q", &two, &config), Ok(2));
+    assert!(asked(scored("a", 0.0, json!({})), next));
 }

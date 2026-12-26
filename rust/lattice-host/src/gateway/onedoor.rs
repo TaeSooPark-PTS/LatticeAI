@@ -2,24 +2,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lattice_agent::surface::looproutes::LoopConfig;
+use lattice_agent::tools::bench::CodeBench;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::{BrainIngestEvent, GraphWriter};
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::{BrainIngestEvent, GraphWriter};
+use lattice_platform_agent::governance::agent_changes::ActionRecoveryLedger;
+use lattice_platform_agent::governance::erasure::{erase, Gone};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
 };
+use lattice_retrieval::answer_cache::AnswerCache;
 
 use super::agent_catalog::{self, PlatformCatalog};
+use super::kept_prompts::KeptPrompts;
 use lattice_platform::review_queue::GovernanceState;
 use lattice_platform::workspaceos::workspace::{WorkspaceDeps, WorkspaceService, WorkspaceState};
 
 use super::harness::retrieval_models::{self, RetrievalModels};
 use super::pointer::NativePointer;
 use super::GatewayError;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::text_models::TextModels;
 
 pub const BLOB_DIR: &str = lattice_base::store::tables::state_files::KNOWLEDGE_GRAPH_BLOBS;
 
@@ -29,9 +34,11 @@ pub struct OneDoorState {
     pub config: RuntimeConfig,
     pub store: Arc<Store>,
     pub graph: GraphWriter,
+    /// Answers that may be given again. `None` when they are switched off or cannot be kept.
+    pub answers: Option<Arc<AnswerCache>>,
     pub auth: Arc<AuthState>,
     pub seam: WorkerSeamClient,
-    pub client: reqwest::Client,
+    pub client: lattice_egress::Client,
     pub data_dir: PathBuf,
     pub agent_root: PathBuf,
     pub workspace: Workspace,
@@ -41,48 +48,81 @@ pub struct OneDoorState {
     pub resolver: Arc<WorkspaceService>,
     pub governance: GovernanceState,
     pub workflow_designer: WorkflowDesignerState,
+    pub devices: Arc<super::devices::Devices>,
+    pub observation: Arc<super::observation::Observation>,
+    pub signing: Arc<super::vault::signing::Signing>,
+    pub backups: Arc<super::vault::backups::Backups>,
     pub hooks: HooksStore,
     pub loop_config: LoopConfig,
+    pub agent_changes: ActionRecoveryLedger,
     pub pointer: Arc<NativePointer>,
     pub local_approvals: Arc<lattice_ingest::local_files_api::LocalApprovals>,
     pub retrieval_models: Arc<RetrievalModels>,
     pub text_models: TextModels,
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
+    pub kept_prompts: KeptPrompts,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
     pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
+}
+
+fn code_sandbox(data_dir: &Path) -> lattice_sandbox::SandboxConfig {
+    let mut config = lattice_sandbox::SandboxConfig::new(data_dir);
+    // WHY: asking the system log for refusals takes seconds, and a test is run up to 400 times.
+    config.kernel_log_denials = false;
+    config
+}
+
+/// Deletes what agent runs left behind for an account or a workspace that is gone.
+pub(super) fn erase_kept(governance: &GovernanceState, gone: Gone<'_>) {
+    if let Err(error) = erase(governance, gone) {
+        tracing::error!("what agent runs kept was not deleted: {error}");
+    }
+}
+
+fn open_answers(store: &Arc<Store>, data_dir: &Path) -> Option<Arc<AnswerCache>> {
+    let path = data_dir.join(lattice_base::store::tables::state_files::ANSWER_CACHE);
+    match AnswerCache::from_env(Arc::clone(store), &path)? {
+        Ok(answers) => Some(Arc::new(answers)),
+        Err(error) => {
+            tracing::warn!("earlier answers cannot be kept: {error}");
+            None
+        }
+    }
+}
+
+/// Has to come before anything reads the data folder, its settings included.
+fn open_data_folder(config: &RuntimeConfig) -> Result<(), GatewayError> {
+    super::vault::start::prepare(config.data_dir())
+        .map_err(|error| GatewayError::State(error.to_string()))
 }
 
 impl OneDoorState {
     pub fn open(
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
         bind: Option<std::net::IpAddr>,
     ) -> Result<Self, GatewayError> {
+        let config = RuntimeConfig::from_env().with_worker_origin(worker_origin);
+        open_data_folder(&config)?;
         let mut auth = AuthConfig::from_env()
             .with_stored_sso()
             .with_local_token_default(lattice_auth::LocalTokenPolicy::Required);
         if let Some(bind) = bind {
             auth = auth.with_bind(bind);
         }
-        Self::open_with_auth(
-            RuntimeConfig::from_env().with_worker_origin(worker_origin),
-            worker_origin,
-            client,
-            agent_root,
-            loop_config,
-            auth,
-        )
+        Self::open_with_auth(config, worker_origin, client, agent_root, loop_config, auth)
     }
 
     pub fn open_with_config(
         config: RuntimeConfig,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
     ) -> Result<Self, GatewayError> {
+        open_data_folder(&config)?;
         Self::open_with_auth(
             config,
             worker_origin,
@@ -96,11 +136,12 @@ impl OneDoorState {
     pub fn open_with_auth(
         config: RuntimeConfig,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
         auth_config: AuthConfig,
     ) -> Result<Self, GatewayError> {
+        open_data_folder(&config)?;
         let data_dir = config.data_dir().to_path_buf();
         let store = Arc::new(
             config
@@ -158,9 +199,18 @@ impl OneDoorState {
             }));
 
         graph
+            .store()
+            .with_read_conn(lattice_graph_store::serve_lineage)
+            .map_err(|e| GatewayError::State(e.to_string()))?;
+        lattice_search::bm25::changes::install(&graph)
+            .map_err(|e| GatewayError::State(e.to_string()))?;
+        graph
             .reset_interrupted_spatial_exports()
             .map_err(|e| GatewayError::State(e.to_string()))?;
-        let kv_data_dir = data_dir.clone();
+        let answers = open_answers(&store, &data_dir);
+        let kept_prompts = KeptPrompts::open(&data_dir, &store);
+        let forgotten = kept_prompts.clone();
+        let kept = governance.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
                 seam: lattice_platform::workspaceos::workspace::GraphSeam::Native(graph.clone()),
@@ -168,14 +218,31 @@ impl OneDoorState {
             })
             .with_worker(seam.clone())
             .with_workspace_archived_hook(Arc::new(move |workspace_id| {
-                let store = lattice_harness::kv_store::KvSessionStore::new(
-                    &kv_data_dir,
-                    lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
-                );
-                let _ = store.purge_workspace(workspace_id);
+                forgotten.forget_workspace(workspace_id);
+                erase_kept(&kept, Gone::Workspace(workspace_id));
             }));
         let resolver = Arc::new(workspace_state.resolver());
-        let loop_config = loop_config.with_proposals(Arc::new(governance.clone()));
+        let agent_changes = ActionRecoveryLedger::new(governance.clone());
+        match agent_changes.recover_interrupted() {
+            Ok(0) => {}
+            Ok(runs) => tracing::info!(runs, "took back agent runs that were cut off"),
+            Err(error) => tracing::error!("agent runs that were cut off stay as they are: {error}"),
+        }
+        let sandbox = lattice_harness::sandbox::GovernedSandbox::new(
+            lattice_sandbox::platform_executor(code_sandbox(&data_dir)),
+        );
+        let loop_config = loop_config
+            .with_bench(Arc::new(CodeBench::new(
+                Arc::new(sandbox),
+                data_dir.join(lattice_base::store::tables::state_files::CODE_BENCH),
+            )))
+            .with_journals(Arc::new(agent_changes.clone()))
+            .with_proposals(Arc::new(governance.clone()))
+            .with_procedures(Arc::new(
+                lattice_platform_agent::governance::learned_procedures::ProcedureLedger::new(
+                    governance.clone(),
+                ),
+            ));
         let shared_writer = Arc::new(SharedStateWriter(Arc::clone(&workspace_state.store)));
         lattice_auth::governance::proposals::install_document_writer(shared_writer.clone());
         let hooks = HooksStore::open(&data_dir);
@@ -188,9 +255,45 @@ impl OneDoorState {
                 )),
         ));
         let pointer = Arc::new(NativePointer::new(&data_dir, agent_root));
-        let loop_config = loop_config.with_pointer(pointer.clone());
+        let loop_config = loop_config
+            .with_pointer(pointer.clone())
+            .with_formats(Arc::new(
+                lattice_platform_agent::governance::document_edits::PipelineFormats,
+            ))
+            .with_sources(Arc::new(super::document_sources::GraphSources(
+                graph.clone(),
+            )));
         let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));
         let text_models = retrieval_models::text_models(&retrieval_models);
+        let devices = Arc::new(super::devices::Devices::new(super::devices::Parts {
+            data_dir: data_dir.clone(),
+            blobs: data_dir.join(BLOB_DIR),
+            graph: graph.clone(),
+            governance: governance.clone(),
+            models: text_models.clone(),
+            designer: workflow_designer.clone(),
+        }));
+        let observation = {
+            let switch = pointer.kill_switch().clone();
+            let eyes = switch.clone();
+            Arc::new(super::observation::Observation::new(
+                super::observation::Parts {
+                    data_dir: data_dir.clone(),
+                    policy: lattice_auth::governance::policy::DefaultPolicyEngine::new(
+                        crate::worker_gateway::settings::HarnessSettings::new(
+                            &data_dir, agent_root,
+                        )
+                        .policy_config(),
+                    ),
+                    switch,
+                    // WHY: the pointer traces copied text to its own last look, which this must not replace.
+                    eyes: Box::new(move || {
+                        crate::worker_gateway::pointer::control_client(eyes.clone())
+                    }),
+                    clipboard: lattice_computer::clipboard::system(),
+                },
+            ))
+        };
         let native_runtime = Arc::new(super::runtime_api::NativeRuntime::new(
             Arc::clone(&auth),
             data_dir.clone(),
@@ -198,15 +301,10 @@ impl OneDoorState {
             Arc::new(|| None),
             Arc::new(|| false),
         ));
+        kept_prompts.serve(&native_runtime);
         let loop_config = loop_config.with_completion(
             super::agent_inference::RuntimeCompletion::shared(&native_runtime.models),
         );
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            let preload = Arc::clone(&retrieval_models);
-            handle.spawn(async move {
-                preload.current().await;
-            });
-        }
 
         Ok(Self {
             static_dir: resolve_static_root(config.static_dir()),
@@ -215,22 +313,29 @@ impl OneDoorState {
             config,
             store,
             graph,
+            answers,
             auth,
             seam,
             client,
+            signing: Arc::new(super::vault::signing::Signing::new(&data_dir)),
+            backups: Arc::default(),
             data_dir,
             workspace,
             workspace_state,
             resolver,
             governance,
             workflow_designer,
+            devices,
+            observation,
             hooks,
+            agent_changes,
             loop_config,
             pointer,
             local_approvals: lattice_ingest::local_files_api::LocalApprovals::new(),
             retrieval_models,
             text_models,
             native_runtime,
+            kept_prompts,
             chat_coverage: Arc::default(),
             workspace_writer: shared_writer,
         })
@@ -242,6 +347,7 @@ impl OneDoorState {
                 .with_completion(super::agent_inference::RuntimeCompletion::shared(
                     &runtime.models,
                 ));
+        self.kept_prompts.serve(&runtime);
         self.native_runtime = runtime;
         self
     }
@@ -364,6 +470,7 @@ fn base_dir_candidates() -> Vec<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(macos) = exe.parent() {
             candidates.push(macos.join("../Resources"));
+            candidates.push(macos.join("../Resources/_up_"));
         }
         for ancestor in exe.ancestors().skip(1).take(STATIC_SEARCH_DEPTH) {
             candidates.push(ancestor.to_path_buf());
@@ -391,6 +498,14 @@ mod tests {
             resolved.ends_with("static"),
             "the fallback must still name static/: {resolved:?}"
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_installed_app_looks_where_its_bundle_keeps_the_pages() {
+        assert!(base_dir_candidates()
+            .iter()
+            .any(|candidate| candidate.ends_with("Resources/_up_")));
     }
 
     #[test]

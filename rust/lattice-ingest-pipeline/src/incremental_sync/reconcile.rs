@@ -1,10 +1,8 @@
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::runtime::sha256_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::types::{
-    IngestContentRequest, IngestionRecord, SuppliedVector,
-};
-use lattice_knowledge::graph_write::{GraphWriter, RevisionReplace};
+use lattice_graph_store::graph_write::{GraphWriter, RevisionReplace};
+use lattice_store_api::graph::{IngestContentRequest, IngestionRecord, SuppliedVector};
 use rusqlite::params;
 use serde_json::{json, Map, Value};
 
@@ -132,10 +130,20 @@ pub fn commit_incremental_sync(
         sections::OverlayScope::new(req.owner.as_deref(), req.workspace_id.as_deref())
             .with_visibility(ingest_req.visibility.as_deref()),
     );
-    if !overlay.is_empty() {
-        writer.upsert_nodes(&overlay.nodes)?;
-        writer.upsert_edges(&overlay.edges)?;
+    let linked = !overlay.is_empty();
+    if linked {
+        sections::commit_overlay(writer, overlay.nodes, overlay.edges)?;
     }
+
+    crate::parts::store(
+        writer,
+        &outcome.node_id,
+        &req.title,
+        &req.text,
+        &req.parts,
+        sections::OverlayScope::new(req.owner.as_deref(), req.workspace_id.as_deref())
+            .with_visibility(ingest_req.visibility.as_deref()),
+    )?;
 
     let mut supplied_pairs: Vec<(String, SuppliedVector)> = Vec::new();
     if let Some(dv) = &doc_embedding {
@@ -172,7 +180,7 @@ pub fn commit_incremental_sync(
         captured_at: outcome.captured_at.clone(),
         modified_at: req.modified_at.clone(),
         embedded: true,
-        linked: !overlay.is_empty(),
+        linked,
         duplicate: outcome.duplicate,
         agent_used: None,
         chunk_count: outcome.chunk_count as i64,

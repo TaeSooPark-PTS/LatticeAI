@@ -10,7 +10,7 @@ const root =
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const releaseDir = `output/release/v${version}`;
-const releaseTheme = "Spatial Intelligence Studio";
+const releaseTheme = "Trusted Local Workspace";
 const escapedVersion = version.replaceAll(".", "\\.");
 
 const currentReleaseFiles = [
@@ -83,7 +83,7 @@ const skipCrateCountRel = new Set([
 ]);
 
 const removedCratePattern =
-  /\b(?:lattice-core|lattice-pycompat|lattice-store|lattice-inference|lattice-resource|lattice-audit|lattice-governance-core|lattice-agent-parse|lattice-content|lattice-extract|lattice-graph-integrity|lattice-retrieval-engine|lattice-retrieval-state|lattice-hnsw|lattice-retrieval-eval|lattice-api-brain|lattice-api-memory|lattice-chat-core|lattice-jobs|lattice-memory|lattice-gateway-core|lattice-harness-support|lattice-supervisor|lattice-platform-core|lattice-platform-knowledge|lattice-platform-state|lattice-platform-tools|lattice-ingest-core|lattice-engine-sys|lattice-perf)\b|rust\/xtask/;
+  /\b(?:lattice-core|lattice-pycompat|lattice-store|lattice-inference|lattice-resource|lattice-audit|lattice-governance-core|lattice-agent-parse|lattice-content|lattice-extract|lattice-graph-integrity|lattice-retrieval-engine|lattice-retrieval-state|lattice-hnsw|lattice-retrieval-eval|lattice-api-brain|lattice-api-memory|lattice-chat-core|lattice-jobs|lattice-memory|lattice-gateway-core|lattice-harness-support|lattice-supervisor|lattice-platform-core|lattice-platform-knowledge|lattice-platform-state|lattice-platform-tools|lattice-ingest-core|lattice-engine-sys|lattice-perf)\b(?!-[a-z])|rust\/xtask/;
 
 function discoverActiveMarkdown(dir, relBase = "", out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

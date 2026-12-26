@@ -5,7 +5,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_knowledge::text_models::{TextModels, TextPurpose};
+use lattice_egress::text_models::{TextModels, TextPurpose};
 
 use serde_json::{json, Value};
 
@@ -27,7 +27,7 @@ const INGEST_REQUEST: &[crate::search_api::FieldSpec] = &[
 async fn embed_one(
     models: &TextModels,
     text: &str,
-) -> Option<lattice_knowledge::graph_write::types::SuppliedVector> {
+) -> Option<lattice_store_api::graph::SuppliedVector> {
     if text.trim().is_empty() {
         return None;
     }
@@ -41,7 +41,7 @@ async fn embed_one(
     if values.is_empty() {
         return None;
     }
-    Some(lattice_knowledge::graph_write::types::SuppliedVector {
+    Some(lattice_store_api::graph::SuppliedVector {
         model_id,
         dim,
         values,
@@ -133,11 +133,11 @@ pub(crate) async fn ingest(
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    let requested_visibility = lattice_knowledge::graph_write::types::normalize_visibility(
+    let requested_visibility = lattice_store_api::graph::normalize_visibility(
         model.get("visibility").and_then(Value::as_str),
     )
     .or_else(|| {
-        lattice_knowledge::graph_write::types::normalize_visibility(
+        lattice_store_api::graph::normalize_visibility(
             metadata.get("visibility").and_then(Value::as_str),
         )
     });
@@ -171,7 +171,7 @@ pub(crate) async fn ingest(
     };
     let outcome = match tokio::task::spawn_blocking(move || {
         if is_note {
-            let mut request = lattice_knowledge::graph_write::types::IngestContentRequest {
+            let mut request = lattice_store_api::graph::IngestContentRequest {
                 source_type: "note".into(),
                 title,
                 text: content,
@@ -194,7 +194,7 @@ pub(crate) async fn ingest(
             raw.insert("type".into(), json!(event_type));
             raw.insert("title".into(), json!(title));
             raw.insert("content".into(), json!(content));
-            let request = lattice_knowledge::graph_write::types::IngestMessageRequest {
+            let request = lattice_store_api::graph::IngestMessageRequest {
                 role,
                 content,
                 user_email: effective_user,
@@ -236,7 +236,7 @@ pub(crate) async fn ingest(
 
 fn default_write_workspace(allowed: &std::collections::BTreeSet<String>) -> Option<String> {
     allowed
-        .get(lattice_knowledge::DEFAULT_WORKSPACE_ID)
+        .get(lattice_graph_store::DEFAULT_WORKSPACE_ID)
         .or_else(|| allowed.iter().next())
         .cloned()
 }

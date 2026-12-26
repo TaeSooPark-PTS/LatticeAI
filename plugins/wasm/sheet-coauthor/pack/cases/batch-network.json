@@ -1,0 +1,12 @@
+{
+  "action": "batch",
+  "input": {
+    "instructions": [
+      "수식 C1 =WEBSERVICE(1)"
+    ],
+    "revision": 1
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -2,12 +2,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, GenerationRequest, GenerationResponse, GrammarKind, ModelBackend,
     ModelCapabilityProfile, ModelLocality, PrewarmReport, PromptCaching, SamplingParams, TokenSink,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use reqwest::RequestBuilder;
 use serde_json::Value;
 
 use crate::http::{

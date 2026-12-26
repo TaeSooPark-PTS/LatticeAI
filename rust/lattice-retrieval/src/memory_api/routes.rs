@@ -179,6 +179,7 @@ async fn proof_of(
                 state.store(),
                 state.text_models(),
                 &text,
+                &recall_scope(caller.scope.as_deref(), viewer.as_deref()),
             )
             .await
         } else {
@@ -324,6 +325,7 @@ async fn memory_recall(State(state): State<BrainState>, request: Request) -> Res
             state.store(),
             state.text_models(),
             &query,
+            &recall_scope(caller.scope.as_deref(), viewer.as_deref()),
         )
         .await
     } else {
@@ -614,6 +616,14 @@ async fn self_model_apply(State(state): State<BrainState>, request: Request) -> 
             }
             self_model::seam_error(&detail, caller.lang)
         }
+    }
+}
+
+/// The part of the graph that a recall reads.
+fn recall_scope(workspace: Option<&str>, viewer: Option<&str>) -> lattice_search::service::Scope {
+    lattice_search::service::Scope {
+        allowed_workspaces: recall::allowed_workspaces(workspace, viewer),
+        include_legacy_global: false,
     }
 }
 

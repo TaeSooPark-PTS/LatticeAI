@@ -2,6 +2,9 @@ import { ArchiveImportControls } from "@/components/ArchiveImportControls";
 import { CheckCircle2, Sparkles } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { NetworkBoundaryPanel } from "@/components/NetworkBoundaryPanel";
+import { DevicesCard } from "@/features/devices/DevicesCard";
+import { ObservationCard } from "@/features/observation/ObservationCard";
+import { SafetyCards } from "@/features/vault/SafetyCards";
 import { PermissionModePanel } from "@/components/PermissionModePanel";
 import { ActionButton, DataPanel, OperationResult, StructuredView } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -15,8 +18,24 @@ import { useSettingsPanel } from "./hooks/useSystemPanels";
 import { DiagnosticsExportCard } from "./DiagnosticsExportCard";
 import { VaultExportCard } from "./VaultExportCard";
 
+export function AppearanceCard() {
+  const { theme, setTheme, language } = useAppStore();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t(language, "system.panel.appearance")}</CardTitle>
+        <CardDescription>{t(language, "system.panel.appearance.hint")}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button variant={theme === "dark" ? "default" : "outline"} onClick={() => setTheme("dark")}>{t(language, "system.theme.dark")}</Button>
+        <Button variant={theme === "light" ? "default" : "outline"} onClick={() => setTheme("light")}>{t(language, "system.theme.light")}</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function SettingsPanel() {
-  const { theme, setTheme, mode, setMode } = useAppStore();
+  const { mode, setMode } = useAppStore();
   const language = useAppStore((state) => state.language);
   const {
     health,
@@ -41,18 +60,7 @@ export function SettingsPanel() {
   } = useSettingsPanel();
 
   return (
-    <div className="flex flex-col gap-4 max-w-[54rem]">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t(language, "system.panel.appearance")}</CardTitle>
-          <CardDescription>{t(language, "system.panel.appearance.hint")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button variant={theme === "dark" ? "default" : "outline"} onClick={() => setTheme("dark")}>{t(language, "system.theme.dark")}</Button>
-          <Button variant={theme === "light" ? "default" : "outline"} onClick={() => setTheme("light")}>{t(language, "system.theme.light")}</Button>
-        </CardContent>
-      </Card>
-
+    <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle>{t(language, "system.panel.detailLevel")}</CardTitle>
@@ -80,6 +88,9 @@ export function SettingsPanel() {
       </Card>
       <PermissionModePanel />
       <NetworkBoundaryPanel />
+      <DevicesCard />
+      <ObservationCard />
+      <SafetyCards />
       <DataPanel title={mode === "basic" ? t(language, "system.panel.brainStatus") : t(language, "system.panel.serverHealth")} result={health.data}>
         {(data) => <HealthView data={data as Record<string, unknown>} />}
       </DataPanel>

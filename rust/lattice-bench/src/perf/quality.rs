@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::bm25::{hybrid_bm25_vector_graph_search, GraphRagOptions, QueryVectorOverride};
 use lattice_search::eval::rag_eval_dataset::{
     seed_versioned_dataset, UpdatedAtMode, VersionedRagDataset,
@@ -95,6 +95,7 @@ pub fn rag_cases() -> Result<Vec<Case>, String> {
                 model_id: model.model_id().to_string(),
                 vector: model.embed(&q.query),
                 is_hash_fallback: true,
+                fresh: Vec::new(),
             }),
             ..GraphRagOptions::default()
         };

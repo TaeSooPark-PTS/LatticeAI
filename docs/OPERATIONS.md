@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v16.0.0)
+# Lattice AI — Operations Guide (v16.1.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -13,6 +13,10 @@
 | `~/.ltcai/users.json` | User accounts (scrypt password hashes) |
 | `~/.ltcai/knowledge_graph.sqlite` | Live Brain store — Knowledge Graph nodes/edges/chunks, conversation history, and provenance (`workspace_id`-scoped) |
 | `~/.ltcai/knowledge_graph_blobs/` | Uploaded originals / blob storage |
+| `~/.ltcai/cag.sqlite` | Answers that may be reused for an unchanged question; safe to delete while the host is stopped |
+| `~/.ltcai/backups/pre-upgrade/` | Verified copies of the Brain store taken before an upgrade (newest three) |
+| `~/.ltcai/vault/` | Wrapped keys of an encrypted data folder and the settings of its backups; copy it together with the folder |
+| `~/.ltcai/capsules/` | Encrypted backups, when no other folder is chosen |
 | `~/.ltcai/audit.json` | Audit log (agent executions, user changes, etc.) |
 | `~/.ltcai/chat_history.json` | Legacy conversation history — imported once idempotently into SQLite on first boot, then unused |
 | `~/ltcai-agent/` | Default base path for agent workspaces — isolated per user/tenant/workspace on the server via `IsolatedRootSpec` when authenticated |
@@ -101,6 +105,8 @@ Example `logrotate` config (`/etc/logrotate.d/ltcai`):
 | `agent_blocked` | Agent attempted to write to a system path and was blocked |
 | `model_load` | Model loaded |
 | `model_switch` | Model switched |
+| `device_sync_changed` | Administrator changed paired devices, shares or relays |
+| `device_work` | Another device did indexing work, with its receipt |
 
 ### 4.1 Inspecting Audit Logs
 ```bash
@@ -243,7 +249,7 @@ pip install --upgrade ltcai
 - Harness memory promotions wait in the review queue. Pending items do not
   change recall until they are approved.
 
-### 6.8 Harness Default and Model Engine Settings (Unreleased)
+### 6.8 Harness Default and Model Engine Settings
 
 - The harness now starts by default. Set `LATTICEAI_LEGACY_INFERENCE=1` or
   `LATTICEAI_HARNESS=0` to turn it off; the switch is kept for one release.
@@ -291,17 +297,301 @@ pip install --upgrade ltcai
   `LATTICEAI_LEGACY_AGENT_LAYOUT=1` to send the previous single sliding
   context; the switch is kept for one release. Set `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1` to try retaining the prior user instruction and clean replies within the transcript budget for the duration of the run. The legacy switch takes precedence.
 
+### 6.9 Brain Store Format 5 and Repair
+
+- The first start copies the Brain store, verifies the copy, and only then
+  upgrades it. Without room for the copy the host refuses to open the store.
+  Keep free space of at least the size of `knowledge_graph.sqlite`.
+- `ltcai doctor --backups` lists the copies. With the host stopped,
+  `ltcai doctor --restore-upgrade latest` puts the newest one back.
+- `ltcai doctor --repair` lists damaged indexes and changes nothing. With
+  `--apply` it copies the store aside and rebuilds them from the records. It
+  never edits records and refuses to run while the host is up.
+- `LATTICEAI_ANSWER_CACHE=0` turns off the reuse of answers. Reuse is limited
+  to the same person, workspace, permissions, model and context, for at most
+  seven days. A question in other words counts as the same only when the two
+  differ in polite endings, particles and fillers, never in a name, a number, a
+  negation or a condition. Requests for new writing are always answered anew.
+  An answer ends when a record that was in its prompt is changed, deleted or
+  no longer readable. Questions about stored records are reused as long as
+  those records stay the same. A general question is reused only when the search
+  finds exactly the same knowledge again. Earlier chats that only repeat the
+  question or its answer are left out of that search.
+- Plain HTTP to Internet hosts is refused for model providers, MCP servers,
+  and the worker. Use HTTPS; loopback and private-network addresses still work
+  where the setting allows them.
+- Administrative and agent actions wait for their audit record. When the audit
+  queue is full they answer `503` instead of running unrecorded.
+- Background upkeep runs when the computer is quiet and on mains power.
+  Scheduled workflows may start up to about 40 seconds late.
+
+### 6.10 Paired Devices
+
+1. As an administrator open Settings, My devices, and turn it on on both
+   computers. The operating system may ask to allow incoming connections. The
+   port is chosen once and then kept. Both computers must be on the same network.
+2. Show a code on one computer, enter it on the other, compare the six digits and
+   confirm on both.
+3. Share the workspace, choose what to send, and accept it on the other computer.
+   Accepting merges it into the workspace that is open there.
+
+Changes travel within seconds, and every device is asked again each minute.
+Conflicts appear in the review queue and under My devices. Files stay on the
+device that has them until you fetch them, up to the limit in the settings.
+A workflow that moved does not come back by itself when the other computer is lost.
+
+**Relay.** Build it with `cargo build --release -p zk-relay` in `plugins`. Enter
+its `https://` address for the device, save `relay.json`, and enter the invitation
+on the other computer. Start `zk-relay relay.json` on the server, with the port of
+the address open. The relay speaks its own protocol on that port, so no web server
+or certificate goes in front of it. One relay process serves one pair of devices.
+The file holds secrets, so make it readable only for the account that runs it.
+After a computer is cut off, meeting again can take about 90 seconds.
+
+**Backups.** `device_sync.sqlite`, `device_sync.key`, `device_sync.json` and
+`device_files/` belong to one computer and are not part of a `.latticebrain`
+archive. Do not copy them to another computer. After a restore on new hardware,
+revoke the old device and pair again. Synced knowledge is in the Brain store and
+is backed up with it.
+
+### 6.11 Organization Policy, Offline Machines and Fair Shares
+
+**Signed policy.** The organization keeps a key, signs its policy with it and installs
+the signed file on each machine. From then on every account of that machine is bound
+by it, administrators included.
+
+```bash
+ltcai org keygen acme acme.key > acme.pub.json
+ltcai org sign policy.json --key acme.key > policy.signed.json
+ltcai org install policy.signed.json --public-key acme.pub.json
+ltcai org status
+```
+
+Keep `acme.key` away from the machines that it governs. A policy names what it limits
+and leaves the rest open:
+
+```json
+{
+  "format": 1,
+  "organization_id": "acme",
+  "sequence": 1,
+  "issued_at": 1798156800,
+  "cloud_models": false,
+  "outside_network": true,
+  "outside_hosts": ["huggingface.co"],
+  "models": ["mlx-community/Qwen3-4B-4bit"],
+  "audit_retention_days": 365,
+  "audit_forward": {"url": "https://siem.example.com/events"},
+  "deny": [
+    {"id": "no-exports", "paths": ["/api/knowledge-graph/export*"], "except_roles": ["owner"]},
+    {"id": "office-hours", "paths": ["/agent*"], "roles": ["viewer"],
+     "hours": {"from": 1080, "to": 540, "utc_offset": 540}}
+  ],
+  "tenants": {
+    "research": {"requests": 4, "memory_mb": 8192, "weight": 2},
+    "sales": {"requests": 2}
+  }
+}
+```
+
+- `sequence` must grow with every policy, so an older one cannot come back.
+- `hours` are minutes after midnight. This rule holds from 18:00 to 09:00 in Seoul.
+- A rule goes by the account behind the session. Headers and workspace choices of a
+  request change nothing. A refusal is answered with `403` and written to the audit log.
+  Tools of agents, the tool page, MCP and workflows follow the same rules, and a refused
+  tool does not run.
+- After `expires_at` the limits stay in force and the state says so.
+- A policy with `"release": true` ends the organization's hold on the machine.
+- When the policy file is damaged, or a machine with a pinned key has none, no model
+  runs and nothing outside is reached until an administrator installs a good one.
+
+**Pin the key.** Without a pin, somebody who can delete files of the data folder while
+the application is stopped can also remove the policy. Put the output of `keygen` as
+`org-key.json` into the folder that only the administrator of the computer can write:
+`/etc/latticeai` on Linux, `/Library/Application Support/LatticeAI` on macOS,
+`%ProgramData%\LatticeAI` on Windows. `LATTICEAI_ORG_KEY=acme:<public key>` does the
+same for a managed service.
+
+**Limits.** A tool is judged as the HTTP request that does the same. A tool that does
+nothing a listed path does follows only the rules for the agent paths. Models are
+allowed by name, not by the content of their files, and only language models are
+checked. There is no screen for this yet, only the commands and `/admin/org-policy`.
+
+**Sovereign profile.** An empty file named `sovereign` in that same folder, or
+`LATTICEAI_NETWORK_MODE=sovereign`, keeps the application from reaching any other
+machine: no provider, no download, no update check, no name lookup. It is read once at
+the start, and no setting or policy turns it off. To check a build on Linux as root:
+
+```bash
+python3 scripts/check_sovereign_packets.py rust/target/release/lattice-host
+```
+
+The script counts the packets that leave the host for a set of requests, first in the
+ordinary mode, where it must see some, then in the profile, where it must see none.
+On Linux, Lattice AI confines the programs that it starts, such as MCP servers, when
+`programs_confined` in `GET /admin/offline-bundle` is `true` ([what that
+takes](../SECURITY.md)). On Windows nothing confines them. On a Linux appliance let
+systemd hold the whole service as well:
+
+```ini
+[Service]
+Environment=LATTICEAI_NETWORK_MODE=sovereign
+IPAddressDeny=any
+IPAddressAllow=localhost
+```
+
+**Offline bundles.** Models, packs and data come to such a machine in a signed folder:
+
+```bash
+ltcai bundle create contents.json ./bundle-1 --key acme.key
+ltcai bundle verify ./bundle-1 --public-key acme.pub.json
+ltcai bundle install ./bundle-1 --public-key acme.pub.json
+```
+
+```json
+{
+  "name": "January",
+  "models": [{
+    "repo": "mlx-community/Qwen3-4B-4bit",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "folder": "./qwen"
+  }],
+  "packs": ["./finance.latticepack"],
+  "data": [{"path": "./reranker.onnx", "to": "models/onnx/reranker.onnx"}],
+  "other": ["./LatticeAI-installer.pkg"]
+}
+```
+
+`revision` is the commit of the model that the folder holds. Data goes below
+`engines/whisper`, `models/onnx`, `pdfium` or `speech` in the data folder. Files under
+`other` are only handed over, not installed.
+
+Every file is compared with its checksum before anything is put in place. The bundles
+of one key form a log that the machine remembers, so a changed, older or forked one is
+refused. Keep the key file and the `.log.json` that `create` writes beside it for the next bundle.
+
+**Fair shares.** With `tenants` in the policy, answers of the models are started in turn
+between tenants, and the one that holds the smallest part of the machine goes first. A
+tenant above its own limits waits. A stored answer is reused only inside its tenant.
+Work without a tenant counts as one group of its own. Reading files and searching are not
+shared out, a running answer is not interrupted, and the weights of a model serve
+everybody. A reader that takes nothing for 60 seconds loses its answer.
+
+### 6.12 What Stays Compatible
+
+- Backups of 16.0.0 and later restore into every later version of the same archive
+  format without losing a row or a file. The tests restore one that 16.0.0 wrote.
+- Graph format 5 is fixed as 16.1.0 released it. A test compares every table, index and
+  trigger of a new store with `graph-format-5.sql` and restores a backup that 16.1.0
+  wrote. A change of the format needs a higher number and a file of its own.
+- A backup of a newer version is refused before anything changes, and the message says
+  to update. The same holds for a newer archive format.
+- Packs of protocol 3.x install and run in every build of protocol 3. New versions of
+  the pack manifest and of the WIT interface may only add.
+- Processes of one installation accept each other when the major version of their
+  protocol is the same.
+- Files of earlier releases are kept in `rust/fixtures/compat` and are never made again.
+
+Before a release, run the soak check for one hour against the release build:
+
+```bash
+python3 scripts/soak_host.py rust/target/release/lattice-host 60
+```
+
+It adds and finds notes, makes and restores encrypted backups, restarts the host, and
+fails when a note is lost, a request fails, or memory, open files or threads keep growing.
+
+### 6.13 Encryption, Security Keys and Backups
+
+All of this is off until an administrator turns it on, under **Settings → Data
+lock and security keys**, **Encrypted backups**, **Erase a workspace for good**
+and **Share a document with parts hidden**.
+
+**Turning encryption on.** The app shows a recovery code once. Write it down: it
+is stored nowhere, and without it and without this device nobody can open the
+data, the developers included. Existing files move at the next start. Each
+database is written to a new encrypted file, checked, and only then put in place
+of the old one, so keep free space of at least the size of the largest database. An
+interrupted move goes on at the next start, and files that could not be moved
+stay usable. Turning encryption off works the same way in the other direction.
+
+**What opens the folder.** `vault/keys.json` holds one wrapped copy of the master
+key for each way in: this device, the recovery code, and security keys that
+support it. The device key is kept in the Secure Enclave or the Keychain on
+macOS, in the TPM or under DPAPI on Windows, and in the Secret Service on Linux.
+Without any of these it is a file in the data folder, which does not stop anyone
+who can copy the whole folder; the settings say which one is in use.
+`LATTICEAI_VAULT_KEYSTORE` names one keystore: `secure_enclave`, `tpm`,
+`system_keystore` or `software`. The Secure Enclave was tried on a Mac
+with an M5. A build without a developer team keeps the sealed form of its key in
+the Keychain, which only the same chip can use. After such a build is replaced by
+another one, macOS asks for the login password before it hands that key out, and
+the app waits until somebody answers. The TPM and Secret Service have
+not been tried on real hardware yet. On a computer that cannot open the folder, the
+app shows a page that asks for the recovery code or a security key.
+
+**What is not encrypted.** Files you exported, log files, downloaded models, the
+folders that packs and agents work in, a notes folder shared with other programs,
+the signed organization policy (`org_policy.json`), `cloud_provider.json` and
+`install_token`. After a move, blocks of an old plain file may remain on an SSD or a
+file system that keeps old versions. Full-disk encryption covers those.
+
+**Security keys.** Once **Confirm every risky action with a security key** is on,
+a request that approves an agent step or a permission, pairs a device, restores,
+deletes or changes keys answers `428` until a registered key has signed that very
+request. Keys belong to one address: use `http://localhost:4825` or an `https`
+name, not `127.0.0.1`. The window of the desktop app cannot use them, so open the
+address in a browser. Registering a key has to end within two minutes; after that
+the answer is `410`, and the page asks to start again. A key opens the data
+folder only if the place that stores it supports this (WebAuthn PRF), and the
+list says **signs only** otherwise. A lost key is no dead end, because the recovery code turns
+the requirement off. Permission to control the screen is still asked for in a
+window of the operating system.
+
+**Backups.** They need encryption to be on. Files are cut into pieces, and a
+piece that is already stored is not stored again. The index is held in memory and
+takes about 48 bytes for each piece of 64 KiB on average, or about 7.5 MiB for
+10 GiB. Choose a folder on another disk; the default is inside the data folder
+and is lost with it. A backup opens with the recovery code that was in use when
+it was made, on another computer too. A restore is prepared while the app runs
+and carried out at the next start, after a backup of the present state. Paired
+devices follow it, so what did not exist then is deleted there as well.
+`ltcai backup` and `.latticebrain` archives work as before, also in an encrypted
+folder, and archives made before encryption can still be restored.
+
+**Erasing a workspace.** It deletes the chats, documents and memories of one
+workspace, destroys its key, replaces the recovery code, and writes every file
+again with a new key at the next start. Backups that still hold the workspace are
+listed until they are deleted; if one is restored, the workspace is erased again.
+It does not reach files copied elsewhere, paired devices, earlier exports, or a
+copy of an old `keys.json` together with its old recovery code. The audit log
+keeps the fact. To remove one document for good, delete it, change the data key,
+and delete the backups that hold it.
+
+**Sharing a document with parts hidden.** The file shows the chosen words and
+proves that they are unchanged, without the hidden ones. Readers check it under
+**Check a file you received** and should compare the fingerprint of the device
+with the sender. It proves what the device held, not that the text is true. The
+number of hidden pieces is visible, and two files made from the same document can
+be compared.
+
+**Prompt slots.** In an encrypted folder a conversation with a local
+`llama-server` model continues after a restart without reading the whole prompt
+again. The slot passes through a folder in memory and is stored encrypted under
+the key of its workspace. It is dropped when the engine, the model file or
+something in the workspace changes. Windows has no such folder, so it is off
+there.
+
 ## 7. Public Server Checklist
 
 Verify every item before exposing an instance to the public internet:
 
-- [ ] Set `LATTICEAI_SECRET_KEY` (random string of 32+ characters)
 - [ ] Verify `LATTICEAI_MODE=public` and `Secure` cookie behavior over HTTPS
 - [ ] If using the invite gate, set a random invite code or persist the
       generated per-install secret on durable storage
 - [ ] Set `LATTICEAI_ENABLE_GRAPH=false` if Graph is not needed
 - [ ] Configure an HTTPS-terminating reverse proxy (nginx / Caddy)
-- [ ] Configure the `CSRF_TRUSTED_ORIGINS` allowlist
+- [ ] Configure the `LATTICEAI_CSRF_TRUSTED_ORIGINS` allowlist
 - [ ] Review `ALLOWED_COMMANDS` — remove unnecessary interpreters such as
       `python3` or `node`
 - [ ] Restrict port 4825 at the firewall so only the reverse proxy can reach it
@@ -351,7 +641,7 @@ Verify every item before exposing an instance to the public internet:
 ltcai serve
 
 # Start with environment variables
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
+LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # Bind an external interface such as a container (requires LATTICEAI_REQUIRE_AUTH=true; refuses to start without it)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825
@@ -404,3 +694,20 @@ tagged evidence was polluted, restore the directory from the tagged git tree
 and recapture into a new version directory.
 
 Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.
+
+## Reviewed control tables
+
+`rust/lattice-control-core/guardrails/` holds tables that say what pressing a
+control of an application does. A table only counts after the publisher key of a
+release signed it and it was installed in `guardrails/` beside the control helper.
+No release does that yet, so every press on the screen still asks a person.
+
+| Table | Reviewer | Date | Seen on | Decision |
+| --- | --- | --- | --- | --- |
+| `apple-calculator` 1 | Claude Code (an AI, not a person) | 2026-12-25 | Calculator 12.0, macOS 27.2.1 | 20 keys change only the calculation on the screen |
+
+The identifiers were read from the running application. The app then pressed 7,
+plus, 8 and equals, each approved by a person, and the display showed the sum. The
+other 16 keys were judged by their name. The mode button, the sidebar button and
+the window buttons are left out and stay with a person. The table ends before
+version 12.1, so an update of Calculator needs a new review.

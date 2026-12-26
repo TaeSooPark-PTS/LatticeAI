@@ -7,14 +7,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+lattice-graph-store = { workspace = true }
+lattice-store-api = { workspace = true }
+lattice-egress = { workspace = true }
 lopdf = { workspace = true }
 tracing = { workspace = true }
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-knowledge = { workspace = true }
 lattice-ingest-pipeline = { workspace = true }
+lattice-text = { workspace = true }
 axum = { workspace = true }
-reqwest = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }

@@ -30,13 +30,8 @@ pub(crate) async fn security_overview(
         .iter()
         .filter(|e| {
             e.get("timestamp")
-                .map(|v| {
-                    v.as_str()
-                        .unwrap_or("")
-                        .chars()
-                        .take(10)
-                        .collect::<String>()
-                })
+                .and_then(Value::as_str)
+                .and_then(|stamp| state.zone.day_of_stamp(stamp))
                 .as_deref()
                 == Some(today.as_str())
         })

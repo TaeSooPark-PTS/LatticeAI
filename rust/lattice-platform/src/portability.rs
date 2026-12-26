@@ -26,6 +26,9 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/knowledge-graph/import"),
     ("GET", "/api/knowledge-graph/portability"),
     ("GET", "/api/knowledge-graph/provenance"),
+    ("POST", "/api/knowledge-graph/redacted/check"),
+    ("POST", "/api/knowledge-graph/redacted/make"),
+    ("POST", "/api/knowledge-graph/redacted/read"),
     ("POST", "/api/knowledge-graph/restore"),
     ("GET", "/api/knowledge-graph/share"),
     ("POST", "/api/knowledge-graph/share/archive"),
@@ -41,7 +44,6 @@ pub const MOUNTED: &[(&str, &str)] = &[
 pub(crate) const FORMAT: &str = "latticeai.kg.export";
 pub(crate) const FORMAT_VERSION: u64 = 1;
 pub(crate) const GRAPH_SCHEMA_VERSION: u64 = 1;
-pub(crate) const DB_FORMAT_VERSION: u64 = 4;
 pub(crate) const KG_V2_SCHEMA_VERSION: u64 = 2;
 pub(crate) const PROJECTION_VERSION: u64 = 4;
 pub(crate) const BRAIN_NETWORK_ENV: &str = "LATTICEAI_BRAIN_NETWORK";
@@ -54,11 +56,14 @@ pub struct PortabilityState {
     pub auth: Arc<AuthState>,
     pub config: Arc<RuntimeConfig>,
     pub identity: Arc<DeviceIdentity>,
-    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
+    pub graph: Option<lattice_graph_store::graph_write::GraphWriter>,
     pub on_database_restored: Option<RestoredDatabaseHook>,
+    /// Recognises triggers that a derived index adds to the graph store, by name and stored SQL.
+    pub known_index_trigger: Option<TriggerCheck>,
 }
 
 pub type RestoredDatabaseHook = Arc<dyn Fn(&Path) + Send + Sync>;
+pub type TriggerCheck = fn(&str, &str) -> bool;
 
 impl PortabilityState {
     pub fn new(auth: Arc<AuthState>, config: RuntimeConfig) -> Self {
@@ -71,6 +76,7 @@ impl PortabilityState {
             identity,
             graph: None,
             on_database_restored: None,
+            known_index_trigger: None,
         }
     }
 
@@ -94,8 +100,9 @@ mod archive_tables;
 mod bounded_io;
 mod crypto;
 mod graph;
-mod kdf;
+pub(crate) mod kdf;
 mod postgres;
+mod redacted;
 mod share;
 mod status;
 mod vault;
@@ -136,6 +143,7 @@ pub fn router(state: PortabilityState) -> Router {
             "/api/knowledge-graph/archive/restore",
             post(archive_restore),
         )
+        .merge(redacted::routes())
         .route("/api/knowledge-graph/share", get(share_status))
         .route("/api/knowledge-graph/share/export", post(share_export))
         .route(

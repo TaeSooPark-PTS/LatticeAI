@@ -7,13 +7,13 @@
 > 갱신: v9.9.7 — 표에 남아 있던 ✖ 갭을 **전부** 해소.
 > 갱신: **v10.4.0 — 남아 있던 ◐(부분 제공)를 전부 해소.** 표에 ◐ 는 더 이상 없다.
 > 갱신: **v15.4.0 — 은퇴한 Telegram 봇 열을 지금 실제로 제공되는 CLI(`ltcai`)와 MCP(`POST /mcp`, `ltcai mcp-stdio`) 표면으로 교체하고, 가르친 업무 스킬을 MCP에 합류.**
-> 갱신: **v16.0.0 — Spatial Intelligence Studio**: 10개 화면 UI/UX 전면 개편, Blender 5.3.1 `.glb` 7종 기반 Three.js PBR 3D 탐색기, 순수 Rust `.glb` 및 OS 강제 샌드박스 Blender `.blend` 내보내기 12개 `/api/spatial/*` 라우트, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, 실시간 `event: retrieval_edges` SSE, 백엔드-프런트엔드 100% 패리티, 28개 크레이트 역할·영향도 지도(`docs/ko/CRATE_MAP.md`) 반영.
+> 갱신: **v16.1.0 — Trusted Local Workspace**: 팩, 음성, 내 기기, 데이터 잠금, 결정, 되돌리기는 [기능 현황](FEATURE_STATUS.md)에 있습니다. 16.0.0부터: 10개 화면 UI/UX 전면 개편, Blender 5.3.1 `.glb` 7종 기반 Three.js PBR 3D 탐색기, 순수 Rust `.glb` 및 OS 강제 샌드박스 Blender `.blend` 내보내기 12개 `/api/spatial/*` 라우트, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, 실시간 `event: retrieval_edges` SSE, 백엔드-프런트엔드 100% 패리티, 41개 크레이트 역할·영향도 지도(`docs/ko/CRATE_MAP.md`) 반영.
 > 목적: 각 표면(서피스)이 Brain 계약의 어디까지를 제공하는지 **정직하게** 기록한다.
 > "앱마다 다른 Lattice"를 방지하는 기준표이며, 기능을 과장하지 않는다.
 
-## 16.0.0 구현 경계
+## 16.1.0 구현 경계
 
-Rust 워크스페이스는 6개 강제 계층의 28개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 모든 백엔드 라우트와 SSE 이벤트는 웹 스튜디오 소비자와 1:1 연결되며 모든 프런트엔드 요청은 OpenAPI 계약과 일치합니다. 기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며 트리거 없는 추가형 공간 테이블만 더합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 모든 백엔드 라우트와 SSE 이벤트는 웹 스튜디오 소비자와 1:1 연결되며 모든 프런트엔드 요청은 OpenAPI 계약과 일치합니다. 16.1.0 작업에서 Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 올라가며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 견적서 비교와 접근 경계
 
@@ -28,8 +28,9 @@ Rust 워크스페이스는 6개 강제 계층의 28개 크레이트로 책임을
 | Web `/app` | 로컬 호스트가 서빙하는 SPA (`static/app`) | 1차 표면 — 모든 기능의 기준 |
 | Desktop | Tauri 셸 (`src-tauri/`) | 동일 SPA를 감싸는 셸 — 웹과 구조적 동일 |
 | VS Code | `vscode-extension/` (`ltcai.*` 커맨드) | 에디터 보조 표면 |
+| JetBrains | `jetbrains-plugin/` | 열린 파일을 알려 데스크톱 제어가 확인한 파일에만 입력하게 함. 자체 루프 단계는 없음 |
 | Browser | `browser-extension/` | 캡처 + 회상 + 승인 가시성 (v9.9.7) |
-| CLI | `ltcai` (`search`, `chat`, `ingest`, `models`, `index`, `backup`, `doctor`, `serve`, `mcp-stdio`) | 같은 호스트 API 위의 터미널 표면. Apple Silicon 밖에서는 Python 불필요 |
+| CLI | `ltcai` (`search`, `chat`, `ingest`, `models`, `index`, `backup`, `doctor`, `org`, `bundle`, `serve`, `mcp-stdio`, `stop`, `stream`) | 같은 호스트 API 위의 터미널 표면. Apple Silicon 밖에서는 Python 불필요 |
 | MCP | `POST /mcp`(Streamable HTTP)와 `ltcai mcp-stdio` | 외부 에이전트용 읽기 전용 도구 표면: 지식·작업 공간 파일·설치/가르친 업무 스킬 |
 
 ## 네 가지 루프 순간 × 표면
@@ -62,6 +63,7 @@ Rust 워크스페이스는 6개 강제 계층의 28개 크레이트로 책임을
 | 모델 로드/추천 | ✅ | ✅ | ✅ `loadModel` + 하드웨어 기반 추천·근거 (v10.4.0) | — (의도) | ✅ `ltcai models list/load/unload` (llama.cpp·vLLM의 마지막 모델을 내리면 서버 프로세스도 종료, v15.4.0) | — (의도) |
 | 백업과 검증 | ✅ 설정 | ✅ | — (의도) | — (의도) | ✅ `ltcai backup create` / `verify` (아카이브에 내구 워크플로·하네스 기억 DB 포함, v15.4.0) | — (의도) |
 | 코드 편집 보조 (edit/explain/refactor/tests) | — (의도) | — (의도) | ✅ | — (의도) | — (의도) | — (의도: MCP는 읽기 전용 `list_dir`, `read_file`, `workspace_tree`, `grep`, `git_status`만 제공하며 수정은 검토된 제안으로) |
+| 데이터 잠금, 보안 키, 암호화 백업, 작업 공간 완전 삭제, 가린 문서 공유 | ✅ 설정 (`/api/vault/*`, `/api/knowledge-graph/redacted/*`) | ✅ 보안 키만 제외. 키는 `localhost` 주소로 연 브라우저에서 사용 | — (의도적: 키와 삭제는 웹에서 결정) | — (의도적) | — (의도적: `ltcai doctor`와 `ltcai backup`은 기기 키로 암호화한 폴더를 열며, 복구 코드는 터미널에 입력하지 않음) | — (의도적: 외부 에이전트는 키를 갖거나 데이터를 지울 수 없음) |
 
 ## 규칙
 

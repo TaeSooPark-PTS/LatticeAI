@@ -1,0 +1,7 @@
+{
+  "action": "capture",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  }
+}

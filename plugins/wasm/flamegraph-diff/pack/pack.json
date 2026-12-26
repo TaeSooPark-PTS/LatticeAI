@@ -1,0 +1,263 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "flamegraph-diff",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Flame graph comparison",
+    "ko": "플레임 그래프 비교"
+  },
+  "description": {
+    "en": "Compares two profiles and shows which functions became slower.",
+    "ko": "두 성능 기록을 비교해 느려진 함수를 찾아 줍니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "compare",
+      "title": {
+        "en": "Compare samples by stack",
+        "ko": "스택별 샘플 변화 비교"
+      },
+      "description": {
+        "en": "Compare samples by stack",
+        "ko": "스택별 샘플 변화 비교"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "commit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "before",
+          "media_types": [
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true
+        },
+        {
+          "slot": "after",
+          "media_types": [
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "pprof",
+      "title": {
+        "en": "Decode pprof samples",
+        "ko": "pprof 표본 읽기"
+      },
+      "description": {
+        "en": "Decode pprof samples",
+        "ko": "pprof 표본 읽기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "regressions",
+      "title": {
+        "en": "List regressed functions",
+        "ko": "성능 저하 함수 목록"
+      },
+      "description": {
+        "en": "List regressed functions",
+        "ko": "성능 저하 함수 목록"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "commit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "before",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
+          ],
+          "required": true
+        },
+        {
+          "slot": "after",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "svg",
+      "title": {
+        "en": "Draw stack deltas",
+        "ko": "스택 차분 SVG 출력"
+      },
+      "description": {
+        "en": "Draw stack deltas",
+        "ko": "스택 차분 SVG 출력"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "commit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "before",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
+          ],
+          "required": true
+        },
+        {
+          "slot": "after",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

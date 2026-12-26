@@ -1,0 +1,18 @@
+{
+  "action": "sensitivity",
+  "input": {
+    "function": "PMT",
+    "base": [
+      0,
+      2,
+      0
+    ],
+    "axis": 3,
+    "values": [
+      12000
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -12,11 +12,31 @@
   font-weight: 600;
 }
 
-.system-tab-groups {
-  padding: var(--lt-space-3);
-  background: hsl(var(--surface));
-  border-radius: var(--lt-stage-radius);
-  box-shadow: var(--elev-1);
+.theme-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lt-space-2) var(--lt-space-4);
+}
+
+.theme-choices legend {
+  margin-bottom: var(--lt-space-2);
+  font-weight: 600;
+}
+
+.theme-studio label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--lt-space-2);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-size: var(--lt-type-small);
+}
+
+.theme-studio input[type="file"] {
+  max-width: 100%;
 }
 
 @media (max-width: 760px) {

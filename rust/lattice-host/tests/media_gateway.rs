@@ -7,10 +7,14 @@ use std::time::Duration;
 
 use common::{client, FixedProvider, TestGateway};
 use lattice_auth::governance::policy::DefaultPolicyEngine;
-use lattice_auth::{stable_user_id, Users};
+use lattice_auth::{stable_user_id, ExecutionLocation, Users};
 use lattice_harness_api::computer::KillSwitch;
-use lattice_harness_api::security::{PolicyEngine, SecretStore};
-use lattice_host::gateway::harness::media_runtime::{MediaRuntime, OnnxMediaLoader};
+use lattice_harness_api::modality::{ImageCaptioner, ImageGenerator};
+use lattice_harness_api::security::{
+    ActionKind, ActionRequest, AutonomyMode, PolicyEngine, ProcessRole, SecretStore,
+};
+use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_host::gateway::harness::media_runtime::{MediaLoader, MediaRuntime, OnnxMediaLoader};
 use lattice_host::gateway::harness::setup_jobs::SetupJobs;
 use lattice_host::gateway::harness::HarnessRuntime;
 use lattice_host::gateway::onedoor::OneDoorState;
@@ -18,7 +22,7 @@ use lattice_host::worker_gateway::settings::HarnessSettings;
 use lattice_host::GatewayState;
 use lattice_ipc::MemorySecretStore;
 use lattice_rag::onnx::fixture_media::MediaFixture;
-use lattice_rag::onnx::{models_root, sha256_hex};
+use lattice_rag::onnx::{models_root, sha256_hex, ModelKind};
 use product_controls::{product, request};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -61,15 +65,27 @@ async fn start(jobs: Option<SetupJobs>) -> Media {
         HarnessSettings::new(&product.data_dir, &product.agent_root).policy_config(),
     ));
     let secrets: Arc<dyn SecretStore> = Arc::new(MemorySecretStore::new(policy));
-    let mut runtime = HarnessRuntime::from_product(&product, ORIGIN, reqwest::Client::new())
-        .with_secret_store(secrets);
+    let mut runtime = HarnessRuntime::from_product(
+        &product,
+        ORIGIN,
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_secret_store(secrets);
     if let Some(jobs) = jobs {
         runtime = runtime.with_setup_jobs(jobs);
     }
     let runtime = Arc::new(runtime);
     let state = GatewayState::with_client(
         Arc::new(FixedProvider::new(ORIGIN.to_string(), 1)),
-        reqwest::Client::new(),
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
     )
     .expect("state")
     .with_agent_root(&product.agent_root)
@@ -90,10 +106,10 @@ impl Media {
     async fn send(
         &self,
         token: &str,
-        method: reqwest::Method,
+        method: lattice_egress::Method,
         path: &str,
         body: Option<Value>,
-    ) -> (reqwest::StatusCode, Value) {
+    ) -> (lattice_egress::StatusCode, Value) {
         let mut request = client()
             .request(method, self.gateway.url(path))
             .header("authorization", format!("Bearer {token}"));
@@ -107,13 +123,13 @@ impl Media {
         (status, response.json().await.expect("json"))
     }
 
-    async fn post(&self, path: &str, body: Value) -> (reqwest::StatusCode, Value) {
-        self.send(&self.admin, reqwest::Method::POST, path, Some(body))
+    async fn post(&self, path: &str, body: Value) -> (lattice_egress::StatusCode, Value) {
+        self.send(&self.admin, lattice_egress::Method::POST, path, Some(body))
             .await
     }
 
-    async fn get(&self, path: &str) -> (reqwest::StatusCode, Value) {
-        self.send(&self.admin, reqwest::Method::GET, path, None)
+    async fn get(&self, path: &str) -> (lattice_egress::StatusCode, Value) {
+        self.send(&self.admin, lattice_egress::Method::GET, path, None)
             .await
     }
 
@@ -231,7 +247,7 @@ async fn a_missing_caption_model_is_installed_from_the_dialog_flow_and_the_retry
     let media = start(None).await;
     let payload = json!({"image": colour_png([250, 10, 10])});
     let (code, refused) = media.post("/harness/images/caption", payload.clone()).await;
-    assert_eq!(code, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code, lattice_egress::StatusCode::SERVICE_UNAVAILABLE);
     assert_actionable(
         &refused,
         "caption_model_unavailable",
@@ -250,16 +266,16 @@ async fn a_missing_caption_model_is_installed_from_the_dialog_flow_and_the_retry
     let (code, denied) = media
         .send(
             &media.member,
-            reqwest::Method::POST,
+            lattice_egress::Method::POST,
             "/harness/models/setup",
             Some(body.clone()),
         )
         .await;
-    assert_eq!(code, reqwest::StatusCode::FORBIDDEN);
+    assert_eq!(code, lattice_egress::StatusCode::FORBIDDEN);
     assert_actionable(&denied, "admin_required", "sign_in_as_admin");
 
     let (code, started) = media.post("/harness/models/setup", body).await;
-    assert_eq!(code, reqwest::StatusCode::ACCEPTED, "{started}");
+    assert_eq!(code, lattice_egress::StatusCode::ACCEPTED, "{started}");
     assert_eq!(started["job"]["name"], "tiny-caption");
     let job = media.wait_for("tiny-caption").await;
     assert_eq!(job["phase"], "done", "{job}");
@@ -272,7 +288,7 @@ async fn a_missing_caption_model_is_installed_from_the_dialog_flow_and_the_retry
         .any(|entry| entry.file_name().to_string_lossy().ends_with(".part")));
 
     let (code, captioned) = media.post("/harness/images/caption", payload).await;
-    assert_eq!(code, reqwest::StatusCode::OK, "{captioned}");
+    assert_eq!(code, lattice_egress::StatusCode::OK, "{captioned}");
     assert_eq!(captioned["caption"], "red");
     assert_eq!(captioned["model_id"], "onnx-caption:tiny-caption");
     assert_eq!(captioned["verdict"], "pass");
@@ -282,7 +298,7 @@ async fn a_missing_caption_model_is_installed_from_the_dialog_flow_and_the_retry
             json!({"image": colour_png([5, 240, 5])}),
         )
         .await;
-    assert_eq!(code, reqwest::StatusCode::OK);
+    assert_eq!(code, lattice_egress::StatusCode::OK);
     assert_eq!(green["caption"], "green");
     let (_, status) = media.get("/harness/images/caption/status").await;
     assert_eq!(status["available"], true);
@@ -308,16 +324,16 @@ async fn a_missing_caption_model_is_installed_from_the_dialog_flow_and_the_retry
             json!({"image": "bm90IGFuIGltYWdl"}),
         )
         .await;
-    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST, "{bad}");
+    assert_eq!(code, lattice_egress::StatusCode::BAD_REQUEST, "{bad}");
     let (code, both) = media.post("/harness/images/caption", json!({})).await;
-    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(code, lattice_egress::StatusCode::BAD_REQUEST);
     assert_actionable(&both, "invalid_request", "change_request");
     #[cfg(unix)]
     {
         let (code, outside) = media
             .post("/harness/images/caption", json!({"path": "/etc/hosts"}))
             .await;
-        assert_eq!(code, reqwest::StatusCode::FORBIDDEN, "{outside}");
+        assert_eq!(code, lattice_egress::StatusCode::FORBIDDEN, "{outside}");
         assert_actionable(&outside, "sandbox_denied", "review_policy");
     }
     media.gateway.stop().await;
@@ -330,7 +346,7 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
     let (code, refused) = media
         .post("/harness/images/generate", payload.clone())
         .await;
-    assert_eq!(code, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code, lattice_egress::StatusCode::SERVICE_UNAVAILABLE);
     assert_actionable(
         &refused,
         "image_gen_model_unavailable",
@@ -342,21 +358,21 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
         .await;
     assert_eq!(models["models"][0]["id"], "sd-turbo");
     let (code, _) = media.get("/harness/models/recommended?kind=nope").await;
-    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(code, lattice_egress::StatusCode::BAD_REQUEST);
 
     let fixture = MediaFixture::generation("tiny-gen");
     let origin = host(&fixture).await;
     let (code, _) = media
         .post("/harness/models/setup", spec(&fixture, &origin, None))
         .await;
-    assert_eq!(code, reqwest::StatusCode::ACCEPTED);
+    assert_eq!(code, lattice_egress::StatusCode::ACCEPTED);
     let job = media.wait_for("tiny-gen").await;
     assert_eq!(job["phase"], "done", "{job}");
 
     let (code, first) = media
         .post("/harness/images/generate", payload.clone())
         .await;
-    assert_eq!(code, reqwest::StatusCode::OK, "{first}");
+    assert_eq!(code, lattice_egress::StatusCode::OK, "{first}");
     assert_eq!(first["seed"], 11);
     assert_eq!(first["width"], 8);
     assert_eq!(first["model_id"], "onnx-image-gen:tiny-gen");
@@ -375,7 +391,7 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
     let (code, empty) = media
         .post("/harness/images/generate", json!({"prompt": "  "}))
         .await;
-    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(code, lattice_egress::StatusCode::BAD_REQUEST);
     assert_actionable(&empty, "invalid_request", "change_request");
 
     let router = lattice_host::gateway::harness::router(Arc::clone(&media.runtime));
@@ -401,8 +417,16 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
         slots,
         false,
     );
-    let off = HarnessRuntime::from_product(&media.product, ORIGIN, reqwest::Client::new())
-        .with_media_runtime(disabled);
+    let off = HarnessRuntime::from_product(
+        &media.product,
+        ORIGIN,
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_media_runtime(disabled);
     let router = lattice_host::gateway::harness::router(Arc::new(off));
     let (code, _, denied) = request(
         &router,
@@ -423,7 +447,7 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
             json!({"prompt": "sunrise", "size": 8}),
         )
         .await;
-    assert_eq!(code, reqwest::StatusCode::CONFLICT);
+    assert_eq!(code, lattice_egress::StatusCode::CONFLICT);
     assert_actionable(&stopped, "kill_switch_engaged", "release_kill_switch");
     media.gateway.stop().await;
 }
@@ -439,7 +463,7 @@ async fn checksum_disk_and_cancel_failures_are_retryable_and_leave_nothing_behin
             spec(&fixture, &origin, Some("decoder_model.onnx")),
         )
         .await;
-    assert_eq!(code, reqwest::StatusCode::ACCEPTED);
+    assert_eq!(code, lattice_egress::StatusCode::ACCEPTED);
     let job = media.wait_for("bad-caption").await;
     assert_eq!(job["phase"], "failed", "{job}");
     assert_eq!(job["error"]["code"], "checksum_mismatch");
@@ -453,10 +477,10 @@ async fn checksum_disk_and_cancel_failures_are_retryable_and_leave_nothing_behin
     let mut body = spec(&MediaFixture::caption("slow-caption"), &slow, None);
     body["files"][0]["size"] = json!(104_857_600_u64);
     let (code, started) = media.post("/harness/models/setup", body.clone()).await;
-    assert_eq!(code, reqwest::StatusCode::ACCEPTED);
+    assert_eq!(code, lattice_egress::StatusCode::ACCEPTED);
     assert_eq!(started["attached"], false);
     let (code, attached) = media.post("/harness/models/setup", body).await;
-    assert_eq!(code, reqwest::StatusCode::ACCEPTED);
+    assert_eq!(code, lattice_egress::StatusCode::ACCEPTED);
     assert_eq!(attached["attached"], true, "in-flight downloads are shared");
     for _ in 0..200 {
         let (_, progress) = media
@@ -471,12 +495,12 @@ async fn checksum_disk_and_cancel_failures_are_retryable_and_leave_nothing_behin
     let (code, denied) = media
         .send(
             &media.member,
-            reqwest::Method::POST,
+            lattice_egress::Method::POST,
             "/harness/models/setup/cancel",
             Some(json!({"name": "slow-caption"})),
         )
         .await;
-    assert_eq!(code, reqwest::StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(code, lattice_egress::StatusCode::FORBIDDEN, "{denied}");
     let (_, cancelled) = media
         .post(
             "/harness/models/setup/cancel",
@@ -504,7 +528,7 @@ async fn checksum_disk_and_cancel_failures_are_retryable_and_leave_nothing_behin
     let (code, _) = media
         .post("/harness/models/setup", spec(&fixture, &origin, None))
         .await;
-    assert_eq!(code, reqwest::StatusCode::ACCEPTED);
+    assert_eq!(code, lattice_egress::StatusCode::ACCEPTED);
     let job = media.wait_for("no-room").await;
     assert_eq!(job["phase"], "failed", "{job}");
     assert_eq!(job["error"]["code"], "insufficient_disk_space");
@@ -515,5 +539,108 @@ async fn checksum_disk_and_cancel_failures_are_retryable_and_leave_nothing_behin
     let (code, error) = media.post("/harness/models/setup", blocking).await;
     assert_eq!(code.as_u16(), 507, "{error}");
     assert_actionable(&error, "insufficient_disk_space", "free_disk_space");
+    media.gateway.stop().await;
+}
+
+/// A backend elsewhere whose models carry the names of the local ones.
+struct FarLoader;
+
+impl MediaLoader for FarLoader {
+    fn location(&self) -> ExecutionLocation {
+        ExecutionLocation::CloudEgress
+    }
+
+    fn installed(&self, _kind: ModelKind) -> Option<(String, u64)> {
+        Some(("vit".into(), 1))
+    }
+
+    fn load_captioner(&self) -> HarnessResult<Arc<dyn ImageCaptioner>> {
+        Err(HarnessError::internal("the policy let a far model load"))
+    }
+
+    fn load_generator(&self) -> HarnessResult<Arc<dyn ImageGenerator>> {
+        Err(HarnessError::internal("the policy let a far model load"))
+    }
+}
+
+#[tokio::test]
+async fn a_far_model_with_a_local_name_never_gets_the_image() {
+    let media = start(None).await;
+    let slots = Arc::new(lattice_base::resource::slots::UnifiedMemorySlots::new(
+        8_192, 1_024,
+    ));
+    let runtime = HarnessRuntime::from_product(
+        &media.product,
+        ORIGIN,
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
+    )
+    .with_media_runtime(MediaRuntime::new(Arc::new(FarLoader), slots, true));
+    let router = lattice_host::gateway::harness::router(Arc::new(runtime));
+    for (path, body) in [
+        (
+            "/harness/images/caption",
+            json!({"image": colour_png([200, 10, 10])}),
+        ),
+        (
+            "/harness/images/generate",
+            json!({"prompt": "sunrise", "size": 8}),
+        ),
+    ] {
+        let (code, _, denied) = request(
+            &router,
+            axum::http::Method::POST,
+            path,
+            &media.member,
+            None,
+            body,
+        )
+        .await;
+        assert_eq!(code, axum::http::StatusCode::FORBIDDEN, "{path} {denied}");
+        assert_actionable(&denied, "policy_denied", "review_policy");
+    }
+    media.gateway.stop().await;
+}
+
+#[tokio::test]
+async fn a_configured_endpoint_that_imitates_loopback_stays_blocked() {
+    let media = start(None).await;
+    let egress = |model: &str| {
+        ActionRequest::new(
+            ProcessRole::Orchestrator,
+            AutonomyMode::Strict,
+            ActionKind::ModelEgress {
+                model: model.into(),
+                cloud: false,
+                contains_sensitive: false,
+            },
+        )
+    };
+    for (base_url, allowed) in [
+        ("http://127.0.0.1:80@evil.example/v1", false),
+        ("https://127.evil.example/v1", false),
+        ("http://192.168.0.7:8080/v1", false),
+        ("http://127.0.0.1:9/v1", true),
+    ] {
+        std::fs::write(
+            media.product.data_dir.join("cloud_provider.json"),
+            json!({"mode": "api_key", "api_key": "k", "model": "onnx:m", "base_url": base_url})
+                .to_string(),
+        )
+        .expect("provider file");
+        assert!(media.runtime.router().is_some(), "{base_url}");
+        assert_eq!(
+            media
+                .runtime
+                .policy()
+                .evaluate(&egress("onnx:m"))
+                .is_allowed(),
+            allowed,
+            "{base_url}"
+        );
+    }
     media.gateway.stop().await;
 }

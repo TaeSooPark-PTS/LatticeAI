@@ -7,9 +7,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+lattice-graph-store = { workspace = true }
+lattice-store-api = { workspace = true }
+lattice-egress = { workspace = true }
 tracing = { workspace = true }
 lattice-text = { workspace = true }
 lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip for the same reason lattice-retrieval takes it: chat echoes
 # retrieval scores back to the client, and a 1 ULP parser artefact in a trace
@@ -18,7 +22,6 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 tokio = { workspace = true }
 axum = { workspace = true }
 rusqlite = { workspace = true }
-reqwest = { workspace = true }
 futures-core = { workspace = true }
 futures-util = { version = "=0.3.34", default-features = false }
 lattice-knowledge = { workspace = true }
@@ -45,6 +48,8 @@ bytes = "1"
 tempfile = { workspace = true }
 
 [dev-dependencies]
+loom = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 lattice-harness = { workspace = true }
 # Test-only: the scripted worker answers `POST /worker/render/{kind}` with
@@ -52,6 +57,9 @@ lattice-harness = { workspace = true }
 # `worker_compute._render`). Encoding it by hand in two test files would be two
 # copies of an encoder whose bugs would look like product bugs.
 base64 = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

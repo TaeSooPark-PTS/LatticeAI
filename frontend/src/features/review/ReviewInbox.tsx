@@ -5,6 +5,7 @@ import { EmptyState, LoadingPanel, Tabs } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
+import { useWaitingForVoice } from "@/features/voice/session";
 import { BulkReviewBar, isBulkEligible } from "./BulkReviewBar";
 import { ReviewCard } from "./ReviewCard";
 import {
@@ -14,6 +15,18 @@ import {
   type ReviewAction,
   type ReviewFeedback,
 } from "./reviewHelpers";
+
+const NEEDS_PRESS = "needs_press";
+type Act = (item: ReviewItem, action: ReviewAction, hadRunBefore?: boolean, reason?: string, byVoice?: boolean) => Promise<ApiResult<ReviewItem>>;
+
+function SpokenReview({ item, onAction }: { item: ReviewItem; onAction: Act }) {
+  useWaitingForVoice(item.id, item.title, item.effective_status === "pending", async (approve) => {
+    const result = await onAction(item, approve ? "approve" : "dismiss", false, undefined, true);
+    if (result.ok) return "done";
+    return result.error === NEEDS_PRESS ? "press" : "failed";
+  });
+  return null;
+}
 
 export function ReviewInbox() {
   const language = useAppStore((state) => state.language);
@@ -47,17 +60,19 @@ export function ReviewInbox() {
     action: ReviewAction,
     hadRunBefore = false,
     reason?: string,
+    byVoice = false,
   ) => {
     const rejectProposal = () =>
       latticeApi.rejectProposal(item.id, reason || "") as unknown as Promise<ApiResult<ReviewItem>>;
     const call =
-      action === "approve" ? () => latticeApi.approveReviewItem(item.id) :
+      action === "approve" ? () => (byVoice ? latticeApi.approveReviewItem(item.id, true) : latticeApi.approveReviewItem(item.id)) :
       action === "dismiss" ? (item.source === "change_proposal" ? rejectProposal : () => latticeApi.dismissReviewItem(item.id)) :
       action === "snooze" ? () => latticeApi.snoozeReviewItem(item.id, defaultSnoozeUntil()) :
       action === "unsnooze" ? () => latticeApi.unsnoozeReviewItem(item.id) :
       () => latticeApi.runNowReviewItem(item.id);
     const result = await call();
     if (!result.ok) {
+      if (byVoice && result.error === NEEDS_PRESS) return result;
       const isConflict =
         action === "approve" && item.source === "change_proposal" && result.status === 409;
       setRunFeedback((prev) => ({
@@ -179,6 +194,7 @@ export function ReviewInbox() {
                     }
                   />
                 ) : null}
+                <SpokenReview item={item} onAction={actOnReview} />
                 <div className="min-w-0 flex-1">
                   <ReviewCard item={item} feedback={runFeedback[item.id]} onAction={actOnReview} />
                 </div>

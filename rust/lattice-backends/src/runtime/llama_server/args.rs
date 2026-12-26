@@ -145,6 +145,9 @@ pub struct LlamaServerPlan {
     pub lazy_engram_cpu: bool,
     #[serde(default)]
     pub lora: Option<PathBuf>,
+    /// A folder in memory where the server may leave and find the prompt of a slot.
+    #[serde(default)]
+    pub slot_folder: Option<PathBuf>,
 }
 
 pub fn is_qwen4_engram_model(model_file: &Path, alias: &str) -> bool {
@@ -206,6 +209,7 @@ impl LlamaServerPlan {
             speculative: resolve_speculative(None, env),
             lazy_engram_cpu,
             lora: resolve_lora(None, env),
+            slot_folder: None,
         }
     }
 }
@@ -312,6 +316,14 @@ impl Emitter<'_> {
                 self.drop(option, "not supported by this build");
                 false
             }
+        }
+    }
+
+    /// Turns off the copies of earlier prompts that the server would keep in memory by itself: they
+    /// count in no plan, and the server offers them to whoever asks next.
+    fn keep_no_spare_prompts(&mut self) {
+        if let Some(flag) = self.features.preferred(&["--cache-ram", "-cram"]) {
+            self.args.extend([flag.to_string(), "0".to_string()]);
         }
     }
 
@@ -501,6 +513,7 @@ pub fn compile(
     if let Some(slots) = plan.parallel {
         out.optional("parallel", &["--parallel", "-np"], Some(slots.to_string()));
     }
+    out.keep_no_spare_prompts();
     if let Some(speculative) = &plan.speculative {
         out.speculative(speculative)?;
     }
@@ -518,6 +531,13 @@ pub fn compile(
             "lora",
             &["--lora"],
             Some(lora.to_string_lossy().into_owned()),
+        );
+    }
+    if let Some(folder) = &plan.slot_folder {
+        out.optional(
+            "slot_folder",
+            &["--slot-save-path"],
+            Some(folder.to_string_lossy().into_owned()),
         );
     }
     out.optional("jinja", &["--jinja"], None);

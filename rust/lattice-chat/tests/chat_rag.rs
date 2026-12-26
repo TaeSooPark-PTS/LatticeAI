@@ -9,8 +9,8 @@ use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::pyjson::OrderedMap;
 use lattice_chat::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 
 type Captured = Arc<Mutex<Vec<Value>>>;
@@ -174,18 +174,20 @@ impl Rig {
     }
 
     async fn post(&self, body: Value) -> String {
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .expect("client")
-            .post(format!("{}/chat", self.origin))
-            .header("cookie", format!("session_token={}", self.token))
-            .header("content-type", "application/json")
-            .body(body.to_string())
-            .send()
-            .await
-            .expect("chat");
+        let response = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .expect("client")
+        .post(format!("{}/chat", self.origin))
+        .header("cookie", format!("session_token={}", self.token))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .expect("chat");
         assert_eq!(response.status(), 200);
         response.text().await.expect("body")
     }

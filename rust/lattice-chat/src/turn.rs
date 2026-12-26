@@ -2,11 +2,9 @@ use lattice_knowledge::extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::graph_write::types::{
-    ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
-};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextPurpose;
+use lattice_egress::text_models::TextPurpose;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector};
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};

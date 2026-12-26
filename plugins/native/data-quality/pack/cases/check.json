@@ -1,0 +1,171 @@
+{
+  "action": "check",
+  "input": {
+    "names": [
+      "orders",
+      "cities"
+    ],
+    "rules": [
+      {
+        "kind": "unique",
+        "table": "orders",
+        "columns": [
+          "order_id"
+        ]
+      },
+      {
+        "kind": "not_null",
+        "table": "orders",
+        "column": "amount",
+        "max_share": 0.1,
+        "severity": "warning"
+      },
+      {
+        "kind": "references",
+        "table": "orders",
+        "columns": [
+          "city"
+        ],
+        "to_table": "cities",
+        "to_columns": [
+          "name"
+        ]
+      },
+      {
+        "kind": "row_count",
+        "table": "cities",
+        "min": 2
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "tables",
+      "path": "orders-2.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    },
+    {
+      "slot": "tables",
+      "path": "cities.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "output": {
+      "passed": false,
+      "results": [
+        {
+          "checked": 12,
+          "examples": [
+            {
+              "row": 11,
+              "values": {
+                "order_id": 23
+              }
+            },
+            {
+              "row": 12,
+              "values": {
+                "order_id": 23
+              }
+            }
+          ],
+          "failed": 1,
+          "kind": "unique",
+          "message": {
+            "en": "`order_id` of an earlier row again: 1 row (8.3%).",
+            "ko": "앞선 행과 `order_id` 값이 겹치는 행: 1개(8.3%)."
+          },
+          "passed": false,
+          "rule": 0,
+          "severity": "error",
+          "share": 0.0833,
+          "table": "orders"
+        },
+        {
+          "checked": 12,
+          "examples": [
+            {
+              "row": 6,
+              "values": {
+                "amount": null
+              }
+            }
+          ],
+          "failed": 1,
+          "kind": "not_null",
+          "message": {
+            "en": "No value in `amount`: 1 row (8.3%).",
+            "ko": "`amount` 값이 빈 행: 1개(8.3%)."
+          },
+          "passed": true,
+          "rule": 1,
+          "severity": "warning",
+          "share": 0.0833,
+          "table": "orders"
+        },
+        {
+          "checked": 12,
+          "examples": [
+            {
+              "row": 2,
+              "values": {
+                "city": "제주"
+              }
+            },
+            {
+              "row": 6,
+              "values": {
+                "city": "제주"
+              }
+            },
+            {
+              "row": 10,
+              "values": {
+                "city": "제주"
+              }
+            }
+          ],
+          "failed": 3,
+          "kind": "references",
+          "message": {
+            "en": "`city` that `cities` does not have: 3 rows (25%).",
+            "ko": "`city` 값이 `cities`에 없는 행: 3개(25%)."
+          },
+          "passed": false,
+          "rule": 2,
+          "severity": "error",
+          "share": 0.25,
+          "table": "orders"
+        },
+        {
+          "checked": 2,
+          "examples": [],
+          "failed": 0,
+          "kind": "row_count",
+          "message": {
+            "en": "The table has 2 rows.",
+            "ko": "표에 2개 행이 있습니다."
+          },
+          "passed": true,
+          "rule": 3,
+          "severity": "error",
+          "share": 0.0,
+          "table": "cities"
+        }
+      ],
+      "sources": [
+        {
+          "file": "orders-2.arrow",
+          "sha256": "715f7a22b5b2366fa52d5d1f9daa8fc5989a558cfc965b45854bd2ab3677603c",
+          "table": "orders"
+        },
+        {
+          "file": "cities.arrow",
+          "sha256": "41a21d8d65895568db09be041ca3f9c71bbdd72e868432a5122cbf2178964fcf",
+          "table": "cities"
+        }
+      ]
+    }
+  }
+}

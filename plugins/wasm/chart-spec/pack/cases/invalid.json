@@ -1,0 +1,10 @@
+{
+  "action": "vega",
+  "input": {
+    "points": [],
+    "mark": "bar"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

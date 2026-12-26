@@ -1,0 +1,16 @@
+{
+  "action": "encode",
+  "input": {
+    "text": "AB"
+  },
+  "expect": {
+    "output": {
+      "result": [
+        [
+          193,
+          194
+        ]
+      ]
+    }
+  }
+}

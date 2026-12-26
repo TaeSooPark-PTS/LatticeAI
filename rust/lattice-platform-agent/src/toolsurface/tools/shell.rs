@@ -2,22 +2,25 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_agent::kernel::breaker::is_circuit_breaker;
-use lattice_agent::tools::command;
-use serde_json::{json, Value};
+use lattice_agent::tools::native_readonly::git_read;
+use lattice_agent::tools::{command, shell};
+use lattice_egress::child::{confine, ChildReach};
+use serde_json::{json, Map, Value};
 
 use crate::toolsurface::mcp::{detail, parse_json_object, require_admin, require_user};
 
-use super::{relative, resolve, tool_err, tool_ok, ToolExecError, ToolsState};
+use super::{tool_err, tool_ok, ToolExecError, ToolsState};
 
 pub(crate) fn run_git_status(state: &ToolsState) -> Result<Value, ToolExecError> {
-    run_git(state, &["status", "--short"], ".")
+    git_read::run_blocking(&state.workspace, "git_status", &Map::new())
+        .map_err(|error| ToolExecError::Message(error.message))
 }
 
 pub(crate) async fn git_status(State(state): State<ToolsState>, headers: HeaderMap) -> Response {
     if let Err(r) = require_user(&state.auth, &headers) {
         return r;
     }
-    match run_git_status(&state) {
+    match run_git(&state, "git_status", json!({})).await {
         Ok(result) => tool_ok(&state.workspace, result),
         Err(error) => error.into_response(&json!({})),
     }
@@ -40,7 +43,7 @@ pub(crate) async fn git_diff(
         }
     };
     let cwd = parsed.get("cwd").and_then(Value::as_str).unwrap_or(".");
-    git_run(&state, &["diff", "--"], cwd)
+    git_run(&state, "git_diff", json!({"cwd": cwd})).await
 }
 
 pub(crate) async fn git_log(
@@ -65,8 +68,7 @@ pub(crate) async fn git_log(
         .unwrap_or(5)
         .clamp(1, 20);
     let cwd = parsed.get("cwd").and_then(Value::as_str).unwrap_or(".");
-    let flag = format!("--max-count={max}");
-    git_run(&state, &["log", &flag, "--oneline", "--decorate"], cwd)
+    git_run(&state, "git_log", json!({"cwd": cwd, "max_count": max})).await
 }
 
 pub(crate) async fn git_show(
@@ -89,73 +91,26 @@ pub(crate) async fn git_show(
         .get("revision")
         .and_then(Value::as_str)
         .unwrap_or("HEAD");
-    if revision.starts_with('-')
-        || revision.contains("..")
-        || revision.contains(':')
-        || revision.contains('/')
-        || revision.contains('\\')
-    {
-        return tool_err("Revision is not allowed.");
-    }
     let cwd = parsed.get("cwd").and_then(Value::as_str).unwrap_or(".");
     git_run(
         &state,
-        &["show", "--stat", "--oneline", "--decorate", revision],
-        cwd,
+        "git_show",
+        json!({"cwd": cwd, "revision": revision}),
     )
+    .await
 }
 
-fn run_git(state: &ToolsState, args: &[&str], cwd: &str) -> Result<Value, ToolExecError> {
-    let workdir = state
-        .workspace
-        .resolve(cwd)
-        .map_err(|e| ToolExecError::Message(e.message))?;
-    if !workdir.exists() || !workdir.is_dir() {
-        return Err(ToolExecError::Message(
-            "Working directory does not exist.".into(),
-        ));
-    }
-    let output = std::process::Command::new("git")
-        .args(args)
-        .current_dir(&workdir)
-        .output();
-    match output {
-        Ok(out) => {
-            let rel = if workdir == *state.workspace.root() {
-                ".".into()
-            } else {
-                relative(&state.workspace, &workdir)
-            };
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let stdout = tail(&stdout, 12_000);
-            let stderr = tail(&stderr, 12_000);
-            Ok(json!({
-                "command": format!("git {}", args.join(" ")),
-                "cwd": rel,
-                "returncode": out.status.code().unwrap_or(1),
-                "stdout": stdout,
-                "stderr": stderr,
-            }))
-        }
-        Err(_) => Err(ToolExecError::Message(
-            "Git command timed out after 30 seconds.".into(),
-        )),
-    }
+async fn run_git(state: &ToolsState, tool: &str, args: Value) -> Result<Value, ToolExecError> {
+    let args = args.as_object().cloned().unwrap_or_default();
+    git_read::run(&state.workspace, tool, &args)
+        .await
+        .map_err(|error| ToolExecError::Message(error.message))
 }
 
-fn git_run(state: &ToolsState, args: &[&str], cwd: &str) -> Response {
-    match run_git(state, args, cwd) {
+async fn git_run(state: &ToolsState, tool: &str, args: Value) -> Response {
+    match run_git(state, tool, args).await {
         Ok(result) => tool_ok(&state.workspace, result),
         Err(error) => error.into_response(&json!({})),
-    }
-}
-
-fn tail(s: &str, n: usize) -> String {
-    if s.len() <= n {
-        s.to_string()
-    } else {
-        s[s.len() - n..].to_string()
     }
 }
 
@@ -196,10 +151,9 @@ pub(crate) async fn run_command(
     }
     match command::validate(&state.workspace, command, Some(cwd)) {
         Ok(validated) => {
-            let output = std::process::Command::new(&validated.executable)
-                .args(&validated.args)
-                .current_dir(&validated.workdir)
-                .output();
+            let mut started = confine(&validated.executable, &validated.args, ChildReach::Nothing);
+            started.current_dir(&validated.workdir);
+            let output = tokio::process::Command::from(started).output().await;
             match output {
                 Ok(out) => {
                     let rel = if cwd.is_empty() { "." } else { cwd };
@@ -267,7 +221,7 @@ pub(crate) async fn build_project(
         .get("script")
         .and_then(Value::as_str)
         .unwrap_or("build");
-    run_npm_script(&state, cwd, script, &BUILD_SCRIPT_NAMES, MAX_BUILD_SECONDS).await
+    run_script(&state, cwd, script, false).await
 }
 
 pub(crate) async fn deploy_project(
@@ -291,123 +245,39 @@ pub(crate) async fn deploy_project(
         .get("script")
         .and_then(Value::as_str)
         .unwrap_or("deploy");
-    run_npm_script(
-        &state,
-        cwd,
-        script,
-        &DEPLOY_SCRIPT_NAMES,
-        MAX_DEPLOY_SECONDS,
-    )
-    .await
+    run_script(&state, cwd, script, true).await
 }
 
-const BUILD_SCRIPT_NAMES: [&str; 4] = ["build", "compile", "test", "typecheck"];
-const DEPLOY_SCRIPT_NAMES: [&str; 11] = [
-    "build:exe",
-    "build:installer",
-    "build:pkg",
-    "deploy",
-    "dist",
-    "make",
-    "package",
-    "package:mac",
-    "package:win",
-    "preview",
-    "release",
-];
-const MAX_BUILD_SECONDS: u64 = 180;
-const MAX_DEPLOY_SECONDS: u64 = 300;
-
-async fn run_npm_script(
-    state: &ToolsState,
-    cwd: &str,
-    script: &str,
-    allowed: &[&str],
-    timeout: u64,
-) -> Response {
-    if !allowed.contains(&script) {
-        return tool_err(&format!("Script is not allowed here: {script}"));
-    }
-    let workdir = match resolve(&state.workspace, cwd) {
-        Ok(p) => p,
-        Err(r) => return r,
-    };
-    if !workdir.is_dir() {
-        return tool_err("Working directory does not exist.");
-    }
-    let body = match package_script(&workdir, script) {
-        Ok(body) => body,
-        Err(message) => return tool_err(&message),
-    };
-    let executable = if cfg!(windows) { "npm.cmd" } else { "npm" };
-    let mut command = tokio::process::Command::new(executable);
-    command
-        .arg("run")
-        .arg(script)
-        .current_dir(&workdir)
-        .kill_on_drop(true);
-    let output =
-        match tokio::time::timeout(std::time::Duration::from_secs(timeout), command.output()).await
-        {
-            Ok(Ok(output)) => output,
-            Ok(Err(error)) => return tool_err(&format!("npm could not start: {error}")),
-            Err(_) => {
-                return tool_err(&format!(
-                    "npm run {script} timed out after {timeout} seconds."
-                ))
-            }
-        };
-    let rel = if workdir == *state.workspace.root() {
-        ".".to_string()
+async fn run_script(state: &ToolsState, cwd: &str, script: &str, deploys: bool) -> Response {
+    let mut args = Map::new();
+    args.insert("cwd".into(), json!(cwd));
+    args.insert("script".into(), json!(script));
+    let ran = if deploys {
+        shell::deploy_project(&state.workspace, state.bench.as_deref(), &args).await
     } else {
-        relative(&state.workspace, &workdir)
+        shell::build_project(&state.workspace, state.bench.as_deref(), &args).await
     };
-    tool_ok(
-        &state.workspace,
-        json!({
-            "command": format!("npm run {script}"),
-            "cwd": rel,
-            "script_body": body,
-            "returncode": output.status.code().unwrap_or(1),
-            "stdout": tail(&String::from_utf8_lossy(&output.stdout), 12_000),
-            "stderr": tail(&String::from_utf8_lossy(&output.stderr), 12_000),
-        }),
-    )
-}
-
-fn package_script(workdir: &std::path::Path, script: &str) -> Result<String, String> {
-    let manifest = workdir.join("package.json");
-    if !manifest.exists() {
-        return Err(format!("package.json does not define a '{script}' script."));
-    }
-    let raw = std::fs::read_to_string(&manifest)
-        .map_err(|_| format!("package.json does not define a '{script}' script."))?;
-    let parsed: Value = serde_json::from_str(&raw)
-        .map_err(|_| format!("package.json does not define a '{script}' script."))?;
-    match parsed
-        .get("scripts")
-        .and_then(Value::as_object)
-        .and_then(|scripts| scripts.get(script))
-    {
-        Some(body) => Ok(match body {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        }),
-        None => Err(format!("package.json does not define a '{script}' script.")),
+    match ran {
+        Ok(result) => tool_ok(&state.workspace, result),
+        Err(error) => tool_err(&error.message),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_agent::tools::bench::CodeBench;
     use lattice_agent::tools::sandbox::Workspace;
+    use std::sync::Arc;
 
     #[test]
     fn a_missing_script_is_the_only_missing_error() {
         let dir = tempfile::tempdir().expect("tmp");
         let workspace = Workspace::new(dir.path()).expect("ws");
         assert_eq!(
-            package_script(workspace.root(), "build").unwrap_err(),
+            shell::package_script(&workspace, workspace.root(), "build")
+                .unwrap_err()
+                .message,
             "package.json does not define a 'build' script."
         );
         std::fs::write(
@@ -416,10 +286,15 @@ mod tests {
         )
         .expect("manifest");
         assert_eq!(
-            package_script(workspace.root(), "build").unwrap_err(),
+            shell::package_script(&workspace, workspace.root(), "build")
+                .unwrap_err()
+                .message,
             "package.json does not define a 'build' script."
         );
-        assert_eq!(package_script(workspace.root(), "test").unwrap(), "true");
+        assert_eq!(
+            shell::package_script(&workspace, workspace.root(), "test").unwrap(),
+            "true"
+        );
     }
 
     #[tokio::test]
@@ -440,9 +315,12 @@ mod tests {
             );
             lattice_auth::AuthState::new(lattice_auth::AuthConfig::from_map(&env, None))
         };
-        let state = ToolsState::new(auth, workspace, dir.path());
-        let response =
-            run_npm_script(&state, ".", "build", &BUILD_SCRIPT_NAMES, MAX_BUILD_SECONDS).await;
+        let sandbox = lattice_harness::sandbox::GovernedSandbox::new(
+            lattice_sandbox::platform_executor(lattice_sandbox::SandboxConfig::new(dir.path())),
+        );
+        let bench = CodeBench::new(Arc::new(sandbox), dir.path().join("bench"));
+        let state = ToolsState::new(auth, workspace, dir.path()).with_bench(Some(Arc::new(bench)));
+        let response = run_script(&state, ".", "build", false).await;
         assert_eq!(response.status(), StatusCode::OK, "defined script must run");
         let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
             .await

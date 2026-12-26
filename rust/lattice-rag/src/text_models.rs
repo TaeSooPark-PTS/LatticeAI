@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
-use lattice_harness_api::retrieval::EmbedKind;
-use lattice_harness_api::HarnessError;
-use lattice_knowledge::text_models::{
+use lattice_egress::text_models::{
     ModelFuture, TextEmbedder, TextModelError, TextPurpose, TextReranker,
 };
+use lattice_harness_api::retrieval::EmbedKind;
+use lattice_harness_api::HarnessError;
 
 use crate::embed::IndexedEmbedder;
 use crate::onnx::OrtReranker;
@@ -89,9 +89,13 @@ impl TextReranker for NativeTextReranker {
             if documents.is_empty() {
                 return Ok(Vec::new());
             }
-            let scores = lattice_base::resource::tasks::spawn_cpu("onnx.rerank", move || {
-                inner.score_blocking(&query, &documents)
-            })
+            let scores = lattice_base::resource::tasks::spawn_cpu(
+                "onnx.rerank",
+                lattice_base::resource::WorkClass::current_or(
+                    lattice_base::resource::WorkClass::Interactive,
+                ),
+                move || inner.score_blocking(&query, &documents),
+            )
             .await
             .map_err(|error| TextModelError::failed(format!("onnx rerank task: {error}"), true))?
             .map_err(model_error)?;
@@ -104,7 +108,7 @@ impl TextReranker for NativeTextReranker {
 mod tests {
     use super::*;
     use crate::embed::HashEmbedder;
-    use lattice_knowledge::text_models::TextModels;
+    use lattice_egress::text_models::TextModels;
 
     #[tokio::test]
     async fn indexed_embedders_keep_their_index_identity() {

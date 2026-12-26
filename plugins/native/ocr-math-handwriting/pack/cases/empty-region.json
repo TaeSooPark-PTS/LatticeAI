@@ -1,0 +1,30 @@
+{
+  "action": "read",
+  "input": {
+    "regions": [
+      {
+        "kind": "writing",
+        "page": 1,
+        "bbox": {
+          "x0": 10,
+          "y0": 20,
+          "x1": 70,
+          "y1": 60
+        }
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "regions",
+      "path": "empty.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "output": {
+      "blocks": [],
+      "needs_review": 0
+    }
+  }
+}

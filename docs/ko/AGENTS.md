@@ -59,6 +59,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 단일 `GraphWriter`로 저장합니다. 다음 원장은 로컬에서만 추가 방식으로 관리합니다.
   - `task_specs`, `task_spec_revisions`, `task_spec_events`
   - `whatif_scenarios`, `collection_runs`, `memory_reviews`
+  - `decision_records`, `decision_outcomes`
 - 해당 원장과 영속 워크플로 및 하네스 메모리 사이드카 데이터베이스를 `.latticebrain` 백업에 포함합니다.
 
 ## 에이전트 루프와 영속 워크플로 규칙
@@ -80,7 +81,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - `lattice-agent`에서 `lattice.workflow.handoff.v1`의 체크섬을 계산합니다. 수신자는 `verify_handoff`
   또는 `DurableWorkflowStore::accept_handoff`로 변조, 워크플로·작업 공간 불일치와 실행 원장에 없는 완료 단계를 거부합니다.
 - 무상태 연산 재시도는 `lattice_base::inference::worker`의 `WorkerSeamClient::post_idempotent_json`으로 명시적으로 활성화합니다.
-  `latticeai/api/worker_resilience.py`에서 `x-lattice-idempotency-key` 요청 병합과 단일 호출 시간 초과 격리를 함께 적용합니다.
+  `x-lattice-idempotency-key`를 함께 보내고 모든 재시도를 하나의 제한 시간 안에서 끝냅니다.
 - `lattice-host`에서 종단 간 RAG, 이중 시간 변화, 클라우드 비밀 파일 경계와 장애 복구 검증을 유지합니다.
 
 ### 변경, 스킬과 메모리

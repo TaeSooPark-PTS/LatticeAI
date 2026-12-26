@@ -2,6 +2,7 @@ import { IngestionCrystal } from "@/features/capture/IngestionCrystal";
 import * as React from "react";
 import "@/i18n/workspace";
 import { Upload } from "lucide-react";
+import { PageTabs } from "@/components/primitives";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import { navigateHash } from "@/features/brain/navigation";
@@ -19,6 +20,7 @@ import {
 
 export { browserFolderNameFromFiles, hasDesktopFolderPicker, readJourney, uploadResultDetail };
 
+const MeetingsPanel = React.lazy(() => import("@/features/voice/MeetingsPanel"));
 const ImportPanel = React.lazy(() => import("@/features/capture/ImportPanel"));
 
 export function CapturePage({ initialTab }: { initialTab?: string }) {
@@ -44,40 +46,45 @@ export function CapturePage({ initialTab }: { initialTab?: string }) {
       </header>
 
       <section className="capture-station" aria-label={t(language, "capture.station.aria")}>
-        <div className="capture-station-head">
-          <h2>{t(language, "capture.station.title")}</h2>
-          <p>{t(language, "capture.station.detail")}</p>
+        <PageTabs active={method}>
+          <div className="capture-method-switch" role="group" aria-label={t(language, "capture.method.aria")}>
+            {captureMethods.map(({ id, labelKey, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={method === id}
+                className={method === id ? "is-active" : ""}
+                data-testid={`capture-method-${id}`}
+                onClick={() => selectMethod(id)}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {t(language, labelKey)}
+              </button>
+            ))}
+          </div>
+        </PageTabs>
+        <div className="capture-station-card">
+          <div className="capture-station-head">
+            <h2>{t(language, "capture.station.title")}</h2>
+            <p>{t(language, "capture.station.detail")}</p>
+          </div>
+          <div className="capture-station-body">
+            {method === "files" ? <FileIntake /> : null}
+            {method === "local" ? <FolderIntake /> : null}
+            {method === "browser" ? <WebIntake /> : null}
+            {method === "meetings" ? <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}><MeetingsPanel /></React.Suspense> : null}
+          </div>
         </div>
-        <div className="capture-method-switch" role="group" aria-label={t(language, "capture.method.aria")}>
-          {captureMethods.map(({ id, labelKey, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={method === id}
-              className={method === id ? "is-active" : ""}
-              data-testid={`capture-method-${id}`}
-              onClick={() => selectMethod(id)}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {t(language, labelKey)}
-            </button>
-          ))}
-        </div>
-        <div className="capture-station-body">
-          {method === "files" ? <FileIntake /> : null}
-          {method === "local" ? <FolderIntake /> : null}
-          {method === "browser" ? <WebIntake /> : null}
+
+        <React.Suspense fallback={<p role="status" className="text-sm text-muted-foreground">{t(language, "ui.loading")}</p>}>
+          <ImportPanel />
+        </React.Suspense>
+
+        <div className="capture-secondary">
+          <PipelinePanel />
+          <RecentCapturePanel />
         </div>
       </section>
-
-      <React.Suspense fallback={<p role="status" className="text-sm text-muted-foreground">{t(language, "ui.loading")}</p>}>
-        <ImportPanel />
-      </React.Suspense>
-
-      <div className="capture-secondary">
-        <PipelinePanel />
-        <RecentCapturePanel />
-      </div>
     </div>
   );
 }

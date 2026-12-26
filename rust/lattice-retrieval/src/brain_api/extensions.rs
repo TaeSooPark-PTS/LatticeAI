@@ -5,27 +5,30 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_base::store::CoreError;
-use lattice_knowledge::embedding_registry::{
+use lattice_graph_store::embedding_registry::{
     cutover_shadow_generation, list_embedding_models, list_shadow_jobs, rollback_index_generation,
 };
-use lattice_knowledge::entity_resolution_ext::{
+use lattice_graph_store::entity_resolution_ext::{
     evaluate_merge_candidates, execute_audited_entity_merge, list_entity_merges,
-    rollback_entity_merge_in_workspace,
+    list_rejected_pairs, reject_entity_pair, rollback_entity_merge_in_workspace,
+    withdraw_entity_rejection,
 };
-use lattice_knowledge::graph_integrity::{
+use lattice_graph_store::graph_integrity::{
     check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
 };
-use lattice_knowledge::learning_loop::{
+use lattice_graph_store::learning_loop::{
     list_corrections, record_knowledge_correction, revert_knowledge_correction_in_workspace,
     update_correction_status_in_workspace, CorrectionStatus, CorrectionTargetKind,
     RecordCorrectionRequest,
 };
-use lattice_knowledge::temporal::query_temporal_timeline;
+use lattice_graph_store::temporal::query_temporal_timeline;
 use rusqlite::OptionalExtension;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::decisions::refused;
 use super::{auth_scope, map_domain_err, parse_json_body};
-use lattice_search::state::shared::{detail_response, ok_json, BrainState, Query};
+use lattice_search::state::shared::{detail_response, lang_of, ok_json, BrainState, Query};
 
 pub fn router(state: BrainState) -> Router {
     Router::new()
@@ -37,6 +40,11 @@ pub fn router(state: BrainState) -> Router {
         )
         .route("/api/brain/entities/merge", post(brain_entity_merge))
         .route("/api/brain/entities/rollback", post(brain_entity_rollback))
+        .route("/api/brain/entities/reject", post(brain_entity_reject))
+        .route(
+            "/api/brain/entities/reject/withdraw",
+            post(brain_entity_withdraw),
+        )
         .route(
             "/api/brain/entities/{entity_id}/timeline",
             get(brain_entity_timeline),
@@ -169,14 +177,16 @@ async fn brain_entity_candidates(State(state): State<BrainState>, req: Request) 
         .write_conn(move |conn| {
             let candidates = evaluate_merge_candidates(conn, &ws_c)?;
             let recent_merges = list_entity_merges(conn, &ws_c)?;
-            Ok((candidates, recent_merges))
+            let rejected = list_rejected_pairs(conn, &ws_c)?;
+            Ok((candidates, recent_merges, rejected))
         })
         .await;
     match res {
-        Ok((cands, recent_merges)) => ok_json(&json!({
+        Ok((cands, recent_merges, rejected)) => ok_json(&json!({
             "workspace_id": ws,
             "candidates": cands,
             "recent_merges": recent_merges,
+            "rejected": rejected,
         })),
         Err(err) => map_domain_err(err),
     }
@@ -187,6 +197,7 @@ async fn brain_entity_merge(State(state): State<BrainState>, req: Request) -> Re
         Ok(v) => v,
         Err(r) => return r,
     };
+    let lang = lang_of(req.headers());
     let body = match parse_json_body(req).await {
         Ok(v) => v,
         Err(r) => return r,
@@ -223,7 +234,7 @@ async fn brain_entity_merge(State(state): State<BrainState>, req: Request) -> Re
         .await;
     match res {
         Ok(rec) => ok_json(&serde_json::to_value(rec).unwrap_or(Value::Null)),
-        Err(err) => map_domain_err(err),
+        Err(err) => refused(err, lang),
     }
 }
 
@@ -232,6 +243,7 @@ async fn brain_entity_rollback(State(state): State<BrainState>, req: Request) ->
         Ok(v) => v,
         Err(r) => return r,
     };
+    let lang = lang_of(req.headers());
     let body = match parse_json_body(req).await {
         Ok(v) => v,
         Err(r) => return r,
@@ -251,7 +263,63 @@ async fn brain_entity_rollback(State(state): State<BrainState>, req: Request) ->
         .await;
     match res {
         Ok(rec) => ok_json(&serde_json::to_value(rec).unwrap_or(Value::Null)),
-        Err(err) => map_domain_err(err),
+        Err(err) => refused(err, lang),
+    }
+}
+
+#[derive(Deserialize)]
+struct EntityPair {
+    canonical_id: String,
+    duplicate_id: String,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn brain_entity_reject(State(state): State<BrainState>, req: Request) -> Response {
+    decide_pair(state, req, |conn, workspace, pair| {
+        reject_entity_pair(
+            conn,
+            workspace,
+            &pair.canonical_id,
+            &pair.duplicate_id,
+            &pair.reason,
+        )
+    })
+    .await
+}
+
+async fn brain_entity_withdraw(State(state): State<BrainState>, req: Request) -> Response {
+    decide_pair(state, req, |conn, workspace, pair| {
+        withdraw_entity_rejection(conn, workspace, &pair.canonical_id, &pair.duplicate_id)
+    })
+    .await
+}
+
+async fn decide_pair(
+    state: BrainState,
+    req: Request,
+    decide: fn(&mut rusqlite::Connection, &str, &EntityPair) -> Result<(), CoreError>,
+) -> Response {
+    let (_email, ws) = match auth_scope(&state, &req, true) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let lang = lang_of(req.headers());
+    let pair: EntityPair = match parse_json_body(req).await.map(serde_json::from_value) {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(error)) => return detail_response(422, &error.to_string()),
+        Err(r) => return r,
+    };
+    let res = state
+        .store()
+        .write_conn(move |conn| {
+            decide(conn, &ws, &pair)?;
+            list_rejected_pairs(conn, &ws)
+        })
+        .await;
+    match res {
+        Ok(rejected) => ok_json(&json!({"rejected": rejected})),
+        Err(err) => refused(err, lang),
     }
 }
 
@@ -271,7 +339,7 @@ async fn brain_entity_timeline(
         .store()
         .read(move |conn| {
             if let Some(ref v) = viewer {
-                let hidden = lattice_knowledge::viewer_scope::foreign_conversation_ids(
+                let hidden = lattice_graph_store::viewer_scope::foreign_conversation_ids(
                     conn,
                     std::slice::from_ref(&entity_id),
                     v,
@@ -305,20 +373,20 @@ async fn brain_entity_timeline(
             };
             let mut summary = query_temporal_timeline(conn, Some(&ws), &subject, as_of.as_deref())?;
             if let Some(ref v) = viewer {
-                let scope = lattice_knowledge::workspace_scope(Some(&ws), Some(v));
-                summary.active_facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
+                let scope = lattice_graph_store::workspace_scope(Some(&ws), Some(v));
+                summary.active_facts = lattice_graph_store::viewer_scope::retain_visible_to_viewer(
                     conn,
                     summary.active_facts,
                     scope.as_ref(),
                     |f| f.node_id.clone(),
                 )?;
-                summary.historical_facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
+                summary.historical_facts = lattice_graph_store::viewer_scope::retain_visible_to_viewer(
                     conn,
                     summary.historical_facts,
                     scope.as_ref(),
                     |f| f.node_id.clone(),
                 )?;
-                summary.unreached_facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
+                summary.unreached_facts = lattice_graph_store::viewer_scope::retain_visible_to_viewer(
                     conn,
                     summary.unreached_facts,
                     scope.as_ref(),
@@ -406,7 +474,7 @@ async fn brain_relationship_evolution(State(state): State<BrainState>, req: Requ
                         ]
                     })
                     .collect();
-                let hidden = lattice_knowledge::viewer_scope::foreign_conversation_ids(conn, &ids, v)?;
+                let hidden = lattice_graph_store::viewer_scope::foreign_conversation_ids(conn, &ids, v)?;
                 if !hidden.is_empty() {
                     rows.retain(|row| {
                         let s = row.get("source").and_then(Value::as_str).unwrap_or_default();
@@ -457,8 +525,8 @@ async fn brain_knowledge_gaps(State(state): State<BrainState>, req: Request) -> 
                 })?
                 .filter_map(Result::ok)
                 .collect();
-            let scope = lattice_knowledge::workspace_scope(Some(&ws_c), viewer.as_deref());
-            let rows = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
+            let scope = lattice_graph_store::workspace_scope(Some(&ws_c), viewer.as_deref());
+            let rows = lattice_graph_store::viewer_scope::retain_visible_to_viewer(
                 conn,
                 raw_rows,
                 scope.as_ref(),

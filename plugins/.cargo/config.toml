@@ -1,0 +1,5 @@
+[alias]
+pack = "run --quiet --package lattice-pack-tool --bin pack --"
+
+[env]
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"

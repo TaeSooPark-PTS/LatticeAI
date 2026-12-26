@@ -1,0 +1,24 @@
+{
+  "action": "ask",
+  "input": {
+    "address": "https://192.168.0.5:4855/page/layer-sharding/index.html",
+    "prompts": [
+      "copy bako>"
+    ]
+  },
+  "files": [
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/config.json",
+      "media_type": "application/json"
+    },
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/model.safetensors",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

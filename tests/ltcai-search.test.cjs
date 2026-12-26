@@ -21,7 +21,7 @@ function ltcai(args, env = {}, command = "search") {
     execFile(
       process.execPath,
       [cli, command, ...args],
-      { env: { ...process.env, LATTICEAI_HOST: "127.0.0.1", LATTICEAI_API_TOKEN: "", LATTICEAI_HOST_PORT: "", LATTICEAI_HOST_BIN: binary, ...env } },
+      { env: { ...process.env, LATTICEAI_HOST: "127.0.0.1", LATTICEAI_API_TOKEN: "", LATTICEAI_HOST_PORT: "", LATTICEAI_HOST_BIN: binary, TZ: "UTC", ...env } },
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }),
     );
   });

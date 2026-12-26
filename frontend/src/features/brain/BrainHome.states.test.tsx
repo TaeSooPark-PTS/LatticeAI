@@ -1,16 +1,21 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { t } from "@/i18n";
-import { renderPage } from "@/test/renderPage";
+import { ok, renderPage } from "@/test/renderPage";
+import * as speech from "@/api/speech";
+import { allModels, FakeSocket, installFakeSound } from "@/test/fakeSound";
 import { assistantMessage, makeBrief, makeProof, userMessage } from "@/test/brainFixtures";
 import type { IngestionState } from "./types";
 import { useBrainChat } from "./hooks/useBrainChat";
 import { useBrainHistory } from "./hooks/useBrainHistory";
 import { useBrainIngestion } from "./hooks/useBrainIngestion";
 import { useBrainProof } from "./hooks/useBrainProof";
+import VoiceHost from "@/features/voice/VoiceHost";
+import { resetVoiceSession, useVoiceSession } from "@/features/voice/session";
 import { BrainHome } from "./BrainHome";
 
+vi.mock("@/features/voice/sound.worklet.ts?worker&url", () => ({ default: "/worklet.js" }));
 vi.mock("./hooks/useBrainChat");
 vi.mock("./hooks/useBrainHistory");
 vi.mock("./hooks/useBrainIngestion");
@@ -417,5 +422,29 @@ describe("BrainHome wiring", () => {
     const automation = document.querySelector(".brain-automation-actions button") as HTMLElement;
     fireEvent.click(automation);
     expect(api.chat.handleProactiveAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+function Together() {
+  const wanted = useVoiceSession((state) => state.wanted);
+  return <><BrainHome brainState="idle" intensity={0.6} onBrainChange={vi.fn()} />{wanted ? <VoiceHost language="ko" /> : null}</>;
+}
+
+describe("BrainHome by voice", () => {
+  it("stops the running answer when the person speaks and sends what was said", async () => {
+    installFakeSound();
+    vi.spyOn(speech, "listSpeechModels").mockResolvedValue(ok({ available: true, reason: null, models: allModels }) as never);
+    const { chat } = arm({ chat: { messages: [userMessage("a"), { role: "assistant", content: "b" }] } });
+    resetVoiceSession();
+    renderPage(<Together />);
+    fireEvent.click(screen.getByRole("button", { name: t("ko", "voice.start") }));
+    await screen.findByText(t("ko", "voice.state.listening"));
+    act(() => {
+      FakeSocket.last().tell({ event: "speech_started", audio_epoch: 1 });
+      FakeSocket.last().tell({ event: "segment", text: "내일 일정", command: { command: "say" } });
+    });
+    expect(chat.stopStreaming).toHaveBeenCalled();
+    expect(chat.sendText).toHaveBeenCalledWith("내일 일정", true);
+    vi.unstubAllGlobals();
   });
 });

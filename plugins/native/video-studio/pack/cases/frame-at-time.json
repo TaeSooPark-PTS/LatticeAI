@@ -1,0 +1,28 @@
+{
+  "action": "frame",
+  "input": {
+    "ms": 1499
+  },
+  "files": [
+    {
+      "slot": "video",
+      "path": "meeting.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "decoder": "none",
+        "frame": 14,
+        "height": 18,
+        "ms": 1400,
+        "pts": 14,
+        "width": 32
+      },
+      "files": {
+        "frame.png": "frame-at-time.frame.png"
+      }
+    }
+  }
+}

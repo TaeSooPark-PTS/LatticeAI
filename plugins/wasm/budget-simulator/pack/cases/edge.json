@@ -1,0 +1,20 @@
+{
+  "action": "forecast",
+  "input": {
+    "opening": 10,
+    "months": [
+      [
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        -1
+      ]
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

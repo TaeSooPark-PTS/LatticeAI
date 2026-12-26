@@ -1,6 +1,7 @@
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use crate as lattice_ipc;
 #[cfg(windows)]
 use crate::transport::{connect as connect_stream, Stream};
 use common::policy;
+use lattice_harness_api::contract::IPC;
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, IpcEnvelope, IpcHandler, IpcPeer, IpcReply, IpcTransport, ProcessRole,
 };
@@ -35,6 +37,7 @@ async fn connect_stream(path: &Path) -> std::io::Result<Stream> {
 #[derive(Default)]
 struct CollectingAudit {
     events: Mutex<Vec<AuditEvent>>,
+    full: AtomicBool,
 }
 
 impl CollectingAudit {
@@ -52,6 +55,16 @@ impl AuditSink for CollectingAudit {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .push(event);
+    }
+
+    fn record_before_action(&self, event: AuditEvent) -> HarnessResult<()> {
+        if self.full.load(Ordering::SeqCst) {
+            return Err(HarnessError::Storage {
+                detail: "full".into(),
+            });
+        }
+        self.record(event);
+        Ok(())
     }
 }
 
@@ -98,7 +111,8 @@ async fn start(
         policy(root),
         RouteTable::new()
             .allow("run.start", ProcessRole::Ui)
-            .allow("run.slow", ProcessRole::Ui),
+            .allow("run.slow", ProcessRole::Ui)
+            .allow_recorded("run.act", ProcessRole::Ui),
     ));
     let authenticator = Arc::new(UidPeerAuthenticator::new(current_uid()));
     authenticator.register(std::process::id(), ProcessRole::Ui);
@@ -116,6 +130,7 @@ async fn start(
 fn raw_envelope(sequence: u64, sender: ProcessRole) -> IpcEnvelope {
     IpcEnvelope {
         version: API_VERSION,
+        minor: IPC.current.minor,
         sequence,
         sender,
         target: ProcessRole::Orchestrator,
@@ -252,6 +267,35 @@ async fn wrong_role_sender_is_rejected() {
         .await;
     assert!(matches!(denied, Err(HarnessError::PolicyDenied { .. })));
     server.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn an_action_runs_only_after_its_audit_event_is_stored() {
+    let act = |root: std::path::PathBuf| async move {
+        IpcClient::new(&root, ProcessRole::Ui, ProcessRole::Orchestrator)
+            .request("run.act", None, Duration::from_secs(5), json!({}))
+            .await
+    };
+    let root = short_tempdir();
+    let audit = Arc::new(CollectingAudit::default());
+    let server = start(root.path(), None, Some(audit.clone())).await;
+    assert!(act(root.path().to_path_buf()).await.is_ok());
+    assert_eq!(audit.events().len(), 1);
+    audit.full.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        act(root.path().to_path_buf()).await,
+        Err(HarnessError::Storage { .. })
+    ));
+    assert_eq!(audit.events().len(), 1);
+    server.shutdown().await.expect("shutdown");
+
+    let root = short_tempdir();
+    let unaudited = start(root.path(), None, None).await;
+    assert!(matches!(
+        act(root.path().to_path_buf()).await,
+        Err(HarnessError::PolicyDenied { .. })
+    ));
+    unaudited.shutdown().await.expect("shutdown");
 }
 
 #[tokio::test]

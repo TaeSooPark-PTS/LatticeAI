@@ -207,6 +207,33 @@ describe("ReviewCard decision panel", () => {
     expect(screen.queryByRole("button", { name: "지금 실행" })).toBeNull();
   });
 
+  it("tells what approving a device conflict keeps", () => {
+    render(item({ source: "device_sync", kind: "device_conflict" }), "basic");
+    expect(document.body.textContent).toContain("두 기기에서 동시에 바꾼 항목입니다.");
+    expect(screen.queryByRole("button", { name: "지금 실행" })).toBeNull();
+  });
+
+  it("shows a learned procedure with its steps, its requests and what it saves", () => {
+    const payload = {
+      steps: [{ action: "write_file", args: { path: "보관함/{1}월.md", lines: 3 } }],
+      examples: ["회의록_9월.txt를 보관함에 복사해줘"],
+      usual_llm_calls: 5,
+      answers_without_model: true,
+    };
+    const learned = { source: "skill_distillation", kind: "learned_procedure" };
+    const { unmount } = render(item({ ...learned, payload }), "basic");
+    const text = document.body.textContent;
+    expect(text).toContain("1. write_file");
+    expect(text).toContain("보관함/{1}월.md");
+    expect(text).toContain("회의록_9월.txt를 보관함에 복사해줘");
+    expect(text).toContain("모델을 5번 불렀습니다. 승인하면 이 단계에서는");
+    expect(text).toContain("{1}은 요청에서 바뀌는 부분");
+    expect(screen.queryByRole("button", { name: "지금 실행" })).toBeNull();
+    unmount();
+    render(item({ ...learned, payload: { ...payload, answers_without_model: false } }), "basic");
+    expect(document.body.textContent).toContain("답을 쓰고 확인할 때만");
+  });
+
   it("says 'regenerated' rather than 'executed' for an item that already ran", () => {
     render(item({ source: "workflow_run", payload: { last_run_id: "run-1" } }), "basic");
     expect(screen.getByRole("button", { name: "지금 실행" })).toBeTruthy();

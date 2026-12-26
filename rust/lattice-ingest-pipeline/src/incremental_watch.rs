@@ -110,9 +110,31 @@ impl DebouncedWatchEngine {
     }
 
     pub fn start_os_watcher(&mut self) -> Result<(), String> {
+        self.start_os_watcher_with(|| {})
+    }
+
+    /// Whether the system reports the changes of this folder.
+    pub fn follows_events(&self) -> bool {
+        self.watcher.is_some()
+    }
+
+    /// Follows the system's own reports and calls `wake` for each that is more than a read.
+    pub fn start_os_watcher_with(
+        &mut self,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<(), String> {
         let (tx, rx) = mpsc::channel();
+        let report = move |event: notify::Result<Event>| {
+            let read_only = event
+                .as_ref()
+                .is_ok_and(|event| matches!(event.kind, EventKind::Access(_)));
+            if !read_only && tx.send(event).is_ok() {
+                wake();
+            }
+        };
         let notify_cfg = NotifyConfig::default().with_poll_interval(Duration::from_millis(500));
-        let mut watcher = RecommendedWatcher::new(tx, notify_cfg).map_err(|err| err.to_string())?;
+        let mut watcher =
+            RecommendedWatcher::new(report, notify_cfg).map_err(|err| err.to_string())?;
         let mode = if self.config.watch.recursive {
             RecursiveMode::Recursive
         } else {
@@ -494,5 +516,29 @@ mod tests {
         let recon_2 = engine.poll_batch(7_600, false);
         assert_eq!(recon_2.upserts.len(), 1);
         assert_eq!(recon_2.remaining_queued, 0);
+    }
+
+    #[test]
+    fn a_change_wakes_the_follower_and_reading_does_not() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("alpha.md"), "alpha").expect("seed");
+        let mut engine =
+            DebouncedWatchEngine::new(dir.path(), DebouncedWatchConfig::default(), 1_000);
+        let (woken, wakes) = mpsc::channel();
+        if engine
+            .start_os_watcher_with(move || {
+                let _ = woken.send(());
+            })
+            .is_err()
+        {
+            assert!(!engine.follows_events());
+            return;
+        }
+        assert!(engine.follows_events());
+        while wakes.recv_timeout(Duration::from_millis(500)).is_ok() {}
+        std::fs::read(dir.path().join("alpha.md")).expect("read");
+        assert!(wakes.recv_timeout(Duration::from_millis(500)).is_err());
+        std::fs::write(dir.path().join("alpha.md"), "alpha v2").expect("write");
+        assert!(wakes.recv_timeout(Duration::from_secs(10)).is_ok());
     }
 }

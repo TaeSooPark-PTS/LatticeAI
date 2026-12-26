@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fancy_regex::Regex;
-use lattice_knowledge::graph_write::types::{EdgeSpec, NodeSpec};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{EdgeSpec, NodeSpec};
+use lattice_store_api::mutation::{GraphWritePort, MutationBatch};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -282,16 +283,16 @@ fn write_fact(
         workspace_id: workspace_id.map(str::to_string),
         visibility: None,
     };
-    graph.upsert_nodes(&[root, fact]).map_err(internal)?;
+    let part_of = EdgeSpec {
+        from_node: node_id.clone(),
+        to_node: SELF_ROOT_ID.to_string(),
+        edge_type: "PART_OF".to_string(),
+        weight: 1.0,
+        metadata: Map::new(),
+        legacy_label: None,
+    };
     graph
-        .upsert_edges(&[EdgeSpec {
-            from_node: node_id.clone(),
-            to_node: SELF_ROOT_ID.to_string(),
-            edge_type: "PART_OF".to_string(),
-            weight: 1.0,
-            metadata: Map::new(),
-            legacy_label: None,
-        }])
+        .commit(&MutationBatch::overlay([root, fact], [part_of]))
         .map_err(internal)?;
     Ok(json!({
         "id": node_id,

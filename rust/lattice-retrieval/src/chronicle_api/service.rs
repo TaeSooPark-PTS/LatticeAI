@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lattice_base::store::CoreError;
+use lattice_base::zone::Zone;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -68,8 +69,8 @@ pub fn preview(text: &Value) -> String {
     collapsed
 }
 
-fn on_day(at: &Value, day: &str) -> bool {
-    pytime::day_of(&py_str_or_empty(at)).as_deref() == Some(day)
+fn on_day(at: &Value, day: &str, zone: Zone) -> bool {
+    pytime::day_of(&py_str_or_empty(at), zone).as_deref() == Some(day)
 }
 
 fn conversation_cards(rows: &[store::MessageRow]) -> Vec<Ordered> {
@@ -160,7 +161,7 @@ pub fn overview(
     user_email: &str,
     workspace: Option<&str>,
 ) -> Ordered {
-    overview_for(conn, graph, user_email, workspace, None)
+    overview_for(conn, graph, user_email, workspace, None, Zone::UTC)
 }
 
 pub fn overview_for(
@@ -169,6 +170,7 @@ pub fn overview_for(
     user_email: &str,
     workspace: Option<&str>,
     viewer: Option<&str>,
+    zone: Zone,
 ) -> Ordered {
     let mut days: BTreeMap<String, [i64; 4]> = BTreeMap::new();
     let mut totals = [0_i64; 4];
@@ -190,23 +192,26 @@ pub fn overview_for(
     ];
     for (lane, stamps) in lanes.into_iter().enumerate() {
         for stamp in stamps {
-            let Some(moment) = pytime::moment(&py_str_or_empty(&stamp)) else {
+            let stamp = py_str_or_empty(&stamp);
+            let (Some(moment), Some(day)) = (pytime::moment(&stamp), pytime::day_of(&stamp, zone))
+            else {
                 continue;
             };
             observe(&mut earliest, &mut latest, moment);
             totals[lane] += 1;
-            days.entry(moment.date_iso()).or_insert([0; 4])[lane] += 1;
+            days.entry(day).or_insert([0; 4])[lane] += 1;
         }
     }
 
     let mut per_day: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for row in store::messages(conn, user_email, workspace) {
-        let Some(moment) = pytime::moment(&py_str_or_empty(&row.at)) else {
+        let stamp = py_str_or_empty(&row.at);
+        let (Some(moment), Some(key)) = (pytime::moment(&stamp), pytime::day_of(&stamp, zone))
+        else {
             continue;
         };
         observe(&mut earliest, &mut latest, moment);
-        let key = moment.date_iso();
         days.entry(key.clone()).or_insert([0; 4]);
         let conversation = py_str(&row.conversation_id);
         per_day.entry(key).or_default().insert(conversation.clone());
@@ -265,7 +270,7 @@ pub fn day(
     user_email: &str,
     workspace: Option<&str>,
 ) -> Ordered {
-    day_for(conn, graph, day, user_email, workspace, None)
+    day_for(conn, graph, day, user_email, workspace, None, Zone::UTC)
 }
 
 pub fn day_for(
@@ -275,29 +280,30 @@ pub fn day_for(
     user_email: &str,
     workspace: Option<&str>,
     viewer: Option<&str>,
+    zone: Zone,
 ) -> Ordered {
     let sources: Vec<store::SourceRow> = store::sources_for(conn, graph, workspace, viewer)
         .into_iter()
-        .filter(|row| on_day(&row.at, day))
+        .filter(|row| on_day(&row.at, day, zone))
         .collect();
     let entities: Vec<store::EntityRow> = store::entities_for(conn, graph, workspace, viewer)
         .into_iter()
-        .filter(|row| on_day(&row.at, day))
+        .filter(|row| on_day(&row.at, day, zone))
         .collect();
     let messages: Vec<store::MessageRow> = store::messages(conn, user_email, workspace)
         .into_iter()
-        .filter(|row| on_day(&row.at, day))
+        .filter(|row| on_day(&row.at, day, zone))
         .collect();
     let conversations = conversation_cards(&messages);
     let changed_nodes: Vec<store::ChangedNodeRow> =
         store::changed_nodes_for(conn, graph, workspace, viewer)
             .into_iter()
-            .filter(|row| on_day(&row.at, day))
+            .filter(|row| on_day(&row.at, day, zone))
             .collect();
     let changed_edges: Vec<store::ChangedEdgeRow> =
         store::changed_edges_for(conn, graph, workspace, viewer)
             .into_iter()
-            .filter(|row| on_day(&row.at, day))
+            .filter(|row| on_day(&row.at, day, zone))
             .collect();
     let changes = change_cards(&changed_nodes, &changed_edges);
 
@@ -537,9 +543,25 @@ mod tests {
 
     #[test]
     fn a_row_the_clock_cannot_read_is_filed_under_no_day_at_all() {
-        assert!(!on_day(&Value::Null, "2026-08-11"));
-        assert!(!on_day(&text(""), "2026-08-11"));
-        assert!(on_day(&text("2026-08-11T23:59:59"), "2026-08-11"));
-        assert!(!on_day(&text("2026-08-12T00:00:00"), "2026-08-11"));
+        assert!(!on_day(&Value::Null, "2026-08-11", Zone::UTC));
+        assert!(!on_day(&text(""), "2026-08-11", Zone::UTC));
+        assert!(on_day(
+            &text("2026-08-11T23:59:59"),
+            "2026-08-11",
+            Zone::UTC
+        ));
+        assert!(!on_day(
+            &text("2026-08-12T00:00:00"),
+            "2026-08-11",
+            Zone::UTC
+        ));
+        let seoul = Zone::Fixed(9 * 3_600);
+        assert!(on_day(&text("2026-08-10T15:00:00"), "2026-08-11", seoul));
+        assert!(!on_day(&text("2026-08-11T15:00:00"), "2026-08-11", seoul));
+        assert!(on_day(
+            &text("2026-08-11"),
+            "2026-08-11",
+            Zone::Fixed(-3_600)
+        ));
     }
 }

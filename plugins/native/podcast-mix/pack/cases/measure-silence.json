@@ -1,0 +1,21 @@
+{
+  "action": "measure",
+  "input": {},
+  "files": [
+    {
+      "slot": "audio",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "output": {
+      "duration_ms": 500,
+      "loudness_range_lu": 0.0,
+      "lufs": null,
+      "momentary_max_lufs": -120.0,
+      "short_term_max_lufs": -120.0,
+      "true_peak_db": -120.0
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "action": "add",
+  "input": {
+    "name": "Ramp",
+    "most": 1000
+  },
+  "files": [
+    {
+      "slot": "cloud",
+      "path": "ramp.ply",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "output": {
+      "facts": {
+        "classes": [
+          0
+        ],
+        "exact": false,
+        "format": "PLY, text",
+        "frame": {
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "step": 9.536747711538175e-07
+        },
+        "highest": [
+          2.0,
+          1.0,
+          1.0
+        ],
+        "kept": 1000,
+        "laid": 400000,
+        "left_out": 0,
+        "lowest": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "merged": 0,
+        "paint": "plain",
+        "points": 400004,
+        "strongest": 0,
+        "triangles": 2
+      },
+      "id": "d19b16f2e33a72fa",
+      "name": "Ramp",
+      "tiles": 1
+    }
+  }
+}

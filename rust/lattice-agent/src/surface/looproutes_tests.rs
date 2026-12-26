@@ -138,8 +138,7 @@ impl crate::tools::pointer::PointerActuator for HeldPointer {
 
     fn actuate<'a>(
         &'a self,
-        _intent: &'a str,
-        _event: lattice_harness_api::computer::InputEvent,
+        _request: crate::tools::pointer::PointerRequest<'a>,
     ) -> crate::tools::pointer::PointerFuture<'a> {
         Box::pin(async move {
             self.entered.notify_one();

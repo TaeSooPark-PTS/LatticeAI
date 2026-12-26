@@ -73,7 +73,7 @@ npm run release:validate
 5. `scripts/check_i18n_literals.mjs` — `frontend/src` TS/TSX 내 사용자 노출 리터럴 금지.
 6. `check:i18n-namespaces` — 지연 로드 청크는 자신이 임포트한 i18n 네임스페이스 키만 참조 가능.
 7. `check:bundle` — 초기 JS gzip 번들 150 KiB 미만 유지(`React.lazy` 활용).
-8. `check:server-i18n` — `scripts/check_server_i18n.mjs`의 `LOCALIZED` 라우터 5개 모두 `http_error` / `translate` 사용을 강제하고 비라우터 헬퍼(`worker_resilience.py`)를 `NON_ROUTER_HELPERS`에 명시 등록해 미분류 `latticeai/api/*.py` 모듈 추가 시 즉시 실패(`exit 1`, `0 unclaimed`).
+8. `check:server-i18n` — 서버 메시지는 `lattice_base::messages`에서 가져옵니다. 이 스크립트는 Python 제품 API의 라우터를 검사하며, 지금처럼 그런 라우터가 없으면 통과합니다.
 9. `scripts/check_release_evidence_bound.mjs` — 릴리스 증거 바인딩 검사.
 10. `check:max-file-lines` — 파일당 최대 1,000줄 제한 검사.
 
@@ -104,6 +104,43 @@ cargo +nightly fuzz run gguf_header -- -max_total_time=600
 
 나머지 대상은 `safetensors_header`와 `model_config`입니다. CI는 대상마다 60초씩 돌립니다. 풀 리퀘스트마다 `rust/lattice-model-manifest/tests/mutation.rs`의 안정 툴체인 변이 시험도 돕니다. 충돌 입력은 `rust/fuzz/artifacts/<대상>/`에 남습니다. 파서를 고치기 전에 그 입력을 이 시험의 사례로 옮기세요.
 
+### 증명과 모델 검사
+
+비서가 행동해도 되는지, 답변을 아직 보여 줘도 되는지를 정하는 코드는 네 가지로 확인합니다.
+
+- **모델 검사:** Loom이 실제 제어 허가, 입력 기록, 답변 공개 차단 코드에서 스레드 두세 개를 가능한 모든 순서로 실행합니다. `cargo test`에 들어 있습니다.
+- **워크플로 저장소의 순서:** 직접 만든 시험이 실제 데이터베이스에서 쓰기 작업을 모든 순서로 실행합니다. 역시 `cargo test`에 들어 있습니다.
+- **증명:** [Kani](https://model-checking.github.io/kani/)는 예시 대신 모든 값을 확인합니다. 증명은 `proofs.rs` 파일에 있고 Kani로 돌릴 때만 컴파일됩니다.
+- **상태 기계:** `rust/formal/`에서 제어 허가, 답변 공개 차단, 누르고 있는 입력, 워크플로 실행을 TLA+로 적습니다. TLC가 작은 크기에서 모든 상태를 확인합니다. 모델마다 핵심 규칙을 뺀 실행도 하며, 그때는 반드시 실패해야 합니다.
+
+이 파일들이 다루는 코드를 바꾸면 증명을 다시 돌립니다. 몇 분과 메모리 몇 GB가 듭니다.
+
+```bash
+cargo install --locked kani-verifier --version 0.69.0
+cargo kani setup
+cd rust
+(cd lattice-control-core && cargo kani -Z stubbing)
+(cd lattice-chat && cargo kani -Z stubbing)
+(cd lattice-agent && cargo kani -Z stubbing)
+```
+
+| 부분 | 증명한 것 | 증명의 한계 |
+| --- | --- | --- |
+| 제어 허가 값 | 2^64개 값 어디에서 시작해 몇 단계를 거쳐도 한 행동을 두 번 쓰지 않고, 철회 뒤에는 아무것도 돌아오지 않음 | 한 허가를 16,777,216번 철회하면 세대 번호가 처음으로 돌아감 |
+| 행동 허가증 | 많아야 한 번, 받을 때와 같은 상태에서만 실행됨 | 행동의 해시는 맞다고 가정함 |
+| 허가 범위와 기한 | 상한을 넘는 허가는 유효하지 않고, 기한은 재부팅하면 끝남 | 대상 6개까지, 이름은 한 글자 |
+| 누르고 있는 입력 | 작업 프로세스와 감시 프로세스가 둘 다 놓는 일이 없고, 사람이 누르고 있는 것은 건드리지 않음 | 칸 8개 전부. 감시 프로세스의 전체 실행은 정해 둔 칸 상태 조합 하나로 증명함 |
+| 답변 공개 차단 | 철회, 닫기, 다시 열기 뒤에는 이전 허가가 통하지 않음 | 범위 3개, 답변 하나가 쓰는 최대치 |
+| 워크플로 승인 | 기한 안에 한 번만 쓰이고, 취소된 실행에는 닿지 않음 | 단계 1개. 토큰 비교는 어떤 답이든 나올 수 있다고 봄 |
+
+상태 기계를 확인하려면 Java와 [TLA+ 도구](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0)가 필요합니다. 모델은 손으로 옮겨 적은 것이라 설계가 맞는지만 보여 주고, 코드가 설계를 따르는지는 보여 주지 않습니다. 워크플로 모델은 한 실행을 한 번에 하나만 돌린다고 봅니다. 둘이 함께 돌리면 한 단계가 두 번 실행될 수 있습니다. CI를 수동으로 실행하면 증명과 상태 기계를 모두 확인합니다.
+
+```bash
+node scripts/check_formal_models.mjs path/to/tla2tools.jar
+```
+
+Kani는 한 번에 스레드 하나만 봅니다. 스레드끼리 서로의 변경을 제때 보는지는 모델 검사로만, 두 쓰기 작업을 갈라놓는 데이터베이스 문장은 시험으로만 확인합니다.
+
 ### 문서 검사
 
 영문과 한국어 문서를 함께 수정한 뒤 `npm run docs:check-links`와 `npm run docs:check-languages`를 실행합니다. 릴리스 노트와 배포 파일, README 스크린샷과 GIF는 `npm run docs:check-current`로 확인합니다.
@@ -126,10 +163,32 @@ cargo +nightly fuzz run gguf_header -- -max_total_time=600
 
 ### 릴리스 CI와 npm 호스트 설치
 
-CI는 체크아웃한 PR 병합 커밋의 두 번째 부모가 PR 헤드와 일치하는지 확인하고 트리를 기록합니다. 릴리스와 CD는 이 트리를 대상 커밋과 비교하고 최신 CI 시도의 모든 작업이 성공했는지 확인합니다. 작업 이름이나 Python 행렬을 바꾸면 `scripts/verify_release_ci.mjs`의 `requiredJobs`도 갱신합니다. 증거가 없으면 정확한 main 커밋에서 전체 CI를 수동 실행한 뒤 릴리스를 수동 실행합니다. 수동 허용 경로에서만 이 증거를 인정합니다.
+CI는 체크아웃한 PR 병합 커밋의 두 번째 부모가 PR 헤드와 일치하는지 확인하고 트리를 기록합니다. 릴리스와 CD는 이 트리를 대상 커밋과 비교하고 최신 CI 시도의 모든 작업이 성공했는지 확인합니다. 작업 이름이나 Python 행렬을 바꾸면 `scripts/verify_release_ci.mjs`의 `requiredJobs`도 갱신합니다. TLA+ 모델, Kani 증명, 플러그인 팩 사례, 실제 Windows 화면 시험도 모든 PR에서 실행하며, 릴리스하려면 모두 통과해야 합니다. 증거가 없으면 정확한 main 커밋에서 전체 CI를 수동 실행한 뒤 릴리스를 수동 실행합니다. 수동 허용 경로에서만 이 증거를 인정합니다.
 
-워크스페이스 구성을 바꾼 뒤 `node scripts/check_rust_ci.mjs`를 실행합니다. Linux에서 각 패키지는 한 번씩 nextest를 실행하며 문서 테스트가 가능한 패키지는 문서 테스트도 한 번씩 실행합니다. Windows는 전체 워크스페이스를 별도로 검사합니다. Dependabot 워크플로만 조건을 충족하는 마이너 및 패치 변경의 자동 병합을 예약합니다. PR 코드를 체크아웃하지 않고 현재 헤드와 봇 신원을 확인합니다.
+워크스페이스 구성을 바꾼 뒤 `node scripts/check_rust_ci.mjs`를 실행합니다. Linux에서 각 패키지는 한 번씩 nextest를 실행하며 문서 테스트가 가능한 패키지는 문서 테스트도 한 번씩 실행합니다. Windows는 전체 워크스페이스를 별도로 검사합니다. Dependabot 워크플로만 조건을 충족하는 마이너 및 패치 변경의 자동 병합을 예약합니다. PR 코드를 체크아웃하지 않고 현재 헤드와 봇 신원을 확인합니다. GitHub가 공개 저장소에서 `pull_request_target` 워크플로를 기본으로 막으므로 `pull_request`에서 실행합니다.
 
 릴리스 전에 오프라인에서 Ed25519 키 쌍을 생성합니다. 저장소 변수 `HOST_PUBLIC_KEY`에는 PEM 형식 SPKI 공개 키를, 비밀값 `HOST_PRIVATE_KEY`에는 PKCS#8 개인 키를 등록합니다. 키 교체 시 새 버전을 패키징하기 전에 두 설정을 함께 바꾸고 이전 버전 검증용 공개 키를 보관합니다. 기존 버전의 목록을 다른 키로 다시 서명하지 않습니다. npm 패키지의 `scripts/host-public.pem`에 공개 키를 고정합니다. 릴리스 작업은 버전, 대상 이름, 호스트와 핵심 패키지의 바이트 크기 및 SHA-256 해시를 서명합니다. CD는 파일이 누락되거나 변조된 묶음을 거부합니다.
 
-`scripts/host_assets.cjs`에서 두 실행기 행렬과 설치기의 대상을 관리합니다. 모든 실행기에서 호스트를 빌드하고 임시 홈에서 실제 npm 패키지를 설치한 뒤 버전, 로컬 상태 응답과 종료를 확인해야 배포할 수 있습니다. 한 대상이라도 실패하면 릴리스를 중단합니다. 지원을 철회하려면 해당 항목을 제거하고 다시 빌드합니다. 오프라인에서는 검증된 `bin/native/<대상>/<버전>` 캐시를 재사용합니다. 손상된 캐시는 다른 위치에 옮긴 뒤 `npm rebuild ltcai`를 실행합니다. `LATTICEAI_HOST_BIN`, `LTCAI_HOST` 및 `~/.ltcai/bin`의 사용자 지정 호스트는 사용자가 관리합니다.
+`scripts/host_assets.cjs`에서 두 실행기 행렬과 설치기의 대상을 관리합니다. 모든 실행기에서 호스트를 빌드하고 임시 홈에서 실제 npm 패키지를 설치한 뒤 버전, 로컬 상태 응답과 종료를 확인해야 배포할 수 있습니다. 한 대상이라도 실패하면 릴리스를 중단합니다. 모든 대상은 `lattice-egressd`를, macOS 대상은 `lattice-control`과 `lattice-inputguard`도 함께 배포합니다. 이 프로그램들은 서명된 매니페스트의 `helpers`에 기록하고 같은 크기·SHA-256 검사를 거쳐 호스트 옆에 설치합니다. `scripts/build_native.mjs host`와 `npm run desktop:tauri:build`는 도우미를 먼저 빌드해 macOS에서 서명하고 `lattice-egressd`의 SHA-256을 호스트에 넣습니다. 그 뒤에는 이 도우미에 다시 서명하지 마세요. 데스크톱 앱은 도우미를 `Resources/helpers`에 둡니다. 지원을 철회하려면 해당 항목을 제거하고 다시 빌드합니다. 오프라인에서는 검증된 `bin/native/<대상>/<버전>` 캐시를 재사용합니다. 손상된 캐시는 다른 위치에 옮긴 뒤 `npm rebuild ltcai`를 실행합니다. `LATTICEAI_HOST_BIN`, `LTCAI_HOST` 및 `~/.ltcai/bin`의 사용자 지정 호스트는 사용자가 관리합니다.
+
+### 빌드에 들어가는 팩
+
+macOS와 Linux 대상은 음성용 `lattice-inferd`, 그리고 `lattice-pluginhostd`와 서명된 팩을 모두 담은 파일 `lattice-packs-<대상>.shelf`도 함께 배포합니다. `scripts/build_native.mjs`가 `plugins/`의 팩을 빌드해 서명하고 공개 키를 호스트에 넣으므로 `wasm32-unknown-unknown` 대상이 필요합니다. 모든 빌드에 같은 키를 쓰려면 `LATTICE_PACKS_SIGNING_KEY`에 32바이트 Ed25519 시드를 base64로 넣습니다. 없으면 빌드마다 새 키를 만들고 그 빌드의 팩만 신뢰합니다. `LATTICE_PACKS`에 팩 ID를 쉼표로 나열하면 그 팩만 빌드합니다. 설치기는 이 파일을 호스트 옆 `packs/`에 풀고, 데스크톱 앱은 팩을 `Resources/packs`에 둡니다.
+
+빌드한 뒤 `node scripts/smoke_packs.mjs`를 실행하면 빈 홈에서 그 호스트를 시작해 모든 팩의 기록된 사례를 `/api/packs`로 돌립니다. 인자로 팩 이름을 주면 그 팩만 돌립니다. 실험 팩을 넣어 빌드했다면(`LATTICE_PACKS_LABS=1`) `node scripts/smoke_labs.mjs`가 호스트 두 개에서 실험 팩을 처음부터 끝까지 돌리고, `node scripts/smoke_nearby.mjs`가 휴대폰과 헤드셋용 페이지를 Chromium에서 엽니다. 모델이 필요한 팩에는 작은 모델이 든 폴더를 `LATTICE_MODELS`로 알려 줍니다.
+
+Linux에서는 메일 팩과 MQTT 팩을 실제 서버로 시험할 수 있습니다. LMTP가 있는 Dovecot, Postfix, Mosquitto와 그 클라이언트, Bubblewrap을 설치하고, `plugins`에서 `cargo pack build local-mail`과 `cargo pack build hw-mqtt`로 팩을, `rust`에서 `cargo build -p lattice-egress`로 연결용 도우미를 빌드합니다. 그런 다음 `rust`에서 root로 실행합니다.
+
+```bash
+../scripts/with_mail_and_mqtt.sh cargo test -p lattice-host --test mail_and_mqtt -- --ignored
+```
+
+이 스크립트는 가짜 계정과 자체 인증서로 이 컴퓨터 안에서만 서버를 띄우고, 끝나면 지웁니다. 메일 서버는 `mail.test` 밖의 주소를 모두 거절합니다.
+
+## 연결된 기기와 오프라인 팩 검증
+
+UDP와 TCP 루프백을 허용하고 `rust`에서 `cargo test -p lattice-sync`를 실행합니다. `cargo test -p lattice-host --test paired_devices --test paired_binaries`는 폴더와 포트가 다른 호스트 두 개를 통째로 시작하며, 두 번째 파일은 실제 프로그램 두 개를 실행합니다. HTTP로 연결한 뒤 동기화, 충돌, 강제 종료된 호스트, 해제된 기기, 선택한 컬렉션, 옮긴 워크플로, 중계 서버, 맡긴 색인 계산을 확인합니다.
+
+`lattice-sync`는 키, 편집, 신뢰 목록을 맡고 그래프는 건드리지 않습니다. `rust/lattice-host/src/gateway/devices`가 그래프, 검토함, 워크플로, 텍스트 모델과 연결합니다. 색인 계산은 의미 없는 텍스트로 두 기기를 측정한 뒤, 원격 p95에 여유를 더해도 로컬보다 빠를 때만 맡깁니다. 표본이 없으면 맡기지 않습니다. 결과에는 서명된 영수증이 있으며 확인한 뒤 감사 체인에 저장합니다.
+
+`rustup target add wasm32-wasip2`를 실행한 뒤 변경된 팩마다 `cargo build --target wasm32-wasip2`로 빌드합니다. 각 라이브러리는 호출자가 제공하는 데이터를 처리합니다. 빌드 시 플러그인 설치나 작업공간 마이그레이션은 발생하지 않습니다. 네이티브 릴레이 테스트에는 TCP 루프백이 필요합니다. 비공개 채널로 매번 새로운 세션 ID와 일회용 토큰을 배포하고 프레임을 만들기 전에 내용을 암호화합니다.

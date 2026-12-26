@@ -117,7 +117,7 @@ fn an_unindexed_store_reports_every_item_missing() {
 #[test]
 fn a_matching_embedding_row_reads_as_ready() {
     let (_dir, conn) = seeded();
-    let model = lattice_knowledge::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     for item in source_items(&conn).expect("items") {
         conn.execute(
             "INSERT INTO vector_embeddings VALUES (?,?,?,?,?,?,?)",

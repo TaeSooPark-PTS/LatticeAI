@@ -10,8 +10,10 @@ pub const NATIVE_ENGINE_ENV: &str = "LATTICEAI_NATIVE_ENGINE";
 pub const ENGINE_TOKEN_ENV: &str = "LATTICEAI_ENGINE_TOKEN";
 pub const ENGINE_SOCKET_ENV: &str = "LATTICEAI_ENGINE_SOCKET";
 pub const ENGINE_MODEL_ENV: &str = "LATTICEAI_ENGINE_MODEL";
+/// Bytes one token takes in the KV cache of the model the engine is started with.
+pub const ENGINE_KV_TOKEN_BYTES_ENV: &str = "LATTICEAI_ENGINE_KV_TOKEN_BYTES";
 pub const REWIND_UNSUPPORTED: &str = "native sequence cannot rewind";
-pub const ENGINE_PROTO_VERSION: u32 = 1;
+pub const ENGINE_PROTO_VERSION: u32 = 2;
 pub const MAX_ENGINE_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
 pub fn native_engine_flag(raw: Option<&str>) -> bool {
@@ -75,6 +77,10 @@ pub enum EngineCommand {
         seq_id: u64,
         new_len: usize,
     },
+    /// Evaluates every token of the sequence that is not evaluated yet, without sampling.
+    Prefill {
+        seq_id: u64,
+    },
     SampleNext {
         seq_id: u64,
         logits: Vec<f32>,
@@ -135,6 +141,10 @@ pub struct EngineMemoryReport {
     pub total_tokens_resident: usize,
     pub kv_bytes: u64,
     pub expert_cache_bytes: u64,
+    /// Tokens the sliding-window layers of the model look back over. Zero when every layer keeps
+    /// the whole sequence, which is what makes a rewind to any length possible.
+    #[serde(default)]
+    pub swa_window: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

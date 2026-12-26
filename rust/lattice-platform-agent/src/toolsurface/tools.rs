@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_agent::tools::bench::CodeBench;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthState, Identity};
 use lattice_base::pyjson::OrderedMap;
@@ -142,8 +143,10 @@ pub struct ToolsState {
     pub workspace: Workspace,
     pub brain_dir: PathBuf,
     pub require_auth: bool,
-    pub worker: Option<lattice_base::inference::worker::WorkerSeamClient>,
+    pub worker: Option<lattice_egress::worker::WorkerSeamClient>,
     pub temporal_ranker: Option<Arc<dyn TemporalRanker>>,
+    /// Where builds run. Without it they do not run.
+    pub bench: Option<Arc<CodeBench>>,
 }
 
 impl ToolsState {
@@ -155,13 +158,16 @@ impl ToolsState {
             require_auth: true,
             worker: None,
             temporal_ranker: None,
+            bench: None,
         }
     }
 
-    pub fn with_worker(
-        mut self,
-        worker: lattice_base::inference::worker::WorkerSeamClient,
-    ) -> Self {
+    pub fn with_bench(mut self, bench: Option<Arc<CodeBench>>) -> Self {
+        self.bench = bench;
+        self
+    }
+
+    pub fn with_worker(mut self, worker: lattice_egress::worker::WorkerSeamClient) -> Self {
         self.worker = Some(worker);
         self
     }
@@ -254,6 +260,13 @@ pub(crate) fn check_governance(
     identity: &Identity,
     trusted_admin: bool,
 ) -> Result<(), String> {
+    lattice_auth::org::refuse_tool(
+        name,
+        lattice_auth::org::ToolCaller {
+            email: Some(&identity.email),
+            role: &identity.role,
+        },
+    )?;
     let g = gov_named(name).unwrap_or_else(default_gov);
     if matches!(name, "run_command" | "build_project" | "deploy_project")
         && !trusted_admin

@@ -1,0 +1,971 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "homelab-interlock",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Machine commands with an emergency stop",
+    "ko": "비상정지 연동 장치 제어"
+  },
+  "description": {
+    "en": "Sends commands that you listed to a machine on a serial port, after two confirmations. Commands stay off until a test proves that an emergency stop with its own relay takes the machine down, and go off again after 12 hours. This is an extra check, not a safety device.",
+    "ko": "시리얼 포트에 연결된 장치에 미리 등록한 명령을 두 번 확인받고 보냅니다. 별도 릴레이가 달린 비상정지가 실제로 장치를 멈추는지 시험을 통과하기 전에는 명령을 보낼 수 없고, 12시간이 지나면 다시 꺼집니다. 추가 확인 장치일 뿐 안전장치를 대신하지 않습니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 128,
+    "timeout_ms": 900000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 128
+    },
+    "native": {
+      "devices": [
+        "serial"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "setup",
+      "title": {
+        "en": "Describe a machine",
+        "ko": "장치 등록"
+      },
+      "description": {
+        "en": "Keeps the ports, the commands and the relay of the emergency stop. Every change turns commands off until the next test.",
+        "ko": "포트, 명령, 비상정지 릴레이를 등록합니다. 내용을 바꾸면 다음 시험을 통과할 때까지 명령이 꺼집니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the machine. / 장치 이름"
+          },
+          "port": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the machine. / 장치의 포트"
+          },
+          "line": {
+            "type": "object",
+            "properties": {
+              "baud": {
+                "type": "integer",
+                "default": 9600,
+                "description": "Speed of the line. / 통신 속도",
+                "enum": [
+                  300,
+                  1200,
+                  2400,
+                  4800,
+                  9600,
+                  19200,
+                  38400,
+                  57600,
+                  115200,
+                  230400,
+                  460800,
+                  921600
+                ]
+              },
+              "data_bits": {
+                "type": "integer",
+                "default": 8,
+                "description": "Data bits. / 데이터 비트",
+                "enum": [
+                  7,
+                  8
+                ]
+              },
+              "parity": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "even",
+                  "odd"
+                ],
+                "default": "none",
+                "description": "Parity bit. / 패리티"
+              },
+              "stop_bits": {
+                "type": "integer",
+                "default": 1,
+                "description": "Stop bits. / 정지 비트",
+                "enum": [
+                  1,
+                  2
+                ]
+              },
+              "flow": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "hardware",
+                  "software"
+                ],
+                "default": "none",
+                "description": "Flow control. / 흐름 제어"
+              },
+              "dtr": {
+                "type": "string",
+                "enum": [
+                  "leave",
+                  "on",
+                  "off"
+                ],
+                "default": "leave",
+                "description": "DTR line after opening. / 연 뒤의 DTR 선"
+              },
+              "rts": {
+                "type": "string",
+                "enum": [
+                  "leave",
+                  "on",
+                  "off"
+                ],
+                "default": "leave",
+                "description": "RTS line after opening. / 연 뒤의 RTS 선"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "description": "Line of the machine. / 장치 통신 설정"
+          },
+          "device": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the relay that belongs to the emergency stop. / 비상정지 릴레이의 포트"
+          },
+          "relay_line": {
+            "type": "object",
+            "properties": {
+              "baud": {
+                "type": "integer",
+                "default": 9600,
+                "description": "Speed of the line. / 통신 속도",
+                "enum": [
+                  300,
+                  1200,
+                  2400,
+                  4800,
+                  9600,
+                  19200,
+                  38400,
+                  57600,
+                  115200,
+                  230400,
+                  460800,
+                  921600
+                ]
+              },
+              "data_bits": {
+                "type": "integer",
+                "default": 8,
+                "description": "Data bits. / 데이터 비트",
+                "enum": [
+                  7,
+                  8
+                ]
+              },
+              "parity": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "even",
+                  "odd"
+                ],
+                "default": "none",
+                "description": "Parity bit. / 패리티"
+              },
+              "stop_bits": {
+                "type": "integer",
+                "default": 1,
+                "description": "Stop bits. / 정지 비트",
+                "enum": [
+                  1,
+                  2
+                ]
+              },
+              "flow": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "hardware",
+                  "software"
+                ],
+                "default": "none",
+                "description": "Flow control. / 흐름 제어"
+              },
+              "dtr": {
+                "type": "string",
+                "enum": [
+                  "leave",
+                  "on",
+                  "off"
+                ],
+                "default": "leave",
+                "description": "DTR line after opening. / 연 뒤의 DTR 선"
+              },
+              "rts": {
+                "type": "string",
+                "enum": [
+                  "leave",
+                  "on",
+                  "off"
+                ],
+                "default": "leave",
+                "description": "RTS line after opening. / 연 뒤의 RTS 선"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "description": "Line of the relay. / 릴레이 통신 설정"
+          },
+          "relay": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 247,
+                "description": "Modbus number of the relay module. / 릴레이 모듈의 Modbus 번호"
+              },
+              "input": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535,
+                "description": "Input that the contact is wired to, counted from 0. / 접점이 연결된 입력 번호(0부터)"
+              },
+              "safe": {
+                "type": "boolean",
+                "default": true,
+                "description": "What the input reads while the stop is released. / 비상정지가 풀려 있을 때의 입력값"
+              }
+            },
+            "required": [
+              "unit",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "object",
+            "properties": {
+              "hex": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 2000,
+                "description": "Asks the machine for its state, without moving it. / 장치를 움직이지 않고 상태만 묻는 바이트"
+              },
+              "running": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 2000,
+                "description": "What the answer of a running machine starts with. / 작동 중일 때 답의 첫 바이트"
+              }
+            },
+            "required": [
+              "hex",
+              "running"
+            ],
+            "additionalProperties": false
+          },
+          "stop": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2000,
+            "description": "Stops the machine. / 정지 명령 바이트"
+          },
+          "commands": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "hex": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2000,
+                  "description": "Bytes of the command. / 명령 바이트"
+                },
+                "watch_seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600,
+                  "description": "How long the emergency stop is watched afterwards. / 명령 뒤 비상정지를 지켜볼 시간(초)",
+                  "default": 10
+                }
+              },
+              "required": [
+                "name",
+                "hex"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "port",
+          "device",
+          "relay",
+          "status",
+          "stop",
+          "commands"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "device": {
+                  "type": "string"
+                },
+                "commands": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "until_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "port",
+                "device",
+                "commands",
+                "until_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "machines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove",
+      "title": {
+        "en": "Remove a machine",
+        "ko": "장치 삭제"
+      },
+      "description": {
+        "en": "Deletes the description of a machine. The log stays.",
+        "ko": "장치 등록을 지웁니다. 기록은 남습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the machine. / 장치 이름"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "device": {
+                  "type": "string"
+                },
+                "commands": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "until_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "port",
+                "device",
+                "commands",
+                "until_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "machines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "status",
+      "title": {
+        "en": "Show machines",
+        "ko": "장치 보기"
+      },
+      "description": {
+        "en": "Shows the machines and until when commands are allowed.",
+        "ko": "등록된 장치와 명령이 허용되는 시각을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "port": {
+                  "type": "string"
+                },
+                "device": {
+                  "type": "string"
+                },
+                "commands": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "until_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "port",
+                "device",
+                "commands",
+                "until_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "machines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "test",
+      "title": {
+        "en": "Test the emergency stop",
+        "ko": "비상정지 시험"
+      },
+      "description": {
+        "en": "You press and release the real stop as often as the test says. It passes only if the relay reports each press and the machine goes down.",
+        "ko": "시험이 알려 주는 횟수만큼 실제 비상정지를 눌렀다 풉니다. 누를 때마다 릴레이가 알리고 장치가 멈춰야 통과합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the machine. / 장치 이름"
+          },
+          "port": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the machine. / 장치의 포트"
+          },
+          "device": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the relay that belongs to the emergency stop. / 비상정지 릴레이의 포트"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 600,
+            "description": "Time for the whole test. / 시험 전체 시간(초)",
+            "default": 120
+          }
+        },
+        "required": [
+          "name",
+          "port",
+          "device"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "proven": {
+            "type": "boolean"
+          },
+          "presses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "time_is_over",
+              "no_relay",
+              "still_running",
+              "too_often",
+              null
+            ]
+          },
+          "until_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "proven",
+          "presses",
+          "problem",
+          "until_ms"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "device.open"
+      ]
+    },
+    {
+      "name": "prepare",
+      "title": {
+        "en": "Prepare a command",
+        "ko": "명령 준비"
+      },
+      "description": {
+        "en": "First step: shows exactly what would be sent and a code. Sends nothing.",
+        "ko": "1단계: 보낼 내용과 확인 코드를 보여 줍니다. 아무것도 보내지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the machine. / 장치 이름"
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the command. / 명령 이름"
+          }
+        },
+        "required": [
+          "name",
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "hex": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "until_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "command",
+          "hex",
+          "code",
+          "until_ms"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "confirm",
+      "title": {
+        "en": "Send the prepared command",
+        "ko": "준비한 명령 보내기"
+      },
+      "description": {
+        "en": "Second step: takes the code and your approval, looks at the emergency stop, sends the command and watches the stop.",
+        "ko": "2단계: 코드와 승인을 받고, 비상정지 상태를 확인한 뒤 명령을 보내고 비상정지를 지켜봅니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the machine. / 장치 이름"
+          },
+          "port": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the machine. / 장치의 포트"
+          },
+          "device": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the relay that belongs to the emergency stop. / 비상정지 릴레이의 포트"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 6,
+            "description": "Code from the first step, valid for two minutes. / 1단계에서 받은 코드(2분 동안 유효)"
+          }
+        },
+        "required": [
+          "name",
+          "port",
+          "device",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "port": {
+                "type": "string"
+              },
+              "grant": {
+                "type": "string"
+              },
+              "hex": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "sending",
+                  "sent",
+                  "failed"
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "at_ms",
+              "port",
+              "grant",
+              "hex",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "stopped": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pressed",
+              "no_relay",
+              "cancelled",
+              "failed",
+              "asked",
+              null
+            ]
+          }
+        },
+        "required": [
+          "sent",
+          "stopped"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "device.open"
+      ]
+    },
+    {
+      "name": "stop",
+      "title": {
+        "en": "Stop the machine",
+        "ko": "장치 정지"
+      },
+      "description": {
+        "en": "Sends the stop command after your approval. Needs no code and no test.",
+        "ko": "승인을 받은 뒤 정지 명령을 보냅니다. 코드나 시험이 필요 없습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the machine. / 장치 이름"
+          },
+          "port": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 200,
+            "description": "Port of the machine. / 장치의 포트"
+          }
+        },
+        "required": [
+          "name",
+          "port"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "port": {
+                "type": "string"
+              },
+              "grant": {
+                "type": "string"
+              },
+              "hex": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "sending",
+                  "sent",
+                  "failed"
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "at_ms",
+              "port",
+              "grant",
+              "hex",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "stopped": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pressed",
+              "no_relay",
+              "cancelled",
+              "failed",
+              "asked",
+              null
+            ]
+          }
+        },
+        "required": [
+          "sent",
+          "stopped"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "device.open"
+      ]
+    },
+    {
+      "name": "log",
+      "title": {
+        "en": "Sent frames",
+        "ko": "보낸 프레임 기록"
+      },
+      "description": {
+        "en": "Shows the frames that were sent, newest first. Opens no port.",
+        "ko": "보낸 프레임을 최신순으로 보여 줍니다. 포트를 열지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Only entries with a smaller number. / 이 번호보다 앞선 기록만"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "port": {
+                  "type": "string"
+                },
+                "grant": {
+                  "type": "string"
+                },
+                "hex": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "sending",
+                    "sent",
+                    "failed"
+                  ]
+                }
+              },
+              "required": [
+                "number",
+                "at_ms",
+                "port",
+                "grant",
+                "hex",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "effects": [
+    {
+      "kind": "device.open",
+      "grade": "a4",
+      "title": {
+        "en": "Open a serial port",
+        "ko": "시리얼 포트 열기"
+      }
+    }
+  ]
+}

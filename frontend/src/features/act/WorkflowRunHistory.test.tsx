@@ -41,7 +41,7 @@ describe("WorkflowRunHistory", () => {
 
   it("replays a run step by step", async () => {
     render();
-    await userEvent.click(await screen.findByRole("button", { name: /2026-11-01 09:00/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /2026-11-01 18:00/ }));
     expect(latticeApi.workflowRunReplay).toHaveBeenCalledWith("run-1");
     expect(await screen.findByText("3단계 중 1단계")).toBeTruthy();
     expect(screen.getByText("이 단계에는 남은 출력이 없어요.")).toBeTruthy();
@@ -59,7 +59,7 @@ describe("WorkflowRunHistory", () => {
       ok: true, status: 200, source: "live",
       data: {
         run_id: "durable", durable_id: "durable", status: "completed", updated_at: null,
-        warning: null, can_cancel: false, can_resume: false, receipt_count: 0, steps: [],
+        warning: null, can_cancel: false, can_resume: false, can_hand_over: false, holder: null, receipt_count: 0, steps: [],
       },
     });
     try {
@@ -77,7 +77,7 @@ describe("WorkflowRunHistory", () => {
 
   it("switches workflow and drops the open replay", async () => {
     render();
-    await userEvent.click(await screen.findByRole("button", { name: /2026-11-01 09:00/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /2026-11-01 18:00/ }));
     await userEvent.selectOptions(screen.getByLabelText("워크플로"), "wf-2");
     await waitFor(() => expect(latticeApi.workflowDefinitionRuns).toHaveBeenLastCalledWith("wf-2"));
     expect(screen.queryByText("3단계 중 1단계")).toBeNull();

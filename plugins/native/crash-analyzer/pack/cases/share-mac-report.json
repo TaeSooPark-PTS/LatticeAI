@@ -1,0 +1,43 @@
+{
+  "action": "scrub",
+  "input": {},
+  "files": [
+    {
+      "slot": "crash",
+      "path": "Shop.ips",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "after_bytes": 2569,
+        "before_bytes": 4782,
+        "file": "crash-safe.ips",
+        "format": "apple",
+        "kept": [
+          "threads",
+          "stacks",
+          "places in code",
+          "libraries",
+          "reason"
+        ],
+        "left_over": 0,
+        "masked": {
+          "email": 2,
+          "person": 3,
+          "phone": 1,
+          "secret": 1
+        },
+        "removed": [
+          "numbers of the device and the user",
+          "values in registers",
+          "other programs"
+        ]
+      },
+      "files": {
+        "crash-safe.ips": "Shop.safe.ips"
+      }
+    }
+  }
+}

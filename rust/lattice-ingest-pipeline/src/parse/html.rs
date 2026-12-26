@@ -3,18 +3,28 @@ use std::cell::RefCell;
 use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer};
 
+use super::tables::{html::PageTables, TableSink};
 use super::TextOutput;
 
-pub(super) fn read(bytes: &[u8], output: &mut TextOutput) {
+pub(super) fn read(bytes: &[u8], output: &mut TextOutput, sink: Option<&mut TableSink>) {
     let input = BufferQueue::default();
-    input.push_back(String::from_utf8_lossy(bytes).as_ref().into());
+    input.push_back(
+        lattice_text::legacy::decode_text(bytes)
+            .text
+            .as_ref()
+            .into(),
+    );
     let tokenizer = Tokenizer::new(
-        Sink(RefCell::new(HtmlText::with_limit(output.limit))),
+        Sink(RefCell::new(HtmlText::new(output.limit, sink.is_some()))),
         Default::default(),
     );
     let _ = tokenizer.feed(&input);
     tokenizer.end();
-    *output = tokenizer.sink.0.into_inner().output;
+    let page = tokenizer.sink.0.into_inner();
+    *output = page.output;
+    if let (Some(sink), Some(tables)) = (sink, page.tables) {
+        tables.finish(sink);
+    }
 }
 
 struct Sink(RefCell<HtmlText>);
@@ -27,10 +37,11 @@ struct HtmlText {
     line_breaks: usize,
     horizontal: TextOutput,
     ending_space: bool,
+    tables: Option<PageTables>,
 }
 
 impl HtmlText {
-    fn with_limit(limit: usize) -> Self {
+    fn new(limit: usize, tables: bool) -> Self {
         Self {
             output: TextOutput::with_limit(limit),
             skipped: 0,
@@ -39,6 +50,7 @@ impl HtmlText {
             line_breaks: 0,
             horizontal: TextOutput::with_limit(limit),
             ending_space: false,
+            tables: tables.then(PageTables::default),
         }
     }
     fn push(&mut self, text: &str) {
@@ -74,6 +86,9 @@ impl HtmlText {
     fn data(&mut self, text: &str) {
         if self.skipped != 0 || (self.head && !self.heading) {
             return;
+        }
+        if let Some(tables) = &mut self.tables {
+            tables.data(text);
         }
         if self.heading {
             self.push(&text.split_whitespace().collect::<Vec<_>>().join(" "));
@@ -153,6 +168,9 @@ impl TokenSink for Sink {
                         text.head = false;
                     }
                     if text.skipped == 0 {
+                        if let Some(tables) = &mut text.tables {
+                            tables.tag(&tag);
+                        }
                         match name {
                             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "title" => {
                                 text.push("\n\n");

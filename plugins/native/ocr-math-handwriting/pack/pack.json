@@ -1,0 +1,385 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "ocr-math-handwriting",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Handwriting and formula reader",
+    "ko": "손글씨·수식 읽기"
+  },
+  "description": {
+    "en": "Reads handwriting and formulas out of pictures of page regions, as text and LaTeX with their place on the page. Unsure or broken readings are marked for review. Needs the reading models of the application.",
+    "ko": "페이지에서 잘라 낸 영역 그림에서 손글씨와 수식을 읽어 글과 LaTeX, 페이지 위치로 돌려줍니다. 확실하지 않거나 깨진 결과는 검토 대상으로 표시합니다. 앱의 읽기 모델이 필요합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 1024,
+    "timeout_ms": 600000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "native": {
+      "inference": [
+        "formula-decoder",
+        "formula-encoder",
+        "formula-vocabulary",
+        "handwriting-recognition",
+        "handwriting-vocabulary"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "read",
+      "title": {
+        "en": "Read regions",
+        "ko": "영역 읽기"
+      },
+      "description": {
+        "en": "Reads every picture of a region.",
+        "ko": "영역 그림을 하나씩 읽습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "writing",
+                    "formula"
+                  ],
+                  "description": "Handwritten text or one formula. / 손글씨 또는 수식 하나"
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "Page number. / 쪽 번호"
+                },
+                "bbox": {
+                  "type": "object",
+                  "description": "Rectangle in points, origin at the bottom left. / 포인트 단위 사각형, 원점은 왼쪽 아래",
+                  "properties": {
+                    "x0": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "y0": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "x1": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "y1": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "y0",
+                    "x1",
+                    "y1"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "page",
+                "bbox"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Place of every picture, in the same order. / 그림과 같은 순서의 위치"
+          },
+          "least_confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.8,
+            "description": "Readings below it are marked for review. / 이보다 낮으면 검토 대상으로 표시"
+          }
+        },
+        "required": [
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "math"
+                  ]
+                },
+                "region": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "bbox": {
+                  "type": "object",
+                  "description": "Rectangle in points, origin at the bottom left. / 포인트 단위 사각형, 원점은 왼쪽 아래",
+                  "properties": {
+                    "x0": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "y0": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "x1": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    },
+                    "y1": {
+                      "type": "number",
+                      "minimum": -100000,
+                      "maximum": 100000
+                    }
+                  },
+                  "required": [
+                    "x0",
+                    "y0",
+                    "x1",
+                    "y1"
+                  ],
+                  "additionalProperties": false
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "needs_review": {
+                  "type": "boolean"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "latex": {
+                  "type": "string"
+                },
+                "problem": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "region",
+                "page",
+                "bbox",
+                "confidence",
+                "needs_review"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "needs_review": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "blocks",
+          "needs_review"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "regions",
+          "media_types": [
+            "image/png"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "check",
+      "title": {
+        "en": "Check a formula",
+        "ko": "수식 검사"
+      },
+      "description": {
+        "en": "Tells whether LaTeX is whole: brackets, environments, fractions.",
+        "ko": "LaTeX의 괄호, 환경, 분수가 빠짐없이 갖춰졌는지 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "latex": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 20000,
+            "description": "Formula in LaTeX. / LaTeX 수식"
+          }
+        },
+        "required": [
+          "latex"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "whole": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "whole"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "score",
+      "title": {
+        "en": "Measure readings",
+        "ko": "정확도 측정"
+      },
+      "description": {
+        "en": "Compares readings with the truth by character error rate and, for formulas, BLEU.",
+        "ko": "정답과 비교해 글자 오류율을, 수식은 BLEU도 계산합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "pairs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "writing",
+                    "formula"
+                  ],
+                  "description": "Handwritten text or one formula. / 손글씨 또는 수식 하나"
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000,
+                  "description": "The truth. / 정답"
+                },
+                "found": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 4000,
+                  "description": "The reading. / 읽은 결과"
+                }
+              },
+              "required": [
+                "kind",
+                "reference",
+                "found"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          }
+        },
+        "required": [
+          "pairs"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "character_error_rate": {
+            "type": "number",
+            "minimum": 0
+          },
+          "formula_bleu": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "exact": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pairs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "as_seen": {
+            "type": "object",
+            "description": "The same without differences that paper does not show, like spaces or stretched brackets. / 간격이나 늘어난 괄호처럼 종이에 보이지 않는 차이를 뺀 같은 값",
+            "properties": {
+              "character_error_rate": {
+                "type": "number",
+                "minimum": 0
+              },
+              "formula_bleu": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "exact": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "character_error_rate",
+              "exact"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "character_error_rate",
+          "exact",
+          "pairs"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

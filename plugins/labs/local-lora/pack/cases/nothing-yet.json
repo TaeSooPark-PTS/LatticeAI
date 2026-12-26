@@ -1,0 +1,9 @@
+{
+  "action": "adapters",
+  "input": {},
+  "expect": {
+    "output": {
+      "adapters": []
+    }
+  }
+}

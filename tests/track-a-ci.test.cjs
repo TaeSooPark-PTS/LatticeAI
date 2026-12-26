@@ -43,6 +43,8 @@ test("only verified Dependabot patch and minor updates can queue a merge", () =>
   assert.equal(fs.existsSync(".github/workflows/auto-merge.yml"), false);
   const source = workflow("dependabot-auto-merge");
   assert.doesNotMatch(source, /actions\/checkout|pull_request_target.*checkout/);
+  assert.match(source, /\n {2}pull_request:\n/);
+  assert.doesNotMatch(source, /pull_request_target/);
   assert.match(source, /github.actor == 'dependabot\[bot\]'/);
   const script = source.split("        run: |\n").at(-1);
   const repo = { full_name: "org/app" };
@@ -68,7 +70,7 @@ test("only verified Dependabot patch and minor updates can queue a merge", () =>
 test("sidecar filters cover runtime and worker changes", () => {
   const pattern = new RegExp(workflow("e2e-sidecar").match(/if grep -E '([^']+)'/)[1]);
   for (const path of ["rust/lattice-host/src/supervisor/mod.rs", "rust/lattice-host/src/worker_gateway/allowlist.rs",
-    "rust/lattice-base/src/inference/worker.rs", "rust/fixtures/worker_allowlist.json",
+    "rust/lattice-egress/src/worker.rs", "rust/fixtures/worker_allowlist.json",
     "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py",
     "rust/lattice-ingest/src/api.rs", "rust/lattice-ingest-pipeline/src/lib.rs",
     "rust/lattice-retrieval/src/lib.rs", "rust/lattice-search/src/state/wsos.rs",
@@ -95,6 +97,10 @@ test("daily CI runs only visual and the release gate matches the full matrix", a
       for (const [, os, version] of job.matchAll(/- os: (\S+)\s+python-version: "([^"]+)"/g)) {
         names.push(`Test (Python ${version} on ${os})`);
       }
+    } else if (id === "formal-proofs") {
+      for (const crate of job.match(/crate: \[(.+)\]/)[1].split(", ")) names.push(`Formal proofs (Kani, ${crate})`);
+    } else if (id === "linux-desktop") {
+      for (const desktop of job.match(/desktop: \[(.+)\]/)[1].split(", ")) names.push(`Linux desktop (${desktop})`);
     } else if (id !== "checkout-proof") names.push(job.match(/^    name: (.+)$/m)[1]);
   }
   assert.deepEqual(names.sort(), [...requiredJobs].sort());
@@ -110,4 +116,17 @@ test("Chromium setup skips installed libraries and reserves desktop dependencies
   assert.deepEqual(missingLibraries(cache, true), []);
   assert.deepEqual(missingLibraries(cache, false).map(group => group.requiredBy), ["tauri", "tauri"]);
   assert.deepEqual(checkWorkflows().errors, []);
+});
+
+test("every job that builds packs has the C++ tools that Z3 needs", () => {
+  const jobs = ["ci", "release"].flatMap(name => workflow(name).split(/^(?=  [a-z][a-z0-9-]*:$)/m)
+    .filter(job => /working-directory: plugins|build_native\.mjs host|desktop:tauri:build/.test(job) && !/runs-on: windows/.test(job)));
+  assert.equal(jobs.length, 4);
+  for (const job of jobs) {
+    const tools = job.indexOf("uses: ./.github/actions/setup-cpp");
+    const build = job.search(/run: (?:cargo (?:clippy|test|pack)|node scripts\/build_native|npm run desktop:tauri:build)/);
+    assert.ok(tools > 0 && tools < build, job.split("\n")[0]);
+  }
+  const action = fs.readFileSync(".github/actions/setup-cpp/action.yml", "utf8");
+  assert.match(action, /cmake g\+\+ make python3/);
 });

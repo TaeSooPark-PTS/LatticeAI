@@ -129,6 +129,19 @@ fn set_of(values: Option<&Vec<String>>, fallback: BTreeSet<String>) -> BTreeSet<
     }
 }
 
+/// What the host lends to the tools of a run.
+#[derive(Debug, Clone, Default)]
+pub struct Ports {
+    pub hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
+    pub external: Option<std::sync::Arc<dyn crate::tools::ToolCatalog>>,
+    pub pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
+    pub formats: Option<std::sync::Arc<dyn crate::tools::formats::DocumentFormats>>,
+    pub sources: Option<std::sync::Arc<dyn crate::tools::sources::SourceBook>>,
+    pub code: std::sync::Arc<crate::tools::code_index::CodeIndex>,
+    pub procedures: Option<std::sync::Arc<dyn crate::kernel::procedure::ProcedureBook>>,
+    pub bench: Option<std::sync::Arc<crate::tools::bench::CodeBench>>,
+}
+
 impl RunBody {
     pub fn clamped_max_steps(&self) -> u32 {
         self.max_steps.clamp(1, 50)
@@ -167,17 +180,32 @@ impl RunBody {
         workspace: Workspace,
         hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
     ) -> LoopDeps {
-        self.to_deps_with_ports(worker, workspace, hooks, None, None)
+        self.to_deps_with_ports(
+            worker,
+            workspace,
+            Ports {
+                hooks,
+                ..Ports::default()
+            },
+        )
     }
 
     pub fn to_deps_with_ports(
         &self,
         worker: WorkerClient,
         workspace: Workspace,
-        hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
-        external: Option<std::sync::Arc<dyn crate::tools::ToolCatalog>>,
-        pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
+        ports: Ports,
     ) -> LoopDeps {
+        let Ports {
+            hooks,
+            external,
+            pointer,
+            formats,
+            sources,
+            code,
+            procedures,
+            bench,
+        } = ports;
         let policies = self.policies.clone().unwrap_or_default();
         let tool_names = self
             .tool_names
@@ -196,10 +224,20 @@ impl RunBody {
         if let Some(pointer) = pointer {
             tools = tools.with_pointer(pointer);
         }
-        let native = std::sync::Arc::new(tools);
+        if let Some(formats) = formats {
+            tools = tools.with_formats(formats);
+        }
+        if let Some(sources) = sources {
+            tools = tools.with_sources(sources);
+        }
+        if let Some(bench) = bench {
+            tools = tools.with_bench(bench);
+        }
+        let native = std::sync::Arc::new(tools.with_code_index(code));
         LoopDeps {
             native,
             external,
+            procedures,
             probe: self
                 .probe_profile
                 .then(crate::kernel::probe::ProbeConfig::from_env),
@@ -245,6 +283,9 @@ pub struct ResumeBody {
     pub reviewing_model: Option<String>,
     #[serde(default)]
     pub user_email: Option<String>,
+    /// The decision was spoken, not pressed.
+    #[serde(default)]
+    pub by_voice: bool,
 }
 
 fn approved_default() -> bool {
@@ -374,6 +415,28 @@ pub fn finish_payload(
         "loop": ctx.trace.summary(),
         "audit": audit,
     });
+    if !ctx.tests.is_empty() {
+        let tests: Vec<Value> = ctx.tests.iter().map(|test| test.public()).collect();
+        payload["tests"] = json!(tests);
+        let gone = |file: &Value| {
+            ctx.tests
+                .iter()
+                .any(|test| test.is_gone() && file["path"] == json!(test.path))
+        };
+        for key in ["created_files", "artifacts"] {
+            if let Some(files) = payload[key].as_array_mut() {
+                files.retain(|file| !gone(file));
+            }
+        }
+    }
+    if let Some(proof) = &ctx.proof {
+        payload["proof"] = proof.clone();
+    }
+    if let Some(undone) = &ctx.undone {
+        payload["undone"] = json!(undone);
+        payload["created_files"] = json!([]);
+        payload["artifacts"] = json!([]);
+    }
     if let Some(project_id) = &body.project_id {
         payload["project_id"] = json!(project_id);
     }

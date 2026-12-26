@@ -1,4 +1,5 @@
 use crate::kernel::policy::ToolPolicy;
+use crate::tools::host::CallScope;
 use crate::tools::sandbox::ToolError;
 
 const DEFAULT_ROLE: &str = "user";
@@ -35,6 +36,32 @@ pub fn check_role(tool: &str, policy: &ToolPolicy, role: &str) -> Result<(), Too
         )));
     }
     Ok(())
+}
+
+/// Refuses what the signed policy of the user's organization forbids to them.
+pub async fn check_organization(
+    tool: &str,
+    scope: &CallScope,
+    role: &str,
+) -> Result<(), ToolError> {
+    if !lattice_auth::org::watches_tools() {
+        return Ok(());
+    }
+    let (tool, email, role) = (tool.to_owned(), scope.user_email.clone(), role.to_owned());
+    let refused = tokio::task::spawn_blocking(move || {
+        let caller = lattice_auth::org::ToolCaller {
+            email: email.as_deref(),
+            role: &role,
+        };
+        lattice_auth::org::refuse_tool(&tool, caller)
+    })
+    .await;
+    match refused {
+        Ok(answer) => answer.map_err(ToolError::tool),
+        Err(join) => Err(ToolError::tool(format!(
+            "the policy of your organization could not be read: {join}"
+        ))),
+    }
 }
 
 #[cfg(test)]

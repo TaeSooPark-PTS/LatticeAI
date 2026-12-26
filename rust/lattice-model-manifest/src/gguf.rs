@@ -772,11 +772,16 @@ mod tests {
                 head_dim: 128
             }
         );
-        let kv_32k =
-            manifest
-                .arch
-                .kv_bytes(32_768, crate::KvDtype::F16, crate::KvDtype::F16, false);
-        assert_eq!(kv_32k, 13 * 32_768 * 1024 + 39 * 2048 * 1024);
+        let kv_32k = |ubatch| {
+            manifest.arch.kv_bytes(
+                32_768,
+                crate::KvDtype::F16,
+                crate::KvDtype::F16,
+                crate::SwaCells::Window { ubatch },
+            )
+        };
+        assert_eq!(kv_32k(0), 494 * 1024 * 1024);
+        assert_eq!(kv_32k(512), 513 * 1024 * 1024 + 512 * 1024);
     }
 
     #[test]

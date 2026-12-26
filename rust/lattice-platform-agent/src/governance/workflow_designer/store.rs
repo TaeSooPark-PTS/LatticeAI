@@ -355,6 +355,18 @@ impl WorkflowStore {
         run
     }
 
+    /// Adds a run that began on another device. It tells whether the run is here now.
+    pub(crate) fn adopt_workflow_run(&self, run: Value) -> bool {
+        self.try_mutate(|doc| {
+            let mut runs = Self::listify(doc, "workflow_runs");
+            if !runs.iter().any(|item| item["id"] == run["id"]) {
+                runs.push(run.clone());
+                doc.insert("workflow_runs", json!(runs));
+            }
+        })
+        .is_ok()
+    }
+
     pub(crate) fn update_workflow_run(
         &self,
         run_id: &str,

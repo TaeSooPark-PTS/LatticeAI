@@ -1,4 +1,5 @@
-use reqwest::Method;
+use lattice_base::zone::Zone;
+use lattice_egress::Method;
 use serde_json::json;
 
 use super::{body, clean, failure, print_json, usage, Args, Gateway, Result};
@@ -152,7 +153,10 @@ pub async fn run(gateway: &Gateway, args: &Args) -> Result {
             println!(
                 "{:>2}. {}  {}{kind}{status}",
                 index + 1,
-                clean(timestamp).replace('T', " "),
+                Zone::System
+                    .wall_stamp(timestamp)
+                    .unwrap_or_else(|| clean(timestamp))
+                    .replace('T', " "),
                 clean(title)
             );
             if let Some(summary) = item["summary"]

@@ -190,7 +190,10 @@ pub(crate) async fn admin_stats(
         let day = if ts.is_empty() {
             "unknown".to_string()
         } else {
-            ts.chars().take(10).collect()
+            state
+                .zone
+                .day_of_stamp(ts)
+                .unwrap_or_else(|| ts.chars().take(10).collect())
         };
         match item.get("role").and_then(Value::as_str) {
             Some("user") => daily.entry(day).or_default().0 += 1,
@@ -307,7 +310,30 @@ pub(crate) async fn admin_audit(
     filters.insert("scoped_events", json!(scoped.len()));
     report.insert("filters", json_from_ordered(&filters));
     report.insert("graph", graph);
+    report.insert("chain", audit_chain_status(state.data_dir.clone()).await);
     Ok(json_ok(&report))
+}
+
+/// Recomputes the audit hash chain, so that an edited or missing event shows in the report.
+async fn audit_chain_status(data_dir: std::path::PathBuf) -> Value {
+    let verified = tokio::task::spawn_blocking(move || {
+        lattice_auth::audit_sqlite::verify_audit_chain(&data_dir)
+    })
+    .await
+    .unwrap_or_else(|error| Err(error.to_string()));
+    match verified {
+        Ok(chain) => json!({
+            "status": if chain.is_intact() { "intact" } else { "broken" },
+            "events": chain.events,
+            "head": chain.head,
+            "broken_at": chain.broken_at.map(|at| json!({
+                "position": at.position,
+                "event_id": at.event_id,
+                "reason": at.reason,
+            })),
+        }),
+        Err(error) => json!({"status": "unavailable", "error": error}),
+    }
 }
 
 pub(crate) async fn admin_roles(
@@ -419,7 +445,13 @@ pub(crate) async fn admin_log_retention(
     require_admin(&state, &headers)?;
     let events = scoped_audit(&state, &headers);
     let now_secs = state.auth.clock().now().max(0.0) as u64;
-    let cutoff = now_secs.saturating_sub(90 * 24 * 3600);
+    let signed_days = state
+        .auth
+        .org()
+        .policy()
+        .and_then(|policy| policy.audit_retention_days);
+    let days = signed_days.unwrap_or(90);
+    let cutoff = now_secs.saturating_sub(u64::from(days) * 24 * 3600);
     let mut retained = 0u64;
     let mut prune = 0u64;
     for event in &events {
@@ -439,7 +471,7 @@ pub(crate) async fn admin_log_retention(
     }
     let mut out = OrderedMap::new();
     out.insert("mode", json!("local-first"));
-    out.insert("retention_days", json!(90));
+    out.insert("retention_days", json!(days));
     out.insert("total_events", json!(events.len()));
     out.insert("retained_events", json!(retained));
     out.insert("prune_candidates", json!(prune));
@@ -447,7 +479,10 @@ pub(crate) async fn admin_log_retention(
     out.insert("editable", json!(false));
     out.insert(
         "reason",
-        json!("Retention is reported in Community mode; destructive pruning requires an explicit export workflow."),
+        json!(match signed_days {
+            None => "Retention is reported in Community mode; destructive pruning requires an explicit export workflow.",
+            Some(_) => "Set by your organization's signed policy. Older events are removed after they were forwarded.",
+        }),
     );
     Ok(json_ok(&out))
 }
@@ -507,6 +542,22 @@ pub(crate) async fn admin_update_vpc(
     Ok(json_ok(&load_vpc_config(&state.data_dir)))
 }
 
+fn begin(
+    state: &AdminState,
+    event_type: &str,
+    admin: &str,
+    target: &str,
+    lang: &str,
+) -> Result<(), Response> {
+    let mut started = Map::new();
+    started.insert("user_email".into(), json!(admin));
+    started.insert("target_email".into(), json!(target));
+    lattice_auth::audit::begin_action(&state.data_dir, event_type, started).map_err(|error| {
+        tracing::error!(target: "lattice_audit", event_type, %error, "action refused");
+        message_error(503, "audit.unavailable", lang, &[])
+    })
+}
+
 pub(crate) async fn admin_update_user(
     State(state): State<AdminState>,
     AxumPath(email): AxumPath<String>,
@@ -542,6 +593,7 @@ pub(crate) async fn admin_update_user(
     }
     let mut next = users;
     next.insert(email.clone(), record.clone());
+    begin(&state, "user_update", &admin.email, &email, lang)?;
     state.auth.users().save(&next);
     let after = state
         .auth
@@ -574,6 +626,7 @@ pub(crate) async fn admin_delete_user(
     payload.insert("user_email".into(), json!(admin.email));
     payload.insert("target_email".into(), json!(email));
     payload.insert("deleted_user".into(), json_from_ordered(&deleted));
+    begin(&state, "user_delete", &admin.email, &email, lang)?;
     append_audit_event(&audit_log_path(&state.data_dir), "user_delete", payload);
     let mut next = lattice_auth::Users::new();
     for (e, rec) in users.iter() {
@@ -582,6 +635,9 @@ pub(crate) async fn admin_delete_user(
         }
     }
     state.auth.users().save(&next);
+    if let Some(hook) = &state.on_user_deleted {
+        hook(&email);
+    }
     let mut out = OrderedMap::new();
     out.insert("status", json!("ok"));
     out.insert("deleted", json_from_ordered(&deleted));
@@ -675,7 +731,14 @@ pub(crate) async fn admin_enterprise(
     headers: HeaderMap,
 ) -> Result<Response, Response> {
     require_admin(&state, &headers)?;
-    Ok(json_ok(&poc_overview()))
+    match state.auth.org().policy() {
+        None => Ok(json_ok(&poc_overview())),
+        Some(policy) => {
+            let mut overview = super::json_from_ordered(&poc_overview());
+            super::org::mark_enforced(&mut overview, &policy);
+            Ok(super::json_ok_value(&overview))
+        }
+    }
 }
 
 pub(crate) async fn admin_enterprise_siem(

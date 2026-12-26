@@ -1,20 +1,28 @@
 pub mod args;
 pub mod authorize;
+pub mod bench;
+pub mod capability;
 pub mod catalog;
+pub mod code_index;
 pub mod command;
+mod deck;
 pub mod desktop;
 pub mod documents;
 pub mod exec;
 pub mod files;
+pub mod formats;
 pub mod host;
+pub mod journal;
 pub mod local;
 pub mod native_readonly;
 pub mod pointer;
+pub mod proof;
 pub mod render;
 pub mod safe_io;
 pub mod sandbox;
 pub mod scaffold;
 pub mod shell;
+pub mod sources;
 pub mod vault;
 pub mod web;
 

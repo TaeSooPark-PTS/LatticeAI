@@ -1,0 +1,30 @@
+{
+  "action": "editor",
+  "input": {
+    "editor": "vscode",
+    "file": "file:///Users/me/일/%2e%2e/.zshrc",
+    "revision": 7,
+    "sha256": "abababababababababababababababababababababababababababababababab",
+    "language": "rust",
+    "trusted": true,
+    "folders": [
+      "file:///Users/me/일"
+    ]
+  },
+  "expect": {
+    "output": {
+      "language": "rust",
+      "places": [],
+      "remote": false,
+      "runs_when_saved": true,
+      "signs": [
+        "crooked_path",
+        "outside_workspace"
+      ],
+      "surface": "unknown",
+      "trusted": true,
+      "unsaved": false,
+      "usable": false
+    }
+  }
+}

@@ -14,6 +14,7 @@ use crate::kernel::multi_agent::{
     AgentRole, BlackboardArtifact, ConflictRecord, ConflictResolution, ConflictSeverity,
     MultiAgentSession, OrchestrationBudget, OrchestrationStatus, RoleToolScope,
 };
+use crate::kernel::multi_agent_handoff::{RoleHandoff, RoleLedger};
 use crate::kernel::multi_agent_verify::{adjudicate, VerificationInput, VerificationReport};
 
 const EVENT_CAPACITY: usize = 1024;
@@ -257,6 +258,7 @@ pub struct MultiAgentRunView {
     pub roles: Vec<RoleView>,
     pub blackboard: Vec<BlackboardArtifact>,
     pub conflicts: Vec<ConflictRecord>,
+    pub handoffs: Vec<RoleHandoff>,
     pub final_answer: Option<String>,
     pub review_reason: Option<String>,
     pub verification: Option<VerificationReport>,
@@ -271,6 +273,7 @@ pub struct MultiAgentRunner {
     session: Arc<Mutex<MultiAgentSession>>,
     view: Arc<Mutex<MultiAgentRunView>>,
     outputs: Arc<Mutex<Vec<(RunnerRole, RoleOutput)>>>,
+    ledger: Arc<Mutex<RoleLedger>>,
 }
 
 pub const TERMINAL_STATUSES: &[&str] = &[
@@ -347,14 +350,22 @@ impl MultiAgentRunner {
                 .collect(),
             blackboard: Vec::new(),
             conflicts: Vec::new(),
+            handoffs: Vec::new(),
             final_answer: None,
             review_reason: None,
             verification: None,
             loop_traces: BTreeMap::new(),
             metrics: json!({}),
         };
+        let ledger = RoleLedger::new(
+            &config.run_id,
+            &config.goal,
+            &config.workspace_id,
+            &config.roles,
+        );
         Self {
             config,
+            ledger: Arc::new(Mutex::new(ledger)),
             events: broadcast::channel(EVENT_CAPACITY).0,
             cancel: CancellationToken::new(),
             session: Arc::new(Mutex::new(session)),
@@ -470,6 +481,9 @@ impl MultiAgentRunner {
             output.mode = RoleMode::Error;
             output.summary = "the model returned an empty output".into();
         }
+        if output.mode == RoleMode::Live {
+            output.summary = lattice_text::units::check_answer(&output.summary).0;
+        }
         sanitize_mock(&mut output);
         self.set_mode(role, output.mode);
         match output.mode {
@@ -519,6 +533,7 @@ impl MultiAgentRunner {
             output.sources.clone(),
         );
         drop(session);
+        lock(&self.ledger).complete(role, &artifact, crate::kernel::trace::epoch_now());
         {
             let mut view = lock(&self.view);
             view.blackboard.push(artifact.clone());
@@ -545,7 +560,22 @@ impl MultiAgentRunner {
                 to.agent_role(),
                 &format!("{}->{}", from.as_str(), to.as_str()),
             )
-            .map_err(|error| Halt::Stopped(session_status(session.status).into(), error))
+            .map_err(|error| Halt::Stopped(session_status(session.status).into(), error))?;
+        let taken = lock(&self.ledger)
+            .hand_over(
+                from,
+                to,
+                &session.blackboard,
+                crate::kernel::trace::epoch_now(),
+            )
+            .map_err(|refusal| {
+                Halt::Stopped(
+                    "needs_review".into(),
+                    format!("{} refused the handoff: {refusal}", to.as_str()),
+                )
+            })?;
+        lock(&self.view).handoffs.push(taken);
+        Ok(())
     }
 
     fn detect_conflicts(&self, builder: &RoleOutput, reviewer: &RoleOutput) {

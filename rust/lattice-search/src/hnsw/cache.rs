@@ -1,28 +1,90 @@
 //! Process-wide cache of native HNSW graphs keyed by database, model, and dimension.
 //!
 //! The map itself sits behind one short-lived lock that is only held to look a key up,
-//! stamp its recency, or insert/evict a slot. Each slot owns its own mutex, so syncing or
-//! querying one database never blocks readers of another. Eviction removes the least
+//! stamp its recency, or insert/evict a slot. Each slot owns its own lock, so syncing one
+//! database never blocks readers of another, and readers of one never block each other. Eviction removes the least
 //! recently used slot; an in-flight query keeps its graph alive through the slot's `Arc`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{
+    Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError,
+    TryLockResult,
+};
+use std::time::{Duration, Instant};
 
 use crate::hnsw::CachedGraph;
 
 pub(crate) type GraphKey = (PathBuf, String, usize);
 
+const POLL: Duration = Duration::from_micros(200);
+/// How long a catch-up lets waiting readers go first between two of its steps.
+const GIVE_WAY: Duration = Duration::from_millis(20);
+
 #[derive(Default)]
 pub(crate) struct Entry {
-    pub(crate) graph: Mutex<Option<CachedGraph>>,
+    pub(crate) graph: RwLock<Option<CachedGraph>>,
     pub(crate) bytes: AtomicUsize,
+    pub(crate) catching_up: AtomicBool,
+    waiting: AtomicUsize,
+    last_query: Mutex<Option<Instant>>,
 }
 
 impl Entry {
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Option<CachedGraph>> {
-        lock(&self.graph)
+    pub(crate) fn write(&self) -> RwLockWriteGuard<'_, Option<CachedGraph>> {
+        self.graph.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn read(&self) -> RwLockReadGuard<'_, Option<CachedGraph>> {
+        self.graph.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reads the graph unless a writer holds it for longer than `patience`.
+    pub(crate) fn read_within(
+        &self,
+        patience: Duration,
+    ) -> Option<RwLockReadGuard<'_, Option<CachedGraph>>> {
+        self.waiting.fetch_add(1, Ordering::AcqRel);
+        let guard = within(patience, || self.graph.try_read());
+        self.waiting.fetch_sub(1, Ordering::AcqRel);
+        guard
+    }
+
+    /// Takes the graph for a change unless others hold it for longer than `patience`.
+    pub(crate) fn write_within(
+        &self,
+        patience: Duration,
+    ) -> Option<RwLockWriteGuard<'_, Option<CachedGraph>>> {
+        within(patience, || self.graph.try_write())
+    }
+
+    /// Lets the readers that are waiting right now go first.
+    pub(crate) fn give_way(&self) {
+        let deadline = Instant::now() + GIVE_WAY;
+        while self.waiting.load(Ordering::Acquire) > 0 && Instant::now() < deadline {
+            std::thread::sleep(POLL);
+        }
+    }
+
+    pub(crate) fn touch(&self) {
+        *lock(&self.last_query) = Some(Instant::now());
+    }
+
+    pub(crate) fn idle_for(&self, rest: Duration) -> bool {
+        lock(&self.last_query).is_none_or(|last| last.elapsed() >= rest)
+    }
+}
+
+fn within<G>(patience: Duration, attempt: impl Fn() -> TryLockResult<G>) -> Option<G> {
+    let deadline = Instant::now() + patience;
+    loop {
+        match attempt() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() >= deadline => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(POLL),
+        }
     }
 }
 
@@ -47,6 +109,12 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl GraphCache {
+    pub(super) fn entries(&self) -> Vec<(GraphKey, Arc<Entry>)> {
+        lock(&self.slots)
+            .iter()
+            .map(|(key, slot)| (key.clone(), slot.entry.clone()))
+            .collect()
+    }
     pub(crate) fn new(capacity: usize) -> Self {
         Self {
             slots: Mutex::new(HashMap::new()),

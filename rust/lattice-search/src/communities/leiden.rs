@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 const EPSILON: f64 = 1e-12;
 const MAX_PASSES: usize = 32;
@@ -25,21 +25,7 @@ impl WeightedGraph {
                 halves[b].push((a, weight));
             }
         }
-        Self::from_halves(halves)
-    }
-
-    fn from_halves(mut halves: Vec<Vec<(usize, f64)>>) -> Self {
-        for list in &mut halves {
-            list.sort_by_key(|entry| entry.0);
-            let mut merged: Vec<(usize, f64)> = Vec::with_capacity(list.len());
-            for &(target, weight) in list.iter() {
-                match merged.last_mut() {
-                    Some(last) if last.0 == target => last.1 += weight,
-                    _ => merged.push((target, weight)),
-                }
-            }
-            *list = merged;
-        }
+        let halves = merged(halves);
         let degree: Vec<f64> = halves
             .iter()
             .map(|list| list.iter().map(|entry| entry.1).sum())
@@ -70,14 +56,59 @@ impl WeightedGraph {
 
     fn aggregate(&self, membership: &[usize], groups: usize) -> Self {
         let mut halves: Vec<Vec<(usize, f64)>> = vec![Vec::new(); groups];
+        let mut degree = vec![0.0; groups];
         for (node, list) in self.adjacency.iter().enumerate() {
             let from = membership[node];
+            degree[from] += self.degree[node];
             for &(target, weight) in list {
                 halves[from].push((membership[target], weight));
             }
         }
-        Self::from_halves(halves)
+        Self {
+            adjacency: merged(halves),
+            degree,
+            total: self.total,
+        }
     }
+
+    /// The part of the graph between `nodes`. Their degrees still count the edges that leave it,
+    /// so the best partition of the part is best within the whole.
+    fn part(&self, nodes: &[usize]) -> Self {
+        let mut place = vec![usize::MAX; self.node_count()];
+        for (index, &node) in nodes.iter().enumerate() {
+            place[node] = index;
+        }
+        Self {
+            adjacency: nodes
+                .iter()
+                .map(|&node| {
+                    self.adjacency[node]
+                        .iter()
+                        .filter(|(target, _)| place[*target] != usize::MAX)
+                        .map(|&(target, weight)| (place[target], weight))
+                        .collect()
+                })
+                .collect(),
+            degree: nodes.iter().map(|&node| self.degree[node]).collect(),
+            total: self.total,
+        }
+    }
+}
+
+/// Sorts the neighbours of every node and adds up edges between the same two.
+fn merged(mut halves: Vec<Vec<(usize, f64)>>) -> Vec<Vec<(usize, f64)>> {
+    for list in &mut halves {
+        list.sort_by_key(|entry| entry.0);
+        let mut merged: Vec<(usize, f64)> = Vec::with_capacity(list.len());
+        for &(target, weight) in list.iter() {
+            match merged.last_mut() {
+                Some(last) if last.0 == target => last.1 += weight,
+                _ => merged.push((target, weight)),
+            }
+        }
+        *list = merged;
+    }
+    halves
 }
 
 pub fn compact(labels: &[usize]) -> (Vec<usize>, usize) {
@@ -157,7 +188,15 @@ impl Scratch {
     }
 }
 
-fn local_moving(graph: &WeightedGraph, partition: &mut [usize], resolution: f64) -> bool {
+/// Moves nodes to the neighbouring community that gains most, until none gains. Only the nodes in
+/// `movable` move, or all of them.
+fn local_moving(
+    graph: &WeightedGraph,
+    partition: &mut [usize],
+    resolution: f64,
+    movable: Option<&[bool]>,
+) {
+    let may_move = |node: usize| movable.is_none_or(|movable| movable[node]);
     let n = graph.node_count();
     let mut totals = vec![0.0; n];
     let mut sizes = vec![0usize; n];
@@ -166,10 +205,9 @@ fn local_moving(graph: &WeightedGraph, partition: &mut [usize], resolution: f64)
         sizes[partition[node]] += 1;
     }
     let mut empty: Vec<usize> = (0..n).rev().filter(|label| sizes[*label] == 0).collect();
-    let mut queue: VecDeque<usize> = (0..n).collect();
-    let mut queued = vec![true; n];
+    let mut queue: VecDeque<usize> = (0..n).filter(|node| may_move(*node)).collect();
+    let mut queued: Vec<bool> = (0..n).map(may_move).collect();
     let mut scratch = Scratch::new(n);
-    let mut moved_any = false;
     let m2 = graph.total;
     while let Some(node) = queue.pop_front() {
         queued[node] = false;
@@ -203,16 +241,14 @@ fn local_moving(graph: &WeightedGraph, partition: &mut [usize], resolution: f64)
         sizes[best] += 1;
         if best != current {
             partition[node] = best;
-            moved_any = true;
             for &(target, _) in graph.neighbors(node) {
-                if partition[target] != best && !queued[target] {
+                if partition[target] != best && !queued[target] && may_move(target) {
                     queued[target] = true;
                     queue.push_back(target);
                 }
             }
         }
     }
-    moved_any
 }
 
 fn refine(graph: &WeightedGraph, partition: &[usize], resolution: f64) -> Vec<usize> {
@@ -295,7 +331,7 @@ pub fn leiden(graph: &WeightedGraph, resolution: f64) -> Vec<usize> {
     let mut membership: Vec<usize> = (0..n).collect();
     let mut partition: Vec<usize> = (0..n).collect();
     for _ in 0..MAX_PASSES {
-        local_moving(&working, &mut partition, resolution);
+        local_moving(&working, &mut partition, resolution, None);
         let (compacted, groups) = compact(&partition);
         partition = compacted;
         if groups == working.node_count() {
@@ -317,6 +353,33 @@ pub fn leiden(graph: &WeightedGraph, resolution: f64) -> Vec<usize> {
     compact(&assignment).0
 }
 
+/// Partitions only the nodes of the `touched` communities again and leaves the others in place.
+///
+/// `previous` holds the community of every node. A node that has none yet carries a label of its
+/// own, which has to be among the touched ones.
+pub fn leiden_within(
+    graph: &WeightedGraph,
+    previous: &[usize],
+    touched: &HashSet<usize>,
+    resolution: f64,
+) -> Vec<usize> {
+    let movable: Vec<bool> = previous
+        .iter()
+        .map(|label| touched.contains(label))
+        .collect();
+    let nodes: Vec<usize> = (0..previous.len()).filter(|node| movable[*node]).collect();
+    let mut labels = previous.to_vec();
+    let above = previous.iter().copied().max().map_or(0, |label| label + 1);
+    for (&node, group) in nodes.iter().zip(leiden(&graph.part(&nodes), resolution)) {
+        labels[node] = above + group;
+    }
+    let mut partition = compact(&labels).0;
+    if graph.total > EPSILON {
+        local_moving(graph, &mut partition, resolution, Some(&movable));
+    }
+    compact(&partition).0
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HierarchyLevel {
     pub level: usize,
@@ -327,11 +390,19 @@ pub struct HierarchyLevel {
 }
 
 pub fn hierarchy(graph: &WeightedGraph) -> Vec<HierarchyLevel> {
+    hierarchy_above(graph, leiden(graph, LEVEL_RESOLUTIONS[0]))
+}
+
+/// Builds the coarser levels on a finest one that is already known.
+pub fn hierarchy_above(graph: &WeightedGraph, finest: Vec<usize>) -> Vec<HierarchyLevel> {
     let mut levels: Vec<HierarchyLevel> = Vec::with_capacity(LEVEL_RESOLUTIONS.len());
     let mut current_graph = graph.clone();
+    let mut local = finest;
     let mut assignment: Vec<usize> = (0..graph.node_count()).collect();
     for (level, resolution) in LEVEL_RESOLUTIONS.iter().copied().enumerate() {
-        let local = leiden(&current_graph, resolution);
+        if level > 0 {
+            local = leiden(&current_graph, resolution);
+        }
         let groups = local.iter().copied().max().map_or(0, |m| m + 1);
         assignment = assignment.iter().map(|&a| local[a]).collect();
         let (compacted, count) = compact(&assignment);

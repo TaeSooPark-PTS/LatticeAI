@@ -4,6 +4,7 @@ import { Cpu, Power } from "lucide-react";
 import type { ActionableError } from "@/api/actionable";
 import { latticeApi } from "@/api/client";
 import type { HarnessEngineId, HarnessEngineState, HarnessEngineStatus } from "@/api/harness";
+import { EmptyState, LoadingPanel } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -87,7 +88,7 @@ export function useHarnessEngines() {
   });
 }
 
-export function EngineTogglesCard() {
+export function EngineTogglesCard({ showUnavailable = false }: { showUnavailable?: boolean }) {
   const language = useAppStore((state) => state.language);
   const queryClient = useQueryClient();
   const query = useHarnessEngines();
@@ -113,7 +114,11 @@ export function EngineTogglesCard() {
   });
 
   const report = query.data?.data;
-  if (!report || !Array.isArray(report.engines)) return null;
+  if (!report || !Array.isArray(report.engines)) {
+    if (!showUnavailable) return null;
+    if (query.isLoading) return <LoadingPanel title={t(language, "harness.engines.title")} />;
+    return <EmptyState title={t(language, "harness.engines.title")} detail={t(language, "harness.engines.unavailable")} />;
+  }
 
   return (
     <Card data-testid="harness-engines-card">

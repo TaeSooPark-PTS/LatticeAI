@@ -44,7 +44,7 @@ pub fn jobs_enabled_from_env() -> bool {
     jobs_enabled(std::env::var(JOBS_ENV).ok().as_deref())
 }
 
-pub fn scheduler(worker_origin: &str, client: reqwest::Client) -> Arc<Scheduler> {
+pub fn scheduler(worker_origin: &str, client: lattice_egress::Client) -> Arc<Scheduler> {
     Arc::new(Scheduler::with_client(
         SchedulerConfig::from_env(worker_origin),
         client,
@@ -53,7 +53,7 @@ pub fn scheduler(worker_origin: &str, client: reqwest::Client) -> Arc<Scheduler>
 
 pub fn scheduler_for_product(
     worker_origin: &str,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     product: &super::onedoor::OneDoorState,
 ) -> Arc<Scheduler> {
     scheduler_for_product_with_ledger(worker_origin, client, product, None)
@@ -61,13 +61,16 @@ pub fn scheduler_for_product(
 
 pub fn scheduler_for_product_with_ledger(
     worker_origin: &str,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     product: &super::onedoor::OneDoorState,
     ledger: Option<Arc<lattice_base::resource::MemoryLedger>>,
 ) -> Arc<Scheduler> {
     let mut scheduler = Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client)
         .with_graph(product.graph.clone())
-        .with_text_models(product.text_models.clone());
+        .with_text_models(super::devices::with_devices(
+            &product.text_models,
+            &product.devices,
+        ));
     if let Some(ledger) = ledger {
         scheduler = scheduler.with_ledger(ledger);
     }
@@ -76,7 +79,7 @@ pub fn scheduler_for_product_with_ledger(
 
 pub fn agent_loop_config(
     worker_origin: &str,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     proposals: Arc<dyn ProposalStore>,
 ) -> LoopConfig {
     LoopConfig {
@@ -87,7 +90,14 @@ pub fn agent_loop_config(
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        sources: None,
+        code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
+        procedures: None,
+        journals: None,
+        bench: None,
     }
     .with_proposals(proposals)
 }

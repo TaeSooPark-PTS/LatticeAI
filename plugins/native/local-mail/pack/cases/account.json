@@ -1,0 +1,21 @@
+{
+  "action": "account",
+  "input": {
+    "name": "집",
+    "address": "me@home.example",
+    "imap": "imap.home.example:993",
+    "smtp": "smtp.home.example:465",
+    "credential": "집 메일",
+    "trash": "휴지통"
+  },
+  "expect": {
+    "output": {
+      "address": "me@home.example",
+      "credential": "집 메일",
+      "imap": "imap.home.example:993",
+      "name": "집",
+      "smtp": "smtp.home.example:465",
+      "trash": "휴지통"
+    }
+  }
+}

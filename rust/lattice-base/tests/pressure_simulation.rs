@@ -2,7 +2,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use lattice_base::resource::pressure::LadderConfig;
 use lattice_base::resource::{
     Admission, ConsumerClass, MemoryBudgetPlan, MemoryConsumer, MemoryLedger, PressureLevel,
 };
@@ -78,13 +77,7 @@ fn pressure_ladder_reclaims_cheap_first_pauses_background_and_recovers() {
         ..MemoryFacts::default()
     };
     let plan = MemoryBudgetPlan::compute(&facts, 0);
-    let ledger = MemoryLedger::with_ladder_config(
-        plan,
-        LadderConfig {
-            min_dwell: Duration::from_secs(5),
-            ..LadderConfig::default()
-        },
-    );
+    let ledger = MemoryLedger::new(plan);
     let allowance = ledger.total_allowance();
     let log = Arc::new(Mutex::new(Vec::new()));
 
@@ -136,18 +129,25 @@ fn pressure_ladder_reclaims_cheap_first_pauses_background_and_recovers() {
     assert!(ledger.pressure_notice().is_none());
 
     let s1 = ledger.reconcile(allowance / 2, Some(OsMemoryPressure::Warning), t0);
-    assert_eq!(s1.pressure, PressureLevel::L1Caution);
+    assert_eq!(s1.pressure, PressureLevel::L2Warning);
     assert!(!ledger.background_paused());
     {
         let entries = log.lock().unwrap();
         assert!(!entries.is_empty());
-        assert_eq!(entries[0].0, ConsumerClass::RenderBuffers);
+        assert_eq!(entries[0].0, ConsumerClass::LexicalIndex);
     }
-    assert_eq!(render.bytes(), 0);
+    assert_eq!(bm25.bytes(), 0);
     assert!(kv.bytes() > 0);
+    assert!(render.bytes() > 0);
 
     let t1 = t0 + Duration::from_secs(1);
-    let s3 = ledger.reconcile(allowance, Some(OsMemoryPressure::Critical), t1);
+    let all = ledger.reserve(
+        ConsumerClass::ModelWeights,
+        allowance,
+        Priority::Interactive,
+    );
+    let s3 = ledger.reconcile(allowance, None, t1);
+    drop(all);
     assert_eq!(s3.pressure, PressureLevel::L3Severe);
     assert!(ledger.background_paused());
     let l3_notice = ledger.pressure_notice().expect("l3 notice");
@@ -185,7 +185,7 @@ fn pressure_ladder_reclaims_cheap_first_pauses_background_and_recovers() {
     let s_dwell = ledger.reconcile(allowance / 10, None, t3);
     assert_eq!(s_dwell.pressure, PressureLevel::L4Critical);
 
-    let t4 = t2 + Duration::from_secs(6);
+    let t4 = t3 + Duration::from_secs(15);
     let s_recovered = ledger.reconcile(allowance / 10, None, t4);
     assert_eq!(s_recovered.pressure, PressureLevel::L0Normal);
     assert!(!ledger.background_paused());

@@ -280,12 +280,14 @@ pub async fn issue(
             url.push_str(&qs.join("&"));
         }
     }
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .unwrap();
-    let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .unwrap();
+    let method = lattice_egress::Method::from_bytes(method.as_bytes()).unwrap();
     let mut builder = client
         .request(method, &url)
         .header("host", "127.0.0.1:4825");

@@ -12,6 +12,9 @@ pub const LOCAL_TOKEN_ENV: &str = "LATTICEAI_LOCAL_TOKEN";
 pub const LOCAL_TOKEN_COOKIE: &str = "lattice_local";
 pub const LOCAL_TOKEN_HEADER: &str = "x-lattice-token";
 pub const LOCAL_TOKEN_QUERY: &str = "lattice_token";
+/// Asks for a page that opens the app itself instead of a redirect. The web view of the desktop
+/// app drops a strict cookie from a redirect that its own start page leads to.
+pub const LOCAL_WINDOW_QUERY: &str = "lattice_window";
 pub const LOCAL_TOKEN_COOKIE_MAX_AGE: i64 = 60 * 60 * 24 * 365;
 
 const MIN_TOKEN_LEN: usize = 32;

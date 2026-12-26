@@ -5,12 +5,14 @@ use axum::extract::{Request, State};
 use axum::http::{header, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
+use futures_util::StreamExt;
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use crate::supervisor::proxy::{forwardable_headers, rewrite_location, target_url};
 
+use super::usage::rest_when_idle;
 use super::{proxy_client, HostProbe, Supervisor, SupervisorError};
 
 pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
@@ -26,7 +28,7 @@ pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
     matches!(
         embed.as_str(),
         "hash" | "ollama" | "openai" | "openai-compatible" | "openai_compatible"
-    ) && (lattice_base::inference::llm_http::Provider::parse(&llm).is_some()
+    ) && (lattice_egress::llm_http::Provider::parse(&llm).is_some()
         || matches!(llm.as_str(), "none" | "disabled")
         || (llm.is_empty()
             && probe
@@ -37,7 +39,7 @@ pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
 #[derive(Clone)]
 struct LazyWorker {
     supervisor: Supervisor,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
 }
 
 pub(super) async fn serve(supervisor: Supervisor) -> Result<JoinHandle<()>, SupervisorError> {
@@ -48,22 +50,27 @@ pub(super) async fn serve(supervisor: Supervisor) -> Result<JoinHandle<()>, Supe
         })?;
     let client = proxy_client().map_err(|error| SupervisorError::Client(error.to_string()))?;
     let mut stop = supervisor.stop_tx.subscribe();
+    let resting = rest_when_idle(supervisor.clone());
     let app = Router::new()
         .fallback(forward)
         .with_state(LazyWorker { supervisor, client });
     Ok(tokio::spawn(async move {
-        let _ = axum::serve(listener, app)
-            .with_graceful_shutdown(async move {
-                let _ = stop.wait_for(|stopped| *stopped).await;
-            })
-            .await;
+        let serving = axum::serve(listener, app).with_graceful_shutdown(async move {
+            let _ = stop.wait_for(|stopped| *stopped).await;
+        });
+        tokio::select! {
+            _ = serving => {}
+            () = resting => {}
+        }
     }))
 }
 
 async fn forward(State(state): State<LazyWorker>, request: Request) -> Response {
     let supervisor = &state.supervisor;
-    let status = supervisor.status();
-    if !status.healthy && request.method() == Method::GET {
+    let question =
+        request.method() == Method::GET && matches!(request.uri().path(), "/health" | "/models");
+    let in_use = supervisor.usage.begin(!question);
+    if question && !supervisor.status().healthy {
         match request.uri().path() {
             "/health" => return Json(json!({"status": "ready", "worker": "idle"})).into_response(),
             "/models" => return Json(json!({"loaded": [], "current": null})).into_response(),
@@ -95,7 +102,7 @@ async fn forward(State(state): State<LazyWorker>, request: Request) -> Response 
     let mut request = state.client.request(parts.method, url);
     if has_body {
         headers.remove(header::CONTENT_LENGTH);
-        request = request.body(reqwest::Body::wrap_stream(body.into_data_stream()));
+        request = request.body(lattice_egress::Body::wrap_stream(body.into_data_stream()));
     }
     let Ok(upstream) = request.headers(headers).send().await else {
         return StatusCode::BAD_GATEWAY.into_response();
@@ -110,7 +117,11 @@ async fn forward(State(state): State<LazyWorker>, request: Request) -> Response 
         headers.insert(header::LOCATION, location);
     }
     let status = upstream.status();
-    let mut response = Response::new(Body::from_stream(upstream.bytes_stream()));
+    let body = upstream.bytes_stream().map(move |part| {
+        let _held = &in_use;
+        part
+    });
+    let mut response = Response::new(Body::from_stream(body));
     *response.status_mut() = status;
     *response.headers_mut() = headers;
     response

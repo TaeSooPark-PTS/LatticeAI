@@ -1,0 +1,1007 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "data-duckdb",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "SQL and pivot tables",
+    "ko": "SQL과 피벗 테이블"
+  },
+  "description": {
+    "en": "Answers questions about tables with SQL and pivot tables, in a database that cannot reach files or the network.",
+    "ko": "파일과 네트워크에 닿을 수 없는 격리된 데이터베이스에서 SQL과 피벗 테이블로 표를 분석합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 1024,
+    "timeout_ms": 300000,
+    "output_mib": 1024
+  },
+  "actions": [
+    {
+      "name": "tables",
+      "title": {
+        "en": "List tables",
+        "ko": "표 목록"
+      },
+      "description": {
+        "en": "Loads the tables and lists their columns, types and first rows.",
+        "ko": "표를 불러와 열과 자료형, 처음 몇 행을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 64,
+            "description": "Names for the tables in the order of the files. Without it they are called after their files."
+          },
+          "sample_rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "nullable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "type",
+                      "nullable"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "sample": {
+                  "type": "array",
+                  "items": {
+                    "type": "array"
+                  }
+                }
+              },
+              "required": [
+                "table",
+                "file",
+                "sha256",
+                "rows",
+                "columns"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tables",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "query",
+      "title": {
+        "en": "Run SQL",
+        "ko": "SQL 실행"
+      },
+      "description": {
+        "en": "Runs one SELECT over the tables and returns a page of rows, or a file with all of them.",
+        "ko": "표에 SELECT 하나를 실행해 결과 한 쪽을 돌려주거나 전체를 파일로 저장합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 64,
+            "description": "Names for the tables in the order of the files. Without it they are called after their files."
+          },
+          "sql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200000,
+            "description": "One SELECT statement in the SQL of DuckDB."
+          },
+          "params": {
+            "anyOf": [
+              {
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "object"
+              }
+            ],
+            "description": "Values for ? in order, or for $name by name."
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "count_rows": {
+            "type": "boolean",
+            "default": false,
+            "description": "Counts all rows even when the answer holds fewer."
+          },
+          "export": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "enum": [
+                  "arrow",
+                  "arrow_stream",
+                  "csv",
+                  "jsonl"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "byte_order_mark": {
+                "type": "boolean",
+                "default": false,
+                "description": "Marks a CSV file as UTF-8, which Excel needs for Korean text."
+              }
+            },
+            "required": [
+              "format"
+            ],
+            "additionalProperties": false,
+            "description": "Also writes the whole result to a file."
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "nullable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "total_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "file",
+                "sha256",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "truncated",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tables",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "explain",
+      "title": {
+        "en": "Explain SQL",
+        "ko": "SQL 실행 계획"
+      },
+      "description": {
+        "en": "Shows how a SELECT would run, or how it did run with times and row counts.",
+        "ko": "SELECT가 어떻게 실행되는지, 또는 실제 실행 시간과 행 수를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 64,
+            "description": "Names for the tables in the order of the files. Without it they are called after their files."
+          },
+          "sql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200000,
+            "description": "One SELECT statement in the SQL of DuckDB."
+          },
+          "params": {
+            "anyOf": [
+              {
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "object"
+              }
+            ],
+            "description": "Values for ? in order, or for $name by name."
+          },
+          "analyze": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "plan": {}
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tables",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "pivot",
+      "title": {
+        "en": "Pivot table",
+        "ko": "피벗 테이블"
+      },
+      "description": {
+        "en": "Groups a table by rows and columns, with subtotals that are right for averages and distinct counts too.",
+        "ko": "표를 행과 열 기준으로 묶어 집계합니다. 평균과 고유 개수의 합계도 정확합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 64,
+            "description": "Names for the tables in the order of the files. Without it they are called after their files."
+          },
+          "table": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "period": {
+                  "enum": [
+                    "year",
+                    "quarter",
+                    "month",
+                    "week",
+                    "day",
+                    "hour",
+                    "weekday"
+                  ]
+                },
+                "step": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "period": {
+                  "enum": [
+                    "year",
+                    "quarter",
+                    "month",
+                    "week",
+                    "day",
+                    "hour",
+                    "weekday"
+                  ]
+                },
+                "step": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "function": {
+                  "enum": [
+                    "sum",
+                    "avg",
+                    "min",
+                    "max",
+                    "median",
+                    "stddev",
+                    "count",
+                    "count_distinct"
+                  ]
+                },
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "show": {
+                  "enum": [
+                    "value",
+                    "row_percent",
+                    "column_percent",
+                    "total_percent"
+                  ],
+                  "default": "value"
+                }
+              },
+              "required": [
+                "function"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "op": {
+                  "enum": [
+                    "eq",
+                    "ne",
+                    "lt",
+                    "le",
+                    "gt",
+                    "ge",
+                    "in",
+                    "not_in",
+                    "contains",
+                    "starts_with",
+                    "is_null",
+                    "is_not_null"
+                  ]
+                },
+                "value": {}
+              },
+              "required": [
+                "column",
+                "op"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 64
+          },
+          "sort": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "Sorts by the total of this value. Without it rows are sorted by their labels."
+              },
+              "descending": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "totals": {
+            "type": "boolean",
+            "default": true
+          },
+          "max_columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 50
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "required": [
+          "table",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "row_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "column_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "column_keys": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "array"
+                },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "array"
+                  }
+                },
+                "total": {
+                  "type": "array"
+                }
+              },
+              "required": [
+                "key",
+                "cells"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "column_totals": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "grand_total": {
+            "type": "array"
+          },
+          "total_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "sql": {
+            "type": "string",
+            "description": "A plain query with the same groups, for the SQL editor."
+          },
+          "params": {
+            "type": "array"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "file",
+                "sha256",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "row_fields",
+          "column_fields",
+          "values",
+          "column_keys",
+          "rows",
+          "total_rows",
+          "truncated",
+          "sql",
+          "params",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tables",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "drill",
+      "title": {
+        "en": "Rows behind a cell",
+        "ko": "셀의 원본 행"
+      },
+      "description": {
+        "en": "Shows the rows that a cell of a pivot table was computed from.",
+        "ko": "피벗 테이블의 한 셀을 계산한 원본 행을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 64,
+            "description": "Names for the tables in the order of the files. Without it they are called after their files."
+          },
+          "table": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "period": {
+                  "enum": [
+                    "year",
+                    "quarter",
+                    "month",
+                    "week",
+                    "day",
+                    "hour",
+                    "weekday"
+                  ]
+                },
+                "step": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "period": {
+                  "enum": [
+                    "year",
+                    "quarter",
+                    "month",
+                    "week",
+                    "day",
+                    "hour",
+                    "weekday"
+                  ]
+                },
+                "step": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "op": {
+                  "enum": [
+                    "eq",
+                    "ne",
+                    "lt",
+                    "le",
+                    "gt",
+                    "ge",
+                    "in",
+                    "not_in",
+                    "contains",
+                    "starts_with",
+                    "is_null",
+                    "is_not_null"
+                  ]
+                },
+                "value": {}
+              },
+              "required": [
+                "column",
+                "op"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 64
+          },
+          "row_key": {
+            "type": "array",
+            "items": {},
+            "maxItems": 8
+          },
+          "column_key": {
+            "type": "array",
+            "items": {},
+            "maxItems": 8
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "export": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "enum": [
+                  "arrow",
+                  "arrow_stream",
+                  "csv",
+                  "jsonl"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "byte_order_mark": {
+                "type": "boolean",
+                "default": false,
+                "description": "Marks a CSV file as UTF-8, which Excel needs for Korean text."
+              }
+            },
+            "required": [
+              "format"
+            ],
+            "additionalProperties": false,
+            "description": "Also writes the whole result to a file."
+          }
+        },
+        "required": [
+          "table"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "nullable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "total_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "table",
+                "file",
+                "sha256",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "truncated",
+          "total_rows",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tables",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    }
+  ]
+}

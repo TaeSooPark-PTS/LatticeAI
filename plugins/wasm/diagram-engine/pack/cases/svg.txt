@@ -1,0 +1,5 @@
+flowchart TD
+subgraph group
+Z[서울] -->|간선| A((부산))
+end
+<script>alert(1)</script>

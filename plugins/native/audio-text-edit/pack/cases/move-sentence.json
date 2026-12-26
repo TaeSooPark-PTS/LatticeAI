@@ -1,0 +1,81 @@
+{
+  "action": "edit",
+  "input": {
+    "transcript": [
+      {
+        "start_ms": 200,
+        "end_ms": 790,
+        "text": "오늘은 어"
+      },
+      {
+        "start_ms": 850,
+        "end_ms": 2080,
+        "text": "회의를 음 시작합니다"
+      }
+    ],
+    "edits": [
+      {
+        "op": "move",
+        "by": "segment",
+        "from": 1,
+        "to": 1,
+        "before": 0
+      }
+    ],
+    "format": "pcm16"
+  },
+  "files": [
+    {
+      "slot": "audio",
+      "path": "talk.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "cuts_ms": [
+          1242
+        ],
+        "duration_ms": 1892,
+        "edl": {
+          "clips": [
+            {
+              "end": 16732,
+              "start": 6798
+            },
+            {
+              "end": 6798,
+              "start": 1599
+            }
+          ],
+          "crossfade": 80,
+          "schema": "lattice.audio-edl.v1",
+          "source": {
+            "channels": 1,
+            "frames": 18640,
+            "name": "talk.wav",
+            "sample_rate": 8000,
+            "sha256": "eb95d154ebb44c3320ce308de9f92d59a95228b6f87779dd9f393c152f481e5b"
+          }
+        },
+        "source_ms": 2330,
+        "transcript": [
+          {
+            "end_ms": 1230,
+            "start_ms": 0,
+            "text": "회의를 음 시작합니다"
+          },
+          {
+            "end_ms": 1832,
+            "start_ms": 1242,
+            "text": "오늘은 어"
+          }
+        ]
+      },
+      "files": {
+        "talk-edited.wav": "move-sentence.talk-edited.wav"
+      }
+    }
+  }
+}

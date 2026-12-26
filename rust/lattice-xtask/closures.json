@@ -1,0 +1,140 @@
+{
+  "schema": "lattice.closures.v1",
+  "closures": [
+    {
+      "package": "lattice-computer",
+      "reason": "the control helper runs without a network and without the user's data",
+      "forbid": [
+        "h2",
+        "hyper*",
+        "lattice-backends",
+        "lattice-base",
+        "lattice-egress",
+        "lattice-graph-store",
+        "lattice-knowledge",
+        "libsqlite3-sys",
+        "native-tls",
+        "openssl*",
+        "reqwest",
+        "rusqlite",
+        "rustls",
+        "tokio-tungstenite",
+        "tungstenite",
+        "ureq"
+      ]
+    },
+    {
+      "package": "lattice-inferd",
+      "reason": "speech never leaves the computer, so its process cannot open a connection",
+      "forbid": [
+        "h2",
+        "hyper*",
+        "lattice-backends",
+        "lattice-base",
+        "lattice-egress",
+        "lattice-graph-store",
+        "lattice-knowledge",
+        "libsqlite3-sys",
+        "native-tls",
+        "openssl*",
+        "reqwest",
+        "rusqlite",
+        "tokio-tungstenite",
+        "tungstenite"
+      ]
+    },
+    {
+      "package": "lattice-store-api",
+      "reason": "the graph contract must stay usable without the storage engine",
+      "forbid": [
+        "lattice-*",
+        "libsqlite3-sys",
+        "rusqlite",
+        "tokio"
+      ]
+    },
+    {
+      "package": "lattice-host",
+      "reason": "heavy engines belong in worker processes, not in the host",
+      "forbid": [
+        "cranelift*",
+        "ffmpeg*",
+        "libduckdb-sys",
+        "lindera*",
+        "opencascade*",
+        "wasmtime*",
+        "z3-sys"
+      ]
+    },
+    {
+      "package": "lattice-plugin-api",
+      "reason": "the host links this contract, so no engine and no other part of the product comes with it",
+      "forbid": [
+        "cranelift*",
+        "lattice-*",
+        "reqwest",
+        "tokio",
+        "wasmtime*"
+      ]
+    },
+    {
+      "package": "lattice-plugin-host",
+      "reason": "the process that runs packs has no network, no storage and none of the user's data",
+      "forbid": [
+        "h2",
+        "hyper*",
+        "lattice-base",
+        "lattice-egress",
+        "lattice-graph-store",
+        "lattice-knowledge",
+        "libsqlite3-sys",
+        "native-tls",
+        "openssl*",
+        "reqwest",
+        "rusqlite",
+        "rustls",
+        "tokio",
+        "ureq",
+        "wasi-common",
+        "wasmtime-wasi*"
+      ]
+    }
+  ],
+  "ceilings": [
+    {
+      "package": "lattice-harness-api",
+      "lines": 6017,
+      "reason": "every crate depends on this contract, so new feature types go to their owner"
+    }
+  ],
+  "owners": [
+    {
+      "dependency": "reqwest",
+      "reason": "only the egress policy may open a connection",
+      "packages": [
+        "lattice-egress"
+      ]
+    },
+    {
+      "dependency": "rusqlite",
+      "reason": "one owner per database file",
+      "packages": [
+        "lattice-auth",
+        "lattice-base",
+        "lattice-chat",
+        "lattice-graph-store",
+        "lattice-harness",
+        "lattice-host",
+        "lattice-ingest",
+        "lattice-ingest-pipeline",
+        "lattice-packs",
+        "lattice-platform",
+        "lattice-platform-agent",
+        "lattice-rag",
+        "lattice-retrieval",
+        "lattice-search",
+        "lattice-sync"
+      ]
+    }
+  ]
+}

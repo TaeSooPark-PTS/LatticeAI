@@ -1,0 +1,9 @@
+{
+  "action": "preview",
+  "input": {
+    "look": "solid"
+  },
+  "expect": {
+    "error": "unavailable"
+  }
+}

@@ -400,6 +400,7 @@ test("popup waits for stored port, language and token before checking features a
   });
   run(i18nSource);
   run(runtimeSource);
+  run(readAsset("pages.js"));
   run(popupSource);
   Object.assign(context, { document: dom.window.document, location: dom.window.location });
   const ready = run("initializePopup()");
@@ -444,7 +445,7 @@ test("custom port is requested on a user action and rejected grants block networ
       request: async ({ origins }) => { calls.push("request:" + origins[0]); return granted; },
     },
   });
-  for (const source of [i18nSource, runtimeSource, popupSource]) run(source);
+  for (const source of [i18nSource, runtimeSource, readAsset("pages.js"), popupSource]) run(source);
   Object.assign(context, { document: dom.window.document, location: dom.window.location });
   await run("initializePopup()");
   assert.ok(calls.length);

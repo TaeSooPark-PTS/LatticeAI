@@ -1,0 +1,76 @@
+{
+  "action": "inspect",
+  "input": {
+    "sample_rows": 2
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "sales.csv",
+      "media_type": "text/csv"
+    }
+  ],
+  "expect": {
+    "output": {
+      "columns": [
+        {
+          "name": "주문",
+          "nullable": true,
+          "type": "string"
+        },
+        {
+          "name": "날짜",
+          "nullable": true,
+          "type": "date"
+        },
+        {
+          "name": "지역",
+          "nullable": true,
+          "type": "string"
+        },
+        {
+          "name": "금액",
+          "nullable": true,
+          "type": "float64"
+        }
+      ],
+      "format": "csv",
+      "rows": 4,
+      "sample": [
+        [
+          "001",
+          "2024-01-02",
+          "서울",
+          1200.0
+        ],
+        [
+          "002",
+          "2024-01-03",
+          "부산",
+          80.0
+        ]
+      ],
+      "scan": {
+        "bytes": 113,
+        "bytes_read": 686,
+        "mapped": false,
+        "pages": 0,
+        "pages_read": 0,
+        "row_groups": 0,
+        "row_groups_read": 0,
+        "rows_matched": 4
+      },
+      "source": {
+        "file": "sales.csv",
+        "sha256": "7aacafc89365f819926e8ddea2a6483bd0cd3ed8d048ec2de772f0ba28a4d8f7"
+      },
+      "text": {
+        "complete": true,
+        "delimiter": ",",
+        "encoding": "EUC-KR",
+        "header": true,
+        "rows_read": 4
+      }
+    }
+  }
+}

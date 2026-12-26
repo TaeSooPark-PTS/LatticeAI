@@ -1,0 +1,14 @@
+{
+  "action": "send",
+  "input": {
+    "port": "/dev/ttyUSB*",
+    "frames": [
+      {
+        "text": "a"
+      }
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

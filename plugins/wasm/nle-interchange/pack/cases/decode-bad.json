@@ -1,0 +1,16 @@
+{
+  "action": "decode",
+  "input": {
+    "format": "bad"
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "sample.edl",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

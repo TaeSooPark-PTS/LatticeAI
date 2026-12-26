@@ -1,0 +1,16 @@
+{
+  "action": "rhythm",
+  "input": {
+    "percent": 80
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "one.mid",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

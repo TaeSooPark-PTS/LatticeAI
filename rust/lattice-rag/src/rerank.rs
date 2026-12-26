@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
+use lattice_egress::text_models::TextModels;
 use lattice_harness_api::retrieval::{ChannelScore, Reranker, RetrievalChannel, RetrievedChunk};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_knowledge::text_models::TextModels;
 use lattice_search::rerank::{rerank_matches, RerankConfig, RERANK_UNAVAILABLE};
 use serde_json::{json, Value};
 

@@ -1,0 +1,30 @@
+{
+  "action": "grade",
+  "input": {
+    "grade": {
+      "input": "slog3",
+      "tone_map": "aces_fit",
+      "exposure": 0.5,
+      "saturation": 1.1
+    }
+  },
+  "files": [
+    {
+      "slot": "picture",
+      "path": "log.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "frames": 1,
+        "height": 32,
+        "width": 48
+      },
+      "files": {
+        "graded.png": "grade-log-picture.graded.png"
+      }
+    }
+  }
+}

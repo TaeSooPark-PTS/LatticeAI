@@ -1,6 +1,6 @@
 use super::*;
-use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
+use lattice_graph_store::bm25_stats::tokenize_bm25_cjk;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -195,7 +195,7 @@ fn three_way_graphrag_surfaces_1hop_and_2hop_connected_evidence() {
 #[test]
 fn sidecar_o1_field_lengths_and_postings_match_exact_bm25f_scores() {
     let rows = vec![
-        lattice_knowledge::NodeRow {
+        lattice_graph_store::NodeRow {
             id: "n1".to_string(),
             node_type: Some("Document".to_string()),
             title: Some("Hybrid GraphRAG Sidecar Index".to_string()),
@@ -205,7 +205,7 @@ fn sidecar_o1_field_lengths_and_postings_match_exact_bm25f_scores() {
             ),
             updated_at: Some("2026-04-01T00:00:00Z".to_string()),
         },
-        lattice_knowledge::NodeRow {
+        lattice_graph_store::NodeRow {
             id: "n2".to_string(),
             node_type: Some("Note".to_string()),
             title: Some("Weekly Operations Meeting".to_string()),
@@ -305,8 +305,8 @@ fn sidecar_cache_reuses_unchanged_nodes_and_handles_incremental_updates() {
 fn graph_writer_persists_bm25_node_stats_and_read_only_sidecar_hydrates_without_retokenizing() {
     use lattice_base::store::open_read_only;
     use lattice_base::store::Store;
-    use lattice_knowledge::graph_write::types::{EdgeSpec, NodeSpec};
-    use lattice_knowledge::graph_write::GraphWriter;
+    use lattice_graph_store::graph_write::GraphWriter;
+    use lattice_store_api::graph::{EdgeSpec, NodeSpec};
     use std::sync::Arc;
 
     let dir = tempfile::tempdir().unwrap();
@@ -544,4 +544,51 @@ fn multi_hop_reasoning_paths_and_contradiction_synthesis_surface_2hop_bridges() 
     assert!(conflicts
         .iter()
         .any(|c| c["relation"] == "CONTRADICTS" && c["target_id"] == "conflict-note"));
+}
+
+#[test]
+fn journal_handles_same_timestamp_updates_and_deletions() {
+    let conn = setup_test_graph();
+    changes::install_on(&conn).unwrap();
+    conn.execute_batch("INSERT INTO nodes(id,type,title,summary) VALUES('a','note','first',''),('b','note','second',''),('c','note','third','')").unwrap();
+    let mut index = Bm25SidecarIndex::new();
+    index.sync_from_conn(&conn, &Scope::default(), 100).unwrap();
+    let before = index.cache_stats().tokenized_nodes;
+    conn.execute_batch(
+        "UPDATE nodes SET title='replacement' WHERE id='a';DELETE FROM nodes WHERE id='b';",
+    )
+    .unwrap();
+    index.sync_from_conn(&conn, &Scope::default(), 100).unwrap();
+    assert_eq!(index.cache_stats().tokenized_nodes, before + 1);
+    assert_eq!(
+        index.get_doc("a").unwrap().node.title.as_deref(),
+        Some("replacement")
+    );
+    assert!(index.get_doc("b").is_none());
+}
+
+#[test]
+fn capped_journal_promotes_and_refills_at_the_priority_boundary() {
+    let conn = setup_test_graph();
+    changes::install_on(&conn).unwrap();
+    for i in 0..101 {
+        conn.execute(
+            "INSERT INTO nodes(id,type,title,summary) VALUES(?,'Note','sample','')",
+            [format!("n{i:03}")],
+        )
+        .unwrap();
+    }
+    let mut index = Bm25SidecarIndex::new();
+    let scope = Scope::default();
+    index.sync_from_conn(&conn, &scope, 100).unwrap();
+    assert!(index.get_doc("n100").is_none());
+    conn.execute_batch("UPDATE nodes SET type='Decision' WHERE id='n100'")
+        .unwrap();
+    index.sync_from_conn(&conn, &scope, 100).unwrap();
+    assert!(index.get_doc("n100").is_some() && index.get_doc("n099").is_none());
+    conn.execute_batch("DELETE FROM nodes WHERE id='n100'")
+        .unwrap();
+    index.sync_from_conn(&conn, &scope, 100).unwrap();
+    assert!(index.get_doc("n099").is_some());
+    assert_eq!(index.doc_count(), 100);
 }

@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 pub fn read_ram_bytes() -> Option<u64> {
     lattice_sys::total_memory_bytes()
@@ -56,10 +55,9 @@ pub fn command_exists(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether this machine has a way to other networks. Choosing the way sends nothing.
 pub(super) fn detect_internet() -> bool {
-    std::net::TcpStream::connect_timeout(
-        &std::net::SocketAddr::from(([1, 1, 1, 1], 443)),
-        Duration::from_millis(400),
-    )
-    .is_ok()
+    std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|socket| socket.connect("1.1.1.1:443"))
+        .is_ok()
 }

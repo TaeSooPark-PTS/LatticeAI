@@ -45,7 +45,14 @@ async fn gateway_with_token(
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        sources: None,
+        code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
+        procedures: None,
+        journals: None,
+        bench: None,
     };
     let auth = AuthConfig {
         require_auth: false,
@@ -199,12 +206,14 @@ async fn a_rebound_host_header_is_refused_everywhere() {
     worker.shutdown();
 }
 
-fn no_redirect() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("client")
+fn no_redirect() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .refuse_redirects()
+    .build()
+    .expect("client")
 }
 
 #[tokio::test]
@@ -322,6 +331,27 @@ async fn the_access_link_pairs_a_browser_with_a_strict_cookie() {
         .expect("request");
     assert_eq!(root.status(), 303);
     assert_eq!(root.headers()["location"], "/app");
+
+    let window = no_redirect()
+        .get(gateway.url(&format!(
+            "/app?lattice_token={}&lattice_window=1",
+            token.expose()
+        )))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(window.status(), 200);
+    assert_eq!(window.headers()["set-cookie"], cookie.as_str());
+    let page = window.text().await.expect("body");
+    assert!(page.contains("location.replace") && !page.contains(token.expose()));
+
+    let stranger = no_redirect()
+        .get(gateway.url("/app?lattice_token=nope&lattice_window=1"))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(stranger.status(), 401);
+    assert!(stranger.headers().get("set-cookie").is_none());
 
     let response = client()
         .get(gateway.url("/api/network-boundary"))

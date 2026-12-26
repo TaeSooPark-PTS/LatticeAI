@@ -1,0 +1,454 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "hetero-scheduler",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Share a model between processors",
+    "ko": "처리 장치에 모델 나눠 돌리기"
+  },
+  "description": {
+    "en": "Measures the main processor and the graphics processors of this computer with your language model and shares its layers between them: reading a long question, writing the answer, and what does not fit into one memory are planned apart. The answer stays the same. Neural processors are not used yet.",
+    "ko": "내 언어 모델로 이 컴퓨터의 일반 처리 장치와 그래픽 처리 장치를 재어 모델의 층을 나누어 맡깁니다. 긴 질문 읽기, 답 쓰기, 한 메모리에 다 들어가지 않는 부분을 따로 계획합니다. 답은 그대로입니다. 신경망 전용 처리 장치(NPU)는 아직 쓰지 않습니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "native": {
+      "gpu": true
+    }
+  },
+  "actions": [
+    {
+      "name": "look",
+      "title": {
+        "en": "Measure the processors",
+        "ko": "처리 장치 재기"
+      },
+      "description": {
+        "en": "Shows how fast each processor runs a layer, and the plan for a usual question.",
+        "ko": "처리 장치마다 한 층을 얼마나 빨리 돌리는지와 보통 길이의 질문에 쓸 계획을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "aim": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "saving"
+            ],
+            "description": "Saving needs the watts below. / 절약하려면 아래 전력 값이 필요합니다.",
+            "default": "fast"
+          },
+          "graphics_mib": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 1048576,
+            "description": "Memory that a graphics processor may use, in MiB. / 그래픽 처리 장치가 쓸 수 있는 메모리(MiB)",
+            "default": 4096
+          },
+          "watts": {
+            "type": "object",
+            "properties": {
+              "idle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              },
+              "main": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              },
+              "graphics": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              }
+            },
+            "required": [
+              "idle",
+              "main",
+              "graphics"
+            ],
+            "additionalProperties": false,
+            "description": "Watts of the computer at rest, and of each kind of processor at work beyond that. / 쉬고 있을 때의 전력과, 일할 때 처리 장치별로 더 쓰는 전력(W)"
+          },
+          "played": {
+            "type": "boolean",
+            "default": false,
+            "description": "For tests: a graphics processor that the main processor plays. / 시험용: 일반 처리 장치가 흉내 내는 그래픽 처리 장치"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "processors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "piece_ms": {
+                  "type": "number"
+                },
+                "word_ms": {
+                  "type": "number"
+                },
+                "trip_ms": {
+                  "type": "number"
+                },
+                "room_layers": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "question_layers": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "answer_layers": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "piece_ms",
+                "word_ms",
+                "trip_ms",
+                "room_layers",
+                "question_layers",
+                "answer_layers"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "layers": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_speed_gain": {
+            "type": "number"
+          },
+          "neural_processors": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "processors",
+          "layers",
+          "expected_speed_gain",
+          "neural_processors"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "ask",
+      "title": {
+        "en": "Ask",
+        "ko": "묻기"
+      },
+      "description": {
+        "en": "Answers by the fastest or the most saving plan. Compare also runs each processor alone, so that you see the real gain.",
+        "ko": "가장 빠르거나 가장 아끼는 계획으로 답합니다. 비교를 켜면 처리 장치 하나씩으로도 돌려 실제로 얼마나 나아지는지 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000,
+            "description": "What the model continues. / 모델이 이어 쓸 글"
+          },
+          "most": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Most words of an answer. / 답의 최대 길이",
+            "default": 128
+          },
+          "compare": {
+            "type": "boolean",
+            "default": false,
+            "description": "Run each processor alone too. / 하나씩으로도 돌려 비교"
+          },
+          "aim": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "saving"
+            ],
+            "description": "Saving needs the watts below. / 절약하려면 아래 전력 값이 필요합니다.",
+            "default": "fast"
+          },
+          "graphics_mib": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 1048576,
+            "description": "Memory that a graphics processor may use, in MiB. / 그래픽 처리 장치가 쓸 수 있는 메모리(MiB)",
+            "default": 4096
+          },
+          "watts": {
+            "type": "object",
+            "properties": {
+              "idle": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              },
+              "main": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              },
+              "graphics": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000
+              }
+            },
+            "required": [
+              "idle",
+              "main",
+              "graphics"
+            ],
+            "additionalProperties": false,
+            "description": "Watts of the computer at rest, and of each kind of processor at work beyond that. / 쉬고 있을 때의 전력과, 일할 때 처리 장치별로 더 쓰는 전력(W)"
+          },
+          "played": {
+            "type": "boolean",
+            "default": false,
+            "description": "For tests: a graphics processor that the main processor plays. / 시험용: 일반 처리 장치가 흉내 내는 그래픽 처리 장치"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "processors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "piece_ms": {
+                  "type": "number"
+                },
+                "word_ms": {
+                  "type": "number"
+                },
+                "trip_ms": {
+                  "type": "number"
+                },
+                "room_layers": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "question_layers": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "answer_layers": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "piece_ms",
+                "word_ms",
+                "trip_ms",
+                "room_layers",
+                "question_layers",
+                "answer_layers"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "question_words_per_second": {
+            "type": "number"
+          },
+          "answer_words_per_second": {
+            "type": "number"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "joules_per_word": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "same": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "seconds",
+              "joules_per_word",
+              "same"
+            ],
+            "additionalProperties": false
+          },
+          "alone": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "seconds": {
+                  "type": "number"
+                },
+                "joules_per_word": {
+                  "oneOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "same": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "seconds",
+                "joules_per_word",
+                "same"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "speed_gain": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy_gain": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "same": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reached": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "answer",
+          "processors",
+          "question_words_per_second",
+          "answer_words_per_second",
+          "seconds",
+          "plan",
+          "alone",
+          "speed_gain",
+          "energy_gain",
+          "same",
+          "reached"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    }
+  ]
+}

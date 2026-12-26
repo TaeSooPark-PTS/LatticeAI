@@ -17,11 +17,13 @@ FROM rust:1.100-slim-trixie@sha256:331d9dba6516301a0f22f629a544e74d4ae0e331fc8c2
 
 WORKDIR /build/rust
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev libstdc++-14-dev ca-certificates cmake make clang libclang-dev g++ \
+    pkg-config libssl-dev libstdc++-14-dev ca-certificates cmake make perl clang libclang-dev g++ \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust/ ./
-RUN cargo build --release --locked -p lattice-host
+RUN cargo build --locked --profile dist-small -p lattice-egress --bin lattice-egressd \
+    && LATTICE_EGRESSD_SHA256="$(sha256sum target/dist-small/lattice-egressd | cut -d' ' -f1)" \
+    cargo build --release --locked -p lattice-host
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 
@@ -43,6 +45,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chown -R lattice:lattice /data /app
 
 COPY --from=host-builder --chown=lattice:lattice /build/rust/target/release/lattice-host /usr/local/bin/lattice-host
+COPY --from=host-builder /build/rust/target/dist-small/lattice-egressd /usr/local/bin/lattice-egressd
 COPY --chown=lattice:lattice --from=frontend-builder /build/static/ ./static/
 COPY --chown=lattice:lattice skills/ ./skills/
 COPY --chown=lattice:lattice plugins/ ./plugins/

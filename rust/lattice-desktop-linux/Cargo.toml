@@ -1,0 +1,42 @@
+[package]
+name = "lattice-desktop-linux"
+description = "Linux accessibility, screen capture and input for the control process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lattice-control-core = { workspace = true }
+lattice-harness-api = { workspace = true }
+serde = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lattice-sys = { workspace = true }
+libc = { workspace = true }
+reis = "=0.7.1"
+sha2 = { workspace = true }
+tokio = { workspace = true }
+wayland-client = { version = "=0.31.15", default-features = false }
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }
+x11rb = { version = "=0.14.0", features = [
+  "composite",
+  "damage",
+  "randr",
+  "res",
+  "screensaver",
+  "shape",
+  "shm",
+  "xfixes",
+  "xinput",
+  "xkb",
+  "xtest",
+] }
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

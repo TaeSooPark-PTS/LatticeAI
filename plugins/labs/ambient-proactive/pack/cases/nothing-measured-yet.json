@@ -1,0 +1,14 @@
+{
+  "action": "acceptance",
+  "input": {},
+  "expect": {
+    "output": {
+      "days": 0,
+      "shown": 0,
+      "opened": 0,
+      "turned_away": 0,
+      "opened_permille": null,
+      "verdict": "measuring"
+    }
+  }
+}

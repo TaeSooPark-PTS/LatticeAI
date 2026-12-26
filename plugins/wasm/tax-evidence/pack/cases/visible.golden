@@ -1,0 +1,21 @@
+{
+  "result": {
+    "index": [
+      {
+        "category": "cash_receipt",
+        "evidence": "cash_receipt",
+        "filename": "invoice.bin",
+        "hash": "c5d00cf334e607efbc24a06d0cbbcd8e3af82961b8ac41d68a057f257d2aac3b"
+      }
+    ],
+    "missing": [
+      "invoice"
+    ]
+  },
+  "warnings": [
+    {
+      "index": 1,
+      "reason": "missing original"
+    }
+  ]
+}

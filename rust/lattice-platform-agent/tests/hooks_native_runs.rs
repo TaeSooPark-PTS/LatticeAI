@@ -62,11 +62,13 @@ async fn a_hook_fired_by_a_native_tool_shows_up_on_the_runs_route() {
         let _ = axum::serve(listener, app).await;
     });
 
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let get = |path: String| {
         let client = client.clone();
         let token = token.clone();
@@ -122,6 +124,7 @@ async fn a_hook_fired_by_a_native_tool_shows_up_on_the_runs_route() {
             args: &args,
             policy: &policy,
             scope: &scope,
+            origin: lattice_auth::TrustLabel::UserDirect,
         })
         .await;
     assert!(workspace.root().join("note.md").is_file());
@@ -173,11 +176,13 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
     let server = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let post = |path: &'static str, body: Value| {
         let (client, token, origin) = (client.clone(), token.clone(), origin.clone());
         async move {
@@ -202,7 +207,9 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
     assert_eq!(status, 200, "{body}");
     let (status, ran) = post("/api/hooks/run", json!({"hook_id": "user:manual-check"})).await;
     assert_eq!(status, 200, "{ran}");
-    assert_eq!(ran["status"], json!("ok"), "{ran}");
+    // WHY: hook commands need a sandbox that this version has only on macOS and Linux.
+    let outcome = if cfg!(windows) { "error" } else { "ok" };
+    assert_eq!(ran["status"], json!(outcome), "{ran}");
     assert_eq!(ran["hook_id"], json!("user:manual-check"));
     assert_eq!(ran["target_kind"], json!("post_run"));
     let (status, fired) = post("/api/hooks/fire", json!({"kind": "post_run"})).await;
@@ -212,6 +219,38 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
         .iter()
         .find(|run| run["hook_id"] == json!("user:manual-check"))
         .expect("the command hook ran");
-    assert_eq!(manual["status"], json!("ok"), "{fired}");
+    assert_eq!(manual["status"], json!(outcome), "{fired}");
+    #[cfg(unix)]
+    {
+        let script = format!(
+            r#"import os, socket
+assert "CARGO_MANIFEST_DIR" not in os.environ
+assert "AWS_SECRET_ACCESS_KEY" not in os.environ
+assert os.getcwd()==os.environ["HOME"]
+try:
+    open("{}","w")
+except OSError:
+    pass
+else:
+    raise AssertionError("outside write allowed")
+try:
+    socket.create_connection(("127.0.0.1",{}),timeout=1)
+except OSError:
+    pass
+else:
+    raise AssertionError("network allowed")
+print("isolated" + "x"*6000)"#,
+            tmp.path().join("outside").display(),
+            origin.rsplit(':').next().unwrap()
+        );
+        let (status,body)=post("/api/hooks/register",json!({"name":"Isolation","kind":"post_run","command":format!("python3 -c '{script}'")})).await;
+        assert_eq!(status, 200, "{body}");
+        let (_, run) = post("/api/hooks/run", json!({"hook_id":"user:isolation"})).await;
+        assert_eq!(run["status"], "ok", "{run}");
+        let output = run["output"].as_str().unwrap();
+        assert!(output.starts_with("isolated"));
+        assert_eq!(output.len(), 4000);
+        assert!(!tmp.path().join("outside").exists());
+    }
     server.abort();
 }

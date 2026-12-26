@@ -1,0 +1,22 @@
+{
+  "action": "ask",
+  "input": {
+    "prompt": "copy bako>",
+    "aim": "saving"
+  },
+  "files": [
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/config.json",
+      "media_type": "application/json"
+    },
+    {
+      "slot": "model",
+      "path": "../../../small-model/tests/toy/model.safetensors",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

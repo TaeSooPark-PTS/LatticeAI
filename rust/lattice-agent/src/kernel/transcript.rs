@@ -243,12 +243,7 @@ pub(crate) fn prompt_transcript(
         let Some(action) = step.get("action").and_then(Value::as_str) else {
             continue;
         };
-        if action.starts_with(crate::tools::catalog::MCP_PREFIX)
-            || crate::tools::native_readonly::is_readonly(action)
-            || crate::tools::host::WEB_AND_INSPECT_TOOLS.contains(&action)
-            || rag_grounding::is_evidence_tool(action)
-            || action == "run_command"
-        {
+        if super::trust::is_untrusted(action) {
             if let Some(result) = step.get("result").filter(|v| !v.is_null()) {
                 let guarded =
                     lattice_text::untrusted::guard_untrusted_content(action, &result.to_string());

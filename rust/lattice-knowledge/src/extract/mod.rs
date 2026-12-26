@@ -4,10 +4,10 @@ pub mod node_type;
 pub mod normalize;
 mod triples;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
-use lattice_base::extract_types::{ConceptSpec, ExtractReply};
-use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::extract_types::ExtractionWorker;
+use lattice_store_api::extraction::{ConceptSpec, ExtractReply};
 
 #[derive(Debug, Clone, Copy)]
 pub enum ExtractKind {
@@ -50,12 +50,14 @@ impl Extraction {
 }
 
 pub struct Extractor<'a> {
-    worker: Option<&'a WorkerSeamClient>,
+    worker: Option<&'a dyn ExtractionWorker>,
 }
 
 impl<'a> Extractor<'a> {
-    pub fn new(worker: Option<&'a WorkerSeamClient>) -> Self {
-        Self { worker }
+    pub fn new<W: ExtractionWorker>(worker: Option<&'a W>) -> Self {
+        Self {
+            worker: worker.map(|worker| worker as &dyn ExtractionWorker),
+        }
     }
 
     pub fn rules(text: &str, kind: ExtractKind) -> ExtractReply {
@@ -84,15 +86,9 @@ impl<'a> Extractor<'a> {
         }
         let mut fallback_reason = None;
         if let Some(worker) = self.worker {
-            if worker.capabilities().await.llm_extraction_ready {
-                match worker
-                    .post_idempotent_compute(
-                        "/worker/extract",
-                        &json!({"text": text, "kind": kind.name()}),
-                    )
-                    .await
-                {
-                    Ok(payload) => {
+            if worker.ready().await {
+                match worker.extract(text, kind.name()).await {
+                    Some(payload) => {
                         if let Some(reply) = decode_llm_reply(payload, kind) {
                             return Extraction {
                                 reply,
@@ -102,7 +98,7 @@ impl<'a> Extractor<'a> {
                         }
                         fallback_reason = Some("invalid_worker_reply");
                     }
-                    Err(_) => {
+                    None => {
                         fallback_reason = Some("worker_error");
                     }
                 }

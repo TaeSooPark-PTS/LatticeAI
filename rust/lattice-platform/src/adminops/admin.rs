@@ -11,6 +11,7 @@ pub(crate) mod enterprise;
 pub(crate) mod handlers;
 pub(crate) mod http;
 pub(crate) mod internal;
+pub(crate) mod org;
 
 pub use config::{
     default_sso_redirect, default_vpc_config, load_chat_history, load_sso_config, load_vpc_config,
@@ -39,6 +40,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/admin/health-summary"),
     ("GET", "/admin/invite-link"),
     ("GET", "/admin/log-retention"),
+    ("GET", "/admin/org-policy"),
+    ("POST", "/admin/org-policy"),
     ("GET", "/admin/policies"),
     ("GET", "/admin/product-hardening"),
     ("GET", "/admin/roles"),
@@ -59,6 +62,9 @@ pub const COMMUNITY_NOTICE: &str =
 enforced. Local-first behaviour is always available. See \
 docs/ENTERPRISE.md and docs/EDITION_STRATEGY.md.";
 
+/// Called with the address of an account after it was deleted.
+pub type UserDeletedHook = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct AdminState {
     pub auth: Arc<AuthState>,
@@ -69,6 +75,10 @@ pub struct AdminState {
     pub enable_graph: bool,
     pub graph_stats: Arc<dyn Fn() -> Result<Value, String> + Send + Sync>,
     pub hardening: Option<Arc<dyn Fn() -> OrderedMap + Send + Sync>>,
+    /// Where the days in the statistics begin.
+    pub zone: lattice_base::zone::Zone,
+    /// Deletes what other parts of the application keep about a deleted account.
+    pub on_user_deleted: Option<UserDeletedHook>,
 }
 
 impl AdminState {
@@ -91,6 +101,8 @@ impl AdminState {
             hardening: Some(Arc::new(move || {
                 default_product_hardening(&hardening_dir, &host, default_port, require_auth)
             })),
+            zone: Default::default(),
+            on_user_deleted: None,
         }
     }
 }
@@ -111,6 +123,10 @@ pub fn router(state: AdminState) -> Router {
         .route("/admin/audit", get(admin_audit))
         .route("/admin/roles", get(admin_roles))
         .route("/admin/policies", get(admin_policies))
+        .route(
+            "/admin/org-policy",
+            get(org::admin_org_policy).post(org::admin_accept_org_policy),
+        )
         .route("/admin/log-retention", get(admin_log_retention))
         .route("/admin/product-hardening", get(admin_product_hardening))
         .route("/vpc/status", get(vpc_status))

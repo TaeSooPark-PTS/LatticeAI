@@ -74,7 +74,7 @@ pub(crate) fn history_for_viewer(
     }
 }
 
-fn error(error: RunError, headers: &HeaderMap) -> Response {
+pub(super) fn error(error: RunError, headers: &HeaderMap) -> Response {
     let (status, key) = match error {
         RunError::Missing => (StatusCode::NOT_FOUND, "workflow.run_not_found"),
         RunError::Conflict => (StatusCode::CONFLICT, "workflow.transition_conflict"),
@@ -86,7 +86,7 @@ fn error(error: RunError, headers: &HeaderMap) -> Response {
     http_error(status, key, resolve_language(headers))
 }
 
-fn authorized_run(
+pub(super) fn authorized_run(
     state: &WorkflowDesignerState,
     headers: &HeaderMap,
     id: &str,
@@ -130,10 +130,12 @@ struct RunView {
     receipt_count: usize,
     can_cancel: bool,
     can_resume: bool,
+    can_hand_over: bool,
+    holder: Option<String>,
     steps: Vec<StepView>,
 }
 
-fn no_cache(payload: impl Serialize) -> Response {
+pub(super) fn no_cache(payload: impl Serialize) -> Response {
     let mut response = Json(payload).into_response();
     response
         .headers_mut()
@@ -161,14 +163,14 @@ fn visible_references(
     }
     nodes.sort_unstable();
     nodes.dedup();
-    let allowed = lattice_knowledge::workspace_scope(
+    let allowed = lattice_graph_store::workspace_scope(
         record.spec.workspace_id.as_deref(),
         Some(&viewer.email),
     );
     let Ok(conn) = lattice_base::store::open_read_only(&state.graph_db) else {
         return Vec::new();
     };
-    lattice_knowledge::filter_scoped_nodes(&conn, nodes, allowed.as_ref(), false, String::clone)
+    lattice_graph_store::filter_scoped_nodes(&conn, nodes, allowed.as_ref(), false, String::clone)
         .unwrap_or_default()
 }
 
@@ -189,6 +191,8 @@ fn run_view(
         receipt_count: 0,
         can_cancel: false,
         can_resume: false,
+        can_hand_over: false,
+        holder: None,
         steps: Vec::new(),
     };
     if view.durable_id.is_none() {
@@ -257,6 +261,8 @@ fn run_view(
         WorkflowStatus::Pending | WorkflowStatus::Running | WorkflowStatus::WaitingApproval
     ) && record.cancel_reason.is_none();
     view.can_resume = owner && record.status == WorkflowStatus::Pending;
+    view.can_hand_over = owner && super::handoffs::can_hand_over(&record);
+    view.holder = record.holder().map(str::to_owned);
     let ordered = ctx.order.iter().chain(
         record
             .spec
@@ -335,6 +341,22 @@ struct Trace {
     steps: Vec<StepView>,
 }
 
+pub(super) async fn proof(
+    State(state): State<WorkflowDesignerState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, Response> {
+    authorized_run(&state, &headers, &id, false)?;
+    let failed = || error(RunError::Persistence, &headers);
+    let view = tokio::task::spawn_blocking(move || {
+        lattice_auth::step_proof::view(&super::executor::store_data_dir(&state.store), &id)
+    })
+    .await
+    .map_err(|_| failed())?
+    .map_err(|_| failed())?;
+    Ok(no_cache(view))
+}
+
 pub(super) async fn trace(
     State(state): State<WorkflowDesignerState>,
     headers: HeaderMap,
@@ -368,7 +390,7 @@ pub(super) async fn trace(
     }))
 }
 
-async fn transition(
+pub(super) async fn transition(
     state: WorkflowDesignerState,
     headers: HeaderMap,
     id: String,
@@ -409,7 +431,7 @@ async fn transition(
         .map_err(|err| error(err, &response_headers))
 }
 
-enum Change {
+pub(super) enum Change {
     Approval(String, Option<String>),
     Retry(String),
     Stop,

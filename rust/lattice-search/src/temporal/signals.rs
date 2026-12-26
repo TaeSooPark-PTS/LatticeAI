@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::correction_signals::{
+use lattice_graph_store::correction_signals::{
     active_correction_signals, ActiveCorrection, CitationVerdict,
 };
 use rusqlite::Connection;

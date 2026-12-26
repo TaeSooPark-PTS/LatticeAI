@@ -155,9 +155,9 @@ fn cold_start_reloads_the_persisted_snapshot_instead_of_rebuilding() {
     assert_eq!(stored.watermark, watermark);
     assert_eq!(stored.graph.active_len(), 600);
     let node_count: i64 = conn
-        .query_row("SELECT node_count FROM hnsw_snapshots", [], |r| r.get(0))
+        .query_row("SELECT COUNT(*) FROM hnsw_snapshots", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(node_count, 600);
+    assert_eq!(node_count, 0);
 
     invalidate_db(&db);
     let before = cache_stats();
@@ -183,6 +183,8 @@ fn a_new_vector_invalidates_the_watermark_and_refreshes_the_snapshot() {
     let (db, conn) = seeded_db(dir.path(), 200);
     let probe: Vec<f64> = (0..DIM).map(|i| if i == 0 { 1.0 } else { 0.0 }).collect();
     query_native_hnsw(&conn, "model", DIM, &probe, K).unwrap();
+    assert!(load_snapshot(&conn, "model", DIM).unwrap().is_none());
+    lattice_search::hnsw::flush_dirty();
     let stale = load_snapshot(&conn, "model", DIM)
         .unwrap()
         .unwrap()
@@ -202,6 +204,7 @@ fn a_new_vector_invalidates_the_watermark_and_refreshes_the_snapshot() {
         before.syncs + 1,
         "stale snapshot reconciles incrementally"
     );
+    lattice_search::hnsw::flush_dirty();
     let refreshed = load_snapshot(&conn, "model", DIM).unwrap().unwrap();
     assert_ne!(refreshed.watermark, stale);
     assert_eq!(refreshed.graph.active_len(), 201);
@@ -215,8 +218,13 @@ fn a_corrupted_snapshot_is_ignored_and_rebuilt_from_vectors() {
     let (db, conn) = seeded_db(dir.path(), 120);
     let probe: Vec<f64> = vec![0.5; DIM];
     let (expected, _) = query_native_hnsw(&conn, "model", DIM, &probe, K).unwrap();
-    conn.execute("UPDATE hnsw_snapshots SET payload_blob = X'00010203'", [])
+    lattice_search::hnsw::flush_dirty();
+    let file = std::fs::read_dir(dir.path().join("ann"))
+        .unwrap()
+        .flatten()
+        .find(|e| e.path().extension().is_some_and(|e| e == "v2"))
         .unwrap();
+    std::fs::write(file.path(), [0, 1, 2]).unwrap();
     invalidate_db(&db);
     let before = cache_stats();
     let (hits, size) = query_native_hnsw(&conn, "model", DIM, &probe, K).unwrap();

@@ -1,0 +1,8 @@
+{
+ "action": "plan",
+ "input": {},
+ "files": [],
+ "expect": {
+  "error": "invalid_input"
+ }
+}

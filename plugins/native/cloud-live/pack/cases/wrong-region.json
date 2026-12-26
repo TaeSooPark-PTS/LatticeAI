@@ -1,0 +1,29 @@
+{
+  "action": "talk",
+  "input": {
+    "provider": "openai",
+    "model": "live-model-1",
+    "credential": "내 키",
+    "text": "안녕?",
+    "regions": [
+      {
+        "name": "chart.png",
+        "width": 5,
+        "height": 5,
+        "screen_width": 100,
+        "screen_height": 100,
+        "redacted": true
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "pictures",
+      "path": "chart.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "error": "denied"
+  }
+}

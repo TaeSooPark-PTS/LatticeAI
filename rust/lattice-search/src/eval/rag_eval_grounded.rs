@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::CoreError;
-use lattice_knowledge::LocalEmbeddingModel;
 use serde::{Deserialize, Serialize};
 
 use crate::bm25::{
@@ -333,6 +333,7 @@ pub fn run_separated_rag_evaluation(
                 model_id: model_name.clone(),
                 vector: qvec.clone(),
                 is_hash_fallback: true,
+                fresh: Vec::new(),
             }),
             ..GraphRagOptions::default()
         };

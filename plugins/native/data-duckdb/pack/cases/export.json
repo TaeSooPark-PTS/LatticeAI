@@ -1,0 +1,55 @@
+{
+  "action": "query",
+  "input": {
+    "sql": "SELECT product, count(*) AS n FROM sales GROUP BY product ORDER BY product",
+    "max_rows": 1,
+    "export": {
+      "format": "csv",
+      "name": "제품"
+    }
+  },
+  "files": [
+    {
+      "slot": "tables",
+      "path": "sales.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "columns": [
+          {
+            "name": "product",
+            "type": "string",
+            "nullable": true
+          },
+          {
+            "name": "n",
+            "type": "int64",
+            "nullable": true
+          }
+        ],
+        "rows": [
+          [
+            "A",
+            5
+          ]
+        ],
+        "truncated": true,
+        "total_rows": 2,
+        "sources": [
+          {
+            "table": "sales",
+            "file": "sales.arrow",
+            "sha256": "1d1d3eab47badd9b3067344bc8d182c77a9b6fa11cdda1708bf757959ea08faf",
+            "rows": 8
+          }
+        ]
+      },
+      "files": {
+        "제품.csv": "product.csv"
+      }
+    }
+  }
+}

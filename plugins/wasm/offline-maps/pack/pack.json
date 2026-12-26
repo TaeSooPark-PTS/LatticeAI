@@ -1,0 +1,253 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "offline-maps",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Offline maps",
+    "ko": "오프라인 지도"
+  },
+  "description": {
+    "en": "Finds places and addresses in map files on this computer.",
+    "ko": "이 컴퓨터의 지도 파일에서 위치와 주소를 찾습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "graph": true,
+    "documents": [
+      "original"
+    ]
+  },
+  "actions": [
+    {
+      "name": "nearest",
+      "title": {
+        "en": "Find the nearest place",
+        "ko": "가까운 위치 찾기"
+      },
+      "description": {
+        "en": "Find the nearest place",
+        "ko": "가까운 위치 찾기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "pins": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "address, latitude, longitude",
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pins",
+          "lat",
+          "lon"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "locate",
+      "title": {
+        "en": "Find address in pins",
+        "ko": "핀 주소 검색"
+      },
+      "description": {
+        "en": "Find address in pins",
+        "ko": "핀 주소 검색"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "pins": {
+            "type": "array"
+          },
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pins",
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "tile",
+      "title": {
+        "en": "Read PMTiles, MBTiles or MVT",
+        "ko": "지도 타일 읽기 및 디코딩"
+      },
+      "description": {
+        "en": "Read PMTiles, MBTiles or MVT",
+        "ko": "지도 타일 읽기 및 디코딩"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "z": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "raw": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "z",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "application/vnd.sqlite3",
+            "application/x-sqlite3",
+            "application/geo+json",
+            "application/json"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "reverse",
+      "title": {
+        "en": "Reverse geocode an archive tile",
+        "ko": "타일 역지오코딩"
+      },
+      "description": {
+        "en": "Reverse geocode an archive tile",
+        "ko": "타일 역지오코딩"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "z": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "z",
+          "x",
+          "y",
+          "lat",
+          "lon"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "application/vnd.sqlite3",
+            "application/x-sqlite3",
+            "application/geo+json",
+            "application/json"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

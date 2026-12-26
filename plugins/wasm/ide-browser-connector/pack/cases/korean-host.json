@@ -1,0 +1,37 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://한국은행.kr/",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://한국은행.kr/",
+      "origin": "https://한국은행.kr",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    }
+  },
+  "expect": {
+    "output": {
+      "document": {
+        "id": "browser:71094c425382933d65e7ac76599b77e43597ebb030c999c1b3323a932f2a8225",
+        "revision": 3,
+        "sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "forms": [],
+      "origin": {
+        "host": "xn--3e0bt30ct4jhf.kr",
+        "port": 443,
+        "scheme": "https"
+      },
+      "places": [],
+      "shown_host": "한국은행.kr",
+      "signs": [],
+      "surface": "ordinary",
+      "title": "",
+      "usable": true
+    }
+  }
+}

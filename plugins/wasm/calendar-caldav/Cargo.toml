@@ -1,0 +1,9 @@
+[package]
+name="calendar-caldav"
+version="16.1.0"
+edition="2021"
+publish=false
+[dependencies]
+chrono={version="0.4",default-features=false,features=["std"]}
+roxmltree="0.20"
+chrono-tz={version="0.10",default-features=false}

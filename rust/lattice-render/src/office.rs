@@ -31,9 +31,28 @@ pub(crate) fn relationships(parts: &[(&str, &str)]) -> String {
 }
 
 pub(crate) fn package(main: &str, parts: Vec<(String, String, Option<&str>)>) -> Result<Vec<u8>> {
+    package_files(main, parts, Vec::new())
+}
+
+/// A package that also holds whole workbooks.
+pub(crate) fn package_files(
+    main: &str,
+    parts: Vec<(String, String, Option<&str>)>,
+    workbooks: Vec<(String, Vec<u8>)>,
+) -> Result<Vec<u8>> {
     let mut types = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>"#.to_owned();
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    if !workbooks.is_empty() {
+        types.push_str(&format!(
+            r#"<Default Extension="xlsx" ContentType="{}"/>"#,
+            crate::RenderFormat::Xlsx.mime_type()
+        ));
+    }
+    for (name, bytes) in workbooks {
+        zip.start_file(name, options)?;
+        zip.write_all(&bytes)?;
+    }
     let mut part = |name: &str, xml: &str| -> Result<()> {
         zip.start_file(name, options)?;
         zip.write_all(XML.as_bytes())?;

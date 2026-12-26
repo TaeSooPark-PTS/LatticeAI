@@ -1,0 +1,15 @@
+[package]
+name = "music-omr"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hayro = { version = "0.10", default-features = false }
+png = "0.18"
+serde = { workspace = true }
+zune-jpeg = "0.5"
+
+[lints]
+workspace = true

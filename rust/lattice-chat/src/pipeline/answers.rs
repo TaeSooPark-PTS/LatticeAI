@@ -3,8 +3,9 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
+use lattice_text::units::check_answer;
 use serde_json::{json, Value};
 
 use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
@@ -12,7 +13,7 @@ use crate::cloud::MinimalContext;
 use crate::cloud::{
     cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, CloudProvider, CloudTurnResult,
 };
-use lattice_knowledge::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
+use lattice_graph_store::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
 
 fn token_frame(piece: String, model: &str) -> Value {
     let mut token = OrderedMap::new();
@@ -57,11 +58,16 @@ use crate::graph::trace_record;
 use crate::history::json_body;
 use crate::inference::ChatGate;
 use crate::intents::{persist_entry, HistoryMeta};
+use crate::publication::{ContextDeps, PublicationMode};
 use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
 use crate::stream::frame_channel;
 
-use super::model::collect_completion;
+use super::model::{collect_completion, Completion};
+use super::publish::{
+    revoked_answer, revoked_response, revoked_trace, NumericEvidence, Publisher, Stopped,
+    TurnAccess, TurnBarrier,
+};
 use super::{now_secs, utc_now};
 
 #[allow(clippy::too_many_arguments)]
@@ -69,15 +75,13 @@ pub(crate) async fn document_response(
     state: &ChatState,
     req: &ChatRequest,
     prepared: &DocumentPreparation,
+    mut barrier: TurnBarrier,
     model_id: &str,
     effective_email: Option<&str>,
     workspace_id: Option<&str>,
     meta: &HistoryMeta<'_>,
     trace_seed: &Value,
-) -> Option<Response> {
-    if !(prepared.is_document && state.config.enable_graph()) {
-        return None;
-    }
+) -> Response {
     let graph_markdown = prepared.graph_markdown();
     let system = state.document_sessions.system_prompt(
         effective_email,
@@ -109,105 +113,137 @@ pub(crate) async fn document_response(
         let hist_email = meta.email.map(str::to_string);
         let hist_nick = meta.nickname.map(str::to_string);
         let source = meta.source.map(str::to_string);
-        lattice_base::resource::tasks::spawn("chat.answer", async move {
-            let max_tokens = if req.max_tokens == 0 {
-                8192
-            } else {
-                req.max_tokens
-            };
-            let temperature = if req.temperature == 0.0 {
-                0.3
-            } else {
-                req.temperature
-            };
-            let (mut full, error) = collect_completion(
-                state
-                    .worker_for(email.as_deref(), workspace.as_deref())
-                    .as_ref(),
-                Some(&model_id),
-                &req.message,
-                &system,
-                max_tokens,
-                temperature,
-                None,
-                true,
-                crate::worker::ChatLayout::Legacy,
-            )
-            .await;
-            if !full.is_empty() {
-                let mut payload = OrderedMap::new();
-                payload.insert("text", json!(full.clone()));
-                let _ = sink
-                    .send(data_frame(
-                        &serde_json::to_value(payload).unwrap_or(Value::Null),
-                    ))
-                    .await;
-            }
-            if let Some(error) = error.as_ref() {
-                let mut payload = OrderedMap::new();
-                payload.insert("error", json!(error));
-                let _ = sink
-                    .send(data_frame(
-                        &serde_json::to_value(payload).unwrap_or(Value::Null),
-                    ))
-                    .await;
-            }
-            if !footnote.is_empty() {
-                let mut payload = OrderedMap::new();
-                payload.insert("text", json!(footnote.clone()));
-                let _ = sink
-                    .send(data_frame(
-                        &serde_json::to_value(payload).unwrap_or(Value::Null),
-                    ))
-                    .await;
-                full.push_str(&footnote);
-            }
-            if let Some(error) = error.as_ref() {
-                full = if full.is_empty() {
-                    format!("[stream_error] {error}")
+        lattice_base::resource::tasks::spawn(
+            "chat.answer",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let max_tokens = if req.max_tokens == 0 {
+                    8192
                 } else {
-                    format!("{full}\n\n[stream_error] {error}")
+                    req.max_tokens
                 };
-            }
-            state.document_sessions.update(
-                email.as_deref(),
-                workspace.as_deref(),
-                conversation.as_deref(),
-                &graph_markdown,
-                &full,
-            );
-            let meta = HistoryMeta {
-                email: hist_email.as_deref(),
-                nickname: hist_nick.as_deref(),
-                source: source.as_deref(),
-                conversation_id: conversation.as_deref(),
-                workspace_id: workspace.as_deref(),
-            };
-            let record = persist_answer(
-                &state,
-                &req,
-                &full,
-                &seed,
-                email.as_deref(),
-                workspace.as_deref(),
-                &meta,
-            )
-            .await;
-            let mut trailer = OrderedMap::new();
-            trailer.insert("text", json!(""));
-            trailer.insert("trace_id", record.get("id").cloned().unwrap_or(Value::Null));
-            trailer.insert("trace", record);
-            let _ = sink
-                .send(data_frame(
-                    &serde_json::to_value(trailer).unwrap_or(Value::Null),
-                ))
+                let temperature = if req.temperature == 0.0 {
+                    0.3
+                } else {
+                    req.temperature
+                };
+                let Completion {
+                    text: mut full,
+                    error,
+                    ..
+                } = collect_completion(
+                    state
+                        .worker_for(email.as_deref(), workspace.as_deref())
+                        .as_ref(),
+                    Some(&model_id),
+                    &req.message,
+                    &system,
+                    max_tokens,
+                    temperature,
+                    None,
+                    true,
+                    crate::worker::ChatLayout::Legacy,
+                )
                 .await;
-            let _ = sink.send(DONE).await;
-        });
-        return Some(stream_response(
+                let mode = barrier.mode(true).at_least(PublicationMode::FullBuffered);
+                let mut publisher = Publisher::new(
+                    &sink,
+                    &mut barrier,
+                    mode,
+                    NumericEvidence::default(),
+                    |text| json!({"text": text}),
+                );
+                let mut stopped = publisher.push(&full).await.err();
+                if stopped.is_none() {
+                    stopped = publisher.finish().await.err();
+                }
+                if stopped.is_none() {
+                    stopped = publisher.confirm().await.err();
+                }
+                let meta = HistoryMeta {
+                    email: hist_email.as_deref(),
+                    nickname: hist_nick.as_deref(),
+                    source: source.as_deref(),
+                    conversation_id: conversation.as_deref(),
+                    workspace_id: workspace.as_deref(),
+                };
+                match stopped {
+                    Some(Stopped::Disconnected) => return,
+                    Some(Stopped::Revoked(reason)) => {
+                        persist_answer(
+                            &state,
+                            &req,
+                            &revoked_answer(publisher.published()),
+                            &revoked_trace(reason),
+                            email.as_deref(),
+                            workspace.as_deref(),
+                            &meta,
+                        )
+                        .await;
+                        let _ = sink.send(DONE).await;
+                        return;
+                    }
+                    None => {}
+                }
+                full = publisher.published().to_string();
+                if let Some(error) = error.as_ref() {
+                    let mut payload = OrderedMap::new();
+                    payload.insert("error", json!(error));
+                    let _ = sink
+                        .send(data_frame(
+                            &serde_json::to_value(payload).unwrap_or(Value::Null),
+                        ))
+                        .await;
+                }
+                if !footnote.is_empty() {
+                    let mut payload = OrderedMap::new();
+                    payload.insert("text", json!(footnote.clone()));
+                    publisher
+                        .send(&serde_json::to_value(payload).unwrap_or(Value::Null))
+                        .await;
+                    full.push_str(&footnote);
+                }
+                if let Some(error) = error.as_ref() {
+                    full = if full.is_empty() {
+                        format!("[stream_error] {error}")
+                    } else {
+                        format!("{full}\n\n[stream_error] {error}")
+                    };
+                }
+                state.document_sessions.update(
+                    email.as_deref(),
+                    workspace.as_deref(),
+                    conversation.as_deref(),
+                    &graph_markdown,
+                    &full,
+                );
+                let record = persist_answer(
+                    &state,
+                    &req,
+                    &full,
+                    &seed,
+                    email.as_deref(),
+                    workspace.as_deref(),
+                    &meta,
+                )
+                .await;
+                let mut trailer = OrderedMap::new();
+                trailer.insert("text", json!(""));
+                trailer.insert("trace_id", record.get("id").cloned().unwrap_or(Value::Null));
+                trailer.insert("trace", record);
+                if !publisher.calculations().is_empty() {
+                    trailer.insert("calculations", json!(publisher.calculations()));
+                }
+                publisher
+                    .send(&serde_json::to_value(trailer).unwrap_or(Value::Null))
+                    .await;
+                let _ = sink.send(DONE).await;
+            },
+        );
+        return stream_response(
             Body::from_stream(stream),
             &[("X-Model", &header_model), ("X-Doc-Gen", "true")],
-        ));
+        );
     }
     let max_tokens = if req.max_tokens == 0 {
         8192
@@ -219,7 +255,9 @@ pub(crate) async fn document_response(
     } else {
         req.temperature
     };
-    let (mut result, _) = collect_completion(
+    let Completion {
+        text: mut result, ..
+    } = collect_completion(
         state.worker_for(effective_email, workspace_id).as_ref(),
         Some(model_id),
         &req.message,
@@ -231,6 +269,21 @@ pub(crate) async fn document_response(
         crate::worker::ChatLayout::Legacy,
     )
     .await;
+    if let Err(reason) = barrier.check() {
+        persist_answer(
+            state,
+            req,
+            &revoked_answer(""),
+            &revoked_trace(reason),
+            effective_email,
+            workspace_id,
+            meta,
+        )
+        .await;
+        return revoked_response(reason);
+    }
+    let calculations;
+    (result, calculations) = check_answer(&result);
     if !footnote.is_empty() {
         result.push_str(&footnote);
     }
@@ -258,10 +311,13 @@ pub(crate) async fn document_response(
     if let Some(quality) = prepared.context_quality() {
         body.insert("context_quality", quality.clone());
     }
-    Some(json_body(
+    if !calculations.is_empty() {
+        body.insert("calculations", json!(calculations));
+    }
+    json_body(
         StatusCode::OK,
         &serde_json::to_value(body).unwrap_or(Value::Null),
-    ))
+    )
 }
 
 pub(crate) struct CloudRetrieval<'a> {
@@ -276,6 +332,7 @@ pub(crate) async fn hybrid_response(
     req: &ChatRequest,
     mode: NetworkMode,
     provider: CloudProvider,
+    access: &TurnAccess,
     reason: EscalationReason,
     effective_email: Option<&str>,
     workspace_id: Option<&str>,
@@ -286,29 +343,22 @@ pub(crate) async fn hybrid_response(
     let question = strip_cloud_prefix(&req.message).to_string();
     let viewer = effective_email.and_then(|email| state.auth.graph_viewer(email));
     let allowed = match workspace_id.filter(|id| !id.is_empty()) {
-        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+        Some(id) => lattice_graph_store::workspace_scope(Some(id), viewer.as_deref()),
         None => viewer.as_deref().map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
     };
-    let semantic_contract = state
-        .read_conn()
-        .and_then(|conn| lattice_search::query_embed::active_semantic_contract(&conn));
     let search_text = lattice_search::temporal::search_text_for(
         &retrieval.plan.standalone,
         now_secs(),
         &lattice_search::temporal::TemporalRanking::from_env(),
     );
     let effective_query = lattice_search::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_search::query_embed::resolve_query_embedding_with_contract(
-        semantic_contract,
-        &state.text_models,
-        &effective_query,
-    )
-    .await;
+    let query_embed =
+        super::retrieval::embed_query(state, &effective_query, allowed.as_ref()).await;
     let minimal = if let Some(conn) = state.read_conn() {
         crate::cloud::build_chat_minimal_context(
             &conn,
@@ -348,6 +398,16 @@ pub(crate) async fn hybrid_response(
     {
         return None;
     }
+    let mut deps = ContextDeps::new(allowed.clone());
+    minimal
+        .node_ids
+        .iter()
+        .for_each(|id| deps.track(id.as_str()));
+    deps.track_all(&json!(minimal.nodes));
+    let mut barrier = match TurnBarrier::new(state, access.clone(), deps) {
+        Ok(barrier) => barrier,
+        Err(reason) => return Some(revoked_response(reason)),
+    };
     let key = scope_key(effective_email, workspace_id);
     let cloud_question = lattice_base::redact::redact_pii_and_secrets(&question);
     let token_estimate = crate::cloud::estimated_prompt_tokens(&question, &minimal.compact_text);
@@ -402,6 +462,7 @@ pub(crate) async fn hybrid_response(
                 req,
                 mode,
                 provider,
+                barrier,
                 reason,
                 minimal,
                 reservation,
@@ -425,116 +486,157 @@ pub(crate) async fn hybrid_response(
     let hist_nick = meta.nickname.map(str::to_string);
     let source = meta.source.map(str::to_string);
     let conversation = req.conversation_id.clone();
-    lattice_base::resource::tasks::spawn("chat.answer", async move {
-        let _reservation = reservation;
-        let context_frame = hybrid_context_frame(&minimal, &budget, reason);
-        if !sink
-            .send(data_frame(
-                &serde_json::to_value(context_frame).unwrap_or(Value::Null),
-            ))
-            .await
-        {
-            return;
-        }
-        let cloud_model = provider.model().to_string();
-        let cloud_name = provider.name().to_string();
-        record_sent_egress(
-            &state,
-            &minimal,
-            mode,
-            &cloud_name,
-            &cloud_model,
-            email.as_deref(),
-            workspace.as_deref(),
-            reason,
-        );
-        let mut answer = String::new();
-        let (writer, mut reader) = super::pieces::piece_channel(256);
-        let mut on_piece = move |piece: &str| writer.push(piece);
-        let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
-        let caller = state.caller(email.as_deref(), workspace.as_deref());
-        let gate = state.inference.as_deref().map(|inference| ChatGate {
-            inference,
-            caller: &caller,
-        });
-        state.record_call(gate.is_some());
-        let call = provider.stream_gated(
-            gate,
-            &system,
-            &cloud_question,
-            &minimal.compact_text,
-            &mut on_piece,
-        );
-        tokio::pin!(call);
-        let result = loop {
-            tokio::select! {
-                biased;
-                _ = sink.closed() => return,
-                batch = reader.next_batch() => {
-                    let Some(batch) = batch else { continue };
-                    for piece in batch.into_iter().filter(|piece| !piece.is_empty()) {
-                        answer.push_str(&piece);
-                        if !sink.send(data_frame(&token_frame(piece, &cloud_model))).await {
-                            return;
+    let evidence = if retrieval.grounding_required {
+        NumericEvidence::required([question.as_str(), minimal.compact_text.as_str()])
+    } else {
+        NumericEvidence::default()
+    };
+    lattice_base::resource::tasks::spawn(
+        "chat.answer",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let held_budget = reservation;
+            let cloud_model = provider.model().to_string();
+            let publication = barrier.mode(mode == NetworkMode::LocalOnly);
+            let mut publisher =
+                Publisher::new(&sink, &mut barrier, publication, evidence, |text| {
+                    token_frame(text.to_string(), &cloud_model)
+                });
+            let context_frame = hybrid_context_frame(&minimal, &budget, reason);
+            if !publisher
+                .send(&serde_json::to_value(context_frame).unwrap_or(Value::Null))
+                .await
+            {
+                return;
+            }
+            let cloud_name = provider.name().to_string();
+            record_sent_egress(
+                &state,
+                &minimal,
+                mode,
+                &cloud_name,
+                &cloud_model,
+                email.as_deref(),
+                workspace.as_deref(),
+                reason,
+            );
+            let (writer, mut reader) = super::pieces::piece_channel(256);
+            let mut on_piece = move |piece: &str| writer.push(piece);
+            let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
+            let caller = state.caller(email.as_deref(), workspace.as_deref());
+            let gate = state.inference.as_deref().map(|inference| ChatGate {
+                inference,
+                caller: &caller,
+            });
+            state.record_call(gate.is_some());
+            let call = provider.stream_gated(
+                gate,
+                &system,
+                &cloud_question,
+                &minimal.compact_text,
+                &mut on_piece,
+            );
+            tokio::pin!(call);
+            let mut stopped = None;
+            let result = 'cloud: loop {
+                tokio::select! {
+                    biased;
+                    _ = sink.closed() => return,
+                    batch = reader.next_batch() => {
+                        let Some(batch) = batch else { continue };
+                        for piece in batch {
+                            if let Err(reason) = publisher.push(&piece).await {
+                                stopped = Some(reason);
+                                break 'cloud Ok(());
+                            }
                         }
                     }
-                }
-                done = &mut call => {
-                    for piece in reader.drain().into_iter().filter(|piece| !piece.is_empty()) {
-                        answer.push_str(&piece);
-                        let _ = sink.send(data_frame(&token_frame(piece, &cloud_model))).await;
+                    done = &mut call => {
+                        for piece in reader.drain() {
+                            stopped = publisher.push(&piece).await.err();
+                            if stopped.is_some() {
+                                break;
+                            }
+                        }
+                        break done.map(|_| ());
                     }
-                    break done;
                 }
+            };
+            if stopped.is_none() {
+                stopped = publisher.finish().await.err();
             }
-        };
-        if let Err(error) = result {
-            let mut payload = OrderedMap::new();
-            payload.insert("type", json!("error"));
-            payload.insert("detail", json!(error.clone()));
-            payload.insert("error", json!(error));
-            let _ = sink
-                .send(data_frame(
-                    &serde_json::to_value(payload).unwrap_or(Value::Null),
-                ))
+            if stopped.is_none() {
+                stopped = publisher.confirm().await.err();
+            }
+            match stopped {
+                Some(Stopped::Disconnected) => return,
+                Some(Stopped::Revoked(_)) => {
+                    let meta = HistoryMeta {
+                        email: hist_email.as_deref(),
+                        nickname: hist_nick.as_deref(),
+                        source: source.as_deref(),
+                        conversation_id: conversation.as_deref(),
+                        workspace_id: workspace.as_deref(),
+                    };
+                    let cut = revoked_answer(publisher.published());
+                    held_budget.settle(minimal.token_estimate + (cut.chars().count() as i64 / 4));
+                    persist_entry(&state, "assistant", &cut, &meta).await;
+                    state.notify("assistant", &cut, source.as_deref());
+                    let _ = sink.send(DONE).await;
+                    return;
+                }
+                None => {}
+            }
+            let answer = publisher.published().to_string();
+            if let Err(error) = result {
+                let mut payload = OrderedMap::new();
+                payload.insert("type", json!("error"));
+                payload.insert("detail", json!(error.clone()));
+                payload.insert("error", json!(error));
+                let _ = sink
+                    .send(data_frame(
+                        &serde_json::to_value(payload).unwrap_or(Value::Null),
+                    ))
+                    .await;
+                let _ = sink.send(DONE).await;
+                return;
+            }
+            let ingest = finish_hybrid_turn(
+                &state,
+                &req,
+                &minimal,
+                &answer,
+                &cloud_name,
+                &cloud_model,
+                held_budget,
+                email.as_deref(),
+                workspace.as_deref(),
+                hist_email.as_deref(),
+                hist_nick.as_deref(),
+                source.as_deref(),
+                conversation.as_deref(),
+            )
+            .await;
+            let mut done = OrderedMap::new();
+            done.insert("type", json!("hybrid_done"));
+            done.insert("chunk", json!(""));
+            done.insert("answer", json!(answer));
+            done.insert("sent_node_ids", json!(minimal.node_ids));
+            done.insert("provider", json!(cloud_name));
+            done.insert("model", json!(cloud_model));
+            done.insert("kg_expansion", ingest);
+            done.insert("token_estimate", json!(minimal.token_estimate));
+            done.insert("token_budget", budget_for(&key).snapshot());
+            done.insert("reason", json!(reason.as_str()));
+            if !publisher.calculations().is_empty() {
+                done.insert("calculations", json!(publisher.calculations()));
+            }
+            publisher
+                .send(&serde_json::to_value(done).unwrap_or(Value::Null))
                 .await;
             let _ = sink.send(DONE).await;
-            return;
-        }
-        let ingest = finish_hybrid_turn(
-            &state,
-            &req,
-            &minimal,
-            &answer,
-            &cloud_name,
-            &cloud_model,
-            _reservation,
-            email.as_deref(),
-            workspace.as_deref(),
-            hist_email.as_deref(),
-            hist_nick.as_deref(),
-            source.as_deref(),
-            conversation.as_deref(),
-        )
-        .await;
-        let mut done = OrderedMap::new();
-        done.insert("type", json!("hybrid_done"));
-        done.insert("chunk", json!(""));
-        done.insert("answer", json!(answer));
-        done.insert("sent_node_ids", json!(minimal.node_ids));
-        done.insert("provider", json!(cloud_name));
-        done.insert("model", json!(cloud_model));
-        done.insert("kg_expansion", ingest);
-        done.insert("token_estimate", json!(minimal.token_estimate));
-        done.insert("token_budget", budget_for(&key).snapshot());
-        done.insert("reason", json!(reason.as_str()));
-        let _ = sink
-            .send(data_frame(
-                &serde_json::to_value(done).unwrap_or(Value::Null),
-            ))
-            .await;
-        let _ = sink.send(DONE).await;
-    });
+        },
+    );
     Some(stream_response(
         Body::from_stream(stream),
         &[
@@ -547,7 +649,7 @@ pub(crate) async fn hybrid_response(
 
 fn hybrid_context_frame(
     minimal: &MinimalContext,
-    budget: &lattice_knowledge::cloud_budget::TokenBudget,
+    budget: &lattice_graph_store::cloud_budget::TokenBudget,
     reason: EscalationReason,
 ) -> OrderedMap {
     let mut context_frame = OrderedMap::new();
@@ -634,6 +736,7 @@ async fn hybrid_json(
     req: &ChatRequest,
     mode: NetworkMode,
     provider: CloudProvider,
+    mut barrier: TurnBarrier,
     reason: EscalationReason,
     minimal: MinimalContext,
     reservation: BudgetReservation,
@@ -679,6 +782,12 @@ async fn hybrid_json(
             &json!({"detail": error, "error": error}),
         );
     }
+    if let Err(reason) = barrier.check() {
+        reservation.settle(minimal.token_estimate + (answer.chars().count() as i64 / 4).max(1));
+        persist_entry(state, "assistant", &revoked_answer(""), meta).await;
+        return revoked_response(reason);
+    }
+    let (answer, calculations) = check_answer(&answer);
     let ingest = finish_hybrid_turn(
         state,
         req,
@@ -705,6 +814,9 @@ async fn hybrid_json(
     body.insert("kg_expansion", ingest);
     body.insert("token_estimate", json!(minimal.token_estimate));
     body.insert("token_budget", budget_for(key).snapshot());
+    if !calculations.is_empty() {
+        body.insert("calculations", json!(calculations));
+    }
     json_body(
         StatusCode::OK,
         &serde_json::to_value(body).unwrap_or(Value::Null),

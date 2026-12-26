@@ -1,0 +1,19 @@
+{
+  "action": "calculate",
+  "input": {
+    "function": "UNIQUE",
+    "values": [
+      2,
+      1,
+      2
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        1.0,
+        2.0
+      ]
+    }
+  }
+}

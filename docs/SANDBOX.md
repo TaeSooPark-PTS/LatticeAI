@@ -2,7 +2,7 @@
 
 # Lattice AI Code Sandbox
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 This document covers the `sandbox_exec` boundary: what each operating system enforces, how the Rust harness decides whether a run may start, and what a caller gets back. The source of truth is the code in [`rust/lattice-harness-api/src/sandbox.rs`](../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../rust/lattice-harness/src/sandbox.rs), and [`rust/lattice-sandbox/src/`](../rust/lattice-sandbox/src/).
 
@@ -12,7 +12,7 @@ Every sandboxed run goes through the Rust harness. Backends do not decide on the
 
 1. **Contract** (`lattice-harness-api`). `SandboxExecutor::isolation(profile)` returns a `SandboxIsolation` plan for a profile before anything runs. The plan lists the backend (`macos_seatbelt`, `linux_bwrap`, `windows_job_object`) and one `IsolationLevel` (`enforced`, `not_applicable`, `unverified`) for each layer: `filesystem`, `network`, `syscall_filter`, `process_limits`, and `app_container`. `ExecResult` carries the `isolation` that applied and a `diagnostics` list of classified `SandboxViolation { kind, detail }` entries. Both fields default when absent, so older IPC payloads still deserialize.
 2. **Governance** (`lattice-harness`). `GovernedSandbox` wraps the platform executor. Before launch it requires the filesystem, network, and process-limit layers to be `enforced`. If any of them is not, it returns `PolicyDenied { action: "sandbox_exec" }`, which the actionable-error layer reports as `sandbox_denied`. Nothing runs unsandboxed. After the run, `reconcile` fills in the planned isolation if the backend reported none, adds `isolation_downgraded:<layer>` for any planned layer the run did not enforce, records `wall_time_exceeded` and `memory_exceeded`, and classifies every violation (`wall_time`, `memory`, `filesystem`, `network`, `syscall`, `process`, `isolation`, `other`).
-3. **Host** (`lattice-host`). The code-sandbox role handler (`rust/lattice-host/src/supervisor/role_handlers.rs`) runs `GovernedSandbox<PlatformExecutor>`, after the policy engine has approved the `Execute` action. In 16.0.0, optional **Blender 5.3.1 `.blend` spatial exports** (`rust/lattice-host/src/gateway/spatial/blender.rs`) also run through `GovernedSandbox` with `--background --factory-startup --disable-autoexec --offline-mode`, SHA-256 TOFU binary pinning, constant-time approval tokens, `allow_subprocess = false`, `NetworkPolicy::DenyAll`, and a strict fail-closed filter (`is_benign_kernel_probe`) that tolerates only blocked macOS CoreFoundation/IOKit startup probes while rejecting any network, write, or exec violation. `GET /harness/status` includes `sandbox`, a `SandboxReport` (`backend`, `ready`, `unmet`, `isolation`) for the default workspace profile, so the UI and operators can see what the host will enforce before an agent asks for it.
+3. **Host** (`lattice-host`). The code-sandbox role handler (`rust/lattice-host/src/supervisor/role_handlers.rs`) runs `GovernedSandbox<PlatformExecutor>`, after the policy engine has approved the `Execute` action. Optional **Blender 5.3.1 `.blend` spatial exports** (`rust/lattice-host/src/gateway/spatial/blender.rs`) also run through `GovernedSandbox` with `--background --factory-startup --disable-autoexec --offline-mode`, SHA-256 TOFU binary pinning, constant-time approval tokens, `allow_subprocess = false`, `NetworkPolicy::DenyAll`, and a strict fail-closed filter (`is_benign_kernel_probe`) that tolerates only blocked macOS CoreFoundation/IOKit startup probes while rejecting any network, write, or exec violation. `GET /harness/status` includes `sandbox`, a `SandboxReport` (`backend`, `ready`, `unmet`, `isolation`) for the default workspace profile, so the UI and operators can see what the host will enforce before an agent asks for it.
 
 ## Platform backends
 
@@ -48,6 +48,7 @@ A `NetworkPolicy::Allowlist` cannot be enforced by bubblewrap or AppContainer. T
 - `AssignProcessToJobObject` is checked. If it fails, the suspended child is terminated with `TerminateProcess` and the run returns `HarnessError::Internal`. `ResumeThread` runs only after a successful assignment, so no child code runs outside the job. A suspended child that is never resumed is terminated on drop.
 - AppContainer profiles are named `lattice.sandbox.<run id>`: unsafe characters are replaced, and names are cut to 64 characters with a hash suffix. A profile is created for each run (or derived if one exists already) and deleted afterwards. ACL edits are serialized per executor.
 - The program itself must be readable by `ALL APPLICATION PACKAGES` (system binaries and `Program Files` are), or must sit inside a granted root.
+- A sandboxed program may not read the top folder of a disk, from which Node follows links. Builds therefore run with `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main` on Windows. A project whose packages are linked together, as pnpm does it, may load a package twice.
 
 ## Output spooling
 
@@ -68,3 +69,12 @@ Check `GET /harness/status` → `sandbox.ready` and `sandbox.unmet` after instal
 - `cargo test -p lattice-harness-api sandbox` — contract, readiness, and violation classification.
 - `cargo test -p lattice-harness sandbox` — pre-launch refusal, reconciliation, and downgrade reporting.
 - `cargo test -p lattice-sandbox` — the seccomp program, evaluated by a BPF interpreter in the tests for both architectures, `--seccomp` argument placement, Windows quoting, environment blocks, AppContainer names, and spooling. `tests/platform_sandbox.rs` runs real bubblewrap and seccomp executions on Linux (skipped when bubblewrap cannot create namespaces) and real Job Object and AppContainer executions on Windows. `src/windows_launch.rs` covers failed job assignment, job termination, and starting a child inside an AppContainer.
+
+## Builds and tests of a workspace
+
+`lattice-agent::tools::bench::CodeBench` runs build and packaging scripts and the tests an agent writes. The host passes it a `GovernedSandbox`. Without one, or when a limit cannot be enforced, nothing runs.
+
+- A script reads and writes its workspace and an empty home folder, and reaches only this machine. Links from the workspace to folders outside it cannot be followed. A deploy script leaves this sandbox only when `LATTICEAI_DEPLOY_HOSTS` lists hosts. It then runs behind the gateway that opens those hosts.
+- A new or changed test runs on a copy of the files it imports, without network. The copy is then broken in one place at a time, such as a turned comparison or a missing return value. A case that never fails checks nothing, so the file is refused and the model is told which case it was.
+- A test written before its code is judged again before the run ends. JavaScript and TypeScript with `node:test`, and Python with `unittest` or plain `test_*` functions, are supported. Any other test, one that fails, and one whose code cannot be found stay undecided, and the run ends as `NEEDS_REVIEW`.
+- Node.js or Python must be installed outside the workspace.

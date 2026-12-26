@@ -1,8 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
+use lattice_base::embeddings::{FallbackTextEmbedder, LocalEmbeddingModel};
 use lattice_base::pytext::{clean_text, round6, safe_loads};
 use lattice_base::store::CoreError;
-use lattice_knowledge::{FallbackTextEmbedder, LocalEmbeddingModel, NodeRow};
+use lattice_graph_store::NodeRow;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -20,6 +21,19 @@ pub struct QueryVectorOverride {
     pub model_id: String,
     pub vector: Vec<f64>,
     pub is_hash_fallback: bool,
+    /// Vectors of stored chunks that the indexer has not embedded yet.
+    pub fresh: Vec<crate::fresh_chunks::FreshVector>,
+}
+
+impl QueryVectorOverride {
+    pub fn input(&self) -> VectorQueryInput<'_> {
+        VectorQueryInput::Precomputed {
+            model_id: &self.model_id,
+            vector: &self.vector,
+            is_hash_fallback: self.is_hash_fallback,
+            fresh: &self.fresh,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -204,11 +218,7 @@ pub fn hybrid_bm25_vector_graph_search(
         .max(1e-6);
 
     let query_input = match options.query_embedding.as_ref() {
-        Some(ovr) => VectorQueryInput::Precomputed {
-            model_id: &ovr.model_id,
-            vector: &ovr.vector,
-            is_hash_fallback: ovr.is_hash_fallback,
-        },
+        Some(ovr) => ovr.input(),
         None => VectorQueryInput::Model(model),
     };
     let vec_options = VectorSearchOptions {

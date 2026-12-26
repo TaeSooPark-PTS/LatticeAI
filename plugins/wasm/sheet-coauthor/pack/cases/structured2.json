@@ -1,0 +1,20 @@
+{
+  "action": "structured",
+  "input": {
+    "kind": "column",
+    "target": "A",
+    "value": "Food",
+    "revision": 3,
+    "instruction": "add column A Food"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "kind": "column",
+        "target": "A",
+        "value": "Food",
+        "revision": 3
+      }
+    }
+  }
+}

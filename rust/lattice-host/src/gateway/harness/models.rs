@@ -2,8 +2,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use lattice_auth::{BackendDescriptor, ExecutionLocation};
 use lattice_backends::{ApiKey, HttpBackendConfig, OpenAiCompatBackend};
 use lattice_base::resource::slots::UnifiedMemorySlots;
+use lattice_egress::policy::Reach;
+use lattice_egress::Url;
 use lattice_harness::router::{CascadeRouter, RouterConfig};
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
@@ -34,7 +37,7 @@ pub struct ModelLane {
     pub label: String,
     pub model: String,
     pub base_url: String,
-    pub locality: ModelLocality,
+    pub location: ExecutionLocation,
     pub key: Option<KeySource>,
 }
 
@@ -51,28 +54,30 @@ impl ModelLane {
     }
 
     pub fn host(&self) -> Option<String> {
-        let rest = self.base_url.split("://").nth(1)?;
-        let authority = rest.split('/').next()?;
-        let host = authority
-            .rsplit_once(':')
-            .map_or(authority, |(host, _)| host);
-        Some(host.trim_matches(['[', ']']).to_string()).filter(|host| !host.is_empty())
+        let url = Url::parse(&self.base_url).ok()?;
+        let host = url.host_str()?.trim_matches(['[', ']']);
+        Some(host.to_string()).filter(|host| !host.is_empty())
+    }
+
+    pub fn locality(&self) -> ModelLocality {
+        if self.location.is_local() {
+            ModelLocality::Local
+        } else {
+            ModelLocality::Cloud
+        }
+    }
+
+    pub fn descriptor(&self) -> BackendDescriptor {
+        BackendDescriptor::new(self.model.clone(), self.location)
     }
 }
 
-fn locality_for(base_url: &str) -> ModelLocality {
-    let lane = ModelLane {
-        label: String::new(),
-        model: String::new(),
-        base_url: base_url.to_string(),
-        locality: ModelLocality::Cloud,
-        key: None,
-    };
-    match lane.host() {
-        Some(host) if lattice_auth::governance::policy::is_loopback_host(&host) => {
-            ModelLocality::Local
-        }
-        _ => ModelLocality::Cloud,
+/// Where requests to an endpoint go, judged on the address the HTTP client uses.
+pub fn endpoint_location(base_url: &str) -> ExecutionLocation {
+    match Url::parse(base_url).map(|url| Reach::of_url(&url)) {
+        Ok(Reach::Loopback) => ExecutionLocation::LocalOnly,
+        Ok(Reach::LocalNetwork) => ExecutionLocation::LanMesh,
+        Ok(Reach::Internet) | Err(_) => ExecutionLocation::CloudEgress,
     }
 }
 
@@ -109,7 +114,7 @@ fn cloud_file_lane(data_dir: &Path) -> Option<ModelLane> {
     let model = text_field(object, "model").unwrap_or_else(|| DEFAULT_CLOUD_MODEL.to_string());
     Some(ModelLane {
         label: "cloud_provider".into(),
-        locality: locality_for(&base_url),
+        location: endpoint_location(&base_url),
         model,
         base_url,
         key: Some(key),
@@ -124,7 +129,7 @@ pub fn configured_lanes(data_dir: &Path, env: &dyn Fn(&str) -> Option<String>) -
     ) {
         lanes.push(ModelLane {
             label: "agent_llm".into(),
-            locality: locality_for(&endpoint),
+            location: endpoint_location(&endpoint),
             model,
             base_url: endpoint,
             key: trimmed(env(DIRECT_KEY_ENV)).map(KeySource::Plain),
@@ -137,7 +142,7 @@ pub fn configured_lanes(data_dir: &Path, env: &dyn Fn(&str) -> Option<String>) -
             trimmed(env(CLOUD_BASE_URL_ENV)).unwrap_or_else(|| DEFAULT_CLOUD_BASE_URL.to_string());
         lanes.push(ModelLane {
             label: "cloud_env".into(),
-            locality: locality_for(&base_url),
+            location: endpoint_location(&base_url),
             model: trimmed(env(CLOUD_MODEL_ENV)).unwrap_or_else(|| DEFAULT_CLOUD_MODEL.to_string()),
             base_url,
             key: Some(KeySource::Plain(key)),
@@ -149,7 +154,7 @@ pub fn configured_lanes(data_dir: &Path, env: &dyn Fn(&str) -> Option<String>) -
 }
 
 pub fn lane_profile(lane: &ModelLane) -> ModelCapabilityProfile {
-    let local = lane.locality == ModelLocality::Local;
+    let local = lane.location.is_local();
     ModelCapabilityProfile {
         model_id: ModelId::new(lane.model.clone()),
         backend: BackendKind::OpenAiCompatible,
@@ -158,7 +163,7 @@ pub fn lane_profile(lane: &ModelLane) -> ModelCapabilityProfile {
         } else {
             ModelTier::Mid
         },
-        locality: lane.locality,
+        locality: lane.locality(),
         context_window: 32_768,
         max_output_tokens: 2_048,
         native_tool_calling: true,
@@ -287,20 +292,10 @@ pub fn router_for_lanes(
     (registered > 0).then(|| Arc::new(router) as Arc<dyn ModelRouter>)
 }
 
-pub fn configured_router(
-    data_dir: &Path,
-    policy: Arc<dyn PolicyEngine>,
-    keychain: Arc<dyn SecretStore>,
-    slots: &UnifiedMemorySlots,
-) -> Option<Arc<dyn ModelRouter>> {
-    let lanes = configured_lanes(data_dir, &|name| std::env::var(name).ok());
-    router_for_lanes(&lanes, policy, keychain, Some(slots))
-}
-
 pub fn cloud_hosts(data_dir: &Path) -> Vec<String> {
     configured_lanes(data_dir, &|name| std::env::var(name).ok())
         .iter()
-        .filter(|lane| lane.locality == ModelLocality::Cloud)
+        .filter(|lane| !lane.location.is_local())
         .filter_map(ModelLane::host)
         .collect()
 }
@@ -332,13 +327,37 @@ mod tests {
         ]);
         let lanes = configured_lanes(dir.path(), &env);
         assert_eq!(lanes.len(), 2);
-        assert_eq!(lanes[0].locality, ModelLocality::Local);
+        assert_eq!(lanes[0].locality(), ModelLocality::Local);
         assert_eq!(lanes[0].key, None);
-        assert_eq!(lanes[1].locality, ModelLocality::Cloud);
+        assert_eq!(lanes[1].locality(), ModelLocality::Cloud);
         assert_eq!(lanes[1].host().as_deref(), Some("api.example.com"));
         assert!(
             matches!(&lanes[1].key, Some(KeySource::Stored(secret)) if secret.account == "cloud_provider:x")
         );
+    }
+
+    #[test]
+    fn an_endpoint_is_judged_on_the_host_it_really_names() {
+        for (url, expected) in [
+            ("http://127.0.0.1:11434/v1", ExecutionLocation::LocalOnly),
+            ("http://[::1]:8080/v1", ExecutionLocation::LocalOnly),
+            ("http://192.168.0.7:8080/v1", ExecutionLocation::LanMesh),
+            (
+                "http://127.0.0.1:80@evil.example/v1",
+                ExecutionLocation::CloudEgress,
+            ),
+            (
+                "https://127.0.0.1.evil.example/v1",
+                ExecutionLocation::CloudEgress,
+            ),
+            (
+                "https://127.evil.example/v1",
+                ExecutionLocation::CloudEgress,
+            ),
+            ("onnx", ExecutionLocation::CloudEgress),
+        ] {
+            assert_eq!(endpoint_location(url), expected, "{url}");
+        }
     }
 
     #[test]
@@ -358,7 +377,7 @@ mod tests {
             label: "cloud_env".into(),
             model: "m".into(),
             base_url: "https://api.example.com".into(),
-            locality: ModelLocality::Cloud,
+            location: ExecutionLocation::CloudEgress,
             key: Some(KeySource::Plain("sk-test".into())),
         };
         let policy: Arc<dyn PolicyEngine> = Arc::new(lattice_harness::mock::AllowAllPolicy);

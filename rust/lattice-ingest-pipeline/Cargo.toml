@@ -7,11 +7,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+lattice-graph-store = { workspace = true }
+lattice-store-api = { workspace = true }
 lattice-base = { workspace = true }
+lattice-harness-api = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-knowledge = { workspace = true }
 flate2 = { workspace = true }
 html5ever = { workspace = true }
+lattice-text = { workspace = true }
 lopdf = { workspace = true }
 notify = { workspace = true }
 quick-xml = { workspace = true }

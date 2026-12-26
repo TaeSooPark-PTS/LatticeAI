@@ -1,4 +1,6 @@
-use lattice_base::inference::llm_http::Provider;
+use lattice_egress::child::{confine, ChildGateway, ChildReach};
+use lattice_egress::llm_http::Provider;
+use lattice_egress::proxy::{with_carried, Carried};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -130,6 +132,7 @@ pub(crate) struct CliSpec {
     bin: PathBuf,
     args: Vec<String>,
     effort: String,
+    hosts: Vec<String>,
     pub(crate) timeout: Duration,
 }
 
@@ -219,14 +222,17 @@ impl CloudProvider {
         model: impl Into<String>,
         timeout: Duration,
     ) -> Self {
+        let provider = provider.into();
+        let hosts = default_hosts_for(&provider);
         Self {
             mode: CloudMode::CliOauth,
-            name: provider.into(),
+            name: provider,
             model: model.into(),
             backend: CloudBackend::Cli(CliSpec {
                 bin: bin.into(),
                 args,
                 effort: "low".into(),
+                hosts,
                 timeout,
             }),
         }
@@ -244,6 +250,22 @@ impl CloudProvider {
     }
 
     pub async fn stream_gated(
+        &self,
+        gate: Option<ChatGate<'_>>,
+        system: &str,
+        user: &str,
+        context: &str,
+        on_piece: &mut (dyn FnMut(&str) -> bool + Send),
+    ) -> Result<(), String> {
+        let carried = Carried {
+            private_data: !context.trim().is_empty(),
+            tainted_input: false,
+        };
+        let answered = self.answer(gate, system, user, context, on_piece);
+        with_carried(carried, answered).await
+    }
+
+    async fn answer(
         &self,
         gate: Option<ChatGate<'_>>,
         system: &str,
@@ -399,6 +421,7 @@ fn from_file(data_dir: &Path, input: &ResolveInput) -> FileResolution {
                 .filter(|value| !value.is_empty())
                 .unwrap_or("low")
                 .to_string();
+            let hosts = hosts_from_object(object).unwrap_or_else(|| default_hosts_for(&provider));
             FileResolution::Configured(CloudProvider {
                 mode: CloudMode::CliOauth,
                 name: provider,
@@ -407,6 +430,7 @@ fn from_file(data_dir: &Path, input: &ResolveInput) -> FileResolution {
                     bin,
                     args,
                     effort,
+                    hosts,
                     timeout: CLI_TIMEOUT,
                 }),
             })
@@ -486,6 +510,29 @@ fn default_bin_for(provider: &str, path_dirs: &[PathBuf]) -> Option<PathBuf> {
     }
 }
 
+/// The hosts that `cli.hosts` names, for a CLI that is not known here.
+fn hosts_from_object(object: &Map<String, Value>) -> Option<Vec<String>> {
+    let listed = object.get("cli")?.get("hosts")?.as_array()?;
+    let hosts = listed.iter().filter_map(Value::as_str);
+    Some(hosts.map(str::to_owned).collect())
+}
+
+/// Where the CLI of a provider signs in and sends its requests.
+fn default_hosts_for(provider: &str) -> Vec<String> {
+    let hosts: &[&str] = match provider {
+        "xai" => &[".x.ai", ".grok.com"],
+        "gemini" => &[
+            ".googleapis.com",
+            "accounts.google.com",
+            ".antigravity.google",
+        ],
+        "anthropic" => &[".anthropic.com", ".claude.ai", ".claude.com"],
+        "openai" => &[".openai.com", ".chatgpt.com"],
+        _ => &[],
+    };
+    hosts.iter().map(|host| (*host).to_owned()).collect()
+}
+
 fn default_args_for(provider: &str) -> Vec<String> {
     match provider {
         "xai" => vec![
@@ -542,6 +589,7 @@ fn detect_cli(path_dirs: &[PathBuf]) -> Option<CloudProvider> {
                 bin,
                 args: default_args_for("gemini"),
                 effort: "low".into(),
+                hosts: default_hosts_for("gemini"),
                 timeout: CLI_TIMEOUT,
             }),
         });
@@ -555,6 +603,7 @@ fn detect_cli(path_dirs: &[PathBuf]) -> Option<CloudProvider> {
             bin,
             args: default_args_for("xai"),
             effort: "low".into(),
+            hosts: default_hosts_for("xai"),
             timeout: CLI_TIMEOUT,
         }),
     })
@@ -615,15 +664,23 @@ async fn spawn_retrying_etxtbsy(cmd: &mut Command) -> std::io::Result<tokio::pro
 }
 
 pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result<String, String> {
+    let limits = lattice_base::runtime::org_limits::current();
+    if !limits.cloud_models || !limits.outside_network || !limits.allows_model(model) {
+        return Err("your organization's policy forbids this cloud model".into());
+    }
     let cwd = tempfile::tempdir().map_err(|error| format!("cloud CLI temp dir: {error}"))?;
     let args: Vec<String> = spec
         .args
         .iter()
         .map(|arg| substitute(arg, prompt, model, &spec.effort))
         .collect();
-    let mut cmd = Command::new(&spec.bin);
-    cmd.args(&args)
-        .current_dir(cwd.path())
+    let gateway = ChildGateway::open(spec.hosts.iter().cloned())
+        .await
+        .map_err(|error| format!("cloud CLI has no way out: {error}"))?;
+    // WHY: agy is two programs that talk to each other over a port of this machine.
+    let confined = confine(&spec.bin, &args, ChildReach::Serving(&gateway));
+    let mut cmd = Command::from(confined);
+    cmd.current_dir(cwd.path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -633,20 +690,28 @@ pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result
         .map_err(|error| format!("cloud CLI could not start {}: {error}", spec.bin.display()))?;
     let mut stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
-    let stdout_task = lattice_base::resource::tasks::spawn("chat.cloud_cli_io", async move {
-        let mut buf = Vec::new();
-        if let Some(mut pipe) = stdout.take() {
-            let _ = pipe.read_to_end(&mut buf).await;
-        }
-        buf
-    });
-    let stderr_task = lattice_base::resource::tasks::spawn("chat.cloud_cli_io", async move {
-        let mut buf = Vec::new();
-        if let Some(mut pipe) = stderr.take() {
-            let _ = pipe.read_to_end(&mut buf).await;
-        }
-        buf
-    });
+    let stdout_task = lattice_base::resource::tasks::spawn(
+        "chat.cloud_cli_io",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = stdout.take() {
+                let _ = pipe.read_to_end(&mut buf).await;
+            }
+            buf
+        },
+    );
+    let stderr_task = lattice_base::resource::tasks::spawn(
+        "chat.cloud_cli_io",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = stderr.take() {
+                let _ = pipe.read_to_end(&mut buf).await;
+            }
+            buf
+        },
+    );
     let status = match tokio::time::timeout(spec.timeout, child.wait()).await {
         Ok(Ok(status)) => status,
         Ok(Err(error)) => {
@@ -687,21 +752,24 @@ pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result
 
 async fn cli_version_line(bin: &Path) -> Option<String> {
     let name = bin.file_name()?.to_string_lossy().into_owned();
-    let mut cmd = Command::new(bin);
-    cmd.arg("--version")
-        .stdin(Stdio::null())
+    let mut cmd = Command::from(confine(bin, ["--version"], ChildReach::Nothing));
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     let mut child = spawn_retrying_etxtbsy(&mut cmd).await.ok()?;
     let mut stdout = child.stdout.take();
-    let read = lattice_base::resource::tasks::spawn("chat.cloud_cli_io", async move {
-        let mut buf = Vec::new();
-        if let Some(mut pipe) = stdout.take() {
-            let _ = pipe.read_to_end(&mut buf).await;
-        }
-        buf
-    });
+    let read = lattice_base::resource::tasks::spawn(
+        "chat.cloud_cli_io",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = stdout.take() {
+                let _ = pipe.read_to_end(&mut buf).await;
+            }
+            buf
+        },
+    );
     let ok = match tokio::time::timeout(VERSION_TIMEOUT, child.wait()).await {
         Ok(Ok(status)) if status.success() => true,
         Ok(_) => false,

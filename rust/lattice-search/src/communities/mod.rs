@@ -1,4 +1,5 @@
 pub mod global_search;
+pub mod incremental;
 pub mod leiden;
 pub mod summaries;
 
@@ -6,18 +7,20 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::read_tables;
-use lattice_knowledge::viewer_scope::{foreign_conversation_ids, retain_visible_to_viewer};
+use lattice_graph_store::read::read_tables;
+use lattice_graph_store::viewer_scope::{foreign_conversation_ids, retain_visible_to_viewer};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::graph_layout::Position3;
 use crate::shape::GRAPH_VISIBLE_TYPES;
 
 pub use global_search::{global_search, GlobalSearchRequest};
+pub use incremental::{recompute_drifted, update, Drift};
 pub use leiden::{hierarchy, leiden, modularity, HierarchyLevel, WeightedGraph, LEVEL_RESOLUTIONS};
 pub use summaries::{
-    load_persisted, persist_communities, summarize, CommunitySummary, PersistOutcome,
+    load_persisted, persist_communities, positions, summarize, CommunitySummary, PersistOutcome,
     PersistedCommunity,
 };
 
@@ -73,6 +76,8 @@ pub struct CommunityResult {
     pub summaries: Vec<CommunitySummary>,
     pub computed_at: String,
     pub digest: [u8; 32],
+    pub positions: Vec<Position3>,
+    pub drift: Drift,
 }
 
 impl CommunityResult {
@@ -163,7 +168,7 @@ pub fn load_input(
         with_provenance(conn, foreign_conversation_ids(conn, &ids, SHARED_VIEWER)?)?;
     let hidden = match viewer.filter(|v| !v.trim().is_empty()) {
         Some(viewer) => {
-            let scope = lattice_knowledge::workspace_scope(Some(workspace_id), Some(viewer));
+            let scope = lattice_graph_store::workspace_scope(Some(workspace_id), Some(viewer));
             let kept: HashSet<String> =
                 retain_visible_to_viewer(conn, ids.clone(), scope.as_ref(), String::clone)?
                     .into_iter()
@@ -230,14 +235,21 @@ pub fn load_input(
 pub fn compute(input: CommunityInput, computed_at: String) -> CommunityResult {
     let graph = input.graph();
     let levels = hierarchy(&graph);
-    let summaries = summarize(&input, &graph, &levels);
+    let positions = positions(&input, &levels);
+    let summaries = summarize(&input, &graph, &levels, &positions, &HashMap::new());
     let digest = input.digest();
+    let drift = Drift {
+        modularity_at_start: levels.first().map_or(0.0, |level| level.modularity),
+        ..Drift::default()
+    };
     CommunityResult {
         input,
         levels,
         summaries,
         computed_at,
         digest,
+        positions,
+        drift,
     }
 }
 
@@ -250,6 +262,22 @@ fn cache() -> &'static CacheSlots {
     CACHE.get_or_init(|| Mutex::new(VecDeque::new()))
 }
 
+/// Keeps a result in place of the earlier ones of the same reader and workspace.
+fn remember(key: CacheKey, result: Arc<CommunityResult>) {
+    let mut held = cache().lock().unwrap_or_else(|p| p.into_inner());
+    held.retain(|((path, viewer, _), old)| {
+        (path, viewer, &old.input.workspace_id) != (&key.0, &key.1, &result.input.workspace_id)
+    });
+    if held.len() >= CACHE_CAPACITY {
+        held.pop_front();
+    }
+    held.push_back((key, result));
+}
+
+/// The communities a reader sees, and whether they had to be worked out.
+///
+/// After a change only the communities it touches are worked out again. `recompute` partitions the
+/// whole graph.
 pub fn communities_for(
     conn: &Connection,
     workspace_id: &str,
@@ -263,25 +291,22 @@ pub fn communities_for(
         viewer.unwrap_or_default().to_string(),
         input.digest(),
     );
-    let mut guard = cache().lock().unwrap_or_else(|p| p.into_inner());
-    if !recompute {
-        if let Some(index) = guard.iter().position(|(k, _)| *k == key) {
-            if let Some(hit) = guard.remove(index) {
-                let result = hit.1.clone();
-                guard.push_back(hit);
-                return Ok((result, false));
-            }
-        }
-    }
-    guard.retain(|(k, _)| *k != key);
-    drop(guard);
-    let result = Arc::new(compute(input, computed_at()));
-    let mut guard = cache().lock().unwrap_or_else(|p| p.into_inner());
-    if guard.len() >= CACHE_CAPACITY {
-        guard.pop_front();
-    }
-    guard.push_back((key, result.clone()));
-    Ok((result, true))
+    let earlier = {
+        let held = cache().lock().unwrap_or_else(|p| p.into_inner());
+        held.iter()
+            .find(|((path, viewer, _), old)| {
+                (path, viewer) == (&key.0, &key.1) && old.input.workspace_id == workspace_id
+            })
+            .map(|(_, result)| Arc::clone(result))
+            .filter(|_| !recompute && !key.0.is_empty())
+    };
+    let (result, fresh) = match earlier {
+        Some(same) if same.digest == key.2 => (same, false),
+        Some(base) => (Arc::new(update(&base, input, computed_at())), true),
+        None => (Arc::new(compute(input, computed_at())), true),
+    };
+    remember(key, Arc::clone(&result));
+    Ok((result, fresh))
 }
 
 pub fn communities_payload(result: &CommunityResult, level: usize, limit: usize) -> Value {
@@ -302,6 +327,7 @@ pub fn communities_payload(result: &CommunityResult, level: usize, limit: usize)
         "level_counts": result.level_counts(),
         "computed_at": result.computed_at,
         "shared_scope": result.input.shared_only,
+        "updates_since_full": result.drift.updates,
         "algorithm": "leiden",
     })
 }

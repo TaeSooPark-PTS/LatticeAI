@@ -48,7 +48,7 @@ async fn overview(State(state): State<BrainState>, request: Request) -> Response
         Ok(caller) => caller,
         Err(refusal) => return refusal,
     };
-    let graph = state.graph_enabled();
+    let (graph, zone) = (state.graph_enabled(), state.zone());
     let email = caller.email.clone();
     let scope = caller.scope.clone();
     let viewer = state.graph_viewer(&caller.email);
@@ -60,6 +60,7 @@ async fn overview(State(state): State<BrainState>, request: Request) -> Response
                 &email,
                 scope.as_deref(),
                 viewer.as_deref(),
+                zone,
             ))
         })
         .await
@@ -78,10 +79,10 @@ async fn day(
         Ok(caller) => caller,
         Err(refusal) => return refusal,
     };
-    let Some(day) = pytime::parse_day(&date) else {
+    let Some(day) = pytime::parse_day(&date, state.zone()) else {
         return message_response(422, "chronicle.bad_date", caller.lang, &[]);
     };
-    let graph = state.graph_enabled();
+    let (graph, zone) = (state.graph_enabled(), state.zone());
     let email = caller.email.clone();
     let scope = caller.scope.clone();
     let viewer = state.graph_viewer(&caller.email);
@@ -94,6 +95,7 @@ async fn day(
                 &email,
                 scope.as_deref(),
                 viewer.as_deref(),
+                zone,
             ))
         })
         .await

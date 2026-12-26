@@ -66,7 +66,7 @@ fn embedder_status(conn: &Connection, model_id: &str, dim: i64) -> OrderedMap {
 }
 
 pub fn index_status(conn: &Connection, db_path: &str) -> Result<OrderedMap, CoreError> {
-    let model = lattice_knowledge::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let explicit_contract: Option<
         lattice_base::inference::embedding_contract::EmbeddingIndexContract,
     > = conn
@@ -312,7 +312,7 @@ fn recent_operations(conn: &Connection) -> Result<Vec<Value>, CoreError> {
             "items_skipped",
             "error_message",
         ] {
-            record.insert(key, lattice_knowledge::sql_json(row.get_ref(key)?));
+            record.insert(key, lattice_graph_store::sql_json(row.get_ref(key)?));
         }
         record.insert(
             "metadata",
@@ -373,7 +373,7 @@ pub fn vector_freshness_summary(conn: &Connection, status: &OrderedMap) -> Order
         .and_then(Value::as_bool)
         .unwrap_or(false);
     if stale_embedder {
-        let model = lattice_knowledge::LocalEmbeddingModel::from_env();
+        let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
         let old_rows: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM vector_embeddings WHERE embedding_model<>? OR embedding_dim<>?",

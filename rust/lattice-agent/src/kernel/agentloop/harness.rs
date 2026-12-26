@@ -113,7 +113,7 @@ pub(crate) struct Harness {
 impl Harness {
     pub fn staged_items(&self) -> Vec<Value> {
         let path = self.data_dir.join("workspace_os.json");
-        let Ok(text) = std::fs::read_to_string(path) else {
+        let Ok(text) = lattice_vault::files::read_to_string(path) else {
             return Vec::new();
         };
         serde_json::from_str::<Value>(&text)

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::parse_iso;
 use lattice_base::store::CoreError;
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -158,6 +158,8 @@ pub type RerankScores = BTreeMap<String, BTreeMap<String, f64>>;
 pub struct ChatEvalOptions<'a> {
     pub embeddings: Option<&'a EvalEmbeddings>,
     pub rerank_scores: Option<&'a RerankScores>,
+    /// Asks for scores even where the order is already clear.
+    pub rerank_always: bool,
 }
 
 pub fn rerank_key(query_id: &str, pass: &str) -> String {
@@ -366,6 +368,7 @@ fn query_vector(
             model_id: vectors.model_id.clone(),
             vector: vectors.query(query_id)?.clone(),
             is_hash_fallback: false,
+            fresh: Vec::new(),
         })),
         _ => Ok(None),
     }
@@ -390,7 +393,10 @@ pub fn evaluate_chat_path_with(
     let mut run = ChatEvalRun {
         conn: &conn,
         embedder: &embedder,
-        rerank: RerankConfig::from_lookup(|_| None),
+        rerank: RerankConfig {
+            always: options.rerank_always,
+            ..RerankConfig::from_lookup(|_| None)
+        },
         diversity: DiversityConfig::from_lookup(|_| None),
         scores: options.rerank_scores,
         records: Vec::new(),
@@ -602,6 +608,7 @@ mod tests {
         let with = |scores| ChatEvalOptions {
             embeddings: Some(&vectors),
             rerank_scores: scores,
+            rerank_always: true,
         };
         let (_, records) =
             evaluate_chat_path_with(&ds, UpdatedAtMode::Constant, with(None)).expect("records");
@@ -636,6 +643,7 @@ mod tests {
             ChatEvalOptions {
                 embeddings: Some(&empty),
                 rerank_scores: None,
+                rerank_always: false,
             },
         );
         assert!(absent.is_err());
@@ -674,6 +682,7 @@ mod tests {
         let neural = ChatEvalOptions {
             embeddings: Some(&vectors),
             rerank_scores: None,
+            rerank_always: false,
         };
         assert!(query_vector(&neural, "q", "").expect("empty").is_none());
     }

@@ -1,3 +1,4 @@
+import { localMinute } from "@/lib/storedTime";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, PlayCircle, ShieldCheck, Workflow } from "lucide-react";
@@ -34,8 +35,7 @@ type RunNowResponse = {
 };
 
 export function shortWhen(value?: string): string {
-  if (!value) return "";
-  return value.replace("T", " ").slice(0, 16);
+  return localMinute(value);
 }
 
 export function InstalledAutomations({ language }: { language: Language }) {

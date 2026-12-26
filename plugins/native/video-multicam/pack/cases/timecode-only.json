@@ -1,0 +1,56 @@
+{
+  "action": "sync",
+  "input": {},
+  "files": [
+    {
+      "slot": "angles",
+      "path": "silent-a.mp4",
+      "media_type": "video/mp4"
+    },
+    {
+      "slot": "angles",
+      "path": "silent-b.mov",
+      "media_type": "video/quicktime"
+    }
+  ],
+  "expect": {
+    "output": {
+      "angles": [
+        {
+          "method": "reference",
+          "name": "silent-a.mp4",
+          "offset_frames": 0,
+          "offset_ms": 0.0,
+          "timecode": "10:00:00:00"
+        },
+        {
+          "method": "timecode",
+          "name": "silent-b.mov",
+          "offset_frames": 30,
+          "offset_ms": 1200.0,
+          "timecode": "10:00:01:05"
+        }
+      ],
+      "frame_rate": "25",
+      "reference": 0,
+      "shots": [
+        {
+          "angle": 0,
+          "end_frame": 50,
+          "source_frame": 0,
+          "start_frame": 0
+        },
+        {
+          "angle": 1,
+          "end_frame": 105,
+          "source_frame": 20,
+          "start_frame": 50
+        }
+      ],
+      "warnings": [
+        "`silent-a.mp4` cannot be read: it has no sound",
+        "`silent-b.mov` cannot be read: it has no sound"
+      ]
+    }
+  }
+}

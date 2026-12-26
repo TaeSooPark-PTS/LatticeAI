@@ -7,10 +7,10 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{
+use lattice_egress::text_models::{
     FnEmbedder, FnReranker, TextEmbedder, TextModelError, TextModels, TextPurpose, TextReranker,
 };
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_retrieval::search_api::{self, RetrievalApiState};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
@@ -76,42 +76,37 @@ fn build_semantic_fixture(
     let writer = GraphWriter::open(Arc::clone(&store), dir.join("blobs")).unwrap();
 
     let contract = EmbeddingIndexContract::from_semantic("huggingface", model_id, dim);
-    let conn = rusqlite::Connection::open(config.graph_db_path()).unwrap();
+    writer.write_txn(|conn|{
     conn.execute(
         "INSERT OR REPLACE INTO graph_meta(key, value) VALUES ('embedding_index_contract', ?1)",
         [serde_json::to_string(&contract).unwrap()],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes(id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
          VALUES ('sem-1', 'Document', 'Satellite Attitude Report', 'Gyroscope drift mitigation notes', '{}', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes_v2(id, type, legacy_type, label, summary, attrs, workspace_id, created_at, updated_at) \
          VALUES ('sem-1', 'Document', 'Document', 'Satellite Attitude Report', 'Gyroscope drift mitigation notes', '{}', 'personal', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes(id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
          VALUES ('lex-1', 'Note', 'Orbital Telemetry Log', 'Routine orbital telemetry checklist', '{}', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes_v2(id, type, legacy_type, label, summary, attrs, workspace_id, created_at, updated_at) \
          VALUES ('lex-1', 'Note', 'Note', 'Orbital Telemetry Log', 'Routine orbital telemetry checklist', '{}', 'personal', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
-        "INSERT INTO vector_embeddings(item_id, item_type, source_node, embedding, embedding_dim, embedding_model, text_hash, metadata_json, indexed_at) 
+        "INSERT INTO vector_embeddings(item_id, item_type, source_node, embedding, embedding_dim, embedding_model, text_hash, metadata_json, indexed_at)
          VALUES ('sem-1', 'node', 'sem-1', ?1, ?2, ?3, 'h1', '{}', '2026-08-01T00:00:00')",
         rusqlite::params![vec_bytes, dim as i64, model_id],
-    )
-    .unwrap();
+    )?;
+Ok(())}).unwrap();
     (auth, store, config, writer)
 }
 
@@ -469,4 +464,104 @@ async fn sort_by_newest_reorders_after_the_cross_encoder_and_refuses_unknown_mod
             "{path}: {body}"
         );
     }
+}
+
+/// Embeds by topic: anything about spacecraft points one way, everything else the other.
+fn topic_embedder(model_id: &str, passages: Arc<AtomicUsize>) -> TextModels {
+    let embedder: Arc<dyn TextEmbedder> = Arc::new(FnEmbedder::new(
+        "huggingface",
+        model_id.to_string(),
+        4,
+        Arc::new(move |texts: Vec<String>, purpose| {
+            if purpose == TextPurpose::Passage {
+                passages.fetch_add(texts.len(), Ordering::SeqCst);
+            }
+            Box::pin(async move {
+                Ok(texts
+                    .iter()
+                    .map(|text| match text.contains("spacecraft") {
+                        true => vec![0.0, 1.0, 0.0, 0.0],
+                        false => vec![0.0, 0.0, 1.0, 0.0],
+                    })
+                    .collect())
+            })
+        }),
+    ));
+    TextModels::fixed(Some(embedder), None).with_configured_embedding(false)
+}
+
+#[tokio::test]
+async fn a_chunk_that_was_just_stored_matches_by_meaning_before_it_is_indexed() {
+    let dir = tempfile::tempdir().unwrap();
+    let model_id = "huggingface:google/embeddinggemma-2:4";
+    let vec_bytes = encode_f32_le(&[1.0, 0.0, 0.0, 0.0]);
+    let (auth, store, config, writer) = build_semantic_fixture(dir.path(), model_id, &vec_bytes, 4);
+    writer
+        .write_txn(|conn| {
+            conn.execute_batch(
+                "INSERT INTO chunks(id, source_node, text, metadata_json, created_at) VALUES
+                   ('c-other', 'lex-1', 'the canteen menu for august', '{}', '2026-08-01'),
+                   ('c-fresh', 'lex-1', 'the spacecraft lost its orientation', '{}', '2026-08-01');",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let passages = Arc::new(AtomicUsize::new(0));
+    let state = Arc::new(
+        RetrievalApiState::new(auth, Some(Arc::clone(&store)), config)
+            .with_graph(writer.clone())
+            .with_text_models(topic_embedder(model_id, Arc::clone(&passages))),
+    );
+    let api_origin = spawn_router(search_api::router(state)).await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let search = |route: &'static str| {
+        let request = json!({
+            "query": "spacecraft attitude problems", "limit": 5,
+        });
+        let (client, url) = (client.clone(), format!("{api_origin}/api/search/{route}"));
+        async move { post_json(&client, url, &request).await }
+    };
+
+    let (status, body) = search("vector").await;
+    assert_eq!(status, reqwest::StatusCode::OK, "{body}");
+    assert_eq!(body["matches"][0]["id"], "c-fresh", "{body}");
+    assert_eq!(body["freshness"]["fresh_chunks"], 2, "{body}");
+    assert_eq!(passages.load(Ordering::SeqCst), 2);
+
+    let (status, body) = search("hybrid").await;
+    assert_eq!(status, reqwest::StatusCode::OK, "{body}");
+    let hit = body["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hit| hit["id"] == "c-fresh")
+        .unwrap_or_else(|| panic!("{body}"));
+    assert!(
+        hit["sources"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("vector")),
+        "{hit}"
+    );
+    assert_eq!(passages.load(Ordering::SeqCst), 2, "vectors are remembered");
+
+    writer
+        .write_txn(|conn| {
+            conn.execute(
+                "INSERT INTO vector_embeddings(item_id, item_type, source_node, embedding, embedding_dim, embedding_model, text_hash, metadata_json, indexed_at)
+                 VALUES ('c-fresh', 'chunk', 'lex-1', ?1, 4, ?2, 'h2', '{}', '2026-08-02')",
+                rusqlite::params![encode_f32_le(&[0.0, 1.0, 0.0, 0.0]), model_id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let (_, body) = search("vector").await;
+    let hits = body["matches"].as_array().unwrap();
+    assert_eq!(hits[0]["id"], "c-fresh", "{body}");
+    assert_eq!(
+        hits.iter().filter(|hit| hit["id"] == "c-fresh").count(),
+        1,
+        "{body}"
+    );
+    assert_eq!(body["freshness"]["fresh_chunks"], 1, "{body}");
 }

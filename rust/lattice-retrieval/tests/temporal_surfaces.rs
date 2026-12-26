@@ -4,10 +4,10 @@ mod common;
 use std::sync::Arc;
 
 use lattice_base::store::Store;
-use lattice_knowledge::graph_write::types::IngestContentRequest;
-use lattice_knowledge::graph_write::{GraphWriter, RevisionReplace};
+use lattice_graph_store::graph_write::{GraphWriter, RevisionReplace};
 use lattice_search::temporal::TemporalRanking;
 use lattice_search::{retrieve_context_for_generation, DocumentContextRequest};
+use lattice_store_api::graph::IngestContentRequest;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -69,25 +69,27 @@ fn seed(dir: &std::path::Path) -> Seeded {
         "Zebrafish tank was cleaned.",
         &none,
     );
-    let conn = Connection::open(&path).unwrap();
-    for (id, stamp) in [
-        (&old_policy, "2026-01-10T09:00:00"),
-        (&new_policy, "2026-11-18T09:00:00"),
-        (&detailed, "2026-03-02T09:00:00"),
-        (&brief, "2026-11-20T09:00:00"),
-    ] {
-        conn.execute(
-            "UPDATE nodes SET updated_at = ?1
+    writer
+        .write_txn(|conn| {
+            for (id, stamp) in [
+                (&old_policy, "2026-01-10T09:00:00"),
+                (&new_policy, "2026-11-18T09:00:00"),
+                (&detailed, "2026-03-02T09:00:00"),
+                (&brief, "2026-11-20T09:00:00"),
+            ] {
+                conn.execute(
+                    "UPDATE nodes SET updated_at = ?1
              WHERE id = ?2 OR json_extract(metadata_json, '$.source_node') = ?2",
-            [stamp, id.as_str()],
-        )
+                    [stamp, id.as_str()],
+                )?;
+                conn.execute(
+                    "UPDATE nodes_v2 SET updated_at = ?1 WHERE id = ?2",
+                    [stamp, id.as_str()],
+                )?;
+            }
+            Ok(())
+        })
         .unwrap();
-        conn.execute(
-            "UPDATE nodes_v2 SET updated_at = ?1 WHERE id = ?2",
-            [stamp, id.as_str()],
-        )
-        .unwrap();
-    }
     Seeded {
         old_policy,
         new_policy,

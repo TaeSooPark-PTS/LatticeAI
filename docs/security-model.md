@@ -16,6 +16,10 @@ opt-in.
 | `LATTICEAI_HOST=0.0.0.0` | `0.0.0.0:4825` | Allow devices on the same Wi-Fi/LAN |
 | Public deployment | Behind nginx/Caddy | HTTPS termination + reverse proxy |
 
+`LATTICEAI_NETWORK_MODE=sovereign`, or a file named `sovereign` in the folder of the
+computer's administrator, keeps the application from reaching any other machine. It is
+read once at the start and cannot be turned off from inside.
+
 ## Authentication
 
 ### Passwords
@@ -54,10 +58,31 @@ opt-in.
 
 - Stored in the OS keyring (macOS Keychain, Windows Credential Manager, Linux
   Secret Service)
-- Plaintext disk persistence happens only when
-  `LATTICEAI_ALLOW_PLAINTEXT_API_KEYS=true` is explicitly set
+- Without a keyring they are kept in a file that only the owner of the data
+  folder can read (`0600`)
 - API key, token, and password patterns are automatically masked before saving
   chat history
+
+## Data at Rest
+
+Off by default; see [Encryption, Security Keys and Backups](OPERATIONS.md#613-encryption-security-keys-and-backups).
+
+- **Databases**: SQLCipher 4 (AES-256 with an HMAC-SHA256 on every page). Temporary data
+  stays in memory and memory mapping is off.
+- **Other files with content**: XChaCha20-Poly1305 in frames of 1 MiB, bound to
+  their place in the folder.
+- **Keys**: a random master key opens the key ring, which holds the database key
+  and one key for each workspace. The recovery code has 160 random bits and is
+  stretched with Argon2id. Keys are kept out of swap and core dumps where the
+  operating system allows it.
+- **Protects against**: a stolen disk, a copied data folder without its device,
+  and backups in the wrong hands.
+- **Does not protect against**: a program that runs as the same user while the
+  app is open, or a copy of the whole folder when the settings name the keystore
+  as a file.
+- **Security keys**: WebAuthn signatures bound to the method, address and body of
+  one request, valid once and for two minutes. They stop a request that a page or
+  another program sends in your name.
 
 ## CORS
 
@@ -71,32 +96,20 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:4825", "http://127.0.0.1:4825"]
 
 ## Rate Limiting
 
-Per-user token bucket:
+| What | Limit |
+|------|-------|
+| Chat, per user | 30 at once, then 30/min |
+| Sign-in, per address | 10 in 5 minutes |
+| New accounts, per address | 5 in an hour |
 
-| Endpoint | Burst | Sustained |
-|----------|-------|-----------|
-| `/chat` | 30 | 30/min |
-| `/agent` | 10 | 6/min |
-| `/upload` | 20 | 12/min |
-
-Set `LATTICEAI_RATE_LIMIT=0` to disable (for local development only).
+Set `LATTICEAI_RATE_LIMIT=0` to disable the chat limit (for local development only).
 
 ## File Uploads
 
-```python
-MAGIC_NUMBERS = {
-    ".pdf": b"%PDF",
-    ".docx": b"PK\x03\x04",
-    ".xlsx": b"PK\x03\x04",
-    ".pptx": b"PK\x03\x04",
-    ".png": b"\x89PNG",
-    ".jpg": b"\xff\xd8\xff",
-    ".zip": b"PK\x03\x04",
-}
-```
-
-- Leading file bytes are validated against the declared extension on upload
-- Mismatches return HTTP 400
+- The first bytes of a PDF, Office or HWP file decide its format when the name
+  does not tell it
+- A file that its parser cannot read is refused or reported as not extracted. It
+  is never run
 
 ## Ingestion & Graph Portability Security (v3.6.0)
 
@@ -158,6 +171,9 @@ Automatically skips `node_modules`, `.git`, `venv`, `dist`, and `__pycache__`.
 - Logs admin session handoff events
 - Logs plaintext password migration events: `password_migrated_from_plaintext`
 - Records all requests in `server.log`
+- Records what a signed organization policy refused: `org_policy_denied`
+- A signed organization policy sets how long records stay. Removing old ones keeps the
+  hash chain verifiable from the point where it was cut
 
 ## Telegram and Permission Notifications
 
@@ -176,8 +192,9 @@ Automatically skips `node_modules`, `.git`, `venv`, `dist`, and `__pycache__`.
 
 **None.** All data stays local. No usage telemetry is sent to external servers.
 
-Exception: prompts sent to user-configured cloud APIs (OpenAI, Groq, etc.) are
-subject to those providers' policies.
+Exceptions: prompts sent to user-configured cloud APIs (OpenAI, Groq, etc.) are
+subject to those providers' policies. An organization that manages the machine can
+have audit events sent to its own collector, and `ltcai org status` shows where.
 
 ## Public Deployment Checklist
 

@@ -11,11 +11,17 @@ use lattice_agent::kernel::workflow::{
     DurableWorkflowStore, StepExecOutput, WorkflowAdvanceOutcome, WorkflowSpec, WorkflowStatus,
     WorkflowStepSpec,
 };
-use lattice_base::inference::worker::{WorkerRetryPolicy, WorkerSeamClient};
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_chat::boundary::{HybridPolicy, NetworkMode};
 use lattice_chat::cloud::build_minimal_context_with_policy;
 use lattice_chat::cloud::{ingest_expansion, plan_kg_expansion_rich, CloudTurnResult};
+use lattice_egress::worker::{WorkerRetryPolicy, WorkerSeamClient};
+use lattice_graph_store::entity_resolution::{apply_entity_consolidation, EntityAliasBook};
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_graph_store::temporal::{
+    query_temporal_timeline, stamp_temporal_fact, TemporalConflictKind,
+};
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
@@ -23,14 +29,8 @@ use lattice_ingest_pipeline::{
     sync_document_incremental, DebouncedWatchConfig, DebouncedWatchEngine, IncrementalSyncRequest,
     RawFsChange, WatchConfig,
 };
-use lattice_knowledge::embeddings::LocalEmbeddingModel;
-use lattice_knowledge::entity_resolution::{apply_entity_consolidation, EntityAliasBook};
-use lattice_knowledge::graph_write::types::{EdgeSpec, IngestContentRequest, NodeSpec};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::temporal::{
-    query_temporal_timeline, stamp_temporal_fact, TemporalConflictKind,
-};
 use lattice_search::eval::rag_eval_grounded::run_separated_rag_evaluation;
+use lattice_store_api::graph::{EdgeSpec, IngestContentRequest, NodeSpec};
 use serde_json::{json, Map};
 
 #[test]
@@ -340,7 +340,14 @@ data: [DONE]
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        sources: None,
+        code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
+        procedures: None,
+        journals: None,
+        bench: None,
     };
     let product = OneDoorState::open_with_config(
         config,
@@ -482,7 +489,14 @@ async fn section_16_4_fault_recovery_worker_down_interrupted_indexing_and_approv
         hooks: None,
         external: None,
         pointer: None,
+        formats: None,
+        sources: None,
+        code: Default::default(),
         completion: None,
+        interruptions: Default::default(),
+        procedures: None,
+        journals: None,
+        bench: None,
     };
     let product =
         OneDoorState::open_with_config(config, &dead_origin, client(), &agent_root, loop_config)
@@ -559,6 +573,8 @@ Third durable note body for recovery.",
                     owner: None,
                     modified_at: Some("2026-11-19T05:00:00Z".into()),
                     metadata: Map::new(),
+                    table_chunks: Vec::new(),
+                    parts: Default::default(),
                 },
                 &contract,
                 |texts| Ok(texts.iter().map(|t| embedder.embed(t)).collect()),
@@ -584,6 +600,8 @@ Third durable note body for recovery.",
                 owner: None,
                 modified_at: Some("2026-11-19T05:01:00Z".into()),
                 metadata: Map::new(),
+                table_chunks: Vec::new(),
+                parts: Default::default(),
             },
             &contract,
             |texts| Ok(texts.iter().map(|t| embedder.embed(t)).collect()),

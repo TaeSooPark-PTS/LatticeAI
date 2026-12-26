@@ -1,0 +1,33 @@
+{
+  "action": "clauses",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "duplicates.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "notice": "For review only. This is not legal advice.",
+        "review": [
+          {
+            "clause": "제1조",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제1조 #2",
+            "obligations": [],
+            "reminder": "Undecided"
+          }
+        ]
+      },
+      "warnings": [
+        "duplicate: 제1조"
+      ]
+    }
+  }
+}

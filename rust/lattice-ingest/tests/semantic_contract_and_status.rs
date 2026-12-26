@@ -8,18 +8,18 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_ingest::browser_api::{self, BrowserState};
-use lattice_ingest::local_files_api::{self, LocalFilesState};
-use lattice_ingest::{NoteIngestor, NoteSubmission};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{
+use lattice_egress::text_models::{
     FnEmbedder, ModelFuture, TextEmbedder, TextModelError, TextModelSource, TextModels,
     TextReranker,
 };
-use lattice_knowledge::IngestStatus;
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_ingest::browser_api::{self, BrowserState};
+use lattice_ingest::local_files_api::{self, LocalFilesState};
+use lattice_ingest::{NoteIngestor, NoteSubmission};
+use lattice_store_api::graph::IngestStatus;
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -230,7 +230,12 @@ async fn post_upload(
     filename: &str,
     content_type: &str,
 ) -> (u16, Value) {
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
     let response = client
         .post(format!("{origin}/upload/document"))
         .header("cookie", format!("session_token={token}"))
@@ -426,7 +431,12 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         .await;
     });
 
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
     let payload = json!({
         "url": "https://example.com/spec",
         "title": "Semantic Spec",
@@ -456,6 +466,8 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         content: "# Title\n\nBody paragraph for watched note ingestion.".into(),
         source: Some("file://watched.md".into()),
         metadata: Default::default(),
+        table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     let receipt = ingestor
         .ingest_note(&note, Some("owner@lattice.test"), Some("personal"))
@@ -472,6 +484,8 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         content: "# Offline\n\nBody saved without worker seam.".into(),
         source: Some("file://offline.md".into()),
         metadata: Default::default(),
+        table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     let offline_receipt = offline_ingestor
         .ingest_note(&offline_note, Some("owner@lattice.test"), Some("personal"))

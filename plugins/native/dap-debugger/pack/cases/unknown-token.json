@@ -1,0 +1,9 @@
+{
+  "action": "look",
+  "input": {
+    "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+    "error": "denied"
+  }
+}

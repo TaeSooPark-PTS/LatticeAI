@@ -1,0 +1,7 @@
+panic: runtime error: index out of range [3] with length 1
+
+goroutine 1 [running]:
+main.(*Table).Row(...)
+	/home/minji/shop/g/main.go:7
+main.main()
+	/home/minji/shop/g/main.go:14 +0xc9

@@ -82,7 +82,8 @@ fn requested_mode(parsed: &Value) -> Result<RequestedMode, Response> {
     Ok(mode)
 }
 
-async fn live_context(
+/// The loaded model bound to one run, or nothing when no model is ready.
+pub(crate) async fn live_context(
     parent: Option<&lattice_harness_api::exec::ExecContext>,
     state: &AgentsState,
     identity: &Identity,
@@ -237,9 +238,13 @@ pub(super) async fn multi_agent_run(
         );
     }
     let bg_runner = Arc::clone(&runner);
-    lattice_base::resource::tasks::spawn("agents.multi", async move {
-        bg_runner.run(worker).await;
-    });
+    lattice_base::resource::tasks::spawn(
+        "agents.multi",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            bg_runner.run(worker).await;
+        },
+    );
     json_ok_value(
         StatusCode::ACCEPTED,
         &json!({
@@ -348,56 +353,61 @@ pub(super) async fn multi_agent_events(
     let mut sub = runner.subscribe();
     let view = runner.snapshot();
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
-    lattice_base::resource::tasks::spawn("agents.multi", async move {
-        let initial = serde_json::to_string(&view).unwrap_or_else(|_| "{}".into());
-        if tx.send(frame("snapshot", &initial)).await.is_err() {
-            return;
-        }
-        if is_terminal_status(&view.status) {
-            return;
-        }
-        let mut recheck = tokio::time::interval(ACCESS_RECHECK);
-        recheck.tick().await;
-        loop {
-            let next = tokio::select! {
-                received = sub.recv() => Some(received),
-                _ = recheck.tick() => None,
-            };
-            if !watch.allowed() {
-                let _ = tx
-                    .send(frame("access_revoked", r#"{"detail":"access revoked"}"#))
-                    .await;
-                break;
+    lattice_base::resource::tasks::spawn(
+        "agents.multi",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let initial = serde_json::to_string(&view).unwrap_or_else(|_| "{}".into());
+            if tx.send(frame("snapshot", &initial)).await.is_err() {
+                return;
             }
-            let Some(received) = next else {
-                if tx.is_closed() {
+            if is_terminal_status(&view.status) {
+                return;
+            }
+            let mut recheck = tokio::time::interval(ACCESS_RECHECK);
+            recheck.tick().await;
+            loop {
+                let next = tokio::select! {
+                    received = sub.recv() => Some(received),
+                    _ = recheck.tick() => None,
+                };
+                if !watch.allowed() {
+                    let _ = tx
+                        .send(frame("access_revoked", r#"{"detail":"access revoked"}"#))
+                        .await;
                     break;
                 }
-                continue;
-            };
-            match received {
-                Ok(ev) => {
-                    let mut payload = serde_json::to_value(&ev).unwrap_or_else(|_| json!({}));
-                    payload["run"] = json!(runner.snapshot());
-                    if tx
-                        .send(frame(ev.name(), &payload.to_string()))
-                        .await
-                        .is_err()
-                    {
+                let Some(received) = next else {
+                    if tx.is_closed() {
                         break;
                     }
-                    if matches!(
-                        ev,
-                        MultiAgentEvent::RunCompleted { .. } | MultiAgentEvent::RunFailed { .. }
-                    ) {
-                        break;
+                    continue;
+                };
+                match received {
+                    Ok(ev) => {
+                        let mut payload = serde_json::to_value(&ev).unwrap_or_else(|_| json!({}));
+                        payload["run"] = json!(runner.snapshot());
+                        if tx
+                            .send(frame(ev.name(), &payload.to_string()))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                        if matches!(
+                            ev,
+                            MultiAgentEvent::RunCompleted { .. }
+                                | MultiAgentEvent::RunFailed { .. }
+                        ) {
+                            break;
+                        }
                     }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             }
-        }
-    });
+        },
+    );
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")

@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::RuntimeConfig;
-use lattice_knowledge::text_models::{FnEmbedder, TextModels};
+use lattice_egress::text_models::{FnEmbedder, TextModels};
+use lattice_egress::worker::WorkerSeamClient;
 
 fn hash_models() -> TextModels {
-    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),
@@ -132,11 +132,13 @@ async fn spawn_fake_worker() -> String {
 async fn browser_replay_validation_and_private_hosts() {
     let data = tempfile::tempdir().unwrap();
     let (origin, token) = boot(data.path()).await;
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .unwrap();
 
     let denied = client
         .post(format!("{origin}/api/browser/read-url"))
@@ -230,7 +232,7 @@ async fn browser_replay_validation_and_private_hosts() {
     assert_eq!(empty.status().as_u16(), 400);
 }
 
-async fn json_of(response: reqwest::Response) -> Value {
+async fn json_of(response: lattice_egress::Response) -> Value {
     let text = response.text().await.unwrap();
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("not JSON ({err}): {text}"))
 }

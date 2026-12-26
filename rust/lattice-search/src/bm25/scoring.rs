@@ -1,6 +1,6 @@
 use lattice_base::pytext::clean_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::NodeRow;
+use lattice_graph_store::NodeRow;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 
 use crate::service::Scope;
@@ -208,6 +208,7 @@ pub(crate) struct NodeScopeSqlParts {
     pub where_clause: String,
     pub params: Vec<SqlValue>,
     pub priority_order_clause: String,
+    pub priority_fields: String,
     pub lifecycle_select: &'static str,
     pub superseded_by_select: &'static str,
     pub importance_select: &'static str,
@@ -220,7 +221,7 @@ pub(crate) fn build_workspace_sql_predicate(
     scope: &Scope,
 ) -> Option<(String, Vec<SqlValue>)> {
     let allowed = scope.allowed_workspaces.as_ref()?;
-    let names: Vec<String> = lattice_knowledge::viewer_scope::workspace_entries(allowed)
+    let names: Vec<String> = lattice_graph_store::viewer_scope::workspace_entries(allowed)
         .cloned()
         .collect();
     let legacy_or_personal = |inner: String| -> String {
@@ -242,7 +243,7 @@ pub(crate) fn build_workspace_sql_predicate(
         .join(", ");
     let allows_personal = names
         .iter()
-        .any(|name| name == lattice_knowledge::DEFAULT_WORKSPACE_ID);
+        .any(|name| name == lattice_graph_store::DEFAULT_WORKSPACE_ID);
     let params: Vec<SqlValue> = names.into_iter().map(SqlValue::Text).collect();
     let clause = if scope.include_legacy_global || allows_personal {
         legacy_or_personal(format!(
@@ -327,17 +328,17 @@ pub(crate) fn build_node_scope_sql(
         params.extend(ws_params);
     }
 
-    if let Some(viewer) = lattice_knowledge::scope_viewer(scope.allowed_workspaces.as_ref()) {
+    if let Some(viewer) = lattice_graph_store::scope_viewer(scope.allowed_workspaces.as_ref()) {
         if schema.exists && schema.has_owner_id {
             let node_type_col = format!("{node_alias}.type");
             let metadata_col = format!("{node_alias}.metadata_json");
-            let cols = lattice_knowledge::viewer_scope::OwnerColumns {
+            let cols = lattice_graph_store::viewer_scope::OwnerColumns {
                 owner: "v2.owner_id",
                 node_type: &node_type_col,
                 metadata: &metadata_col,
                 visibility: schema.has_visibility.then_some("v2.visibility"),
             };
-            clauses.push(lattice_knowledge::viewer_scope::owner_visible_sql(
+            clauses.push(lattice_graph_store::viewer_scope::owner_visible_sql(
                 &cols, "?",
             ));
             params.push(SqlValue::Text(viewer.to_string()));
@@ -360,13 +361,12 @@ pub(crate) fn build_node_scope_sql(
     let type_priority = format!(
         "CASE {node_alias}.type WHEN 'Decision' THEN 1.12 WHEN 'Document' THEN 1.08 WHEN 'Concept' THEN 1.08 WHEN 'Note' THEN 1.08 WHEN 'Topic' THEN 1.05 WHEN 'Entity' THEN 1.05 WHEN 'Artifact' THEN 1.05 ELSE 1.0 END"
     );
-    let priority_order_clause = format!(
-        "CASE WHEN {retired_pred} THEN 1 ELSE 0 END ASC, \
-         CASE WHEN {vis_expr} IN ('public', 'shared', 'team', 'org', 'workspace') THEN 0 WHEN {vis_expr} IN ('private', 'restricted') THEN 2 ELSE 1 END ASC, \
-         ({imp_expr} * {type_priority}) DESC, \
-         {node_alias}.updated_at DESC, \
-         {node_alias}.id ASC"
-    );
+    let retired = format!("CASE WHEN {retired_pred} THEN 1 ELSE 0 END");
+    let visibility=format!("CASE WHEN {vis_expr} IN ('public', 'shared', 'team', 'org', 'workspace') THEN 0 WHEN {vis_expr} IN ('private', 'restricted') THEN 2 ELSE 1 END");
+    let weight = format!("({imp_expr} * {type_priority})");
+    let priority_order_clause=format!("{retired} ASC,{visibility} ASC,{weight} DESC,{node_alias}.updated_at DESC,{node_alias}.id ASC");
+    let priority_fields =
+        format!("{retired},{visibility},{weight},{node_alias}.updated_at,{node_alias}.id");
 
     let lifecycle_select = if schema.exists && schema.has_lifecycle_status {
         "COALESCE(NULLIF(v2.lifecycle_status, ''), CASE WHEN json_valid(n.metadata_json) THEN COALESCE(NULLIF(json_extract(n.metadata_json, '$.lifecycle_status'), ''), NULLIF(json_extract(n.metadata_json, '$.status'), '')) END) AS resolved_lifecycle"
@@ -394,6 +394,7 @@ pub(crate) fn build_node_scope_sql(
         where_clause,
         params,
         priority_order_clause,
+        priority_fields,
         lifecycle_select,
         superseded_by_select,
         importance_select,
@@ -406,9 +407,32 @@ pub fn load_scoped_corpus_records(
     scope: &Scope,
     options: &CorpusLoadOptions,
 ) -> Result<Vec<ScopedNodeRecord>, CoreError> {
+    load_records_by_id(conn, scope, options, None)
+}
+pub(super) fn load_records_by_id(
+    conn: &Connection,
+    scope: &Scope,
+    options: &CorpusLoadOptions,
+    ids: Option<&[String]>,
+) -> Result<Vec<ScopedNodeRecord>, CoreError> {
     let cap = options.max_rows.clamp(100, 20_000);
     let schema = detect_nodes_v2_schema(conn)?;
-    let parts = build_node_scope_sql(schema, "n", scope, options.include_historical);
+    let mut parts = build_node_scope_sql(schema, "n", scope, options.include_historical);
+    if let Some(ids) = ids {
+        parts
+            .where_clause
+            .push_str(if parts.where_clause.is_empty() {
+                " WHERE "
+            } else {
+                " AND "
+            });
+        parts
+            .where_clause
+            .push_str("n.id IN (SELECT value FROM json_each(?))");
+        parts.params.push(SqlValue::Text(
+            serde_json::to_string(ids).map_err(|e| CoreError::Runtime(e.to_string()))?,
+        ));
+    }
     let sql = format!(
         "SELECT n.id, n.type, n.title, n.summary, n.metadata_json, n.updated_at,
                 {}, {}, {}, {}

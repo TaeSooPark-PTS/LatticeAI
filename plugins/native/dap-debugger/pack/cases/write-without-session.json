@@ -1,0 +1,13 @@
+{
+  "action": "write",
+  "input": {
+    "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": [
+      "x"
+    ],
+    "value": 1
+  },
+  "expect": {
+    "error": "denied"
+  }
+}

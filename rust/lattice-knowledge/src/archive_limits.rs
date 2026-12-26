@@ -1,11 +1,15 @@
 use std::io::{self, Read, Write};
 
-pub const MAX_ENTRIES: usize = 4_096;
-pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
-pub const MAX_EXPANDED_BYTES: u64 = 512 * 1024 * 1024;
+/// Entries of a backup. A ZIP file without its 64-bit extension holds at most 65,535.
+pub const MAX_ENTRIES: usize = 60_000;
+pub const MAX_ENTRY_BYTES: u64 = 1024 * 1024 * 1024;
+pub const MAX_EXPANDED_BYTES: u64 = 2 * MAX_ENTRY_BYTES;
+/// Entries of an Office document, which comes from anyone.
+pub const MAX_DOC_ENTRIES: usize = 4_096;
 pub const MAX_DOC_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_DOC_EXPANDED_BYTES: u64 = 128 * 1024 * 1024;
-pub const MAX_PAYLOAD_BYTES: u64 = 128 * 1024 * 1024;
+/// The encrypted part of a backup, and the tables in it as text. Both are held in memory.
+pub const MAX_PAYLOAD_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 pub const MAX_ARCHIVE_BYTES: u64 = MAX_EXPANDED_BYTES + 4 * 1024 * 1024;
 

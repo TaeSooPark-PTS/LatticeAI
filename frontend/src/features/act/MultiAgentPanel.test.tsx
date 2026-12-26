@@ -105,6 +105,7 @@ describe("MultiAgentPanel & BlackboardView", () => {
           roles: [{ role: "planner", status: "pending", mode: "mock" }],
           blackboard: [],
           conflicts: [{ conflict_id: "c-2", claim_a: "A", claim_b: "B", resolution: "A" }],
+          handoffs: [{ from: "researcher", to: "planner", sha256: "0123456789abcdef" }],
           final_answer: null,
         }}
       />,
@@ -112,6 +113,8 @@ describe("MultiAgentPanel & BlackboardView", () => {
     expect(screen.getByText("Evidence conflict")).toBeTruthy();
     expect(screen.getByText(/planner: pending · mock/)).toBeTruthy();
     expect(screen.getByText(/A ↔ B/)).toBeTruthy();
+    expect(screen.getByText("확인된 인계 1건")).toBeVisible();
+    expect(screen.getByText("0123456789ab")).toBeTruthy();
   });
 
   it("handles SSE stream override and prevents deselecting the final role", async () => {

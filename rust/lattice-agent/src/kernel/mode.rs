@@ -93,12 +93,18 @@ pub fn normalize_value(value: &Value) -> PermissionMode {
     }
 }
 
+pub(crate) fn requires_launch_approval(name: &str) -> bool {
+    matches!(name, "computer_open_app" | "computer_open_url")
+}
 pub fn effective_auto_approve(
     mode: PermissionMode,
     tool_name: &str,
     policy: &ToolPolicy,
     change_class: Option<&str>,
 ) -> bool {
+    if requires_launch_approval(tool_name) {
+        return false;
+    }
     if policy.auto_approve {
         return true;
     }
@@ -150,6 +156,12 @@ pub fn plan_requires_approval(
     non_auto_steps: &[String],
     plan_flag: bool,
 ) -> bool {
+    if non_auto_steps
+        .iter()
+        .any(|name| requires_launch_approval(name))
+    {
+        return true;
+    }
     if mode == PermissionMode::Bypass {
         return false;
     }

@@ -1,0 +1,40 @@
+{
+  "action": "paths",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "media_type": "application/octet-stream",
+      "path": "box.pdf"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": [
+        [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            10.0,
+            0.0
+          ],
+          [
+            10.0,
+            10.0
+          ],
+          [
+            0.0,
+            10.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "warnings": []
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "action": "score",
+  "input": {
+    "pairs": [
+      {
+        "kind": "writing",
+        "reference": "오늘 할 일 정리",
+        "found": "오늘 할 일 정라"
+      },
+      {
+        "kind": "formula",
+        "reference": "\\frac{a}{b}+x^{2}",
+        "found": "\\frac{a}{b}+x^{3}"
+      },
+      {
+        "kind": "formula",
+        "reference": "\\sqrt{x+1}",
+        "found": "\\sqrt{ x + 1 }"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "as_seen": {
+        "character_error_rate": 0.0667,
+        "exact": 1,
+        "formula_bleu": 0.8942
+      },
+      "character_error_rate": 0.0556,
+      "exact": 1,
+      "formula_bleu": 0.8848,
+      "pairs": 3
+    }
+  }
+}

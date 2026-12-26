@@ -1,0 +1,36 @@
+{
+  "action": "digest",
+  "input": {
+    "interests": [
+      "x"
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "title": "x",
+          "excerpt": "",
+          "topics": [
+            "x"
+          ],
+          "sources": [],
+          "trust": "web"
+        }
+      ],
+      "warnings": [
+        {
+          "index": 0,
+          "reason": "missing title at item 0"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "feed",
+      "path": "feed.txt",
+      "media_type": "text/xml"
+    }
+  ]
+}

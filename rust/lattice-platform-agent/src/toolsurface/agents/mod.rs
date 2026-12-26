@@ -11,8 +11,8 @@ use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, WorkspaceResolver};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
+use lattice_egress::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{
@@ -25,6 +25,7 @@ mod multi_agent;
 mod multi_agent_registry;
 mod multi_agent_worker;
 mod run_handlers;
+pub(crate) use multi_agent::live_context;
 use run_handlers::{
     agent_approvals, agent_http, agent_resume, agent_run, agent_run_preview, resolve_skills_dir,
 };

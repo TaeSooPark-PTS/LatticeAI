@@ -1,0 +1,43 @@
+{
+  "action": "vega",
+  "input": {
+    "points": [
+      [
+        "A",
+        1,
+        "p1"
+      ]
+    ],
+    "mark": "bar"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "data": {
+          "values": [
+            {
+              "label": "A",
+              "value": 1.0,
+              "evidence": "p1"
+            }
+          ]
+        },
+        "mark": "bar",
+        "encoding": {
+          "x": {
+            "field": "label",
+            "type": "nominal"
+          },
+          "y": {
+            "field": "value",
+            "type": "quantitative"
+          },
+          "tooltip": {
+            "field": "evidence",
+            "type": "nominal"
+          }
+        }
+      }
+    }
+  }
+}

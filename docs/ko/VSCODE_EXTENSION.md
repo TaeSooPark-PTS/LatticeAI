@@ -12,9 +12,9 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 현재 릴리스
 
-**16.0.0 — Spatial Intelligence Studio**
+**16.1.0 — Trusted Local Workspace**
 
-Lattice AI 16.0.0은 28개 Rust 크레이트 아키텍처([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)) 위에 **Spatial Intelligence Studio**를 제공합니다. 웹 스튜디오 전 화면 UI/UX 개편, Blender 5.3.1 `.glb`/`.blend` 기반 Three.js PBR 3D 지식 탐색기, **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** 투기 디코딩 및 `POST /models/fit`, 워커 없는 네이티브 `ChatWorker` 라우팅을 지원합니다. 기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며 트리거 없는 추가형 공간 테이블만 더합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Lattice AI 16.1.0 **Trusted Local Workspace**는 앱이 저장하고 실행하고 내보내는 것을 더 쉽게 확인하게 합니다. 에이전트 실행을 되돌릴 수 있고, 무언가를 바꾸는 단계는 모두 감사 기록에 증거가 남습니다. 라이브러리의 서명된 팩 47개는 macOS와 Linux에서 샌드박스로 실행됩니다. 음성 대화와 회의 기록은 컴퓨터 안에서 처리합니다. 결정 장부, 과거 날짜에 묻기, 만약에 분기는 근거를 그때 모습 그대로 보관합니다. 데이터 폴더를 암호화하고 내 컴퓨터 두 대를 연결할 수 있습니다. Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 바뀝니다. 이전 저장소는 사본을 만들고 검증한 뒤 업그레이드하며, 업그레이드한 저장소는 16.0.0에서 열 수 없습니다. 확장은 에디터가 시작하면 바로 열린 파일을 점검하고, 자기 사이드바를 가지며, 켜면 앞에 열린 파일이 무엇인지 본문 없이 앱에 알려 줍니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 **핵심 프로토콜은 기존과 호환됩니다.** 동기화, 상태, 회상, 임시 제안, `POST /agent`(`stream:true`), `strict`/`trusted`/`bypass` 모드는 이전과 동일하게 동작하며, 클라우드 에스컬레이션과 MCP는 에디터가 아닌 호스트에서 실행됩니다.
 
@@ -94,6 +94,9 @@ Lattice AI는 로컬 및 클라우드 모델을 모두 지원합니다.
 | `ltcai.authToken` | 비어 있음 | 선택적 Bearer 인증 토큰(`LATTICEAI_API_TOKEN` 환경 변수도 지원) |
 | `ltcai.autoLoadModel` | `false` | 확장 활성화 시 기본 모델 자동 로드 |
 | `ltcai.defaultModel` | 비어 있음 | 선택적 기본 모델 ID |
+| `ltcai.checkDocuments` | `false` | 열린 파일을 Lattice에 알려, 글이 명령으로 실행될 수 있는 곳에는 입력하지 못하게 함 |
+
+`ltcai.checkDocuments`를 켜면 앞에 있는 창이 열린 파일의 주소, 버전, SHA-256, 폴더 신뢰 여부, 터미널·노트북·디버거가 열려 있는지를 알려 줍니다. 파일 내용은 보내지 않습니다. 편집기·브라우저 연결 팩을 켜 두면 Lattice는 그런 곳이 열려 있는 동안, `tasks.json`처럼 저장하면 실행되는 파일, 밝힌 주소와 다른 곳에 있는 파일에 입력하지 않습니다. 사용자 설정에서만 켤 수 있어 프로젝트가 대신 켤 수 없습니다.
 
 원격 또는 터널 서버 연결 예시:
 
@@ -115,5 +118,7 @@ Lattice AI는 로컬 및 클라우드 모델을 모두 지원합니다.
 ## 라이선스
 
 MIT — [TaeSoo Park](https://github.com/TaeSooPark-PTS)
+
+확장은 VS Code와 함께 시작하므로, 열린 파일 확인을 켜 두면 처음 여는 파일부터 확인합니다. `npm run smoke:vscode-extension -- <실행 중인 앱 주소> <그 앱의 install_token 파일>`은 설치된 VS Code를 별도 프로필로 열어 확장을 돌리고, 확장이 보낸 내용을 그 앱이 확인하게 합니다. 다른 VS Code는 `LATTICE_VSCODE`로 지정합니다.
 
 선택 영역 설명 명령은 파일 이름과 선택한 코드를 인증된 `/agents/api/code/outline`에 보냅니다. Rust 문법 분석기가 반환한 행 범위에 맞춰 대화 모델에 인라인 인용을 요청합니다. 모델이 제시한 행 번호를 원문과 대조하세요.

@@ -3,11 +3,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use lattice_base::runtime::lock;
 use lattice_base::store::schema_v15::apply_v15_migrations;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 
+use crate::audit_chain::{
+    append_row, ensure_audit_chain, verify_chain, AuditChainReport, AuditRow,
+};
+
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+const CLOSING_PAUSE: Duration = Duration::from_millis(5);
+const CLOSING_TRIES: usize = 2_000;
 
 pub fn sqlite_path(data_dir: &Path) -> PathBuf {
     data_dir.join("audit_events.sqlite")
@@ -25,20 +33,53 @@ fn text<'a>(event: &'a Map<String, Value>, keys: &[&str], default: &'a str) -> &
         .unwrap_or(default)
 }
 
+pub(crate) fn audit_row(event: &Map<String, Value>) -> Result<AuditRow, String> {
+    let event_id = text(event, &["event_id"], "");
+    if event_id.is_empty() {
+        return Err("an audit event without an event_id cannot be stored".into());
+    }
+    let detail_json = serde_json::to_string(&Value::Object(event.clone()))
+        .map_err(|e| format!("serialize audit event: {e}"))?;
+    Ok(AuditRow {
+        event_id: event_id.to_string(),
+        workspace_id: text(event, &["workspace_id"], "personal").to_string(),
+        actor_id: text(event, &["user_email", "actor"], "system").to_string(),
+        action: text(event, &["event_type"], "event").to_string(),
+        target: text(event, &["target_email", "scope", "conversation_id"], "").to_string(),
+        outcome: text(event, &["outcome", "sensitivity"], "ok").to_string(),
+        detail_json,
+        created_at: text(event, &["timestamp"], "").to_string(),
+    })
+}
+
 impl AuditStore {
     pub fn open(data_dir: &Path) -> Result<Self, String> {
         std::fs::create_dir_all(data_dir)
             .map_err(|e| format!("create audit directory {}: {e}", data_dir.display()))?;
         let path = sqlite_path(data_dir);
-        let mut conn = Connection::open(&path).map_err(|e| format!("open audit store: {e}"))?;
+        let mut conn = lattice_base::store::sealed::connect_to_write(&path)
+            .map_err(|e| format!("open audit store: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("restrict audit store: {e}"))?;
+        }
         conn.busy_timeout(BUSY_TIMEOUT)
             .map_err(|e| format!("set audit busy_timeout: {e}"))?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|e| format!("enable audit WAL: {e}"))?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(|e| format!("enable audit durability: {e}"))?;
+        for barrier in ["fullfsync", "checkpoint_fullfsync"] {
+            conn.pragma_update(None, barrier, true)
+                .map_err(|e| format!("enable audit {barrier}: {e}"))?;
+        }
         let tx = conn
-            .transaction()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| format!("begin audit migration: {e}"))?;
         apply_v15_migrations(&tx).map_err(|e| format!("migrate audit store: {e}"))?;
+        ensure_audit_chain(&tx).map_err(|e| format!("migrate audit chain: {e}"))?;
         tx.commit()
             .map_err(|e| format!("commit audit migration: {e}"))?;
         Ok(Self {
@@ -51,7 +92,7 @@ impl AuditStore {
         &self.path
     }
 
-    fn with_conn<T>(
+    pub(crate) fn with_conn<T>(
         &self,
         work: impl FnOnce(&Connection) -> rusqlite::Result<T>,
     ) -> Result<T, String> {
@@ -63,30 +104,74 @@ impl AuditStore {
     }
 
     pub fn record(&self, event: &Map<String, Value>) -> Result<(), String> {
-        let event_id = text(event, &["event_id"], "");
-        if event_id.is_empty() {
-            return Err("an audit event without an event_id cannot be stored".into());
-        }
-        let detail_json = serde_json::to_string(&Value::Object(event.clone()))
-            .map_err(|e| format!("serialize audit event: {e}"))?;
+        let row = audit_row(event)?;
         self.with_conn(|conn| {
-            conn.execute(
-                "INSERT OR REPLACE INTO audit_events
-                 (event_id, workspace_id, actor_id, action, target, outcome, detail_json, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    event_id,
-                    text(event, &["workspace_id"], "personal"),
-                    text(event, &["user_email", "actor"], "system"),
-                    text(event, &["event_type"], "event"),
-                    text(event, &["target_email", "scope", "conversation_id"], ""),
-                    text(event, &["outcome", "sensitivity"], "ok"),
-                    detail_json,
-                    text(event, &["timestamp"], ""),
-                ],
-            )
-            .map(|_| ())
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            append_row(&tx, &row)?;
+            tx.commit()
         })
+    }
+
+    /// Appends several events in one durable commit, with one outcome per event.
+    ///
+    /// A refused event does not stop the others; a failed commit fails them all.
+    pub fn record_batch(&self, events: &[Map<String, Value>]) -> Vec<Result<(), String>> {
+        if events.is_empty() {
+            return Vec::new();
+        }
+        let rows: Vec<_> = events.iter().map(audit_row).collect();
+        let outcomes = self.with_conn(|conn| {
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            let outcomes = rows
+                .iter()
+                .map(|row| {
+                    let row = row.as_ref().map_err(Clone::clone)?;
+                    append_row(&tx, row)
+                        .map(|_| ())
+                        .map_err(|e| format!("audit store: {e}"))
+                })
+                .collect();
+            tx.commit()?;
+            Ok(outcomes)
+        });
+        outcomes.unwrap_or_else(|error| events.iter().map(|_| Err(error.clone())).collect())
+    }
+
+    /// Recomputes the hash chain over every stored event.
+    pub fn verify_audit_chain(&self) -> Result<AuditChainReport, String> {
+        self.with_conn(verify_chain)
+    }
+
+    /// The step records of one run in the order they were stored, with their place in the chain.
+    pub fn proofs_of(&self, run_id: &str) -> Result<Vec<Value>, String> {
+        use crate::step_proof::{ENDED, STARTED};
+        let rows = self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT event_id, created_at, prev_hash, event_hash, detail_json
+                 FROM audit_events WHERE action IN (?1, ?2)
+                 AND json_extract(detail_json, '$.proof.run_id') = ?3 ORDER BY rowid",
+            )?;
+            let mapped = stmt.query_map(params![STARTED, ENDED, run_id], |row| {
+                Ok((
+                    serde_json::json!({
+                        "event_id": row.get::<_, String>(0)?,
+                        "recorded_at": row.get::<_, String>(1)?,
+                        "prev_hash": row.get::<_, String>(2)?,
+                        "event_hash": row.get::<_, String>(3)?,
+                    }),
+                    row.get::<_, String>(4)?,
+                ))
+            })?;
+            mapped.collect::<rusqlite::Result<Vec<_>>>()
+        })?;
+        rows.into_iter()
+            .map(|(mut record, detail)| {
+                let mut detail: Value =
+                    serde_json::from_str(&detail).map_err(|error| error.to_string())?;
+                record["proof"] = detail["proof"].take();
+                Ok(record)
+            })
+            .collect()
     }
 
     pub fn recent(&self, limit: usize, workspace: Option<&str>) -> Result<Vec<Value>, String> {
@@ -129,6 +214,24 @@ pub fn store_for(data_dir: &Path) -> Result<Arc<AuditStore>, String> {
     Ok(store)
 }
 
+/// Runs `work` while nothing here has the audit store of `data_dir` open, so that its file can be
+/// replaced. Events that come up meanwhile wait, so `work` must not record any.
+pub fn while_closed<T>(data_dir: &Path, work: impl FnOnce() -> T) -> T {
+    let key = sqlite_path(data_dir);
+    let mut stores = lock(pool());
+    if let Some(store) = stores.remove(&key).map(|store| Arc::downgrade(&store)) {
+        // WHY: an event that is being written holds the store, and may just now open its queue.
+        for _ in 0..CLOSING_TRIES {
+            crate::audit_sink::forget_sink(&key);
+            if store.strong_count() == 0 {
+                break;
+            }
+            std::thread::sleep(CLOSING_PAUSE);
+        }
+    }
+    work()
+}
+
 pub fn record_event(data_dir: &Path, event: &Map<String, Value>) -> Result<(), String> {
     store_for(data_dir)?.record(event)
 }
@@ -141,7 +244,29 @@ pub fn query_recent_events(
     if !sqlite_path(data_dir).exists() {
         return Ok(Vec::new());
     }
+    flush(data_dir)?;
     store_for(data_dir)?.recent(limit, workspace)
+}
+
+/// The step records of one run, see [`crate::step_proof`].
+pub fn proofs_of(data_dir: &Path, run_id: &str) -> Result<Vec<Value>, String> {
+    if !sqlite_path(data_dir).exists() {
+        return Ok(Vec::new());
+    }
+    flush(data_dir)?;
+    store_for(data_dir)?.proofs_of(run_id)
+}
+
+/// Recomputes the audit hash chain stored under `data_dir`.
+pub fn verify_audit_chain(data_dir: &Path) -> Result<AuditChainReport, String> {
+    flush(data_dir)?;
+    store_for(data_dir)?.verify_audit_chain()
+}
+
+pub(crate) fn flush(data_dir: &Path) -> Result<(), String> {
+    let sink = crate::audit_sink::sink_for(data_dir).map_err(|error| error.to_string())?;
+    sink.flush();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -158,6 +283,31 @@ mod tests {
             map.insert("workspace_id".into(), json!(ws));
         }
         map
+    }
+
+    #[test]
+    fn the_file_can_be_replaced_while_the_store_is_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        record_event(root, &event("one", "2026-01-01", None)).unwrap();
+        flush(root).unwrap();
+        let late = std::thread::spawn({
+            let root = root.to_path_buf();
+            let event = event("two", "2026-01-02", None);
+            move || {
+                std::thread::sleep(Duration::from_millis(20));
+                record_event(&root, &event).unwrap();
+            }
+        });
+        while_closed(root, || {
+            let conn = Connection::open(sqlite_path(root)).unwrap();
+            conn.query_row("PRAGMA locking_mode=EXCLUSIVE", [], |_| Ok(()))
+                .unwrap();
+            conn.execute_batch("BEGIN EXCLUSIVE; COMMIT;").unwrap();
+            std::thread::sleep(Duration::from_millis(60));
+        });
+        late.join().unwrap();
+        assert_eq!(query_recent_events(root, 10, None).unwrap().len(), 2);
     }
 
     #[test]

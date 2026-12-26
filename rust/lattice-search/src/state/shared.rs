@@ -6,12 +6,13 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity, ScopeMode};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::CoreError;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
+use lattice_base::zone::Zone;
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 
 use crate::state::graph_native;
 use crate::state::wsos;
@@ -47,6 +48,7 @@ pub struct BrainState {
     text_models: TextModels,
     enable_graph: bool,
     now: NowFn,
+    zone: Zone,
     now_utc: UtcNowFn,
     active_model: Option<NowFn>,
     brain_dir: PathBuf,
@@ -75,6 +77,7 @@ impl BrainState {
             text_models: TextModels::none(),
             enable_graph: true,
             now: Arc::new(now_iso),
+            zone: Zone::System,
             now_utc: Arc::new(now_utc_secs),
             active_model: None,
             brain_dir: default_brain_dir(),
@@ -128,7 +131,18 @@ impl BrainState {
 
     pub fn with_clock(mut self, now: NowFn) -> Self {
         self.now = now;
+        self.zone = Zone::UTC;
         self
+    }
+
+    /// Sets where the person is, for "today" and the days they read.
+    pub fn with_zone(mut self, zone: Zone) -> Self {
+        self.zone = zone;
+        self
+    }
+
+    pub fn zone(&self) -> Zone {
+        self.zone
     }
 
     pub fn active_model(&self) -> String {
@@ -232,7 +246,7 @@ impl BrainState {
     ) -> Option<BTreeSet<String>> {
         let viewer = self.graph_viewer(user);
         match workspace_id.filter(|id| !id.is_empty()) {
-            Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+            Some(id) => lattice_graph_store::workspace_scope(Some(id), viewer.as_deref()),
             None => viewer.and_then(|v| self.allowed_workspaces(&v)),
         }
     }
@@ -249,7 +263,7 @@ impl BrainState {
         if allowed.is_empty() && identity.is_none() {
             return None;
         }
-        Some(lattice_knowledge::with_viewer(
+        Some(lattice_graph_store::with_viewer(
             allowed,
             self.graph_viewer(user).as_deref(),
         ))
@@ -327,7 +341,7 @@ pub fn now_utc_secs() -> f64 {
 }
 
 fn local_iso(utc_secs: i64) -> Option<String> {
-    lattice_knowledge::graph_write::clock::local_iso_for(utc_secs)
+    lattice_graph_store::graph_write::clock::local_iso_for(utc_secs)
 }
 
 pub fn lang_of(headers: &HeaderMap) -> &'static str {

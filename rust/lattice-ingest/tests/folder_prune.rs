@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
-use lattice_knowledge::graph_write::GraphWriter;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -64,11 +64,13 @@ impl Install {
 
     async fn ingest(&self) -> Value {
         let folder_s = self.folder.to_string_lossy().to_string();
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let probe = client
             .post(format!("{}/api/ingestion/folder", self.origin))
             .header("content-type", "application/json")
@@ -98,11 +100,13 @@ impl Install {
     }
 
     async fn prune(&self, confirm: bool) -> (u16, Value) {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let response = client
             .post(format!("{}/api/ingestion/folder/prune", self.origin))
             .header("content-type", "application/json")

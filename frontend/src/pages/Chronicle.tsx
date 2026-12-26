@@ -6,12 +6,14 @@ import { History } from "lucide-react";
 
 import { latticeApi, type ChronicleAsOf, type ChronicleDay, type ChronicleOverview } from "@/api/client";
 import { EmptyState, LoadingPanel, OperationResult } from "@/components/primitives";
+import { AsOfPanel } from "@/features/chronicle/AsOfPanel";
 import { ActivityHeatmap } from "@/features/chronicle/ActivityHeatmap";
 import { buildHeatmap, buildTimeline, endOfDay } from "@/features/chronicle/chronicleModel";
 import { DayStory } from "@/features/chronicle/DayStory";
 import { GrowthScrubber } from "@/features/chronicle/GrowthScrubber";
 import { RewindPanel } from "@/features/chronicle/RewindPanel";
 import { t } from "@/i18n";
+import { ScreenQuestions } from "@/features/screen/ScreenQuestions";
 import { useAppStore } from "@/store/appStore";
 
 export function ChroniclePage() {
@@ -53,6 +55,8 @@ export function ChroniclePage() {
         <TemporalStrataStage language={language} date={selectedDate} count={selected?.daily ?? 0} />
       </header>
 
+      <ScreenQuestions language={language} />
+
       {overview.isLoading ? (
         <LoadingPanel title={t(language, "chronicle.loading")} />
       ) : overviewResult && !overviewResult.ok ? (
@@ -90,6 +94,7 @@ export function ChroniclePage() {
             loading={dayQuery.isPending}
             language={language}
           />
+          <AsOfPanel language={language} />
         </div>
       )}
     </div>

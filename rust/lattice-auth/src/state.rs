@@ -67,6 +67,7 @@ pub struct AuthState {
     invite_gate: std::sync::OnceLock<InviteGate>,
     audit_sink: std::sync::OnceLock<Arc<dyn crate::enterprise::AuthAuditSink>>,
     install_token: std::sync::RwLock<Option<InstallToken>>,
+    org: crate::org::OrgDesk,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -122,6 +123,7 @@ impl AuthState {
             invite_gate: std::sync::OnceLock::new(),
             audit_sink: std::sync::OnceLock::new(),
             install_token: std::sync::RwLock::new(install_token),
+            org: crate::org::OrgDesk::open(&config.data_dir),
             config,
         })
     }
@@ -209,6 +211,11 @@ impl AuthState {
 
     pub fn config(&self) -> &AuthConfig {
         &self.config
+    }
+
+    /// The signed policy of the organization that manages this machine.
+    pub fn org(&self) -> &crate::org::OrgDesk {
+        &self.org
     }
 
     pub fn clock(&self) -> &Clock {

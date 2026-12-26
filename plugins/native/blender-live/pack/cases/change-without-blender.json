@@ -1,0 +1,17 @@
+{
+  "action": "change",
+  "input": {
+    "revision": "a",
+    "changes": [
+      {
+        "op": "select",
+        "names": [
+          "의자"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "error": "unavailable"
+  }
+}

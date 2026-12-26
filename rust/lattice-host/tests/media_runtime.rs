@@ -1,8 +1,10 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use lattice_auth::ExecutionLocation;
 use lattice_base::resource::slots::UnifiedMemorySlots;
+use lattice_base::resource::{MemoryProbe, MemorySample};
 use lattice_harness_api::modality::{
     Caption, CaptionRequest, GeneratedImage, ImageCaptioner, ImageGenerationRequest,
     ImageGenerator, Modality, ModalityState,
@@ -70,6 +72,10 @@ struct StubLoader {
 }
 
 impl MediaLoader for StubLoader {
+    fn location(&self) -> ExecutionLocation {
+        ExecutionLocation::LocalOnly
+    }
+
     fn installed(&self, kind: ModelKind) -> Option<(String, u64)> {
         match kind {
             ModelKind::Caption => self.caption_bytes.map(|bytes| ("stub".into(), bytes)),
@@ -92,8 +98,24 @@ impl MediaLoader for StubLoader {
     }
 }
 
+/// The stub sessions hold no real memory, so each reading shows room again.
+struct FreedMemory(AtomicU64);
+
+impl MemoryProbe for FreedMemory {
+    fn sample(&self) -> MemorySample {
+        MemorySample {
+            process_bytes: None,
+            available_bytes: Some(self.0.fetch_add(1 << 40, Ordering::SeqCst)),
+        }
+    }
+}
+
 fn runtime(loader: Arc<StubLoader>, total_mb: u64) -> (Arc<MediaRuntime>, Arc<UnifiedMemorySlots>) {
-    let slots = Arc::new(UnifiedMemorySlots::new(total_mb, 1_000));
+    let slots = Arc::new(UnifiedMemorySlots::with_probe(
+        total_mb,
+        1_000,
+        Arc::new(FreedMemory(AtomicU64::new(0))),
+    ));
     let media = Arc::new(
         MediaRuntime::new(loader, Arc::clone(&slots), true)
             .with_idle_ttl(Duration::from_secs(300), Duration::from_secs(60)),

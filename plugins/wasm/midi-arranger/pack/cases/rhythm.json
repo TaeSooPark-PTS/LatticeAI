@@ -1,0 +1,23 @@
+{
+  "action": "rhythm",
+  "input": {
+    "percent": 60
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "tracks": [
+          1
+        ],
+        "note": ""
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "one.mid",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

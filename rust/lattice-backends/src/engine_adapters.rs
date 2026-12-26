@@ -121,8 +121,20 @@ mod tests {
                 mlx_ready: Arc::new(|| false),
                 user_keys: None,
             },
-            reqwest::Client::new(),
-            MlxClient::new(reqwest::Client::new(), Arc::new(|| None), ""),
+            lattice_egress::http_client::HttpClientSpec::new(
+                lattice_egress::http_client::HttpPurpose::LocalService,
+            )
+            .build()
+            .expect("client"),
+            MlxClient::new(
+                lattice_egress::http_client::HttpClientSpec::new(
+                    lattice_egress::http_client::HttpPurpose::LocalService,
+                )
+                .build()
+                .expect("client"),
+                Arc::new(|| None),
+                "",
+            ),
         ));
         let engine = LlamaCppEngine::new(runtime);
         let status = engine.status().await;

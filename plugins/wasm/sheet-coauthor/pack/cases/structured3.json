@@ -1,0 +1,22 @@
+{
+  "action": "structured",
+  "input": {
+    "kind": "conditional_format",
+    "target": "B1:B3",
+    "value": "red",
+    "revision": 3,
+    "condition": "B1>=100",
+    "instruction": "100 이상이면 빨간색으로 표시해줘"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "kind": "conditional_format",
+        "target": "B1:B3",
+        "value": "red",
+        "revision": 3,
+        "condition": "B1>=100"
+      }
+    }
+  }
+}

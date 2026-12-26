@@ -1,0 +1,117 @@
+{
+  "action": "analyze",
+  "input": {
+    "most_frames": 8
+  },
+  "files": [
+    {
+      "slot": "crash",
+      "path": "../tests/files/order-arm64.core",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "symbols",
+      "path": "../tests/files/order-arm64",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "output": {
+      "format": "core",
+      "hints": [],
+      "masked": {},
+      "modules": [
+        {
+          "build": "b15e58c1ec1e45c69caa405e6903e84551d118ec",
+          "debug_file": null,
+          "name": "order-arm64",
+          "symbols": "lines"
+        }
+      ],
+      "place": {
+        "code": null,
+        "column": 44,
+        "file": "/tmp/fx/out/../src/order.cpp",
+        "found_by": "register",
+        "function": "shop::Order::total",
+        "inlined": false,
+        "line": 18,
+        "module": "order-arm64",
+        "offset": 66328,
+        "own": true
+      },
+      "processor": "arm64",
+      "program": "order-arm64",
+      "reason": {
+        "access": null,
+        "fault": null,
+        "kind": "SIGSEGV",
+        "meaning": "없는 메모리를 사용했습니다",
+        "message": null
+      },
+      "signature": "SIGSEGV at order.cpp:18",
+      "system": "linux",
+      "system_version": null,
+      "thread_count": 1,
+      "threads": [
+        {
+          "all_frames": true,
+          "crashed": true,
+          "frames": [
+            {
+              "code": null,
+              "column": 44,
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "register",
+              "function": "shop::Order::total",
+              "inlined": false,
+              "line": 18,
+              "module": "order-arm64",
+              "offset": 66328,
+              "own": true
+            },
+            {
+              "code": null,
+              "column": 18,
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "unwind_table",
+              "function": "shop::with_tax",
+              "inlined": true,
+              "line": 23,
+              "module": "order-arm64",
+              "offset": 66444,
+              "own": true
+            },
+            {
+              "code": null,
+              "column": 44,
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "unwind_table",
+              "function": "shop::report",
+              "inlined": false,
+              "line": 28,
+              "module": "order-arm64",
+              "offset": 66444,
+              "own": true
+            },
+            {
+              "code": null,
+              "column": 12,
+              "file": "/tmp/fx/out/../src/order.cpp",
+              "found_by": "unwind_table",
+              "function": "start",
+              "inlined": false,
+              "line": 37,
+              "module": "order-arm64",
+              "offset": 66580,
+              "own": true
+            }
+          ],
+          "id": 9416,
+          "name": null
+        }
+      ],
+      "unreadable_symbols": []
+    }
+  }
+}

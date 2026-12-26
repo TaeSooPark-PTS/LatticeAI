@@ -2,7 +2,7 @@
 
 # lattice-platform
 
-28개 크레이트 워크스페이스에서 이 L3 크레이트는 에이전트가 필요 없는 라우트, 지식 교환, 영속 상태를 담당합니다. 호스트는 에이전트 커널을 로드하지 않고 라우터를 직접 마운트합니다. 에이전트 실행이 필요한 핸들러는 [lattice-platform-agent](./lattice-platform-agent-ARCHITECTURE.md)에 둡니다.
+41개 크레이트 워크스페이스에서 이 L3 크레이트는 에이전트가 필요 없는 라우트, 지식 교환, 영속 상태를 담당합니다. 호스트는 에이전트 커널을 로드하지 않고 라우터를 직접 마운트합니다. 에이전트 실행이 필요한 핸들러는 [lattice-platform-agent](./lattice-platform-agent-ARCHITECTURE.md)에 둡니다.
 
 ## 라우트와 신뢰 경계
 

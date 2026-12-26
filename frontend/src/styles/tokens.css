@@ -231,3 +231,12 @@
   --grad-hero: radial-gradient(ellipse at 50% 8%, hsl(var(--brain-core) / 0.08) 0%, hsl(var(--primary) / 0.04) 44%, transparent 72%);
   --grad-cta: linear-gradient(180deg, color-mix(in srgb, hsl(var(--primary)) 82%, hsl(var(--brain-sheen))), hsl(var(--primary)));
 }
+
+:root[data-layout="focus"] {
+  --lt-rail-expanded: 184px;
+  --lt-inspector-width: 288px;
+}
+
+:root[data-layout="inspect"] {
+  --lt-inspector-width: 480px;
+}

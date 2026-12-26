@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use lattice_base::pytext::{clean_text, safe_loads, truncate_chars};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::column_json;
+use lattice_graph_store::read::column_json;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -59,7 +59,7 @@ impl HistoryScope {
                 let sees_null = self.include_legacy_global
                     || allowed
                         .iter()
-                        .any(|id| *id == lattice_knowledge::DEFAULT_WORKSPACE_ID);
+                        .any(|id| *id == lattice_graph_store::DEFAULT_WORKSPACE_ID);
                 clauses.push(if sees_null {
                     format!(
                         "(workspace_id IN ({placeholders}) OR workspace_id IS NULL \

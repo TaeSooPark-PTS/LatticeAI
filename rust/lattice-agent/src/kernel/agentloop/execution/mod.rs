@@ -36,7 +36,7 @@ pub(in crate::kernel::agentloop) use repair::{
     find_request_ui_element_center, url_from_transcript,
 };
 
-pub(super) struct Chosen<'a> {
+pub(in crate::kernel::agentloop) struct Chosen<'a> {
     pub name: &'a str,
     pub thoughts: &'a str,
     pub args: Map<String, Value>,
@@ -50,7 +50,7 @@ pub(super) struct Dispatched<'a> {
     pub thoughts: &'a str,
 }
 
-pub(super) enum StepFlow {
+pub(in crate::kernel::agentloop) enum StepFlow {
     Continue,
     Break,
     Finished,
@@ -73,6 +73,9 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), WorkerError> {
+        if self.follow_procedure(ctx, req).await {
+            return Ok(());
+        }
         let model_id = ctx.executing_model.clone().or(req.executing_model.clone());
         let profile = self.resolve_profile(ctx, model_id.as_deref()).await;
         self.consult_named_skill(ctx, req).await;
@@ -410,6 +413,7 @@ Choose one of these exact names: {known}."
 }
 
 mod dispatch;
+mod screen_pick;
 mod verify_step;
 
 #[cfg(test)]

@@ -1,0 +1,14 @@
+{
+  "action": "analyze",
+  "input": {},
+  "files": [
+    {
+      "slot": "crash",
+      "path": "../tests/files/Shop.pdb",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "error": "unsupported"
+  }
+}

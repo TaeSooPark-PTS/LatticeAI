@@ -38,7 +38,10 @@ export function SpatialShell({
         href="#brain-main-content"
         onClick={(event) => {
           event.preventDefault();
-          restoreFocusTo(document.getElementById("brain-main-content"));
+          const content = document.getElementById("brain-main-content");
+          if (menuOpen) closeMenu(false);
+          restoreFocusTo(content);
+          content?.scrollIntoView?.({ block: "nearest" });
         }}
       >
         {skipLabel}

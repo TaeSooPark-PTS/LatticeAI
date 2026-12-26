@@ -1,0 +1,824 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "repro-notebook",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Reproducible notebook",
+    "ko": "재현 가능한 노트북"
+  },
+  "description": {
+    "en": "Runs a Python notebook in the sandbox, reruns only the cells whose data, code or environment changed, and checks that it gives the same results again.",
+    "ko": "Python 노트북을 샌드박스에서 실행하고, 데이터나 코드나 환경이 바뀐 셀만 다시 돌리며, 같은 결과가 다시 나오는지 확인합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "native": {
+      "child_processes": [
+        "python3"
+      ]
+    },
+    "store": {
+      "durability": "derived",
+      "max_mib": 2048,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "run",
+      "title": {
+        "en": "Run the notebook",
+        "ko": "노트북 실행"
+      },
+      "description": {
+        "en": "Runs the cells whose inputs changed, takes the others from the last run, and returns the notebook, the files it made and the graph of the run.",
+        "ko": "입력이 바뀐 셀만 실행하고 나머지는 지난 결과를 써서, 노트북과 만들어진 파일과 실행 그래프를 돌려줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1700
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 7168
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "disk_mib": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "python": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cell": {
+                  "type": "integer"
+                },
+                "status": {
+                  "enum": [
+                    "ran",
+                    "cached",
+                    "failed",
+                    "not_run"
+                  ]
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "ms": {
+                  "type": "integer"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "message",
+                        "line"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "watch": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "cell",
+                "status",
+                "reasons",
+                "ms",
+                "error",
+                "watch",
+                "notes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "ran": {
+            "type": "integer"
+          },
+          "cached": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "not_run": {
+            "type": "integer"
+          },
+          "environment": {
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "python": {
+                "type": "string"
+              },
+              "system": {
+                "type": "string"
+              },
+              "packages": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hash",
+              "python",
+              "system",
+              "packages"
+            ],
+            "additionalProperties": false
+          },
+          "sandbox": {
+            "type": "string"
+          },
+          "notebook": {
+            "type": "string"
+          },
+          "graph": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "integer"
+                },
+                "sha256": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "path",
+                "file",
+                "bytes",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "run",
+          "cells",
+          "ran",
+          "cached",
+          "failed",
+          "not_run",
+          "environment",
+          "sandbox",
+          "notebook",
+          "graph",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "notebook",
+          "media_types": [
+            "application/x-ipynb+json",
+            "application/json",
+            "text/x-python",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true
+        },
+        {
+          "slot": "data",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*",
+            "model/*"
+          ],
+          "required": false,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "plan",
+      "title": {
+        "en": "See what would run",
+        "ko": "다시 실행할 셀 보기"
+      },
+      "description": {
+        "en": "Says which cells would run again and why, without running any.",
+        "ko": "어느 셀이 왜 다시 실행될지 실행하지 않고 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1700
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 7168
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "disk_mib": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "python": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cell": {
+                  "type": "integer"
+                },
+                "status": {
+                  "enum": [
+                    "cached",
+                    "stale",
+                    "waits"
+                  ]
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "uses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "watch": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "problem": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "cell",
+                "status",
+                "reasons",
+                "uses",
+                "sets",
+                "watch",
+                "problem"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cached": {
+            "type": "integer"
+          },
+          "to_run": {
+            "type": "integer"
+          },
+          "depends": {
+            "type": "integer"
+          },
+          "environment": {
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "python": {
+                "type": "string"
+              },
+              "system": {
+                "type": "string"
+              },
+              "packages": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hash",
+              "python",
+              "system",
+              "packages"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "cells",
+          "cached",
+          "to_run",
+          "depends",
+          "environment"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "notebook",
+          "media_types": [
+            "application/x-ipynb+json",
+            "application/json",
+            "text/x-python",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true
+        },
+        {
+          "slot": "data",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*",
+            "model/*"
+          ],
+          "required": false,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "verify",
+      "title": {
+        "en": "Check that it repeats",
+        "ko": "재현 확인"
+      },
+      "description": {
+        "en": "Runs the notebook from the start twice, or once against the graph of an earlier run, and names the cells that differ with likely causes.",
+        "ko": "노트북을 처음부터 두 번 실행하거나 예전 실행 그래프와 견주어, 결과가 다른 셀과 짐작되는 까닭을 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1700
+          },
+          "memory_mib": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 7168
+          },
+          "processes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "disk_mib": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "python": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "same": {
+            "type": "boolean"
+          },
+          "run": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "other_run": {
+            "type": "string"
+          },
+          "against": {
+            "enum": [
+              "second_run",
+              "record"
+            ]
+          },
+          "record_intact": {
+            "type": "boolean"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cell": {
+                  "type": "integer"
+                },
+                "status": {
+                  "enum": [
+                    "same",
+                    "different",
+                    "not_run"
+                  ]
+                },
+                "differs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "causes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "watch": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "as_saved": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "message",
+                        "line"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "cell",
+                "status",
+                "differs",
+                "causes",
+                "watch",
+                "as_saved",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "different": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "saved_outputs_differ": {
+            "type": "integer"
+          },
+          "changed_data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed_packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "before": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "now": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "before",
+                "now"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "environment": {
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "python": {
+                "type": "string"
+              },
+              "system": {
+                "type": "string"
+              },
+              "packages": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "hash",
+              "python",
+              "system",
+              "packages"
+            ],
+            "additionalProperties": false
+          },
+          "sandbox": {
+            "type": "string"
+          },
+          "graph": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "same",
+          "run",
+          "other_run",
+          "against",
+          "record_intact",
+          "cells",
+          "different",
+          "failed",
+          "saved_outputs_differ",
+          "changed_data",
+          "changed_packages",
+          "environment",
+          "sandbox",
+          "graph"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "notebook",
+          "media_types": [
+            "application/x-ipynb+json",
+            "application/json",
+            "text/x-python",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true
+        },
+        {
+          "slot": "data",
+          "media_types": [
+            "application/*",
+            "text/*",
+            "image/*",
+            "audio/*",
+            "video/*",
+            "font/*",
+            "model/*"
+          ],
+          "required": false,
+          "many": true
+        },
+        {
+          "slot": "record",
+          "media_types": [
+            "application/json"
+          ],
+          "required": false
+        }
+      ]
+    }
+  ]
+}

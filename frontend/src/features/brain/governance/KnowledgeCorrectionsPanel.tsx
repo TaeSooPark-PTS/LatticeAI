@@ -59,7 +59,7 @@ export function KnowledgeCorrectionsPanel({ language }: { language: Language }) 
 
   return (
     <Card data-testid="knowledge-corrections-panel">
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-base">
           <FileEdit className="h-4 w-4" aria-hidden="true" />
           {t(language, "brain.gov.corrections.title")}

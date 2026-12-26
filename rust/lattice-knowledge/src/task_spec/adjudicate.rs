@@ -1,92 +1,9 @@
-use serde::{Deserialize, Serialize};
-
-use super::{FieldKind, FieldSpec, SpecBody};
-use crate::numeric::parse_numbers;
+use lattice_store_api::task_spec::{
+    Adjudication, FieldKind, FieldOutcome, FieldSpec, FieldVerdict, ProposedField, SpecBody,
+};
+use lattice_text::numeric::parse_numbers;
 
 pub const MAX_RETRIES: u32 = 1;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProposedField {
-    pub name: String,
-    #[serde(default)]
-    pub value: String,
-    #[serde(default)]
-    pub evidence: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "verdict", rename_all = "snake_case")]
-pub enum FieldVerdict {
-    Accepted {
-        value: String,
-        evidence: String,
-        offset: usize,
-    },
-    Unknown {
-        value: String,
-        reason: String,
-    },
-    NeedsReview {
-        value: String,
-        reason: String,
-    },
-    Retry {
-        reason: String,
-    },
-}
-
-impl FieldVerdict {
-    pub fn final_value(&self) -> Option<&str> {
-        match self {
-            FieldVerdict::Accepted { value, .. } | FieldVerdict::Unknown { value, .. } => {
-                Some(value)
-            }
-            FieldVerdict::NeedsReview { .. } | FieldVerdict::Retry { .. } => None,
-        }
-    }
-
-    pub fn settled(&self) -> bool {
-        matches!(
-            self,
-            FieldVerdict::Accepted { .. } | FieldVerdict::Unknown { .. }
-        )
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FieldOutcome {
-    pub name: String,
-    pub verdict: FieldVerdict,
-    pub attempts: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Adjudication {
-    pub fields: Vec<FieldOutcome>,
-}
-
-impl Adjudication {
-    pub fn retry_fields(&self) -> Vec<String> {
-        self.fields
-            .iter()
-            .filter(|field| matches!(field.verdict, FieldVerdict::Retry { .. }))
-            .map(|field| field.name.clone())
-            .collect()
-    }
-
-    pub fn needs_review(&self) -> bool {
-        self.fields.iter().any(|field| {
-            matches!(
-                field.verdict,
-                FieldVerdict::NeedsReview { .. } | FieldVerdict::Retry { .. }
-            )
-        })
-    }
-
-    pub fn outcome(&self, name: &str) -> Option<&FieldOutcome> {
-        self.fields.iter().find(|field| field.name == name)
-    }
-}
 
 pub fn normalize_space(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")

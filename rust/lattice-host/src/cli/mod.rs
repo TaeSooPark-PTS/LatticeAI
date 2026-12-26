@@ -1,18 +1,22 @@
 mod backup;
+mod bundle;
 mod chat;
 mod doctor;
+mod doctor_repair;
 mod ingest;
 mod mcp_stdio;
 mod models;
 mod open;
+mod org;
 mod search;
 mod serve;
+mod stream;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use reqwest::{Client, Method, RequestBuilder, Response, Url};
+use lattice_egress::{Client, Method, RequestBuilder, Response, Url};
 use serde_json::Value;
 
 type Result<T = ()> = std::result::Result<T, Error>;
@@ -128,15 +132,16 @@ impl Gateway {
             .ok_or_else(|| usage("port must be a number from 1 to 65535"))?;
         let origin = Url::parse(&format!("http://{host}:{port}"))
             .map_err(|_| usage("host must be a bare host"))?;
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::LocalService,
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
         )
         .refuse_redirects()
         .bypass_proxy()
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(Duration::from_secs(120))
         .build()
-        .map_err(failure)?;
+        .map_err(failure)?
+        .for_origin(origin.as_str());
         let discovered_token = discovery
             .filter(|record| {
                 record.port == port
@@ -191,17 +196,6 @@ impl Gateway {
                 ),
             ));
         }
-        if matches!(status.as_u16(), 401 | 403) {
-            let detail = if self.token.is_some() {
-                "the access token was rejected"
-            } else {
-                "Set LATTICEAI_API_TOKEN, or start the host with `ltcai serve` so ~/.ltcai/host.json names its token"
-            };
-            return Err(Error(
-                4,
-                format!("Authentication failed (HTTP {}). {detail}", status.as_u16()),
-            ));
-        }
         let detail = response
             .bytes()
             .await
@@ -216,6 +210,21 @@ impl Gateway {
                 })
             })
             .unwrap_or_default();
+        if matches!(status.as_u16(), 401 | 403) {
+            let hint = if self.token.is_some() {
+                "the access token was rejected"
+            } else {
+                "Set LATTICEAI_API_TOKEN, or start the host with `ltcai serve` so ~/.ltcai/host.json names its token"
+            };
+            let detail = self.redact(&detail);
+            return Err(Error(
+                4,
+                format!(
+                    "Authentication failed (HTTP {}). {hint}. {detail}",
+                    status.as_u16()
+                ),
+            ));
+        }
         Err(failure(format!(
             "Lattice AI request failed (HTTP {}): {}",
             status.as_u16(),
@@ -301,8 +310,16 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
         "models" => ("models [list|load <id>|unload <id>]", &[], &[]),
         "index" => ("index [status|drain]", &[], &[]),
         "backup" => ("backup [create|verify [path]]", &[], &[]),
-        "doctor" => ("doctor [--json]", &["--json"], &[]),
+        "doctor" => (
+            "doctor [--json] [--repair [--apply] | --backups | --restore-upgrade <file|latest>]",
+            &["--json", "--repair", "--apply", "--backups"],
+            &["--restore-upgrade"],
+        ),
+        "org" => (org::USAGE, &[], &["--key", "--public-key"]),
+        "bundle" => (bundle::USAGE, &[], &["--key", "--public-key"]),
         "mcp-stdio" => ("mcp-stdio", &[], &[]),
+        "stream" => (stream::USAGE, &[], &[]),
+        "stop" => ("stop", &[], &[]),
         _ => {
             eprintln!("lattice-host: unknown subcommand '{command}'");
             return ExitCode::from(2);
@@ -329,9 +346,33 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
     }
 }
 
+/// Most commands ask the running host. The ones that read the store themselves need its keys.
+fn unlock_data_folder() {
+    let config = lattice_base::store::RuntimeConfig::from_env();
+    if let Err(error) = lattice_host::gateway::vault::start::unlock(config.data_dir()) {
+        eprintln!("lattice-host: {}", clean(&error.to_string()));
+    }
+}
+
+/// Stops everything that acts for the person. A desktop can run this for a shortcut.
+async fn stop(gateway: &Gateway, args: &Args) -> Result {
+    if !args.positionals.is_empty() {
+        return Err(usage("stop takes no words"));
+    }
+    gateway
+        .send(gateway.request(Method::POST, "/api/screen/stop"))
+        .await?;
+    println!("stopped");
+    Ok(())
+}
+
 async fn dispatch(command: &str, args: Result<Args>) -> Result {
     let args = args?;
     let gateway = Gateway::new(&args)?;
+    if command == "stop" {
+        return stop(&gateway, &args).await;
+    }
+    unlock_data_folder();
     match command {
         "search" => search::run(&gateway, &args).await,
         "chat" => chat::run(&gateway, &args).await,
@@ -340,7 +381,10 @@ async fn dispatch(command: &str, args: Result<Args>) -> Result {
         "index" => models::index(&gateway, &args).await,
         "backup" => backup::run(&gateway, &args).await,
         "doctor" => doctor::run(&gateway, &args).await,
+        "org" => org::run(&gateway, &args).await,
+        "bundle" => bundle::run(&gateway, &args).await,
         "mcp-stdio" => mcp_stdio::run(&gateway, &args).await,
+        "stream" => stream::run(&gateway, &args).await,
         _ => unreachable!(),
     }
 }

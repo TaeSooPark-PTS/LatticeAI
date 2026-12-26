@@ -1,3 +1,4 @@
+pub mod appearance;
 pub mod features;
 pub mod invitations;
 pub mod permission_mode;

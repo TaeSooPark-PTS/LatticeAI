@@ -2,7 +2,7 @@
   "name": "ltcai",
   "displayName": "Lattice AI",
   "description": "Lattice AI extension for the local-first Digital Brain that keeps your knowledge durable across any AI model.",
-  "version": "16.0.0",
+  "version": "16.1.0",
   "publisher": "parktaesoo",
   "license": "MIT",
   "homepage": "https://github.com/TaeSooPark-PTS/LatticeAI#readme",
@@ -38,6 +38,7 @@
     "graph-rag"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onCommand:ltcai.chat",
     "onCommand:ltcai.loadModel",
     "onCommand:ltcai.editSelection",
@@ -212,20 +213,26 @@
           "type": "string",
           "default": "",
           "description": "Default model id to auto-load."
+        },
+        "ltcai.checkDocuments": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Tell Lattice which file is open, so that it never types where text can run as a command. Needs the editor and browser connector pack in the Lattice Library."
         }
       }
     },
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "ltcai.studio",
+          "id": "ltcai-studio",
           "title": "Lattice AI",
           "icon": "media/studio.png"
         }
       ]
     },
     "views": {
-      "ltcai.studio": [
+      "ltcai-studio": [
         {
           "type": "webview",
           "id": "ltcai.brainChat",

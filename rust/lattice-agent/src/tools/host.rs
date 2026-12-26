@@ -3,12 +3,22 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use lattice_auth::step_proof::{RunProof, StepClaim, StepEnd};
+use lattice_auth::TrustLabel;
 use serde_json::{Map, Value};
 
+use super::bench::CodeBench;
+use super::capability::Pass;
+use super::code_index::CodeIndex;
+use super::formats::DocumentFormats;
+use super::journal::{ActionNote, RunJournal};
 use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::pointer::{self, PointerActuator};
-use super::{authorize, desktop, files, local, render, scaffold, shell, vault, web};
-use crate::kernel::policy::ToolPolicy;
+use super::sources::{Lender, SourceBook};
+use super::{
+    authorize, capability, desktop, files, local, proof, render, scaffold, shell, vault, web,
+};
+use crate::kernel::policy::{PolicyTable, ToolPolicy};
 use crate::seam::worker::{ToolOutcome, WorkerClient};
 use crate::tools::sandbox::{ToolError, Workspace};
 
@@ -58,6 +68,8 @@ pub struct NativeCall<'a> {
     pub args: &'a Map<String, Value>,
     pub policy: &'a ToolPolicy,
     pub scope: &'a CallScope,
+    /// The least trusted text the decision to make this call rests on.
+    pub origin: TrustLabel,
 }
 
 pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = ToolOutcome> + Send + 'a>>;
@@ -65,10 +77,51 @@ pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = ToolOutcome> + Send + 'a>>
 pub trait ToolHost: std::fmt::Debug + Send + Sync {
     fn handles(&self, tool: &str) -> bool;
     fn execute<'a>(&'a self, call: NativeCall<'a>) -> ToolFuture<'a>;
+
+    /// The document formats whose files only change after a review.
+    fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
+        None
+    }
+
+    /// Where the calls of this host are recorded.
+    fn hooks(&self) -> Option<&Arc<dyn HookSink>> {
+        None
+    }
+
+    /// The window in front as named elements, when the desktop can be read here.
+    fn screen_outline(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Option<lattice_control_core::ScreenOutline>> {
+        Box::pin(async { None })
+    }
+
+    /// Where code of the workspace is run.
+    fn bench(&self) -> Option<&Arc<CodeBench>> {
+        None
+    }
+
+    /// What a run for `scope` may do here, or nothing when each call gets a pass of its own.
+    fn pass(
+        &self,
+        _scope: &CallScope,
+        _holder: &str,
+        _policies: &PolicyTable,
+    ) -> Result<Option<Pass>, ToolError> {
+        Ok(None)
+    }
 }
 
 pub trait HookSink: std::fmt::Debug + Send + Sync {
     fn pre_tool(&self, tool: &str, arg_keys: &[String], scope: &CallScope) -> Result<(), String>;
+    /// Records a call that changes something before it runs. On an error the call must not run.
+    fn record_before(
+        &self,
+        run: &RunProof,
+        claim: &StepClaim,
+        scope: &CallScope,
+    ) -> Result<(), String>;
+    /// Records how the call recorded last ended.
+    fn record_after(&self, run: &RunProof, end: &StepEnd, scope: &CallScope) -> Result<(), String>;
     fn post_tool(&self, tool: &str, status: &str, detail: &str, scope: &CallScope);
 }
 
@@ -132,6 +185,10 @@ pub struct NativeTools {
     worker: WorkerClient,
     hooks: Option<Arc<dyn HookSink>>,
     pointer: Option<Arc<dyn PointerActuator>>,
+    formats: Option<Arc<dyn DocumentFormats>>,
+    sources: Option<Arc<dyn SourceBook>>,
+    code: Arc<CodeIndex>,
+    bench: Option<Arc<CodeBench>>,
 }
 
 impl NativeTools {
@@ -142,7 +199,34 @@ impl NativeTools {
             worker,
             hooks: None,
             pointer: None,
+            formats: None,
+            sources: None,
+            code: Arc::default(),
+            bench: None,
         }
+    }
+
+    pub fn with_formats(mut self, formats: Arc<dyn DocumentFormats>) -> Self {
+        self.formats = Some(formats);
+        self
+    }
+
+    /// Lends the knowledge that documents rest on.
+    pub fn with_sources(mut self, sources: Arc<dyn SourceBook>) -> Self {
+        self.sources = Some(sources);
+        self
+    }
+
+    /// Without a bench no code of the workspace is run at all.
+    pub fn with_bench(mut self, bench: Arc<CodeBench>) -> Self {
+        self.bench = Some(bench);
+        self
+    }
+
+    /// Shares a code index, so that later runs only read what changed.
+    pub fn with_code_index(mut self, code: Arc<CodeIndex>) -> Self {
+        self.code = code;
+        self
     }
 
     pub fn with_pointer(mut self, pointer: Arc<dyn PointerActuator>) -> Self {
@@ -167,8 +251,23 @@ impl NativeTools {
         &self.config
     }
 
+    /// Where the tools of this host read and write.
+    pub fn places(&self) -> capability::Places<'_> {
+        capability::Places {
+            workspace: &self.workspace,
+            brain_dir: &self.config.brain_dir,
+        }
+    }
+
     async fn run(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
         authorize::check_role(call.tool, call.policy, &self.config.role)?;
+        authorize::check_organization(call.tool, call.scope, &self.config.role).await?;
+        if matches!(call.tool, "computer_open_app" | "computer_open_url")
+            && (call.policy.auto_approve || call.policy.risk() == "read")
+        {
+            return Err(ToolError::tool("Desktop launch requires explicit approval"));
+        }
+        let files = capability::check(self.places(), &self.config.role, &call)?;
         if let Some(hooks) = &self.hooks {
             let keys: Vec<String> = call.args.keys().cloned().collect();
             if let Err(reason) = pre_tool(hooks, call.tool, keys, call.scope).await {
@@ -180,7 +279,57 @@ impl NativeTools {
                 return Err(ToolError::tool(reason));
             }
         }
-        let outcome = self.dispatch(call).await;
+        let tier = action_tier(call.policy);
+        let target = proof::Target {
+            tool: call.tool,
+            file: files.first(),
+            root: self.workspace.root(),
+            args: call.args,
+        };
+        let recorded = match (&self.hooks, tier) {
+            (Some(hooks), Some(tier)) => {
+                let found = target.observe(self.desktop_state(call.tool).await).await;
+                Some(proof::begin(hooks, tier, call, found).await?)
+            }
+            _ => None,
+        };
+        let journal = match (self.workspace.journal(), tier) {
+            (Some(journal), Some(tier)) => {
+                let note = ActionNote {
+                    tool: call.tool.to_string(),
+                    tier,
+                    ui: self.desktop_state(call.tool).await,
+                };
+                let opened = Arc::clone(journal);
+                blocking(move || opened.begin(&note).map(|()| Value::Null)).await?;
+                Some(Arc::clone(journal))
+            }
+            _ => None,
+        };
+        let mut outcome = match (call.tool, files.first()) {
+            ("local_read" | "local_list" | "local_write" | "read_document", Some(real)) => {
+                let mut args = call.args.clone();
+                args.insert("path".into(), Value::String(real.display().to_string()));
+                self.dispatch(NativeCall {
+                    args: &args,
+                    ..call
+                })
+                .await
+            }
+            _ => self.dispatch(call).await,
+        };
+        if let Some(journal) = journal {
+            let (ok, ui) = (outcome.is_ok(), self.desktop_state(call.tool).await);
+            blocking(move || {
+                journal.end(ok, ui);
+                Ok(Value::Null)
+            })
+            .await?;
+        }
+        if let Some(recorded) = recorded {
+            let left = target.observe(self.desktop_state(call.tool).await).await;
+            outcome = recorded.end(&target, outcome, left).await;
+        }
         if let Some(hooks) = &self.hooks {
             let (status, detail) = match &outcome {
                 Ok(_) => ("ok", String::new()),
@@ -191,19 +340,34 @@ impl NativeTools {
         outcome
     }
 
+    /// What the desktop shows around an action on it.
+    async fn desktop_state(&self, tool: &str) -> Option<Value> {
+        match &self.pointer {
+            Some(pointer) if tool.starts_with("computer_") => pointer.ui_state().await,
+            _ => None,
+        }
+    }
+
     async fn dispatch(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
+        self.refuse_unreviewed(call)?;
         match call.tool {
             "write_file" => self.blocking(call.args, files::write_file).await,
             "edit_file" => self.blocking(call.args, files::edit_file).await,
             "todo_write" => self.blocking(call.args, files::todo_write).await,
             "create_web_project" => self.blocking(call.args, scaffold::create_web_project).await,
             "knowledge_save" => {
-                self.in_vault_scoped(call.args, call.scope, vault::knowledge_save)
-                    .await
+                let journal = self.journal();
+                self.in_vault_scoped(call.args, call.scope, move |dir, args| {
+                    vault::knowledge_save_journaled(journal, dir, args)
+                })
+                .await
             }
             "obsidian_save" => {
-                self.in_vault_scoped(call.args, call.scope, vault::obsidian_save)
-                    .await
+                let journal = self.journal();
+                self.in_vault_scoped(call.args, call.scope, move |dir, args| {
+                    vault::obsidian_save_journaled(journal, dir, args)
+                })
+                .await
             }
             "local_write" => {
                 let prefixes = self.config.blocked_write_prefixes.clone();
@@ -213,14 +377,23 @@ impl NativeTools {
                     if workspace.is_confined() {
                         local::local_write_confined(&workspace, &prefixes, &args)
                     } else {
-                        local::local_write(&prefixes, &args)
+                        let journal = workspace.journal().map(AsRef::as_ref);
+                        local::local_write_journaled(journal, &prefixes, &args)
                     }
                 })
                 .await
             }
             "run_command" => shell::run_command(&self.workspace, call.args).await,
-            "build_project" => shell::build_project(&self.workspace, call.args).await,
-            "deploy_project" => shell::deploy_project(&self.workspace, call.args).await,
+            "build_project" => {
+                shell::build_project(&self.workspace, self.bench.as_deref(), call.args).await
+            }
+            "deploy_project" => {
+                shell::deploy_project(&self.workspace, self.bench.as_deref(), call.args).await
+            }
+            "computer_screenshot" => match &self.pointer {
+                Some(pointer) => pointer.screenshot().await,
+                None => native_readonly::computer_screenshot().await,
+            },
             "computer_open_app" => desktop::computer_open_app(call.args).await,
             "computer_open_url" => desktop::computer_open_url(call.args).await,
             "computer_ui_inspect" => desktop::computer_ui_inspect(call.args).await,
@@ -230,26 +403,48 @@ impl NativeTools {
                 Ok(pointer::pointer_status(self.pointer.as_ref()))
             }
             pointer if crate::kernel::policy::in_set(&pointer::POINTER_TOOLS, pointer) => {
-                if native_readonly::bridge_configured() {
-                    match pointer {
-                        "computer_type" => super::args::required(call.args, "text").map(|_| ())?,
-                        "computer_key" => super::args::required(call.args, "key").map(|_| ())?,
-                        _ => (),
-                    }
-                    native_readonly::bridge_act(native_readonly::pointer_payload(
-                        pointer, call.args,
-                    ))
-                    .await
-                } else {
-                    pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args).await
-                }
+                let behalf = pointer::OnBehalf {
+                    scope: call.scope,
+                    origin: call.origin,
+                };
+                pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args, behalf).await
             }
             reader if native_readonly::is_readonly(reader) => self.read_only(call).await,
             creator if render::is_creator(creator) => {
-                render::create_document(&self.workspace, creator, call.args)
+                let (creator, scope) = (creator.to_string(), call.scope.clone());
+                let (formats, sources) = (self.formats.clone(), self.sources.clone());
+                let role = self.config.role.clone();
+                self.blocking(call.args, move |workspace, args| {
+                    let lender = Lender {
+                        workspace,
+                        formats: formats.as_deref(),
+                        book: sources.as_deref(),
+                        scope: &scope,
+                        role: &role,
+                    };
+                    render::create_document(lender, &creator, args)
+                })
+                .await
             }
             other => Err(ToolError::tool(format!("Unknown tool: {other}"))),
         }
+    }
+
+    /// Documents that are not plain text change only through a reviewed proposal.
+    fn refuse_unreviewed(&self, call: NativeCall<'_>) -> Result<(), ToolError> {
+        let writes = matches!(call.tool, "write_file" | "edit_file" | "local_write");
+        let Some(formats) = self.formats.as_ref().filter(|_| writes) else {
+            return Ok(());
+        };
+        let path = native_readonly::str_arg(call.args, "path", "");
+        let exists = self.workspace.resolve(&path).is_ok_and(|at| at.exists())
+            || std::path::Path::new(&path).exists();
+        if formats.is_staged(&path) && exists {
+            return Err(ToolError::tool(format!(
+                "{path} can only be changed by a reviewed change proposal."
+            )));
+        }
+        Ok(())
     }
 
     async fn read_only(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
@@ -258,6 +453,9 @@ impl NativeTools {
             brain_dir: self.config.brain_dir.clone(),
             user_email: call.scope.user_email.clone(),
             workspace_id: call.scope.workspace_id.clone(),
+            formats: self.formats.clone(),
+            sources: self.sources.clone(),
+            code: Arc::clone(&self.code),
         };
         match native_readonly::dispatch(&ctx, call.tool, call.args).await? {
             ReadOutcome::Done(value) => Ok(value),
@@ -266,7 +464,11 @@ impl NativeTools {
     }
 
     fn pointer_status_is_native(&self) -> bool {
-        self.pointer.is_some() && !native_readonly::bridge_configured()
+        self.pointer.is_some()
+    }
+
+    fn journal(&self) -> Option<Arc<dyn RunJournal>> {
+        self.workspace.journal().cloned()
     }
 
     async fn blocking<F>(&self, args: &Map<String, Value>, tool: F) -> Result<Value, ToolError>
@@ -314,7 +516,18 @@ async fn pre_tool(
     let (hooks, tool, scope) = (Arc::clone(hooks), tool.to_string(), scope.clone());
     match tokio::task::spawn_blocking(move || hooks.pre_tool(&tool, &keys, &scope)).await {
         Ok(verdict) => verdict,
-        Err(_) => Ok(()),
+        Err(error) => Err(format!("the pre_tool hook did not finish: {error}")),
+    }
+}
+
+/// The audit tier of a call that changes something; `None` for a read.
+pub(crate) fn action_tier(policy: &ToolPolicy) -> Option<&'static str> {
+    if policy.is_destructive() || policy.shell || policy.risk() == "exec" {
+        Some("A4")
+    } else if policy.risk() == "read" {
+        None
+    } else {
+        Some("A3")
     }
 }
 
@@ -348,14 +561,47 @@ where
 }
 
 impl ToolHost for NativeTools {
+    fn screen_outline(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Option<lattice_control_core::ScreenOutline>> {
+        match &self.pointer {
+            Some(pointer) => pointer.outline(),
+            None => Box::pin(async { None }),
+        }
+    }
+
+    fn hooks(&self) -> Option<&Arc<dyn HookSink>> {
+        self.hooks.as_ref()
+    }
+
+    fn bench(&self) -> Option<&Arc<CodeBench>> {
+        self.bench.as_ref()
+    }
+
+    fn formats(&self) -> Option<&Arc<dyn DocumentFormats>> {
+        self.formats.as_ref()
+    }
+
     fn handles(&self, tool: &str) -> bool {
-        if tool == "computer_status" && self.pointer_status_is_native() {
+        if tool == "computer_screenshot"
+            || (tool == "computer_status" && self.pointer_status_is_native())
+        {
             return true;
         }
         if native_readonly::is_readonly(tool) {
             return self.config.native_readonly && native_readonly::runs_natively(tool);
         }
         is_native(tool)
+    }
+
+    fn pass(
+        &self,
+        scope: &CallScope,
+        holder: &str,
+        policies: &PolicyTable,
+    ) -> Result<Option<Pass>, ToolError> {
+        let role = &self.config.role;
+        Pass::for_run(self.places(), role, Some(policies), scope, holder).map(Some)
     }
 
     fn execute<'a>(&'a self, call: NativeCall<'a>) -> ToolFuture<'a> {
@@ -397,6 +643,7 @@ mod tests {
             args,
             policy,
             scope,
+            origin: TrustLabel::UserDirect,
         }
     }
 
@@ -459,8 +706,7 @@ mod tests {
 
         fn actuate<'a>(
             &'a self,
-            _intent: &'a str,
-            _event: lattice_harness_api::computer::InputEvent,
+            _request: pointer::PointerRequest<'a>,
         ) -> pointer::PointerFuture<'a> {
             Box::pin(async { Ok(()) })
         }
@@ -559,6 +805,7 @@ mod tests {
     struct RecordingHooks {
         events: Mutex<Vec<String>>,
         block: Mutex<Option<String>>,
+        unrecorded: Mutex<Option<String>>,
     }
 
     impl HookSink for RecordingHooks {
@@ -578,6 +825,31 @@ mod tests {
                 Some(reason) => Err(reason),
                 None => Ok(()),
             }
+        }
+
+        fn record_before(
+            &self,
+            _run: &RunProof,
+            claim: &StepClaim,
+            _scope: &CallScope,
+        ) -> Result<(), String> {
+            self.events
+                .lock()
+                .expect("lock")
+                .push(format!("record:{}:{}", claim.tool, claim.tier));
+            match self.unrecorded.lock().expect("lock").clone() {
+                Some(reason) => Err(reason),
+                None => Ok(()),
+            }
+        }
+
+        fn record_after(
+            &self,
+            _run: &RunProof,
+            _end: &StepEnd,
+            _scope: &CallScope,
+        ) -> Result<(), String> {
+            Ok(())
         }
 
         fn post_tool(&self, tool: &str, status: &str, detail: &str, _scope: &CallScope) {
@@ -605,12 +877,23 @@ mod tests {
             hooks.events.lock().expect("lock").clone(),
             vec![
                 "pre:write_file:content,path".to_string(),
+                "record:write_file:A3".to_string(),
                 "post:write_file:ok:".to_string(),
                 "pre:write_file:content,path".to_string(),
+                "record:write_file:A3".to_string(),
                 "post:write_file:error:Path escapes the agent workspace.".to_string(),
             ],
             "post_tool fires on the error path too"
         );
+
+        *hooks.unrecorded.lock().expect("lock") = Some("the audit queue is full".into());
+        let unrecorded = args(json!({"path": "unrecorded.md", "content": "x"}));
+        assert_eq!(
+            host.execute(call("write_file", &unrecorded, &policy, &scope))
+                .await,
+            ToolOutcome::Error("'write_file' was not run: the audit queue is full".into())
+        );
+        assert!(!host.workspace().root().join("unrecorded.md").exists());
 
         *hooks.block.lock().expect("lock") = Some("blocked by policy".into());
         assert_eq!(
@@ -680,6 +963,22 @@ mod tests {
         assert_eq!(WEB_AND_INSPECT_TOOLS.to_vec(), sorted);
         for tool in WEB_AND_INSPECT_TOOLS {
             assert!(is_native(tool), "{tool} must be dispatched natively");
+        }
+    }
+
+    #[tokio::test]
+    async fn launch_requires_explicit_approval_policy() {
+        let (_dir, tools) = host();
+        for name in ["computer_open_app", "computer_open_url"] {
+            let policy = ToolPolicy {
+                auto_approve: true,
+                ..Default::default()
+            };
+            let error = tools
+                .run(call(name, &Map::new(), &policy, &CallScope::default()))
+                .await
+                .unwrap_err();
+            assert!(error.message.contains("approval"));
         }
     }
 }

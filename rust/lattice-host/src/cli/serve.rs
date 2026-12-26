@@ -2,6 +2,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use lattice_host::gateway::vault::gate;
 use lattice_host::gateway::{
     bind_gateway, ensure_bind_allowed, mounts, serve_gateway_with_auth_guard, GatewayState,
 };
@@ -15,7 +16,7 @@ lattice-host — Lattice AI supervisor + loopback gateway
 
 USAGE:
     lattice-host [serve] [OPTIONS]
-    lattice-host <doctor|search|chat|ingest|models|index|backup|mcp-stdio> --help
+    lattice-host <doctor|search|chat|ingest|models|index|backup|mcp-stdio|stop|stream> --help
 
 OPTIONS:
     --bind <ADDR>          Bind IP address (default: LATTICEAI_BIND, then 127.0.0.1;
@@ -277,6 +278,19 @@ async fn run(options: Options) -> Result<(), String> {
     }
     config.gateway_port = Some(gateway_port);
     let agent_root = config.agent_root();
+    match lattice_host::egress::start()? {
+        lattice_host::egress::Route::Daemon(path) => {
+            log(&format!(
+                "outside connections go through {}",
+                path.display()
+            ));
+        }
+        lattice_host::egress::Route::Direct => {
+            tracing::warn!(
+                "no lattice-egressd belongs to this build; this process connects itself"
+            );
+        }
+    }
     let supervisor = Supervisor::with_probe(config, Arc::clone(&probe))
         .map_err(|err| format!("cannot create the supervisor: {err}"))?;
 
@@ -299,6 +313,22 @@ async fn run(options: Options) -> Result<(), String> {
     log(&format!("worker origin {}", supervisor.worker_origin()));
     if options.no_spawn {
         log("--no-spawn: fronting an existing worker, nothing will be started");
+    }
+
+    let (listener, passed) = gate::pass_from_env(
+        listener,
+        bind_ip,
+        || {
+            log(&format!(
+                "the data folder is not open yet; see http://{bound}"
+            ))
+        },
+        shutdown_signal(),
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    if passed == gate::Passed::Stopped {
+        return Ok(());
     }
 
     let mut state = GatewayState::with_client(Arc::new(supervisor.clone()), supervisor.client())
@@ -392,21 +422,25 @@ async fn run(options: Options) -> Result<(), String> {
 
     let starter = supervisor.clone();
     let start_task = (!required).then(|| {
-        lattice_base::resource::tasks::spawn("host.serve_start", async move {
-            match starter.start().await {
-                Ok(status) if status.healthy => {
-                    if let Some(command) = &status.command {
-                        log(&format!("worker command: {command}"));
+        lattice_base::resource::tasks::spawn(
+            "host.serve_start",
+            lattice_base::resource::WorkClass::Foreground,
+            async move {
+                match starter.start().await {
+                    Ok(status) if status.healthy => {
+                        if let Some(command) = &status.command {
+                            log(&format!("worker command: {command}"));
+                        }
+                        log(&format!(
+                            "worker healthy on {} (pid {:?})",
+                            status.origin, status.pid
+                        ));
                     }
-                    log(&format!(
-                        "worker healthy on {} (pid {:?})",
-                        status.origin, status.pid
-                    ));
+                    Ok(_) => log("worker is idle"),
+                    Err(err) => log(&format!("worker did not come up: {err}")),
                 }
-                Ok(_) => log("worker is idle"),
-                Err(err) => log(&format!("worker did not come up: {err}")),
-            }
-        })
+            },
+        )
     });
 
     let result = serve_gateway_with_auth_guard(

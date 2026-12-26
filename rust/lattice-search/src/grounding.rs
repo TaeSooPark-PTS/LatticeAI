@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use lattice_knowledge::numeric::ComputedReceipt;
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
+use lattice_text::numeric::ComputedReceipt;
 use serde::{Deserialize, Serialize};
 
-use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;
+use lattice_graph_store::bm25_stats::tokenize_bm25_cjk;
 
 pub const DEFAULT_MIN_QUERY_ALIGNMENT: f64 = 0.25;
 
@@ -137,7 +137,7 @@ pub fn content_tokens(text: &str) -> Vec<String> {
 }
 
 fn extract_numbers(text: &str) -> BTreeSet<String> {
-    lattice_knowledge::numeric::canonical_numbers(text)
+    lattice_text::numeric::canonical_numbers(text)
         .into_iter()
         .collect()
 }

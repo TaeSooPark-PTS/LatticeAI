@@ -1,0 +1,1 @@
+{"ko": [{"start_frame": 0, "end_frame": 25, "text": "박민수"}, {}], "en": [{"start_frame": 0, "end_frame": 25, "text": "Minsu"}]}

@@ -7,7 +7,7 @@ use lattice_auth::password::hash_password;
 use lattice_auth::users::ensure_user_identity;
 use lattice_auth::{stable_user_id, AuthConfig, AuthState, Clock, Users};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::device_identity::DeviceIdentity;
 use lattice_platform::portability::{self, PortabilityState};
 use serde_json::{json, Map, Value};
@@ -88,13 +88,15 @@ impl Install {
     }
 
     async fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        let mut request = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("client")
-            .post(format!("{}{path}", self.origin))
-            .header("content-type", "application/json");
+        let mut request = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("client")
+        .post(format!("{}{path}", self.origin))
+        .header("content-type", "application/json");
         if let Some(cookie) = &self.cookie {
             request = request.header("cookie", cookie);
         }

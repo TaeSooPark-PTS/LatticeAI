@@ -511,22 +511,26 @@ impl TestGateway {
     }
 }
 
-pub fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("test client")
+pub fn client() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("test client")
 }
 
-pub fn client_no_redirect() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("test client")
+pub fn client_no_redirect() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .refuse_redirects()
+    .build()
+    .expect("test client")
 }
 
-pub async fn json(response: reqwest::Response) -> serde_json::Value {
+pub async fn json(response: lattice_egress::Response) -> serde_json::Value {
     let text = response.text().await.expect("response body");
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("not JSON ({err}): {text}"))
 }

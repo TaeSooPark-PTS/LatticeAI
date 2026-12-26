@@ -4,9 +4,12 @@ pub mod gates;
 pub mod guided;
 #[cfg(test)]
 pub(crate) mod harness;
+pub mod learned;
 pub mod planning;
 pub mod recovery;
 pub mod synthesis;
+pub(crate) mod test_gate;
+mod undo;
 pub mod verification;
 
 use std::collections::BTreeSet;
@@ -20,9 +23,13 @@ use crate::kernel::policy::PolicyTable;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::{PhaseBudgets, TranscriptBudget};
 use crate::seam::worker::WorkerClient;
+use crate::tools::capability::with_pass;
 use crate::tools::documents::document_output_target;
+use crate::tools::proof::{with_grounds, Grounds};
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
+use undo::{joined, undone_note, Unsettled};
+
 use lattice_auth::governance::proposals::{JsonProposalStore, ProposalStore};
 use lattice_text::profile::AgentProfile;
 use lattice_text::profile::STANDARD;
@@ -121,6 +128,7 @@ pub struct LoopDeps {
     pub native: Arc<dyn ToolHost>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub probe: Option<crate::kernel::probe::ProbeConfig>,
+    pub procedures: Option<Arc<dyn crate::kernel::procedure::ProcedureBook>>,
     pub proposals: Arc<dyn ProposalStore>,
     pub workspace: Workspace,
     pub policies: PolicyTable,
@@ -192,6 +200,7 @@ impl LoopDeps {
             native,
             external: None,
             probe: None,
+            procedures: None,
             proposals: Arc::new(JsonProposalStore::from_env()),
             workspace,
             policies: PolicyTable::default(),
@@ -211,13 +220,17 @@ impl LoopDeps {
 }
 
 pub(crate) fn localized_run_message(key: &str, hint: &str) -> String {
+    localized_with(key, hint, &[])
+}
+
+fn localized_with(key: &str, hint: &str, params: &[(&str, &str)]) -> String {
     let hint = hint.trim().to_ascii_lowercase();
     let language = if hint == "korean" || hint.starts_with("ko") || hint == "한국어" {
         "ko"
     } else {
         "en"
     };
-    lattice_base::messages::text(key, language, &[])
+    lattice_base::messages::text(key, language, params)
 }
 
 pub type StepObserver = Box<dyn Fn(Value) + Send + Sync>;
@@ -323,6 +336,19 @@ impl Runtime {
         normalize_mode(stamped.unwrap_or(""))
     }
 
+    /// Notes what the next step rests on, for its proof.
+    fn note_grounds(&self, ctx: &AgentRunContext, req: &RunRequest) {
+        let approval = if ctx.approved_by_human {
+            "person".to_string()
+        } else if ctx.plan.contains_key(learned::PLAN_KEY) {
+            "approved_procedure".to_string()
+        } else {
+            let mode = self.resolve_permission_mode(ctx, req);
+            format!("permission_mode:{}", mode.as_str())
+        };
+        crate::tools::proof::rest_on(&approval, &req.message, &ctx.transcript);
+    }
+
     pub fn emit_step(&self, phase: &str, event: &str, details: &[(&str, Value)]) {
         let Some(observer) = &self.observer else {
             return;
@@ -379,7 +405,44 @@ impl Runtime {
             .map(|exec| exec.ids().run_id.as_str().to_owned())
             .unwrap_or_default();
         let span = tracing::info_span!("agent_run", run_id = %run_id);
-        tracing::Instrument::instrument(self.drive_to_completion(ctx, req), span).await
+        let scope = crate::tools::CallScope {
+            user_email: req.user_email.clone(),
+            workspace_id: req.workspace_id.clone(),
+        };
+        let holder = format!("agent-run:{run_id}");
+        let policies = &self.deps.policies;
+        let pass = match self.deps.native.pass(&scope, &holder, policies) {
+            Ok(pass) => pass,
+            Err(error) => {
+                ctx.final_message = error.message;
+                ctx.state = AgentState::Failed;
+                return Ok(());
+            }
+        };
+        let journal = self.deps.workspace.journal();
+        let grounds = match Grounds::open(journal.and_then(|journal| journal.run_id())) {
+            Ok(grounds) => grounds,
+            Err(error) => {
+                ctx.final_message = error.message;
+                ctx.state = AgentState::Failed;
+                return Ok(());
+            }
+        };
+        let run = tracing::Instrument::instrument(self.drive_to_completion(ctx, req), span);
+        let run = with_grounds(Arc::clone(&grounds), run);
+        let driven = match pass {
+            Some(pass) => with_pass(pass, run).await,
+            None => run.await,
+        };
+        ctx.proof = grounds.summary();
+        if grounds.is_open() && ctx.state == AgentState::Done {
+            let note = localized_run_message("agent.step_unproven", &req.language_hint);
+            ctx.final_message = undo::joined(&ctx.final_message, &note);
+            ctx.trace
+                .decision("verify", "needs_review_unproven_step", &[]);
+            ctx.state = AgentState::NeedsReview;
+        }
+        driven
     }
 
     async fn drive_to_completion(
@@ -388,6 +451,26 @@ impl Runtime {
         req: &RunRequest,
     ) -> Result<(), crate::seam::worker::WorkerError> {
         tracing::info!("agent run started");
+        let unsettled = Unsettled::new(self.deps.workspace.journal());
+        let driven = self.drive_states(ctx, req).await;
+        unsettled.settled();
+        self.settle_changes(ctx, req, driven.is_err()).await;
+        if let Err(error) = driven {
+            let note = undone_note(ctx.undone.as_ref(), &req.language_hint);
+            return Err(crate::seam::worker::WorkerError(joined(&error.0, &note)));
+        }
+        ctx.final_message = lattice_text::units::check_answer(&ctx.final_message).0;
+        ctx.state_history.push(ctx.state.as_str().to_string());
+        tracing::info!(state = ctx.state.as_str(), "agent run finished");
+        self.emit_step("terminal", "state", &[("state", json!(ctx.state.as_str()))]);
+        Ok(())
+    }
+
+    async fn drive_states(
+        &mut self,
+        ctx: &mut AgentRunContext,
+        req: &RunRequest,
+    ) -> Result<(), crate::seam::worker::WorkerError> {
         while !ctx.state.is_terminal() {
             ctx.state_history.push(ctx.state.as_str().to_string());
             if ctx.state_history.len() > 200 {
@@ -411,14 +494,16 @@ impl Runtime {
             }
             match ctx.state {
                 AgentState::Executing => self.execute(ctx, req).await?,
-                AgentState::Verifying => self.verify(ctx, req).await?,
+                AgentState::Verifying => {
+                    if !self.drop_weak_tests(ctx, req).await {
+                        self.verify(ctx, req).await?;
+                        self.hold_unproven_tests(ctx, req);
+                    }
+                }
                 AgentState::Rollback => self.rollback(ctx, req).await,
                 _ => ctx.state = AgentState::Failed,
             }
         }
-        ctx.state_history.push(ctx.state.as_str().to_string());
-        tracing::info!(state = ctx.state.as_str(), "agent run finished");
-        self.emit_step("terminal", "state", &[("state", json!(ctx.state.as_str()))]);
         Ok(())
     }
 }

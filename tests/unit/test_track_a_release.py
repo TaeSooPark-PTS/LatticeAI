@@ -11,7 +11,7 @@ def test_cyclonedx_covers_every_locked_package_and_edge():
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for folder in ("rust", "src-tauri"):
+    for folder in ("rust", "src-tauri", "plugins"):
         path = ROOT / folder / "Cargo.lock"
         packages = tomllib.loads(path.read_text(encoding="utf-8"))["package"]
         report = module.inventory(path)

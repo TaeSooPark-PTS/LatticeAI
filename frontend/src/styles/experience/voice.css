@@ -1,0 +1,42 @@
+.voice-captions {
+  position: fixed;
+  z-index: 60;
+  top: 4.75rem;
+  left: 50%;
+  display: grid;
+  gap: 0.45rem;
+  width: max-content;
+  max-width: min(40rem, calc(100vw - 2rem));
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0.7rem 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  background: hsl(var(--surface-overlay));
+  color: hsl(var(--foreground));
+  font-size: 1.05rem;
+  line-height: 1.5;
+  transform: translateX(-50%);
+}
+
+.voice-captions [data-tentative] {
+  color: hsl(var(--muted-foreground));
+}
+
+.voice-captions-read {
+  border-left: 3px solid hsl(var(--primary));
+  padding-left: 0.65rem;
+}
+
+.brain-composer-actions:has(> .voice-control[data-open="true"]) {
+  flex-wrap: wrap;
+}
+
+.brain-composer-actions > .voice-control[data-open="true"] {
+  flex: 1 0 100%;
+  order: -1;
+}
+
+.brain-composer-actions > .brain-attach:has(~ .voice-control) {
+  flex: 0 0 auto;
+}

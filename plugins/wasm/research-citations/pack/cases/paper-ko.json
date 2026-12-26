@@ -1,0 +1,28 @@
+{
+  "action": "parse",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "ko.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "title": "T",
+        "abstract": "A",
+        "sections": [
+          {
+            "heading": "1. 서론",
+            "body": "B"
+          }
+        ],
+        "references": [
+          "[1] R"
+        ]
+      }
+    }
+  }
+}

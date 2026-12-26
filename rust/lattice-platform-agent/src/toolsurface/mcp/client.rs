@@ -9,7 +9,7 @@ use lattice_base::pyjson::OrderedMap;
 use lattice_render::RenderError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::time::timeout;
 
@@ -252,7 +252,7 @@ fn parse_override_transport(body: &Value) -> Option<McpTransport> {
             return Some(McpTransport::Stdio {
                 command: trimmed.to_string(),
                 args: string_vec(body.get("args")),
-                env: parse_env(body.get("env")),
+                env: parse_env(body.get("env").or_else(|| body.get("env_vars"))),
             });
         }
     }
@@ -285,18 +285,6 @@ fn parse_entry_transport(entry: &Value) -> Option<McpTransport> {
             });
         }
     }
-    let package = entry
-        .get("package")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
-    if !package.is_empty() {
-        return Some(McpTransport::Stdio {
-            command: "npx".into(),
-            args: vec!["-y".into(), package.into()],
-            env: parse_env(entry.get("env_vars")),
-        });
-    }
     None
 }
 
@@ -308,9 +296,10 @@ async fn stdio_exchange(
     params: Value,
     limit: Duration,
 ) -> Result<Value, McpClientError> {
-    let mut cmd = Command::new(command);
-    cmd.args(args)
-        .envs(env)
+    let launch = crate::isolated::prepare(command, args, env)
+        .map_err(|e| McpClientError::InvalidConfig(e.to_string()))?;
+    let mut cmd = Command::from(launch.command);
+    cmd.kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -325,7 +314,7 @@ async fn stdio_exchange(
         .stdout
         .take()
         .ok_or_else(|| McpClientError::Transport("missing child stdout".into()))?;
-    let mut reader = BufReader::new(stdout).lines();
+    let mut reader = BufReader::new(stdout.take(8 * 1024 * 1024)).lines();
 
     let exchange_fut = async {
         let init_req = json!({
@@ -387,7 +376,7 @@ async fn write_line(
 }
 
 async fn read_response(
-    reader: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+    reader: &mut tokio::io::Lines<BufReader<tokio::io::Take<tokio::process::ChildStdout>>>,
     expected_id: i64,
 ) -> Result<Value, McpClientError> {
     while let Some(line) = reader
@@ -426,13 +415,14 @@ async fn http_exchange(
     params: Value,
     limit: Duration,
 ) -> Result<Value, McpClientError> {
-    let client = lattice_base::inference::http_client::HttpClientSpec::new(
-        lattice_base::inference::http_client::HttpPurpose::McpServer,
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::McpServer,
     )
     .bypass_proxy()
     .timeout(limit)
     .build()
-    .map_err(|e| McpClientError::Transport(e.to_string()))?;
+    .map_err(|e| McpClientError::Transport(e.to_string()))?
+    .for_origin(url);
 
     let init_req = json!({
         "jsonrpc": "2.0",
@@ -456,7 +446,7 @@ async fn http_exchange(
 }
 
 async fn http_rpc_post(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     url: &str,
     extra_headers: &BTreeMap<String, String>,
     payload: &Value,
@@ -466,7 +456,11 @@ async fn http_rpc_post(
         .header("content-type", "application/json")
         .header("accept", "application/json, text/event-stream");
     for (k, v) in extra_headers {
-        builder = builder.header(k.as_str(), v.as_str());
+        builder = if k.eq_ignore_ascii_case("authorization") {
+            builder.secret(lattice_egress::header::AUTHORIZATION, "", v)
+        } else {
+            builder.header(k.as_str(), v.as_str())
+        };
     }
     let resp = builder.json(payload).send().await.map_err(|e| {
         if e.is_timeout() {

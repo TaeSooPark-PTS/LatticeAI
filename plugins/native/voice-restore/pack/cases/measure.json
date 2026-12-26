@@ -1,0 +1,28 @@
+{
+  "action": "measure",
+  "input": {},
+  "files": [
+    {
+      "slot": "clean",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "recording",
+      "path": "cut.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "restored",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "output": {
+      "improvement_db": 124.12,
+      "si_sdr_after_db": 141.24,
+      "si_sdr_before_db": 17.13
+    }
+  }
+}

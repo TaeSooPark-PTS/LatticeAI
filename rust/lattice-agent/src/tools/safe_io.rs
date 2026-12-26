@@ -1,6 +1,7 @@
 use std::io::{self, Read, Write};
 use std::path::{Component, Path};
 
+use crate::tools::journal::Write as GuardedWrite;
 use crate::tools::sandbox::{ToolError, Workspace};
 
 fn relative_components(workspace: &Workspace, target: &Path) -> Result<Vec<String>, ToolError> {
@@ -598,11 +599,32 @@ pub fn safe_read_bytes(
     Ok(buf)
 }
 
+/// Runs `write` through the journal of the workspace, when it has one.
+pub(crate) fn journaled(
+    workspace: &Workspace,
+    target: &Path,
+    bytes: &[u8],
+    write: GuardedWrite<'_>,
+) -> Result<bool, ToolError> {
+    match workspace.journal() {
+        Some(journal) => journal.write(target, bytes, write),
+        None => write(),
+    }
+}
+
 pub fn safe_write_bytes(
     workspace: &Workspace,
     target: &Path,
     bytes: &[u8],
 ) -> Result<u64, ToolError> {
+    relative_components(workspace, target)?;
+    journaled(workspace, target, bytes, &mut || {
+        write_pinned(workspace, target, bytes).map(|()| true)
+    })?;
+    Ok(bytes.len() as u64)
+}
+
+fn write_pinned(workspace: &Workspace, target: &Path, bytes: &[u8]) -> Result<(), ToolError> {
     let parts = relative_components(workspace, target)?;
     #[cfg(unix)]
     let mut file =
@@ -617,8 +639,7 @@ pub fn safe_write_bytes(
         ));
     };
     file.write_all(bytes).map_err(map_safe_io_err)?;
-    file.flush().map_err(map_safe_io_err)?;
-    Ok(bytes.len() as u64)
+    file.flush().map_err(map_safe_io_err)
 }
 
 pub fn safe_create_new_bytes(
@@ -626,6 +647,30 @@ pub fn safe_create_new_bytes(
     target: &Path,
     bytes: &[u8],
 ) -> Result<bool, ToolError> {
+    relative_components(workspace, target)?;
+    if std::fs::symlink_metadata(target).is_ok() {
+        return Ok(false);
+    }
+    journaled(workspace, target, bytes, &mut || {
+        create_pinned(workspace, target, bytes)
+    })
+}
+
+/// Removes a regular file, never what a link points to.
+pub fn safe_remove_file(workspace: &Workspace, target: &Path) -> Result<(), ToolError> {
+    relative_components(workspace, target)?;
+    journaled(workspace, target, &[], &mut || {
+        let found = std::fs::symlink_metadata(target).map_err(map_safe_io_err)?;
+        if !found.is_file() {
+            return Err(ToolError::tool("Target is not a regular file."));
+        }
+        std::fs::remove_file(target).map_err(map_safe_io_err)?;
+        Ok(true)
+    })
+    .map(|_| ())
+}
+
+fn create_pinned(workspace: &Workspace, target: &Path, bytes: &[u8]) -> Result<bool, ToolError> {
     let parts = relative_components(workspace, target)?;
     #[cfg(unix)]
     let file_res = unix_fd::open_for_write(workspace.root(), &parts, true);

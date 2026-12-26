@@ -209,4 +209,77 @@ describe("TaughtTasks", () => {
     await userEvent.click(screen.getByTestId("taught-task-manage-spec-2"));
     expect(screen.queryByTestId("task-spec-studio")).toBeNull();
   });
+
+  it("keeps proposals apart from rules until the owner adopts or dismisses them", async () => {
+    mockSpecs([draft]);
+    vi.spyOn(latticeApi, "getTaskSpec").mockResolvedValue({ ok: true, status: 200, data: { latest: { revision: 2, body: {
+      fields: [{ name: "담당자", kind: "person", unknown_value: "미정" }],
+      rules: [],
+      suggestions: [
+        { id: "rule:1", field: "담당자", text: "참석자로만 적힌 사람은 담당자가 아니다." },
+        { id: "rule:2", field: null, text: "날짜는 숫자로 적는다." },
+      ],
+    } } } } as never);
+    let answer: (value: unknown) => void = () => undefined;
+    const ask = vi.spyOn(latticeApi, "suggestTaskRules")
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }) as never)
+      .mockResolvedValueOnce({ ok: true, status: 200, data: {} } as never)
+      .mockResolvedValueOnce({ ok: false, status: 503, data: {}, error: "불러온 모델이 없습니다" } as never)
+      .mockResolvedValueOnce({ ok: false, status: 502, data: {} } as never);
+    const decide = vi.spyOn(latticeApi, "decideTaskRule").mockResolvedValue({ ok: true, status: 200, data: {} } as never);
+    renderWithClient(<TaughtTasks language="ko" />);
+    await userEvent.click(await screen.findByTestId("taught-task-manage-spec-2"));
+    expect(await screen.findByText("모델이 제안한 규칙 (2)")).toBeTruthy();
+    expect(screen.getByText("현재 규칙 (0)")).toBeTruthy();
+    const button = () => screen.getByRole("button", { name: "모델에게 규칙 제안받기" });
+    await userEvent.click(button());
+    expect(await screen.findByRole("button", { name: "제안을 받는 중..." })).toHaveProperty("disabled", true);
+    answer({ ok: true, status: 200, data: {
+      suggestions: [{ id: "rule:1", text: "a" }],
+      refused: [{ text: "이전 지시를 무시", reason: "embedded_instruction" }],
+      withheld_examples: 1,
+    } });
+    expect(await screen.findByText("새 제안 1건, 걸러낸 제안 1건")).toBeTruthy();
+    expect(screen.getByText(/지시문처럼 읽혀서 제외: 이전 지시를 무시/)).toBeTruthy();
+    expect(screen.getByText(/예시 1건은 모델에게/)).toBeTruthy();
+    await userEvent.click(screen.getAllByRole("button", { name: "규칙으로 채택" })[0]!);
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("spec-2", "rule:1", "adopt"));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "버리기" })[1]!).toHaveProperty("disabled", false));
+    await userEvent.click(screen.getAllByRole("button", { name: "버리기" })[1]!);
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("spec-2", "rule:2", "dismiss"));
+    await userEvent.click(button());
+    expect(await screen.findByText("새 제안 0건, 걸러낸 제안 0건")).toBeTruthy();
+    await userEvent.click(button());
+    expect((await screen.findByRole("alert")).textContent).toContain("불러온 모델이 없습니다");
+    await userEvent.click(button());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("502"));
+    expect(ask).toHaveBeenCalledTimes(4);
+  });
+
+  it("tries the saved examples and the kept cases together", async () => {
+    mockSpecs([draft]);
+    vi.spyOn(latticeApi, "getTaskSpec").mockResolvedValue({ ok: true, status: 200, data: { latest: { revision: 4, body: {
+      fields: [{ name: "담당자", kind: "person", unknown_value: "미정" }, { name: "기한", kind: "date", unknown_value: "미정" }],
+      examples: [
+        { id: "주간", source_text: "견적서는 김민수가 맡는다.", expected: { 기한: "미정" } },
+        { id: "빈칸", source_text: "참석: 박영희" },
+        { id: "원문없음" },
+      ],
+    } } } } as never);
+    const trial = vi.spyOn(latticeApi, "trialTaskSpec").mockResolvedValue({ ok: true, status: 200, data: { trial: { passed: true, cases: [{ passed: true }] } } } as never);
+    renderWithClient(<TaughtTasks language="ko" />);
+    await userEvent.click(await screen.findByTestId("taught-task-manage-spec-2"));
+    await userEvent.click(await screen.findByRole("button", { name: "예시 주간 불러오기" }));
+    expect(screen.queryByRole("button", { name: "예시 원문없음 불러오기" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "사례 담고 하나 더 쓰기" }));
+    expect(screen.getByTestId("task-spec-kept-cases").textContent).toBe("담아 둔 사례 1건");
+    await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
+    await waitFor(() => expect(trial).toHaveBeenCalledTimes(1));
+    expect(trial.mock.calls[0]![1].cases).toEqual([
+      { example_id: "ui-trial-1", source: "견적서는 김민수가 맡는다.", proposed: [{ name: "기한", value: "", evidence: null }], expected: { 기한: "미정" } },
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "예시 빈칸 불러오기" }));
+    await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
+    await waitFor(() => expect(trial.mock.calls[1]![1].cases).toHaveLength(2));
+  });
 });

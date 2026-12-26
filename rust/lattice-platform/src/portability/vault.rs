@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_base::redact::redact_secret_text;
+use lattice_base::zone::Zone;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
@@ -54,9 +55,9 @@ const LIMITS: VaultLimits = VaultLimits {
     total_bytes: 64 * 1024 * 1024,
 };
 
-struct Scope {
-    workspace_id: Option<String>,
-    viewer: Option<String>,
+pub(super) struct Scope {
+    pub(super) workspace_id: Option<String>,
+    pub(super) viewer: Option<String>,
 }
 
 struct NodeRow {
@@ -199,7 +200,19 @@ struct Collector<'a> {
     workspaces: HashMap<String, String>,
 }
 
-impl Collector<'_> {
+impl<'a> Collector<'a> {
+    fn new(conn: &'a Connection, scope: &'a Scope, rows: &'a [NodeRow]) -> Self {
+        Self {
+            conn,
+            scope,
+            lookup: rows
+                .iter()
+                .map(|row| (text_of(&row.value, "id"), &row.value))
+                .collect(),
+            workspaces: v2_workspaces(conn),
+        }
+    }
+
     fn foreign(&self, ids: &HashSet<String>) -> Result<HashSet<String>, String> {
         match self.scope.viewer.as_deref() {
             Some(viewer) => foreign_conversation_nodes(Some(self.conn), &self.lookup, ids, viewer),
@@ -208,6 +221,11 @@ impl Collector<'_> {
     }
 
     fn body(&self, row: &NodeRow) -> Result<String, String> {
+        self.whole_body(row).map(|(body, _)| body)
+    }
+
+    /// The text of an entry, and whether parts of it were left out because they must stay here.
+    fn whole_body(&self, row: &NodeRow) -> Result<(String, bool), String> {
         let id = text_of(&row.value, "id");
         let chunks = load_chunks(self.conn, id).map_err(|e| e.to_string())?;
         let ids: HashSet<String> = chunks.iter().map(|chunk| chunk.id.clone()).collect();
@@ -238,14 +256,14 @@ impl Collector<'_> {
             previous_end = meta.get("end_char").and_then(Value::as_i64).unwrap_or(0);
         }
         if !chunks.is_empty() || withheld {
-            return Ok(body);
+            return Ok((body, withheld));
         }
         let meta = metadata_of(&row.value);
-        Ok(["content", "text"]
+        let body = ["content", "text"]
             .iter()
             .find_map(|key| meta.get(*key).and_then(Value::as_str))
-            .unwrap_or_else(|| text_of(&row.value, "summary"))
-            .to_string())
+            .unwrap_or_else(|| text_of(&row.value, "summary"));
+        Ok((body.to_string(), false))
     }
 }
 
@@ -303,15 +321,7 @@ fn collect(
     limits: VaultLimits,
 ) -> Result<(Vec<VaultNote>, Vec<VaultLink>, VaultCounts), String> {
     let rows = load_nodes(conn).map_err(|e| e.to_string())?;
-    let collector = Collector {
-        conn,
-        scope,
-        lookup: rows
-            .iter()
-            .map(|row| (text_of(&row.value, "id"), &row.value))
-            .collect(),
-        workspaces: v2_workspaces(conn),
-    };
+    let collector = Collector::new(conn, scope, &rows);
     let mut counts = VaultCounts::default();
     let mut candidates: Vec<&NodeRow> = Vec::new();
     for row in &rows {
@@ -413,6 +423,60 @@ fn collect(
     Ok((notes, links, counts))
 }
 
+/// One entry of the brain, word for word.
+pub(super) struct Entry {
+    pub(super) title: String,
+    /// SHA-256 of the file that it was read from, or nothing.
+    pub(super) source_sha256: String,
+    pub(super) text: String,
+}
+
+pub(super) enum Sought {
+    Found(Entry),
+    Missing,
+    /// It or a part of it was marked to stay on this device.
+    MustStay,
+}
+
+/// Looks an entry up by the rules of an export.
+pub(super) fn entry(db: &Path, scope: &Scope, id: &str) -> Result<Sought, String> {
+    if !db.exists() {
+        return Ok(Sought::Missing);
+    }
+    let conn = lattice_base::store::open_read_only(db).map_err(|e| e.to_string())?;
+    let conn = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let rows = load_nodes(&conn).map_err(|e| e.to_string())?;
+    let collector = Collector::new(&conn, scope, &rows);
+    let found = rows.iter().find(|row| text_of(&row.value, "id") == id);
+    let Some(row) = found.filter(|row| {
+        let workspace = node_workspace(&row.value, &collector.workspaces);
+        matches_workspace_boundary(workspace, scope.workspace_id.as_deref(), false)
+            && !foreign_personal(row, scope)
+            && !is_fragment(text_of(&row.value, "type"))
+            && !account_person(row)
+    }) else {
+        return Ok(Sought::Missing);
+    };
+    if !collector
+        .foreign(&HashSet::from([id.to_string()]))?
+        .is_empty()
+    {
+        return Ok(Sought::Missing);
+    }
+    if is_node_share_blocked(&row.value) {
+        return Ok(Sought::MustStay);
+    }
+    let (text, withheld) = collector.whole_body(row)?;
+    if withheld {
+        return Ok(Sought::MustStay);
+    }
+    Ok(Sought::Found(Entry {
+        title: text_of(&row.value, "title").to_string(),
+        source_sha256: text_of(&metadata_of(&row.value), "sha256").to_string(),
+        text,
+    }))
+}
+
 fn build_vault(db: &Path, scope: &Scope) -> Result<(Vec<u8>, VaultCounts), String> {
     let (notes, links, counts) = if db.exists() {
         let conn = lattice_base::store::open_read_only(db).map_err(|e| e.to_string())?;
@@ -425,7 +489,7 @@ fn build_vault(db: &Path, scope: &Scope) -> Result<(Vec<u8>, VaultCounts), Strin
 }
 
 fn zip_response(bytes: Vec<u8>, counts: VaultCounts) -> Response {
-    let day: String = http_reply::now_iso_utc().chars().take(10).collect();
+    let day = Zone::System.day_of(lattice_base::pytime::unix_secs_now());
     let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/zip")

@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::portability::{self, PortabilityState};
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Value};
 
 struct Install {
@@ -72,11 +72,13 @@ impl Install {
     }
 
     async fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let response = client
             .post(format!("{}{path}", self.origin))
             .header("content-type", "application/json")
@@ -93,11 +95,13 @@ impl Install {
     }
 
     async fn get(&self, path: &str) -> (u16, Value) {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let response = client
             .get(format!("{}{path}", self.origin))
             .send()

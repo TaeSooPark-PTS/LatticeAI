@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::path::Path;
 
 use axum::body::{to_bytes, Body};
@@ -11,14 +13,26 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 pub fn product(directory: &Path, emails: &[&str]) -> (OneDoorState, Vec<String>) {
+    product_with_worker(directory, emails, "http://127.0.0.1:1")
+}
+
+/// The same product, talking to a model worker at `origin`.
+pub fn product_with_worker(
+    directory: &Path,
+    emails: &[&str],
+    origin: &str,
+) -> (OneDoorState, Vec<String>) {
     let root = directory.join("agent");
     std::fs::create_dir_all(&root).unwrap();
-    let origin = "http://127.0.0.1:1";
     let config = RuntimeConfig::resolve(directory.to_str(), None, Some(origin), Some(directory));
     let state = OneDoorState::open_with_auth(
         config,
         origin,
-        reqwest::Client::new(),
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client"),
         &root,
         LoopConfig {
             worker_origin: origin.into(),
@@ -28,7 +42,14 @@ pub fn product(directory: &Path, emails: &[&str]) -> (OneDoorState, Vec<String>)
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            sources: None,
+            code: Default::default(),
             completion: None,
+            interruptions: Default::default(),
+            procedures: None,
+            journals: None,
+            bench: None,
         },
         AuthConfig {
             require_auth: true,

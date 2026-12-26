@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::RuntimeConfig;
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_retrieval::{brain_api, chronicle_api, evidence_api, garden_api};
 use lattice_retrieval::{command_center_api, memory_api};
 use lattice_search::state::shared::BrainState;
@@ -98,8 +98,9 @@ impl Install {
         );
         let store = Arc::new(runtime.open_store().expect("store"));
         let blob_dir = data_dir.join("knowledge_graph_blobs");
-        let graph = lattice_knowledge::graph_write::GraphWriter::open(Arc::clone(&store), blob_dir)
-            .expect("graph writer");
+        let graph =
+            lattice_graph_store::graph_write::GraphWriter::open(Arc::clone(&store), blob_dir)
+                .expect("graph writer");
         let brain_dir = home_dir.join(".ltcai-brain");
         let state = BrainState::new(auth, runtime, store)
             .with_graph(graph)

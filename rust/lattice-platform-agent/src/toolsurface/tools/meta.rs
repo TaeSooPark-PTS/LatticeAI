@@ -49,6 +49,8 @@ fn gov_named_keys() -> Vec<&'static str> {
         "git_diff",
         "git_log",
         "git_show",
+        "code_usages",
+        "code_impact",
         "knowledge_search",
         "knowledge_tree",
         "obsidian_search",

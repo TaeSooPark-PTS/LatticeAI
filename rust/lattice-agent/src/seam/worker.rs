@@ -1,5 +1,7 @@
 use serde_json::{json, Value};
 
+use super::interruptions::Ticket;
+
 pub const SEAM_ENV: &str = "LATTICEAI_AGENT_TOOL_SEAM";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +155,19 @@ pub trait CompletionTransport: std::fmt::Debug + Send + Sync {
         self.complete(request)
     }
 
+    /// Like [`Self::complete_within`], with a GBNF grammar the answer should follow. A transport
+    /// that can't hold its model to one answers freely, so the caller has to read the answer
+    /// strictly either way.
+    fn constrained<'a>(
+        &'a self,
+        scope: Option<&'a lattice_harness_api::exec::ExecContext>,
+        request: Completion<'a>,
+        grammar: &'a str,
+    ) -> CompletionFuture<'a> {
+        let _ = grammar;
+        self.complete_within(scope, request)
+    }
+
     fn available(&self, model_id: Option<&str>) -> bool {
         let _ = model_id;
         true
@@ -179,7 +194,7 @@ pub struct OpenAiCompatTransport {
     endpoint: String,
     model: String,
     api_key: Option<String>,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
 }
 
 impl std::fmt::Debug for OpenAiCompatTransport {
@@ -198,11 +213,12 @@ impl OpenAiCompatTransport {
         endpoint: &str,
         model: &str,
         api_key: Option<String>,
-    ) -> Result<Self, lattice_base::inference::http_client::HttpClientError> {
-        let client = lattice_base::inference::http_client::HttpClientSpec::new(
-            lattice_base::inference::http_client::HttpPurpose::ModelProvider,
+    ) -> Result<Self, lattice_egress::http_client::HttpClientError> {
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::ModelProvider,
         )
-        .build()?;
+        .build()?
+        .for_origin(endpoint.trim());
         Ok(Self {
             endpoint: endpoint.trim().trim_end_matches('/').to_string(),
             model: model.trim().to_string(),
@@ -269,7 +285,7 @@ impl CompletionTransport for OpenAiCompatTransport {
                 .header("content-type", "application/json")
                 .body(payload);
             if let Some(key) = &self.api_key {
-                call = call.header("authorization", format!("Bearer {key}"));
+                call = call.bearer_auth(key);
             }
             let response = call
                 .send()
@@ -299,31 +315,32 @@ impl CompletionTransport for OpenAiCompatTransport {
 
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
-    transport: lattice_base::inference::worker::WorkerSeamClient,
+    transport: lattice_egress::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
     exec: Option<lattice_harness_api::exec::ExecContext>,
+    ticket: Option<Ticket>,
 }
 
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
         Self {
-            transport: lattice_base::inference::worker::WorkerSeamClient::new(origin)
+            transport: lattice_egress::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
             stream: None,
             direct: None,
             exec: None,
+            ticket: None,
         }
     }
 
-    pub fn with_client(origin: impl AsRef<str>, client: reqwest::Client) -> Self {
+    pub fn with_client(origin: impl AsRef<str>, client: lattice_egress::Client) -> Self {
         Self {
-            transport: lattice_base::inference::worker::WorkerSeamClient::with_client(
-                client, origin,
-            ),
+            transport: lattice_egress::worker::WorkerSeamClient::with_client(client, origin),
             stream: None,
             direct: None,
             exec: None,
+            ticket: None,
         }
     }
 
@@ -353,6 +370,16 @@ impl WorkerClient {
         self
     }
 
+    /// Ends the run as soon as its owner interrupts it.
+    pub fn interruptible(mut self, ticket: Ticket) -> Self {
+        self.ticket = Some(ticket);
+        self
+    }
+
+    fn is_interrupted(&self) -> bool {
+        self.ticket.as_ref().is_some_and(Ticket::is_over)
+    }
+
     pub fn exec(&self) -> Option<&lattice_harness_api::exec::ExecContext> {
         self.exec.as_ref()
     }
@@ -380,13 +407,14 @@ impl WorkerClient {
         self.stream
             .as_ref()
             .is_some_and(tokio::sync::mpsc::Sender::is_closed)
+            || self.is_interrupted()
     }
 
     pub(crate) async fn until_disconnect<T>(
         &self,
         wait: impl std::future::Future<Output = T>,
     ) -> Option<T> {
-        let cancelled = async {
+        let ended = async {
             match &self.exec {
                 Some(exec) => match exec.deadline() {
                     Some(deadline) => tokio::select! {
@@ -396,6 +424,18 @@ impl WorkerClient {
                     None => exec.cancelled().await,
                 },
                 None => std::future::pending::<()>().await,
+            }
+        };
+        let interrupted = async {
+            match &self.ticket {
+                Some(ticket) => ticket.over().await,
+                None => std::future::pending().await,
+            }
+        };
+        let cancelled = async {
+            tokio::select! {
+                () = ended => (),
+                () = interrupted => (),
             }
         };
         if let Some(stream) = &self.stream {
@@ -415,6 +455,9 @@ impl WorkerClient {
     }
 
     pub(crate) fn check_run(&self) -> Result<(), WorkerError> {
+        if self.is_interrupted() {
+            return Err(WorkerError(super::interruptions::INTERRUPTED.into()));
+        }
         if let Some(exec) = &self.exec {
             if exec.is_cancelled() {
                 return Err(WorkerError("Agent run was cancelled.".into()));
@@ -440,6 +483,26 @@ impl WorkerClient {
             .post_json_status(path, &body)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// Asks for an answer that follows a GBNF grammar where the model's engine can hold it to one.
+    /// Whoever calls this has to read the answer strictly, because not every engine can.
+    pub async fn constrained(
+        &self,
+        request: Completion<'_>,
+        grammar: &str,
+    ) -> Result<String, WorkerError> {
+        let direct = self
+            .direct
+            .as_ref()
+            .filter(|direct| direct.available(request.model_id));
+        let Some(direct) = direct else {
+            return self.llm(request).await;
+        };
+        self.check_run()?;
+        self.until_disconnect(direct.constrained(self.exec.as_ref(), request, grammar))
+            .await
+            .ok_or_else(|| self.interrupted())?
     }
 
     pub async fn llm(&self, request: Completion<'_>) -> Result<String, WorkerError> {

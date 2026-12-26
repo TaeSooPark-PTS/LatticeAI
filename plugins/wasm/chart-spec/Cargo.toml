@@ -1,0 +1,10 @@
+[package]
+name="chart-spec"
+version="16.1.0"
+edition="2021"
+publish=false
+[dependencies]
+serde_json="1"
+png="0.17"
+[build-dependencies]
+fontdue="0.9"

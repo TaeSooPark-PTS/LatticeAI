@@ -1,0 +1,13 @@
+{
+  "action": "uart",
+  "input": {
+    "bytes": [
+      65
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": []
+    }
+  }
+}

@@ -6,9 +6,9 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::dumps_spaced;
 use lattice_base::pyjson::OrderedMap;
+use lattice_egress::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -77,7 +77,7 @@ const PERMISSION_URLS: &[(&str, &str)] = &[
 pub struct SetupState {
     pub auth: Arc<AuthState>,
     pub demo: Option<DemoStore>,
-    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
+    pub graph: Option<lattice_graph_store::graph_write::GraphWriter>,
     pub pipeline_available: bool,
     pub data_dir: PathBuf,
     pub worker: Option<WorkerSeamClient>,

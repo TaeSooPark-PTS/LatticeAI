@@ -8,9 +8,9 @@ use std::time::Duration;
 use common::{client, json};
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::text_models::{FnEmbedder, TextModelError, TextModels, TextPurpose};
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::jobs::index_api::{self, IndexApiState};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{FnEmbedder, TextModelError, TextModels, TextPurpose};
 use serde_json::json;
 use std::sync::Mutex;
 
@@ -94,7 +94,7 @@ async fn drain_batches_texts_to_the_native_embedder() {
     let store = Arc::new(Store::open(&db).expect("store"));
     let graph = GraphWriter::open(Arc::clone(&store), data.path().join("blobs")).expect("graph");
     graph
-        .upsert_nodes(&[lattice_knowledge::graph_write::types::NodeSpec {
+        .upsert_nodes(&[lattice_store_api::graph::NodeSpec {
             id: "n-batch".into(),
             node_type: "Note".into(),
             title: "Batch note".into(),
@@ -152,7 +152,7 @@ async fn a_busy_embedder_releases_the_claim() {
     let store = Arc::new(Store::open(&db).expect("store"));
     let graph = GraphWriter::open(Arc::clone(&store), data.path().join("blobs")).expect("graph");
     graph
-        .upsert_nodes(&[lattice_knowledge::graph_write::types::NodeSpec {
+        .upsert_nodes(&[lattice_store_api::graph::NodeSpec {
             id: "n-busy".into(),
             node_type: "Note".into(),
             title: "Busy".into(),

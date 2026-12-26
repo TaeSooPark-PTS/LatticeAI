@@ -1,0 +1,14 @@
+[package]
+name = "pack-trace"
+version = "1.0.0"
+description = "Reads crash messages and stack traces of common languages and tools"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-bool", "unicode-case", "unicode-perl"] }
+serde = { workspace = true }
+
+[lints]
+workspace = true

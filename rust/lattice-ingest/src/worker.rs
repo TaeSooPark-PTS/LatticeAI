@@ -1,13 +1,13 @@
 use std::path::Path;
 
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
-use lattice_base::inference::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::types::{
-    ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
-};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
-use lattice_knowledge::IngestStatus;
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_ingest_pipeline::parts::DocumentParts;
+use lattice_store_api::graph::IngestStatus;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector};
+use lattice_store_api::mutation::{GraphWritePort, MutationBatch};
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::enrich::{self, SeamEmbedBatch, SeamEmbedOutcome};
@@ -45,12 +45,15 @@ impl std::fmt::Display for NoteIngestError {
 
 impl std::error::Error for NoteIngestError {}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct NoteSubmission {
     pub title: String,
     pub content: String,
     pub source: Option<String>,
     pub metadata: Map<String, Value>,
+    /// Chunks of the tables parsed from the file, next to those cut from its text.
+    pub table_chunks: Vec<ChunkPiece>,
+    pub parts: DocumentParts,
 }
 
 impl NoteSubmission {
@@ -78,6 +81,8 @@ impl NoteSubmission {
             content: content.to_string(),
             source: Some(path.display().to_string()),
             metadata,
+            table_chunks: Vec::new(),
+            parts: DocumentParts::default(),
         }
     }
 
@@ -211,12 +216,13 @@ impl NoteIngestor {
         }
         let enrichment = note.enrichment_text();
         let mime = enrich::mime_hint(&note.title).unwrap_or_default();
-        let chunk_set = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
+        let mut chunk_set = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
             &note.content,
             &note.title,
             &mime,
             &note.title,
         );
+        chunk_set.children.extend(note.table_chunks.iter().cloned());
         let parents = chunk_set.parents.clone();
         let mut embed_texts = Vec::with_capacity(chunk_set.children.len() + 1);
         embed_texts.push(enrichment.clone());
@@ -241,6 +247,7 @@ impl NoteIngestor {
 
         let graph = self.graph.clone();
         let title = note.title.clone();
+        let parts = note.parts.clone();
         let source_uri = note.source.clone();
         let mut metadata = request.metadata.clone();
         let owner = request.owner.clone();
@@ -266,10 +273,28 @@ impl NoteIngestor {
             let sections = if overlay.is_empty() {
                 0
             } else {
+                let sections = overlay.nodes.len();
                 graph
-                    .upsert_graph_overlay(&overlay.nodes, &overlay.edges)
-                    .unwrap_or_default()
+                    .commit(&MutationBatch::overlay(overlay.nodes, overlay.edges))
+                    .map_or(0, |_| sections)
             };
+            if let Err(error) = lattice_ingest_pipeline::parts::store(
+                &graph,
+                &outcome.node_id,
+                &title,
+                &request.text,
+                &parts,
+                lattice_ingest_pipeline::sections::OverlayScope::new(
+                    request.owner.as_deref(),
+                    request.workspace_id.as_deref(),
+                )
+                .with_visibility(request.visibility.as_deref()),
+            ) {
+                tracing::warn!(
+                    "document parts were not stored for {}: {error}",
+                    outcome.node_id
+                );
+            }
             let supplied = supplied_for_note(
                 &outcome.node_id,
                 request.embedding.as_ref(),

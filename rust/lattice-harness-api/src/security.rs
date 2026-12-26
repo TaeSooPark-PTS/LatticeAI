@@ -328,6 +328,8 @@ pub struct IpcPeer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IpcEnvelope {
     pub version: u32,
+    #[serde(default)]
+    pub minor: u32,
     pub sequence: u64,
     pub sender: ProcessRole,
     pub target: ProcessRole,
@@ -370,5 +372,8 @@ pub struct AuditEvent {
 }
 
 pub trait AuditSink: Send + Sync {
+    /// Records without waiting. An implementation may drop the event under load if it counts it.
     fn record(&self, event: AuditEvent);
+    /// Returns `Ok` only once the event is stored. On an error the audited action must not run.
+    fn record_before_action(&self, event: AuditEvent) -> HarnessResult<()>;
 }

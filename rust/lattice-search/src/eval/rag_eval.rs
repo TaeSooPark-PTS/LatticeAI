@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::CoreError;
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,7 +11,7 @@ use crate::bm25::{
     hybrid_bm25_vector_graph_search, GraphRagConfig, GraphRagOptions, QueryVectorOverride,
 };
 use crate::service::Scope;
-use lattice_knowledge::bm25_stats::tokenize_bm25_cjk;
+use lattice_graph_store::bm25_stats::tokenize_bm25_cjk;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RagEvalCase {
@@ -679,6 +679,7 @@ pub fn run_default_rag_evaluation(
             model_id: "google/embeddinggemma-2".to_string(),
             vector: synthetic_semantic_vector(&case.query, 768),
             is_hash_fallback: false,
+            fresh: Vec::new(),
         });
         let report_sem =
             hybrid_bm25_vector_graph_search(&conn, &hash_model, &case.query, &sem_opts)?;

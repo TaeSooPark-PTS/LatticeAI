@@ -47,7 +47,11 @@ async fn recording_server(fail: bool) -> (String, Seen) {
 
 fn runtime(home: &std::path::Path, base_url: &str) -> Arc<ModelRuntime> {
     let env: SharedEnv = Arc::new(|_: &str| None);
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let mlx = MlxClient::new(client.clone(), Arc::new(|| None), "token");
     let runtime = Arc::new(ModelRuntime::new(
         RuntimeConfig {
@@ -369,7 +373,11 @@ async fn mlx_recording_server() -> (String, MlxSeen) {
 
 fn mlx_runtime(home: &std::path::Path, origin: String) -> Arc<ModelRuntime> {
     let env: SharedEnv = Arc::new(|_: &str| None);
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let mlx = MlxClient::new(
         client.clone(),
         Arc::new(move || Some(origin.clone())),
@@ -587,4 +595,63 @@ async fn a_scoped_generation_reaches_the_gateway_as_the_verified_caller() {
     assert_eq!(seen[1].1, "personal");
     run.cancel();
     assert!(runtime.generate_within(&request, Some(&run)).await.is_err());
+}
+
+#[tokio::test]
+async fn a_server_slot_goes_on_only_for_the_person_who_filled_it() {
+    use lattice_base::resource::kv::{EngineIdentity, ServerSlots, SlotState};
+    use lattice_base::runtime::epoch::retire_workspace;
+
+    let (base, seen) = recording_server(false).await;
+    let home = tempfile::tempdir().unwrap();
+    let runtime = runtime(home.path(), &base);
+    install(&runtime);
+    let slots = ServerSlots::new(EngineIdentity::new("golden", "t", "c", "f16"), 2);
+    let publish = |slots: Option<ServerSlots>| {
+        runtime.servers().published().publish_with_slots(
+            "llamacpp",
+            vec![("LLAMACPP_BASE_URL".into(), base.clone())],
+            slots,
+        );
+    };
+    publish(Some(slots.clone()));
+    let ask = |workspace: &str, person: &str| {
+        let mut request = Generation::chat("hello");
+        request.asker = Some(Asker {
+            workspace: workspace.into(),
+            person: person.into(),
+        });
+        request
+    };
+    let ann = ask("slots-a", "ann");
+    for request in [&ann, &ann, &ask("slots-a", "bob"), &ann] {
+        runtime.generate(request).await.unwrap();
+    }
+    retire_workspace("slots-a");
+    runtime.generate(&ann).await.unwrap();
+    let nobody = Generation::chat("hello");
+    runtime.generate(&nobody).await.unwrap();
+    runtime.generate(&nobody).await.unwrap();
+    let used: Vec<(u64, bool)> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|body| {
+            let body: Value = serde_json::from_str(body).unwrap();
+            (
+                body["id_slot"].as_u64().unwrap(),
+                body["cache_prompt"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    let first = used[0].0;
+    assert_eq!(used[1], (first, true));
+    assert_eq!(used[2], (1 - first, false));
+    assert_eq!(used[3], (first, true));
+    assert!(used[4..].iter().all(|(_, continues)| !continues));
+    assert_eq!(slots.count(SlotState::InFlight), 0);
+    publish(None);
+    runtime.generate(&ann).await.unwrap();
+    let last = seen.lock().unwrap().last().cloned().unwrap();
+    assert!(!last.contains("id_slot"));
 }

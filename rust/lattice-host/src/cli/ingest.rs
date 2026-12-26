@@ -1,7 +1,7 @@
 use std::io::Read;
 use std::path::Path;
 
-use reqwest::Method;
+use lattice_egress::Method;
 
 use super::{failure, print_json, usage, Args, Gateway, Result};
 
@@ -30,7 +30,7 @@ pub async fn run(gateway: &Gateway, args: &Args) -> Result {
         return Err(failure("document exceeds the 10 MB upload limit"));
     }
     let request = gateway.request(Method::POST, "/upload/document");
-    let filename_header = reqwest::header::HeaderValue::from_str(name)
+    let filename_header = lattice_egress::header::HeaderValue::from_str(name)
         .ok()
         .filter(|value| value.to_str().is_ok());
     let mut request = if let Some(name) = filename_header {

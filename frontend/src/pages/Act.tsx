@@ -2,16 +2,19 @@ import { WorkflowSpatialPreview } from "@/features/act/WorkflowSpatialPreview";
 import * as React from "react";
 import "@/i18n/workspace";
 import "@/i18n/harness";
+import "@/i18n/decisions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, PauseCircle, Play, ShieldCheck, Workflow } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { LazyPanel } from "@/components/ErrorBoundary";
-import { ActionButton, DataPanel, EntityList, ModeGate, OperationResult, StructuredView, Tabs } from "@/components/primitives";
+import { ActionButton, DataPanel, EntityList, ModeGate, OperationResult, PageTabs, StructuredView, Tabs } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { StaleCopies } from "@/features/references/StaleCopies";
+import { MemoryReviews } from "@/features/review/MemoryReviews";
 import { ReviewInbox } from "@/features/review/ReviewInbox";
 import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n";
@@ -19,7 +22,7 @@ import { navigateHash } from "@/features/brain/navigation";
 import { harnessEnabled } from "@/features/harness/harnessHelpers";
 import { useHarnessStatus } from "@/features/harness/useHarnessStatus";
 
-type ActTab = "runs" | "agents" | "workflows" | "hooks" | "tools" | "harness";
+type ActTab = "runs" | "agents" | "workflows" | "hooks" | "tools" | "decisions" | "harness";
 type RunsSubTab = "review" | "runs";
 
 const runsSubTabs: Array<{ id: RunsSubTab; labelKey: string }> = [
@@ -31,6 +34,7 @@ const heroCopy: Record<ActTab, { titleKey: string; copyKey: string }> = {
   runs: { titleKey: "act.title.runs", copyKey: "act.copy.runs" },
   agents: { titleKey: "act.title.goals", copyKey: "act.copy.goals" },
   workflows: { titleKey: "act.title.workflows", copyKey: "act.copy.workflows" },
+  decisions: { titleKey: "decisions.title", copyKey: "decisions.copy" },
   hooks: { titleKey: "act.title.safeguards", copyKey: "act.copy.safeguards" },
   tools: { titleKey: "act.title.permissions", copyKey: "act.copy.permissions" },
   harness: { titleKey: "harness.title", copyKey: "harness.description" },
@@ -42,6 +46,7 @@ const tabs: Array<{ id: ActTab; labelKey: string; advancedLabelKey?: string }> =
   { id: "runs", labelKey: "act.tab.runs" },
   { id: "agents", labelKey: "act.tab.goals" },
   { id: "workflows", labelKey: "act.tab.recipes" },
+  { id: "decisions", labelKey: "act.tab.decisions" },
   { id: "hooks", labelKey: "act.tab.safeguards", advancedLabelKey: "act.tab.hooks" },
   { id: "tools", labelKey: "act.tab.permissions", advancedLabelKey: "act.tab.tools" },
 ];
@@ -51,6 +56,9 @@ const RunsListPanel = React.lazy(() =>
 );
 const WorkflowsPanel = React.lazy(() =>
   import("@/features/act/WorkflowsPanel").then((module) => ({ default: module.WorkflowsPanel })),
+);
+const DecisionsPanel = React.lazy(() =>
+  import("@/features/decisions/DecisionsPanel").then((module) => ({ default: module.DecisionsPanel })),
 );
 const HarnessPanel = React.lazy(() =>
   import("@/features/harness/HarnessPanel").then((module) => ({ default: module.HarnessPanel })),
@@ -63,7 +71,7 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
   const [tab, setTab] = React.useState<ActTab>(() => {
-    if (initialTab === "agents" || initialTab === "workflows" || initialTab === "hooks" || initialTab === "tools" || initialTab === "harness") return initialTab;
+    if (initialTab === "agents" || initialTab === "workflows" || initialTab === "decisions" || initialTab === "hooks" || initialTab === "tools" || initialTab === "harness") return initialTab;
     return "runs";
   });
   const [runsSubTab, setRunsSubTab] = React.useState<RunsSubTab>(initialTab === "runs" ? "runs" : "review");
@@ -90,7 +98,7 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
   };
   const harnessOn = harnessEnabled(useHarnessStatus().data);
   const activeTab: ActTab = tab === "harness" && !harnessOn ? "runs" : tab;
-  const baseTabs = mode === "basic" ? tabs.filter((item) => item.id === "runs" || item.id === "agents" || item.id === "workflows") : tabs;
+  const baseTabs = mode === "basic" ? tabs.filter((item) => item.id === "runs" || item.id === "agents" || item.id === "workflows" || item.id === "decisions") : tabs;
   const visibleTabs = harnessOn ? [...baseTabs, harnessTab] : baseTabs;
   const { titleKey, copyKey } = heroCopy[activeTab];
   return (
@@ -103,19 +111,33 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
         </div>
         <WorkflowSpatialPreview language={language} />
       </header>
-      <Tabs
-        tabs={visibleTabs.map((item: { id: ActTab; labelKey: string; advancedLabelKey?: string }) => ({
-          id: item.id,
-          label: t(language, mode === "basic" || !item.advancedLabelKey ? item.labelKey : item.advancedLabelKey),
-        }))}
-        value={activeTab}
-        onChange={(id) => selectTab(id as ActTab)}
-      />
-      {activeTab === "runs" ? <RunsPanel subTab={runsSubTab} onSubTabChange={selectRunsSubTab} /> : null}
+      <PageTabs active={`${activeTab}/${runsSubTab}`}>
+        <Tabs
+          tabs={visibleTabs.map((item: { id: ActTab; labelKey: string; advancedLabelKey?: string }) => ({
+            id: item.id,
+            label: t(language, mode === "basic" || !item.advancedLabelKey ? item.labelKey : item.advancedLabelKey),
+          }))}
+          value={activeTab}
+          onChange={(id) => selectTab(id as ActTab)}
+        />
+        {activeTab === "runs" ? (
+          <Tabs
+            tabs={runsSubTabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))}
+            value={runsSubTab}
+            onChange={(id) => selectRunsSubTab(id as RunsSubTab)}
+          />
+        ) : null}
+      </PageTabs>
+      {activeTab === "runs" ? <RunsPanel subTab={runsSubTab} /> : null}
       {tab === "agents" ? <AgentsPanel /> : null}
       {tab === "workflows" ? (
         <LazyPanel language={language} resetKey="act-workflows">
           <WorkflowsPanel />
+        </LazyPanel>
+      ) : null}
+      {tab === "decisions" ? (
+        <LazyPanel language={language} resetKey="act-decisions">
+          <DecisionsPanel />
         </LazyPanel>
       ) : null}
       {tab === "hooks" ? <HooksPanel /> : null}
@@ -210,20 +232,15 @@ function AgentsPanel() {
   );
 }
 
-function RunsPanel({ subTab, onSubTabChange }: { subTab: RunsSubTab; onSubTabChange: (tab: RunsSubTab) => void }) {
+function RunsPanel({ subTab }: { subTab: RunsSubTab }) {
   const language = useAppStore((state) => state.language);
   return (
     <div className="space-y-4">
-      <Tabs
-        tabs={runsSubTabs.map((item) => ({ id: item.id, label: t(language, item.labelKey) }))}
-        value={subTab}
-        onChange={(id) => onSubTabChange(id as RunsSubTab)}
-      />
       {subTab === "runs" ? (
         <LazyPanel language={language} resetKey="act-runs">
           <RunsListPanel />
         </LazyPanel>
-      ) : <ReviewInbox />}
+      ) : <><ReviewInbox /><StaleCopies /><MemoryReviews /></>}
     </div>
   );
 }

@@ -7,8 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+lattice-graph-store = { workspace = true }
+lattice-base = { workspace = true }
+lattice-egress = { workspace = true }
 lattice-search = { workspace = true, features = ["eval"] }
-lattice-knowledge = { workspace = true }
 lattice-harness-api = { workspace = true }
 
 lattice-text = { workspace = true }
@@ -20,7 +22,6 @@ lattice-chat = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-host = { workspace = true }
 lattice-sys = { workspace = true }
-reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

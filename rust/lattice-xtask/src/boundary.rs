@@ -72,7 +72,7 @@ pub fn load_rules(path: &Path) -> Result<Vec<BoundaryRule>, String> {
     Ok(rules)
 }
 
-fn collect_src_files(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn collect_src_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -107,7 +107,7 @@ fn module_item(line: &str) -> Option<&str> {
     rest.strip_prefix("mod ")
 }
 
-fn non_test_prefix(content: &str) -> &str {
+pub(crate) fn non_test_prefix(content: &str) -> &str {
     let marker = "\n#[cfg(test)]\n";
     let mut from = 0;
     while let Some(found) = content[from..].find(marker) {
@@ -314,7 +314,7 @@ mod tests {
             assert!(!findings[0].warn_only, "{snippet}");
         }
         let factory = scan_text(
-            "rust/lattice-base/src/inference/http_client.rs",
+            "rust/lattice-egress/src/http_client.rs",
             "let b = reqwest::ClientBuilder::new();",
             &rules,
         );
@@ -359,7 +359,7 @@ mod tests {
             assert!(!findings[0].warn_only, "{id}");
         }
         let owner = scan_text(
-            "rust/lattice-base/src/inference/llm_http/openai.rs",
+            "rust/lattice-egress/src/llm_http/openai.rs",
             "let url = \"/v1/chat/completions\";",
             &rules,
         );

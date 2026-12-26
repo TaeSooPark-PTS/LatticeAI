@@ -1,0 +1,703 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "point-cloud",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Point cloud viewer",
+    "ko": "점군 뷰어"
+  },
+  "description": {
+    "en": "Opens laser scans and meshes from LAS and PLY files, shows them in 3D while it holds only the tiles that matter, and cuts out parts.",
+    "ko": "LAS와 PLY 파일의 레이저 스캔과 메시를 열고, 필요한 타일만 불러와 3D로 보여 주며, 일부를 잘라 냅니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 256,
+    "timeout_ms": 60000,
+    "output_mib": 128
+  },
+  "capabilities": {
+    "store": {
+      "durability": "derived",
+      "max_mib": 2048,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "add",
+      "title": {
+        "en": "Add a point cloud",
+        "ko": "점군 추가"
+      },
+      "description": {
+        "en": "Reads a LAS or PLY file, also a PLY mesh, and sorts its points into tiles. Clouds with more than 12 million points are thinned evenly, and the answer says so.",
+        "ko": "LAS 또는 PLY 파일(PLY 메시 포함)을 읽어 점을 타일로 나눕니다. 점이 1,200만 개를 넘으면 고르게 솎아 내고 그 사실을 알려 줍니다."
+      },
+      "inputs": [
+        {
+          "slot": "cloud",
+          "media_types": [
+            "application/octet-stream",
+            "application/vnd.las",
+            "application/x-ply",
+            "model/ply",
+            "text/plain"
+          ],
+          "required": true
+        }
+      ],
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Name in the list. / 목록에 보일 이름"
+          },
+          "most": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 12000000,
+            "description": "Most points to keep. / 남길 점의 최대 개수"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tiles": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "paint": {
+                "type": "string",
+                "enum": [
+                  "colour",
+                  "intensity",
+                  "plain"
+                ]
+              },
+              "points": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kept": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "left_out": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "triangles": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "laid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "merged": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "strongest": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "frame": {
+                "type": "object",
+                "properties": {
+                  "origin": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "step": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "origin",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "exact": {
+                "type": "boolean"
+              },
+              "classes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "format",
+              "paint",
+              "points",
+              "kept",
+              "left_out",
+              "triangles",
+              "laid",
+              "merged",
+              "lowest",
+              "highest",
+              "strongest",
+              "frame",
+              "exact",
+              "classes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tiles",
+          "facts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list",
+      "title": {
+        "en": "List the point clouds",
+        "ko": "점군 목록"
+      },
+      "description": {
+        "en": "Lists the clouds of this workspace.",
+        "ko": "이 작업 공간의 점군을 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "clouds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "tiles": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "facts": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string"
+                    },
+                    "paint": {
+                      "type": "string",
+                      "enum": [
+                        "colour",
+                        "intensity",
+                        "plain"
+                      ]
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "kept": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "left_out": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "triangles": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "laid": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "merged": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "lowest": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "highest": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "strongest": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "frame": {
+                      "type": "object",
+                      "properties": {
+                        "origin": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "step": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "origin",
+                        "step"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "exact": {
+                      "type": "boolean"
+                    },
+                    "classes": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "paint",
+                    "points",
+                    "kept",
+                    "left_out",
+                    "triangles",
+                    "laid",
+                    "merged",
+                    "lowest",
+                    "highest",
+                    "strongest",
+                    "frame",
+                    "exact",
+                    "classes"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "tiles",
+                "facts"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "clouds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "open",
+      "title": {
+        "en": "Open a point cloud",
+        "ko": "점군 열기"
+      },
+      "description": {
+        "en": "Gives the viewer the tree of tiles of a cloud.",
+        "ko": "점군의 타일 구조를 뷰어에 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "description": "The id that the list shows. / 목록에 나온 id"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tiles": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "facts": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string"
+              },
+              "paint": {
+                "type": "string",
+                "enum": [
+                  "colour",
+                  "intensity",
+                  "plain"
+                ]
+              },
+              "points": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kept": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "left_out": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "triangles": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "laid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "merged": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lowest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "highest": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "strongest": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "frame": {
+                "type": "object",
+                "properties": {
+                  "origin": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "step": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "origin",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "exact": {
+                "type": "boolean"
+              },
+              "classes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": [
+              "format",
+              "paint",
+              "points",
+              "kept",
+              "left_out",
+              "triangles",
+              "laid",
+              "merged",
+              "lowest",
+              "highest",
+              "strongest",
+              "frame",
+              "exact",
+              "classes"
+            ],
+            "additionalProperties": false
+          },
+          "tree": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tiles",
+          "facts",
+          "tree"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "tiles",
+      "title": {
+        "en": "Read tiles",
+        "ko": "타일 읽기"
+      },
+      "description": {
+        "en": "Gives the viewer as many of the wanted tiles as fit in one answer.",
+        "ko": "요청한 타일 가운데 한 번에 담을 수 있는 만큼 뷰어에 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "description": "The id that the list shows. / 목록에 나온 id"
+          },
+          "tiles": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 1,
+            "maxItems": 256
+          }
+        },
+        "required": [
+          "id",
+          "tiles"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "tiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tile": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "points": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tile",
+                "points"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "tiles"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "crop",
+      "title": {
+        "en": "Cut out a part",
+        "ko": "일부 잘라내기"
+      },
+      "description": {
+        "en": "Writes the points between two corners into part.ply, up to 3 million points.",
+        "ko": "두 모서리 사이의 점을 part.ply로 저장합니다. 최대 300만 점입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "description": "The id that the list shows. / 목록에 나온 id"
+          },
+          "lowest": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Lowest x, y and z. / x, y, z의 최솟값"
+          },
+          "highest": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Highest x, y and z. / x, y, z의 최댓값"
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "description": "Only these classes. / 이 분류 번호만"
+          }
+        },
+        "required": [
+          "id",
+          "lowest",
+          "highest"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "of": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "points",
+          "of"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Remove a point cloud",
+        "ko": "점군 지우기"
+      },
+      "description": {
+        "en": "Deletes the tiles of a cloud. The file it came from stays.",
+        "ko": "점군의 타일을 지웁니다. 원본 파일은 그대로 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "description": "The id that the list shows. / 목록에 나온 id"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "forgotten": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

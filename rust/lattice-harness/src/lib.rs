@@ -11,6 +11,7 @@ pub mod gates;
 pub mod gateway_factory;
 pub mod guided;
 pub mod kv_store;
+pub mod macro_run;
 pub mod memory;
 pub mod mock;
 pub mod model_gateway;

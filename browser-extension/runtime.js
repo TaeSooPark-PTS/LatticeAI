@@ -124,7 +124,8 @@ async function loadSettings(api = chrome) {
 }
 
 function originPermission(port) {
-  return { origins: [`http://127.0.0.1:${port}/*`] };
+  const isPortless = typeof navigator !== "undefined" && /\bFirefox\//.test(navigator.userAgent);
+  return { origins: [isPortless ? "http://127.0.0.1/*" : `http://127.0.0.1:${port}/*`] };
 }
 
 async function hasPortPermission(port, api = chrome) {
@@ -224,6 +225,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     DEFAULT_PORT, REQUEST_TIMEOUT_MS, RECALL_TIMEOUT_MS, approvalsView, fetchJsonWithTimeout,
     fetchWithTimeout, groundingView, normalizePort, pendingCount, loadSettings, hasPortPermission,
-    requestPortPermission, localRequest, readTab, capturePayload, captureMessage, citedSources,
+    requestPortPermission, localRequest, trimUtf8, readTab, capturePayload, captureMessage, citedSources,
   };
 }

@@ -1,9 +1,11 @@
+use lattice_text::legacy::decode_text;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
 use super::fs_read::children;
 use super::str_arg;
+use crate::tools::formats::DocumentFormats;
 use crate::tools::local::{expanduser, LOCAL_MAX_FILE_BYTES};
 use crate::tools::safe_io::safe_read_bytes;
 use crate::tools::sandbox::{resolve_soft, ToolError, Workspace};
@@ -40,7 +42,11 @@ fn read_bytes(workspace: &Workspace, path: &Path, limit: u64) -> Result<Vec<u8>,
     std::fs::read(path).map_err(|e| ToolError::tool(format!("파일 읽기 실패: {e}")))
 }
 
-pub fn read_document(workspace: &Workspace, args: &Map<String, Value>) -> Result<Value, ToolError> {
+pub fn read_document(
+    workspace: &Workspace,
+    formats: Option<&dyn DocumentFormats>,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolError> {
     let raw = str_arg(args, "path", "");
     let target = locate(workspace, &raw)?;
     if !target.exists() {
@@ -53,6 +59,18 @@ pub fn read_document(workspace: &Workspace, args: &Map<String, Value>) -> Result
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    if !NATIVE_TEXT.contains(&ext.as_str()) {
+        if let Some(formats) = formats {
+            let bytes = read_bytes(workspace, &target, DOCUMENT_MAX_READ_BYTES)?;
+            if let Some(read) = formats.read(&raw, &bytes) {
+                let mut fields = read.map_err(ToolError::tool)?;
+                fields.insert("path".into(), json!(target.display().to_string()));
+                fields.insert("ext".into(), json!(format!(".{ext}")));
+                fields.insert("reader".into(), json!("native"));
+                return Ok(Value::Object(fields));
+            }
+        }
+    }
     if WORKER_FORMATS.contains(&ext.as_str()) {
         return Ok(Value::Null);
     }
@@ -60,19 +78,28 @@ pub fn read_document(workspace: &Workspace, args: &Map<String, Value>) -> Result
         return Err(ToolError::tool(format!("지원하지 않는 형식입니다: .{ext}")));
     }
     let bytes = read_bytes(workspace, &target, DOCUMENT_MAX_READ_BYTES)?;
-    let decoded = String::from_utf8_lossy(&bytes).into_owned();
-    let text = if matches!(ext.as_str(), "html" | "htm") {
+    let decoded = decode_text(&bytes).text.into_owned();
+    let is_page = matches!(ext.as_str(), "html" | "htm");
+    let text = if is_page {
         crate::tools::web::distill_html_to_text(&decoded, "").text
     } else {
         decoded
     };
-    Ok(json!({
+    let mut answer = json!({
         "path": target.display().to_string(),
         "ext": format!(".{ext}"),
         "text": text,
         "chars": text.chars().count(),
         "reader": "native",
-    }))
+    });
+    let page = formats
+        .filter(|_| is_page)
+        .and_then(|formats| formats.read(&raw, &bytes))
+        .and_then(Result::ok);
+    if let Some(tables) = page.and_then(|mut fields| fields.remove("merged_tables")) {
+        answer["merged_tables"] = tables;
+    }
+    Ok(answer)
 }
 
 pub fn local_list(workspace: &Workspace, args: &Map<String, Value>) -> Result<Value, ToolError> {
@@ -112,6 +139,6 @@ pub fn local_read(workspace: &Workspace, args: &Map<String, Value>) -> Result<Va
     Ok(json!({
         "path": target.display().to_string(),
         "size": bytes.len(),
-        "content": String::from_utf8_lossy(&bytes),
+        "content": decode_text(&bytes).text,
     }))
 }

@@ -68,18 +68,27 @@ export async function installHostBinary({
     const signature = await download(asset.manifestUrl + ".sig");
     const entries = assets.verifyManifest(manifest, signature, pem, version);
     const entry = entries.find(item => item.key === asset.key);
-    const checksum = await download(asset.checksumUrl);
-    const bytes = await download(asset.url);
-    if (entry.size !== bytes.length || parseChecksumText(checksum) !== entry.sha256 || !verifyBufferChecksum(bytes, entry.sha256)) {
-      console.warn(`[LTCAI] SHA-256 or size mismatch for ${asset.assetName}`);
-      return { status: "checksum-mismatch" };
+    const files = [];
+    for (const [index, program] of assets.programs(asset).entries()) {
+      const expected = index === 0 ? entry : entry.helpers[index - 1];
+      const url = asset.url.slice(0, -asset.assetName.length) + program.assetName;
+      const checksum = await download(url + ".sha256");
+      const bytes = await download(url);
+      if (expected.size !== bytes.length || parseChecksumText(checksum) !== expected.sha256 || !verifyBufferChecksum(bytes, expected.sha256)) {
+        console.warn(`[LTCAI] SHA-256 or size mismatch for ${program.assetName}`);
+        return { status: "checksum-mismatch" };
+      }
+      files.push([program, bytes]);
     }
     mkdirSync(path.dirname(dir), { recursive: true });
     temp = mkdtempSync(dir + "-");
     const file = path.join(temp, assets.manifestName(version));
     writeFileSync(file, manifest);
     writeFileSync(file + ".sig", signature);
-    writeFileSync(path.join(temp, asset.binaryName), bytes, { mode: 0o755 });
+    for (const [program, bytes] of files) {
+      writeFileSync(path.join(temp, program.binaryName), bytes, { mode: 0o755 });
+      if (program.packs) assets.openShelf(bytes, path.join(temp, "packs"));
+    }
     renameSync(temp, dir);
     temp = null;
     return { status: "installed", path: path.join(dir, asset.binaryName) };

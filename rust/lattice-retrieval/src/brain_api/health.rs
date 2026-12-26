@@ -376,9 +376,9 @@ pub async fn vector_freshness(state: &BrainState) -> OrderedMap {
 }
 
 fn sidecar_status(conn: &rusqlite::Connection, db_path: &str) -> Value {
-    let fallback = lattice_knowledge::LocalEmbeddingModel::from_env();
+    let fallback = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let (active_model, active_dim) =
-        match lattice_knowledge::graph_write::GraphWriter::read_index_contract(conn) {
+        match lattice_graph_store::graph_write::GraphWriter::read_index_contract(conn) {
             Some(contract) if !contract.model_id.is_empty() && contract.dimension > 0 => {
                 (contract.model_id, contract.dimension as i64)
             }
@@ -535,6 +535,7 @@ mod tests {
             nodes: vec![node("a", &now_stamp(1.0)), node("b", &now_stamp(2.0))],
             edges: vec![edge("e1", "a", "b", "RELATED_TO")],
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,
@@ -627,6 +628,7 @@ mod tests {
                 edge("e2", "n0", "n1", "CONTRADICTS"),
             ],
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,
@@ -671,6 +673,7 @@ mod tests {
             nodes: vec![node("a", &now_stamp(1.0))],
             edges: Vec::new(),
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,
@@ -737,6 +740,7 @@ mod tests {
             nodes: vec![node("a", &now_stamp(1.0)), node("b", &now_stamp(2.0))],
             edges: Vec::new(),
             available: true,
+            ..Sample::default()
         };
         let report = build_health_report(
             &sample,

@@ -1,0 +1,9 @@
+{
+  "action": "listen",
+  "input": {
+    "port": "/dev/disk0"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

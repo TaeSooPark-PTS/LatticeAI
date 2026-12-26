@@ -8,13 +8,14 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::graph_write::types::{IngestionRecord, SuppliedVector};
+use lattice_store_api::graph::{IngestionRecord, SuppliedVector};
 use lattice_text::parse::inference::{infer_file_target, infer_project_manifest};
 use serde_json::{json, Map, Value};
 
 use crate::contracts::ChatRequest;
 use crate::helpers::{file_action_target, format_network_status};
 use crate::history::{clear_all, clear_conversation, history_scope, json_body};
+use crate::publication::PublicationGate;
 use crate::sse::{single_text_stream, stream_response};
 use crate::state::ChatState;
 
@@ -158,7 +159,7 @@ pub async fn clear(
             let mut metadata = Map::new();
             metadata.insert("command".into(), json!(command));
             metadata.insert("scope".into(), json!(clear_scope));
-            let request = lattice_knowledge::graph_write::types::IngestEventRequest {
+            let request = lattice_store_api::graph::IngestEventRequest {
                 event_type: "ClearEvent".into(),
                 title: format!("{command} requested"),
                 user_email: effective_email.map(str::to_string),
@@ -171,6 +172,13 @@ pub async fn clear(
             let _ = tokio::task::spawn_blocking(move || graph.ingest_event(&request)).await;
         }
     }
+    let cleared = match req.conversation_id.as_deref() {
+        Some(id) if command != "/clear_all" => {
+            PublicationGate::conversation_scope(effective_email, id)
+        }
+        _ => PublicationGate::user_scope(effective_email),
+    };
+    state.publication.revoke(&cleared);
     let identity_email = effective_email.unwrap_or("");
     let scope = history_scope(state, identity_email);
     let result = match state.write_conn() {
@@ -244,8 +252,10 @@ pub fn next_available_path(root: &Path, target: &str) -> Result<String, String> 
         .and_then(|value| value.to_str())
         .map(|ext| format!(".{ext}"))
         .unwrap_or_default();
-    let numbered = Regex::new(r"_\d+$").expect("ported pattern must compile");
-    let base = numbered.replace(stem, "").into_owned();
+    let base = Regex::new(r"_\d+$").map_or_else(
+        |_| stem.to_string(),
+        |numbered| numbered.replace(stem, "").into_owned(),
+    );
     let base = if base.is_empty() {
         stem.to_string()
     } else {
@@ -383,7 +393,7 @@ pub(crate) async fn ingest_generated(
     let extracted = extracted.reply;
     let path = state.config.agent_root.join(rel_path);
     let source_uri = format!("workspace://{rel_path}");
-    let request = lattice_knowledge::graph_write::types::IngestFileRequest {
+    let request = lattice_store_api::graph::IngestFileRequest {
         path,
         original_filename: Some(filename.clone()),
         uploader: effective_email.map(str::to_string),
@@ -452,7 +462,7 @@ async fn embed_for_file(state: &ChatState, text: &str) -> Option<SuppliedVector>
         .text_models
         .embed(
             &[text.to_string()],
-            lattice_knowledge::text_models::TextPurpose::Passage,
+            lattice_egress::text_models::TextPurpose::Passage,
         )
         .await
         .ok()?;

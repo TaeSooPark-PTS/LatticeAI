@@ -1,0 +1,14 @@
+{
+  "action": "paths",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "bad.icc",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

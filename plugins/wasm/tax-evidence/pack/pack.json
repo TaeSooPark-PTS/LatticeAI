@@ -1,0 +1,158 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "tax-evidence",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Tax documents",
+    "ko": "세금 증빙"
+  },
+  "description": {
+    "en": "Sorts receipts and documents, finds missing ones and makes a redacted index.",
+    "ko": "증빙을 분류하고 빠진 것을 찾아 개인정보를 가린 색인을 만듭니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "documents": [
+      "text",
+      "original"
+    ]
+  },
+  "actions": [
+    {
+      "name": "classify",
+      "title": {
+        "en": "Sort documents and find missing ones",
+        "ko": "증빙 분류 및 누락 확인"
+      },
+      "description": {
+        "en": "Sort documents and find missing ones",
+        "ko": "증빙 분류 및 누락 확인"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "required",
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "category",
+              "missing"
+            ],
+            "properties": {
+              "category": {
+                "type": "string"
+              },
+              "missing": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "text/plain"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "index",
+      "title": {
+        "en": "Prepare redacted evidence index with SHA-256",
+        "ko": "SHA-256 가림 증빙 색인 작성"
+      },
+      "description": {
+        "en": "Prepare redacted evidence index with SHA-256",
+        "ko": "SHA-256 가림 증빙 색인 작성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "array"
+          },
+          "documents": {
+            "type": "array"
+          },
+          "originals": {
+            "type": "object"
+          },
+          "redact": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required",
+          "documents"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "original",
+          "many": true,
+          "required": false,
+          "media_types": [
+            "application/octet-stream",
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "text/plain"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,12 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod delegate;
+pub mod eye;
 pub mod fit_api;
 pub mod fit_launch;
 pub mod fit_planner;
 pub mod gateway_wire;
+mod heal;
 pub mod hf;
 pub mod hf_fetch;
 pub mod hf_gguf;
@@ -13,6 +15,7 @@ pub mod image;
 pub mod llama_server;
 pub mod load;
 pub mod mlx;
+pub mod offline;
 pub mod progress;
 pub mod prompt;
 pub mod providers;
@@ -44,6 +47,36 @@ pub type ReadyProbe = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct RuntimeError {
     pub status: u16,
     pub detail: Value,
+}
+
+/// Refuses a model that the signed policy of the organization does not list.
+fn allowed_by_organization(model: &str) -> Result<(), RuntimeError> {
+    if lattice_base::runtime::org_limits::current().allows_model(model) {
+        return Ok(());
+    }
+    Err(refused_by_organization(model))
+}
+
+/// Refuses a model of another machine when the organization or the profile wants none.
+fn cloud_allowed_by_organization(model: &str) -> Result<(), RuntimeError> {
+    let limits = lattice_base::runtime::org_limits::current();
+    if limits.cloud_models && limits.outside_network {
+        return Ok(());
+    }
+    Err(refused_by_organization(model))
+}
+
+fn refused_by_organization(model: &str) -> RuntimeError {
+    let model = model.split("::").next().unwrap_or(model);
+    RuntimeError::structured(
+        403,
+        json!({
+            "status": "refused",
+            "capability": "model",
+            "model": model,
+            "reason": "Your organization's policy does not allow this model.",
+        }),
+    )
 }
 
 impl RuntimeError {
@@ -81,6 +114,15 @@ pub struct RuntimeConfig {
     pub user_keys: Option<UserKeys>,
 }
 
+/// Whose request it is. A cached prompt is only ever continued for the same person in the same
+/// workspace, so a request that doesn't say starts from nothing.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Asker {
+    pub workspace: String,
+    #[serde(default)]
+    pub person: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Generation {
     pub model_id: Option<String>,
@@ -96,6 +138,10 @@ pub struct Generation {
     pub document: bool,
     pub sampling: Option<SamplingParams>,
     pub context_in_turn: bool,
+    pub asker: Option<Asker>,
+    /// A GBNF grammar the answer has to follow, for engines that can hold a model to one.
+    /// The others answer freely, so whoever asks still has to read the answer strictly.
+    pub grammar: Option<String>,
 }
 
 impl Generation {
@@ -114,6 +160,8 @@ impl Generation {
             document: false,
             sampling: None,
             context_in_turn: false,
+            asker: None,
+            grammar: None,
         }
     }
 
@@ -269,6 +317,11 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
         req.stop = stops;
         req.prefill = value.prefix.clone().unwrap_or_default();
         req.sampling = SamplingIntent::Override(sampling);
+        if let Some(grammar) = &value.grammar {
+            req.constraint = lattice_harness_api::model::Constraint::Gbnf {
+                grammar: grammar.clone(),
+            };
+        }
         req
     }
 }
@@ -282,7 +335,7 @@ pub struct LoadedModelMetadata {
 
 pub struct ModelRuntime {
     config: RuntimeConfig,
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     registry: ModelRegistry,
     servers: ServerManager,
     board: DownloadBoard,
@@ -295,12 +348,14 @@ pub struct ModelRuntime {
     resource_port: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::ResourcePort>>,
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
+    healer: heal::Healer,
+    eye: eye::Eye,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
 
 impl ModelRuntime {
-    pub fn new(mut config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
+    pub fn new(mut config: RuntimeConfig, client: lattice_egress::Client, mlx: MlxClient) -> Self {
         let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
             .and_then(|value| value.trim().parse::<usize>().ok())
             .unwrap_or(1);
@@ -319,6 +374,7 @@ impl ModelRuntime {
         let base = Arc::clone(&config.env);
         config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
         Self {
+            eye: eye::Eye::new(servers.clone(), eye::IDLE),
             servers,
             registry: ModelRegistry::new(max_local),
             board: DownloadBoard::default(),
@@ -333,6 +389,7 @@ impl ModelRuntime {
             resource_port: std::sync::OnceLock::new(),
             cpu_governor: std::sync::OnceLock::new(),
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+            healer: heal::Healer::default(),
         }
     }
 
@@ -358,7 +415,16 @@ impl ModelRuntime {
             .map(|(_, v)| v.clone())
     }
 
+    /// See [`ServerManager::install_slot_keeper`].
+    pub fn install_slot_keeper(
+        &self,
+        keeper: Arc<dyn lattice_base::resource::kv::SlotKeeper>,
+    ) -> bool {
+        self.servers.install_slot_keeper(keeper)
+    }
+
     pub fn install_engine_ledger(&self, ledger: Arc<lattice_base::resource::MemoryLedger>) {
+        self.eye.answer_to(&ledger);
         let _ = self.engine_ledger.set(ledger);
     }
     pub fn install_resource_port(
@@ -411,6 +477,17 @@ impl ModelRuntime {
         self.registry.current().is_some()
     }
 
+    /// The model in use, when what it is asked stays on this device.
+    pub fn model_on_this_device(&self) -> Option<String> {
+        let (key, model) = self.registry.resolve(None).ok()??;
+        model.answers_here().then_some(key)
+    }
+
+    /// Whether `model_id` is loaded and answers without leaving this device.
+    pub fn is_on_this_device(&self, model_id: &str) -> bool {
+        matches!(self.registry.resolve(Some(model_id)), Ok(Some((_, model))) if model.answers_here())
+    }
+
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
         let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));
@@ -430,6 +507,10 @@ impl ModelRuntime {
                 .as_deref()
                 .and_then(|key| self.registry.remove(key))
         });
+        self.healer.forget(model_id);
+        if let Some(key) = &global_key {
+            self.healer.forget(key);
+        }
         match removed {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
                 let _ = self.mlx.unload(&id).await;
@@ -465,6 +546,7 @@ impl ModelRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
+        self.healer.forget_all();
         let mut providers = Vec::new();
         for (_, model) in self.registry.clear() {
             match model {
@@ -511,9 +593,14 @@ impl ModelRuntime {
         &self,
         requested: Option<&str>,
     ) -> Result<Option<(String, LoadedModel)>, RuntimeError> {
-        self.registry
+        let found = self
+            .registry
             .resolve(requested)
-            .map_err(|error| RuntimeError::new(400, error.to_string()))
+            .map_err(|error| RuntimeError::new(400, error.to_string()))?;
+        if let Some((key, _)) = &found {
+            allowed_by_organization(key)?;
+        }
+        Ok(found)
     }
 
     fn mlx_prompt(model_id: &str, request: &Generation, image_path: Option<String>) -> MlxPrompt {
@@ -541,6 +628,7 @@ impl ModelRuntime {
             temperature: request.temperature,
             stop: request.stops(),
             sampling: request.sampling.clone(),
+            grammar: request.grammar.clone(),
         }
     }
 
@@ -571,6 +659,7 @@ impl ModelRuntime {
         request: &Generation,
         scope: Option<&lattice_harness_api::exec::ExecContext>,
     ) -> Result<String, RuntimeError> {
+        self.heal(request.model_id.as_deref()).await?;
         let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             return Ok(if request.document {
                 "No model loaded."
@@ -579,6 +668,7 @@ impl ModelRuntime {
             }
             .to_string());
         };
+        let _writing = self.eye.writing();
         let _decode_guard = self
             .cpu_governor
             .get()
@@ -604,12 +694,15 @@ impl ModelRuntime {
                 #[cfg(unix)]
                 LoadedModel::Native(engine) => engine.complete(Self::turn(request)).await?,
                 LoadedModel::Remote {
-                    model, endpoint, ..
+                    provider,
+                    model,
+                    endpoint,
                 } => {
-                    let text =
-                        remote::complete(&self.client, &endpoint, &model, &Self::turn(request))
-                            .await
-                            .map_err(|detail| RuntimeError::new(500, detail))?;
+                    let lease = self.slot(&endpoint, "").await;
+                    let turn = Self::turn(request).for_provider(&provider);
+                    let text = remote::complete(&self.client, &endpoint, &model, &turn, lease)
+                        .await
+                        .map_err(|detail| RuntimeError::new(500, detail))?;
                     apply_stop_strings(&text, &stops)
                 }
                 LoadedModel::Mlx { model_id, .. } => {
@@ -648,6 +741,7 @@ impl ModelRuntime {
         request: &Generation,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
+        self.heal(request.model_id.as_deref()).await?;
         let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             on_text(
                 if request.document {
@@ -659,6 +753,7 @@ impl ModelRuntime {
             );
             return Ok(());
         };
+        let _writing = self.eye.writing();
         let _decode_guard = self
             .cpu_governor
             .get()
@@ -685,14 +780,18 @@ impl ModelRuntime {
                     Ok(())
                 }
                 LoadedModel::Remote {
-                    model, endpoint, ..
+                    provider,
+                    model,
+                    endpoint,
                 } => {
                     let turn = ChatTurn {
                         prefix: None,
                         stop: Vec::new(),
                         ..Self::turn(request)
-                    };
-                    remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
+                    }
+                    .for_provider(&provider);
+                    let lease = self.slot(&endpoint, "").await;
+                    remote::stream(&self.client, &endpoint, &model, &turn, lease, &mut forward)
                         .await
                         .map_err(|detail| RuntimeError::new(500, detail))
                 }
@@ -721,7 +820,6 @@ impl ModelRuntime {
                 }
             }
         };
-        drop(forward);
         if outcome.is_ok() {
             let tail = normalizer.finish();
             if !tail.is_empty() {

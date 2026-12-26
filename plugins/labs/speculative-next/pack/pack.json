@@ -1,0 +1,396 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "speculative-next",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Guess ahead in a tree",
+    "ko": "여러 갈래로 미리 쓰기"
+  },
+  "description": {
+    "en": "Lets a small language model guess several ways ahead at once, while the large one checks them all in one call, so that the answer stays the same and comes sooner. Measures on this computer whether the tree beats a single line of guesses.",
+    "ko": "작은 언어 모델이 여러 갈래로 다음 말을 미리 쓰고, 큰 모델이 한 번에 모두 확인합니다. 답은 그대로이고 더 빨리 나옵니다. 여러 갈래가 한 줄 추측보다 정말 빠른지 이 컴퓨터에서 재어 봅니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 8
+  },
+  "capabilities": {
+    "store": {
+      "durability": "derived",
+      "max_mib": 4,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "try",
+      "title": {
+        "en": "Measure both ways",
+        "ko": "두 방식 재기"
+      },
+      "description": {
+        "en": "Answers the same questions without guesses, with a line and with a tree of guesses. The file has one question to a line: {\"prompt\": …}.",
+        "ko": "같은 질문에 추측 없이, 한 줄 추측으로, 여러 갈래 추측으로 답합니다. 파일에는 한 줄에 하나씩 {\"prompt\": …}로 적습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "most": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Most words of an answer. / 답의 최대 길이",
+            "default": 128
+          },
+          "tree": {
+            "type": "object",
+            "properties": {
+              "branches": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8,
+                "description": "Guesses that may follow the same word. / 한 낱말 뒤에 놓는 추측의 수",
+                "default": 3
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32,
+                "description": "Most guesses in a row. / 이어지는 추측의 최대 길이",
+                "default": 8
+              },
+              "nodes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Most guesses at once. / 한 번에 하는 추측의 최대 수",
+                "default": 16
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "plain": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "words_per_second": {
+                "type": "number"
+              },
+              "joules_per_word": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "words_per_call": {
+                "type": "number"
+              },
+              "right": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "words",
+              "seconds",
+              "words_per_second",
+              "joules_per_word",
+              "words_per_call",
+              "right"
+            ],
+            "additionalProperties": false
+          },
+          "line": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "words_per_second": {
+                "type": "number"
+              },
+              "joules_per_word": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "words_per_call": {
+                "type": "number"
+              },
+              "right": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "words",
+              "seconds",
+              "words_per_second",
+              "joules_per_word",
+              "words_per_call",
+              "right"
+            ],
+            "additionalProperties": false
+          },
+          "tree": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "words_per_second": {
+                "type": "number"
+              },
+              "joules_per_word": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "words_per_call": {
+                "type": "number"
+              },
+              "right": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "words",
+              "seconds",
+              "words_per_second",
+              "joules_per_word",
+              "words_per_call",
+              "right"
+            ],
+            "additionalProperties": false
+          },
+          "floor": {
+            "type": "number"
+          },
+          "line_floor": {
+            "type": "number"
+          },
+          "same": {
+            "type": "boolean"
+          },
+          "tree_over_line": {
+            "type": "number"
+          },
+          "tree_over_plain": {
+            "type": "number"
+          },
+          "energy_gain": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reached": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plain",
+          "line",
+          "tree",
+          "floor",
+          "line_floor",
+          "same",
+          "tree_over_line",
+          "tree_over_plain",
+          "energy_gain",
+          "reached"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "draft",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "questions",
+          "media_types": [
+            "application/jsonl",
+            "application/x-ndjson",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "ask",
+      "title": {
+        "en": "Ask",
+        "ko": "묻기"
+      },
+      "description": {
+        "en": "Answers in the way that was fastest here. On battery it guesses only when a measurement showed that this saves energy.",
+        "ko": "여기서 가장 빨랐던 방식으로 답합니다. 배터리로 쓸 때는 에너지가 준다고 잰 적이 있을 때만 추측합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "What the model continues. / 모델이 이어 쓸 글"
+          },
+          "most": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Most words of an answer. / 답의 최대 길이",
+            "default": 128
+          },
+          "tree": {
+            "type": "object",
+            "properties": {
+              "branches": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8,
+                "description": "Guesses that may follow the same word. / 한 낱말 뒤에 놓는 추측의 수",
+                "default": 3
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32,
+                "description": "Most guesses in a row. / 이어지는 추측의 최대 길이",
+                "default": 8
+              },
+              "nodes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Most guesses at once. / 한 번에 하는 추측의 최대 수",
+                "default": 16
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "way": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "line",
+              "tree"
+            ]
+          }
+        },
+        "required": [
+          "answer",
+          "way"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "draft",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    }
+  ]
+}

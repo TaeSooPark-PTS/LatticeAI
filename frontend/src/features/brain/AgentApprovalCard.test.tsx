@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { latticeApi } from "@/api/client";
 import { AgentApprovalCard, formatCountdown } from "./AgentApprovalCard";
-import { parseApprovalPayload, parseReplanMessage, resolveApprovalRequest } from "./approvalFlow";
+import { parseApprovalPayload, parseReplanMessage, plannedCalls, resolveApprovalRequest } from "./approvalFlow";
 import type { MessageApproval } from "./types";
 
 function pendingApproval(overrides: Partial<MessageApproval> = {}): MessageApproval {
@@ -28,6 +28,29 @@ function mockResume(result: { ok: boolean; status: number; data?: Record<string,
     error: result.error,
   } as never);
 }
+
+describe("plannedCalls", () => {
+  it("shows every call as it will run and leaves out long contents", () => {
+    expect(plannedCalls({ steps: [
+      { action: "run_command", args: { command: "npm test", cwd: null }, description: "look around" },
+      { action: "write_file", args: { path: "a.md", content: "long" } },
+      { action: "computer_status" },
+      { action: "" },
+      null,
+    ] })).toEqual(["run_command command=npm test cwd=null", "write_file path=a.md content=…", "computer_status"]);
+    expect(plannedCalls(null)).toEqual([]);
+    expect(plannedCalls({ steps: "none" })).toEqual([]);
+  });
+
+  it("puts the calls on the card and nothing when there are none", () => {
+    const { rerender } = render(
+      <AgentApprovalCard language="en" approval={pendingApproval()} onResolved={vi.fn()} />,
+    );
+    expect(screen.getByTestId("approval-plan-calls")).toHaveTextContent("write_file path=page.html");
+    rerender(<AgentApprovalCard language="en" approval={pendingApproval({ plan: null })} onResolved={vi.fn()} />);
+    expect(screen.queryByTestId("approval-plan-calls")).toBeNull();
+  });
+});
 
 describe("parseApprovalPayload", () => {
   it("builds the approval record from an awaiting_approval payload", () => {
@@ -225,6 +248,16 @@ describe("AgentApprovalCard", () => {
       expect(screen.getByRole("alert")).toBeTruthy();
     }
     expect(resume).not.toHaveBeenCalled();
+  });
+
+  it("returns focus on Escape without approving the edit", async () => {
+    const resolved = vi.fn();
+    render(<AgentApprovalCard language="en" approval={pendingApproval({ plan: null, expiresAt: "" })} onResolved={resolved} />);
+    await userEvent.click(screen.getByTestId("approval-edit"));
+    expect(screen.getByTestId("approval-edit-textarea")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("approval-edit")).toHaveFocus();
+    expect(resolved).not.toHaveBeenCalled();
   });
 
   it("lets the user leave the editor without running anything", async () => {

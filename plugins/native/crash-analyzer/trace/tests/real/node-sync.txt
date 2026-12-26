@@ -1,0 +1,17 @@
+/home/minji/shop/d.js:1
+function total(rows) { return rows.map((r) => r.price.toFixed(2)); }
+                                                      ^
+
+TypeError: Cannot read properties of undefined (reading 'toFixed')
+    at /home/minji/shop/d.js:1:55
+    at Array.map (<anonymous>)
+    at total (/home/minji/shop/d.js:1:36)
+    at Object.<anonymous> (/home/minji/shop/d.js:3:22)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+    at Module.load (node:internal/modules/cjs/loader:1505:32)
+    at Function._load (node:internal/modules/cjs/loader:1309:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+
+Node.js v22.24.0

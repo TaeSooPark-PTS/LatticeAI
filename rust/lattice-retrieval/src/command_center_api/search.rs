@@ -50,10 +50,10 @@ fn knowledge(conn: &Connection, request: &SearchRequest<'_>) -> Vec<Value> {
         return Vec::new();
     }
     let allowed_workspaces = match request.workspace_id {
-        Some(id) => lattice_knowledge::workspace_scope(Some(id), request.viewer),
+        Some(id) => lattice_graph_store::workspace_scope(Some(id), request.viewer),
         None => request.viewer.map(|viewer| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(viewer),
             )
         }),

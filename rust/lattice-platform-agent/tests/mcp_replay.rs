@@ -344,6 +344,17 @@ async fn plugins_fixtures_replay() {
         };
         let answer = install.issue(method, path, session, body).await;
         let expected = case["status"].as_u64().unwrap() as u16;
+        if path == "/plugins/execute" && expected == 200 {
+            assert_eq!(answer.status, 501);
+            let reply: Value = serde_json::from_str(&answer.body).unwrap();
+            assert_eq!(reply["code"], "unsupported");
+            assert_eq!(reply["error"]["retryable"], false);
+            assert!(reply["error"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("Plugin execution"));
+            continue;
+        }
         if answer.status != expected {
             failed.push(format!(
                 "{} {} expected {} got {} {}",
@@ -396,9 +407,15 @@ fn mask_machine_facts(name: &str, expected: &mut Value, actual: &mut Value) {
             truncate_git_usage(actual.pointer_mut("/result/stderr"));
         }
         "tool_permissions" => {
-            const V13_4_TOOLS: [&str; 3] = ["computer_ui_inspect", "web_fetch", "web_search"];
+            const LATER_TOOLS: [&str; 5] = [
+                "code_impact",
+                "code_usages",
+                "computer_ui_inspect",
+                "web_fetch",
+                "web_search",
+            ];
             if let Some(Value::Array(items)) = actual.get_mut("permissions") {
-                for added in V13_4_TOOLS {
+                for added in LATER_TOOLS {
                     assert!(
                         items
                             .iter()
@@ -410,26 +427,32 @@ fn mask_machine_facts(name: &str, expected: &mut Value, actual: &mut Value) {
                     !item
                         .get("tool")
                         .and_then(Value::as_str)
-                        .is_some_and(|t| V13_4_TOOLS.contains(&t))
+                        .is_some_and(|t| LATER_TOOLS.contains(&t))
                 });
             }
         }
         "tool_registry_diagnostics" => {
             if let Some(diag) = actual.get_mut("diagnostics") {
-                assert_eq!(diag["registered_tools"], json!(50));
-                assert_eq!(diag["governed_tools"], json!(50));
-                assert_eq!(diag["described_tools"], json!(55));
+                assert_eq!(diag["registered_tools"], json!(52));
+                assert_eq!(diag["governed_tools"], json!(52));
+                assert_eq!(diag["described_tools"], json!(57));
                 diag["registered_tools"] = json!(47);
                 diag["governed_tools"] = json!(47);
                 diag["described_tools"] = json!(52);
             }
         }
         "tool_registry" => {
-            const V13_4_TOOLS: [&str; 3] = ["computer_ui_inspect", "web_fetch", "web_search"];
+            const LATER_TOOLS: [&str; 5] = [
+                "code_impact",
+                "code_usages",
+                "computer_ui_inspect",
+                "web_fetch",
+                "web_search",
+            ];
             if let Some(diag) = actual.get_mut("diagnostics") {
-                assert_eq!(diag["registered_tools"], json!(50));
-                assert_eq!(diag["governed_tools"], json!(50));
-                assert_eq!(diag["described_tools"], json!(55));
+                assert_eq!(diag["registered_tools"], json!(52));
+                assert_eq!(diag["governed_tools"], json!(52));
+                assert_eq!(diag["described_tools"], json!(57));
                 diag["registered_tools"] = json!(47);
                 diag["governed_tools"] = json!(47);
                 diag["described_tools"] = json!(52);
@@ -437,10 +460,11 @@ fn mask_machine_facts(name: &str, expected: &mut Value, actual: &mut Value) {
             if let Some(Value::String(brief)) = actual.get_mut("catalog_brief") {
                 *brief = brief
                     .replace("\nWEB         : web_search  web_fetch", "")
+                    .replace("\nCODE (read) : code_usages  code_impact", "")
                     .replace("computer_ui_inspect  ", "");
             }
             if let Some(Value::Array(tools)) = actual.get_mut("tools") {
-                for added in V13_4_TOOLS {
+                for added in LATER_TOOLS {
                     assert!(
                         tools
                             .iter()
@@ -452,7 +476,7 @@ fn mask_machine_facts(name: &str, expected: &mut Value, actual: &mut Value) {
                     !item
                         .get("name")
                         .and_then(Value::as_str)
-                        .is_some_and(|t| V13_4_TOOLS.contains(&t))
+                        .is_some_and(|t| LATER_TOOLS.contains(&t))
                 });
             }
         }

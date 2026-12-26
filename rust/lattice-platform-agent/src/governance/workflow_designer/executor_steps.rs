@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use lattice_base::store::tables::GRAPH_DB;
-use lattice_knowledge::graph_write::types::IngestEventRequest;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::IngestEventRequest;
 use serde_json::{json, Map, Value};
 
 use super::super::store::WorkflowStore;
@@ -117,6 +117,17 @@ pub(super) fn execute_graph(
     scope: &str,
     user_email: Option<&str>,
 ) -> Value {
+    let caller = lattice_auth::org::ToolCaller {
+        email: user_email,
+        role: if user_email.is_some_and(|email| !email.is_empty()) {
+            "user"
+        } else {
+            "owner"
+        },
+    };
+    if let Err(detail) = lattice_auth::org::refuse_tool("graph_ingest", caller) {
+        return json!({"status": "failed", "detail": detail});
+    }
     let Some(data_dir) = data_dir else {
         return json!({
             "status": "manual",

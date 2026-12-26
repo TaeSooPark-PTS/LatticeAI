@@ -1,0 +1,61 @@
+{
+  "action": "access",
+  "input": {
+    "attributes": [
+      {
+        "name": "역할",
+        "kind": "choice",
+        "options": [
+          "직원",
+          "외부인"
+        ]
+      },
+      {
+        "name": "본인",
+        "kind": "bool"
+      }
+    ],
+    "policies": [
+      {
+        "name": "본인 허용",
+        "effect": "allow",
+        "when": "본인"
+      },
+      {
+        "name": "외부인 차단",
+        "effect": "deny",
+        "when": "역할 = \"외부인\" and not 본인"
+      }
+    ],
+    "expected": [
+      {
+        "name": "외부인 금지",
+        "must": "never_allowed",
+        "when": "역할 = \"외부인\""
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "findings": [
+        {
+          "decided_by": [
+            "본인 허용"
+          ],
+          "example": [
+            {
+              "name": "역할",
+              "value": "외부인"
+            },
+            {
+              "name": "본인",
+              "value": true
+            }
+          ],
+          "name": "외부인 금지",
+          "result": "refuted"
+        }
+      ]
+    }
+  }
+}

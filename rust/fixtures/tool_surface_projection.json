@@ -43,6 +43,40 @@
       },
       "mcp": null
     },
+    "code_impact": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "code_usages": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
     "computer_click": {
       "parameters": null,
       "mcp_parameters": null,

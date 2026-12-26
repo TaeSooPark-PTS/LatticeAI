@@ -117,7 +117,7 @@ export function useBrainChat({
     await sendText(lastUser.content);
   }
 
-  async function sendText(text: string) {
+  async function sendText(text: string, spoken = false) {
     if (!text || streaming) return;
     const activeConversationId = conversationId || `brain-${Date.now()}`;
     if (!conversationId) setConversationId(activeConversationId);
@@ -171,6 +171,7 @@ export function useBrainChat({
           spatial_snapshot_id: snapshot,
           conversation_id: activeConversationId,
           image_data: imageData || undefined,
+          ...(spoken ? { source: "voice" } : {}),
           ...(preferLocalOnly ? { network_mode: "local_only" } : {}),
         },
         {
@@ -361,7 +362,7 @@ export function useBrainChat({
   function handleApprovalResolved(messageIndex: number, resolution: ApprovalResolution) {
     setMessages((items) => {
       const message = items[messageIndex];
-      if (!message?.approval) return items;
+      if (!message?.approval || resolution.kind === "press") return items;
       const next = [...items];
       if (resolution.kind === "finished") {
         const agent = resolution.payload;

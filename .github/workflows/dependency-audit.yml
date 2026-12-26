@@ -118,7 +118,7 @@ jobs:
           if-no-files-found: ignore
 
   locked-sboms:
-    name: Locked Rust, Tauri and VS Code CycloneDX inventories
+    name: Locked Rust, Tauri, plugin and VS Code CycloneDX inventories
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -132,17 +132,19 @@ jobs:
           set -euo pipefail
           python3 scripts/cargo_lock_sbom.py rust/Cargo.lock > sbom-rust.json
           python3 scripts/cargo_lock_sbom.py src-tauri/Cargo.lock > sbom-tauri.json
+          python3 scripts/cargo_lock_sbom.py plugins/Cargo.lock > sbom-plugins.json
           (cd vscode-extension && npm sbom --package-lock-only --sbom-format cyclonedx) > sbom-vscode-extension.json
-          for file in sbom-rust.json sbom-tauri.json sbom-vscode-extension.json; do
+          for file in sbom-rust.json sbom-tauri.json sbom-plugins.json sbom-vscode-extension.json; do
             jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' "$file"
           done
-          sha256sum sbom-rust.json sbom-tauri.json sbom-vscode-extension.json > sbom-checksums.txt
+          sha256sum sbom-rust.json sbom-tauri.json sbom-plugins.json sbom-vscode-extension.json > sbom-checksums.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: locked-sboms-${{ github.sha }}-${{ github.run_id }}
           path: |
             sbom-rust.json
             sbom-tauri.json
+            sbom-plugins.json
             sbom-vscode-extension.json
             sbom-checksums.txt
           if-no-files-found: error

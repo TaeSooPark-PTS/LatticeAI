@@ -1,0 +1,406 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "mobile-companion",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Memos from my phone",
+    "ko": "내 휴대폰 메모"
+  },
+  "description": {
+    "en": "Takes notes, voice and photos from a page on your phone. The phone seals each one right away and can keep them while it is offline. It hands them over on your own network after a fingerprint, a face or the screen lock. No app store, no message service, nothing is sent to the phone.",
+    "ko": "휴대폰에서 연 화면으로 글, 음성, 사진 메모를 받습니다. 메모는 적는 즉시 암호화되고 오프라인에서도 쌓아 둘 수 있습니다. 집 안 네트워크에서 지문, 얼굴 또는 화면 잠금으로 확인한 뒤에만 넘어옵니다. 앱 스토어나 알림 서비스를 거치지 않고, 휴대폰으로 보내는 것도 없습니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 512,
+    "timeout_ms": 120000,
+    "output_mib": 512
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 4,
+      "encrypted": true
+    },
+    "nearby": {
+      "page": "phone"
+    }
+  },
+  "actions": [
+    {
+      "name": "pair",
+      "title": {
+        "en": "Add a phone",
+        "ko": "휴대폰 추가"
+      },
+      "description": {
+        "en": "Makes a code that the phone scans once. Open the page for nearby devices first.",
+        "ko": "휴대폰이 한 번 찍을 코드를 만듭니다. 먼저 '가까운 기기에 열기'를 켜 주세요."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "What you call this phone. / 이 휴대폰을 부를 이름"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "nearby": {
+            "type": "object",
+            "properties": {
+              "box": {
+                "type": "string"
+              },
+              "fragment": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "box",
+              "fragment",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "nearby"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receive",
+      "title": {
+        "en": "Take the memos",
+        "ko": "메모 받기"
+      },
+      "description": {
+        "en": "Checks and opens what the phones handed over. Notes, recordings and photos become files.",
+        "ko": "휴대폰이 넘긴 메모를 확인하고 풉니다. 글, 녹음, 사진이 파일로 나옵니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "memos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "phone": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "voice",
+                    "photo"
+                  ]
+                },
+                "made_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "file": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "phone",
+                "kind",
+                "made_ms",
+                "file",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "memos",
+          "refused"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "memos",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "phones",
+      "title": {
+        "en": "Show my phones",
+        "ko": "휴대폰 보기"
+      },
+      "description": {
+        "en": "Lists the phones and whether they may still send.",
+        "ko": "등록한 휴대폰과 지금도 보낼 수 있는지 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "ready",
+                    "revoked"
+                  ]
+                },
+                "paired_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "last_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "device",
+                "name",
+                "state",
+                "paired_ms",
+                "last_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "phones"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "revoke",
+      "title": {
+        "en": "Cut a phone off",
+        "ko": "휴대폰 차단"
+      },
+      "description": {
+        "en": "For a lost phone. It can never send again, and memos still on it can never be opened, by anyone.",
+        "ko": "휴대폰을 잃어버렸을 때 씁니다. 다시는 보낼 수 없고, 그 안에 남은 메모는 누구도 열 수 없습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "description": "Id of the phone, from the list of phones. / 휴대폰 목록에 나오는 id"
+          }
+        },
+        "required": [
+          "device"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "ready",
+                    "revoked"
+                  ]
+                },
+                "paired_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "last_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "device",
+                "name",
+                "state",
+                "paired_ms",
+                "last_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "phones"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Remove a phone from the list",
+        "ko": "목록에서 삭제"
+      },
+      "description": {
+        "en": "Deletes everything that is kept about a phone. It cannot send any more.",
+        "ko": "휴대폰에 관한 기록을 모두 지웁니다. 더는 보낼 수 없습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "description": "Id of the phone, from the list of phones. / 휴대폰 목록에 나오는 id"
+          }
+        },
+        "required": [
+          "device"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "device": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "ready",
+                    "revoked"
+                  ]
+                },
+                "paired_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "last_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "device",
+                "name",
+                "state",
+                "paired_ms",
+                "last_ms"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "phones"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

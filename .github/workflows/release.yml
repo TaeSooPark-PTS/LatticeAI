@@ -206,7 +206,7 @@ jobs:
     needs: verify-ci
     if: needs.verify-ci.outputs.should_release == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     outputs:
       signing_mode: ${{ steps.signing.outputs.signing_mode }}
     steps:
@@ -236,6 +236,7 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo registry and Tauri build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -243,6 +244,10 @@ jobs:
           workspaces: |
             rust
             src-tauri
+            plugins
+
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
 
       - name: Install dependencies & build frontend assets
         run: |
@@ -297,6 +302,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           MACOSX_DEPLOYMENT_TARGET: "11.0"
+          LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}
         run: npm run desktop:tauri:build
 
       - name: Sign, notarize, and verify the Developer ID DMG
@@ -342,6 +348,10 @@ jobs:
           MAIN_BIN="$(find "${MOUNTED_APP}/Contents/MacOS" -maxdepth 1 -type f -perm +111 | head -n 1)"
           test -n "${MAIN_BIN}"
           file "${MAIN_BIN}" | grep -q "arm64"
+          for helper in src-tauri/helpers/*; do
+            cmp "${helper}" "${MOUNTED_APP}/Contents/Resources/helpers/$(basename "${helper}")"
+          done
+          diff -r src-tauri/packs "${MOUNTED_APP}/Contents/Resources/packs"
           node scripts/release_smoke.mjs "${V}" --macos-tauri
 
       - name: Stage macOS DMG and checksum
@@ -363,14 +373,15 @@ jobs:
           retention-days: 7
 
       - name: Build native lattice-host (darwin-arm64)
-        working-directory: rust
-        run: cargo build --locked --release -p lattice-host --bin lattice-host
+        env:
+          LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}
+        run: node scripts/build_native.mjs host
 
       - name: Stage native lattice-host (darwin-arm64)
         shell: bash
         run: |
           test "$(rust/target/release/lattice-host --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
-          cp rust/target/release/lattice-host lattice-host-darwin-arm64
+          test "$(stat -f %z lattice-inputguard-darwin-arm64)" -lt 1048576
 
       - name: Smoke-verify native host install on macOS
         run: node scripts/smoke_host_install.mjs --local-binary lattice-host-darwin-arm64 "${{ needs.verify-ci.outputs.version }}" darwin-arm64
@@ -379,7 +390,14 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-darwin-arm64
-          path: lattice-host-darwin-arm64
+          path: |
+            lattice-host-darwin-arm64
+            lattice-egressd-darwin-arm64
+            lattice-pluginhostd-darwin-arm64
+            lattice-packs-darwin-arm64.shelf
+            lattice-control-darwin-arm64
+            lattice-inputguard-darwin-arm64
+            lattice-inferd-darwin-arm64
           if-no-files-found: error
 
   windows-installer:
@@ -492,18 +510,16 @@ jobs:
           retention-days: 7
 
       - name: Build native lattice-host (win32-x64)
-        working-directory: rust
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked --release -p lattice-host --bin lattice-host
+          node scripts/build_native.mjs host
 
       - name: Stage native lattice-host (win32-x64)
         shell: bash
         run: |
           test "$(rust/target/release/lattice-host.exe --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
-          cp rust/target/release/lattice-host.exe lattice-host-win32-x64.exe
 
       - name: Smoke-verify native host install on Windows
         shell: pwsh
@@ -516,7 +532,11 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-win32-x64
-          path: lattice-host-win32-x64.exe
+          path: |
+            lattice-host-win32-x64.exe
+            lattice-egressd-win32-x64.exe
+            lattice-control-win32-x64.exe
+            lattice-inputguard-win32-x64.exe
           if-no-files-found: error
 
   native-host:
@@ -542,20 +562,31 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: rust
+          workspaces: |
+            rust
+            plugins
           key: release-native-${{ matrix.key }}
-      - working-directory: rust
-        run: cargo build --locked --release -p lattice-host --bin lattice-host
+      - uses: ./.github/actions/setup-cpp
+      - run: node scripts/build_native.mjs host
+        env:
+          LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}
       - shell: bash
         run: |
           test "$(rust/target/release/${{ matrix.binaryName }} --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
-          cp "rust/target/release/${{ matrix.binaryName }}" "${{ matrix.assetName }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: native-${{ matrix.key }}
-          path: ${{ matrix.assetName }}
+          path: |
+            ${{ matrix.assetName }}
+            lattice-egressd-${{ matrix.key }}
+            lattice-pluginhostd-${{ matrix.key }}
+            lattice-control-${{ matrix.key }}
+            lattice-inputguard-${{ matrix.key }}
+            lattice-inferd-${{ matrix.key }}
+            lattice-packs-${{ matrix.key }}.shelf
           if-no-files-found: error
 
   host-manifest:

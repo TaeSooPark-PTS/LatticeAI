@@ -1,0 +1,51 @@
+{
+  "action": "brief",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "uid": "a",
+          "people": [
+            {
+              "name": "min@example.org",
+              "minutes": [
+                "서울 회의"
+              ],
+              "pending": [
+                "금액 검토"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "id": "p",
+      "kind": "person",
+      "title": "min@example.org",
+      "properties": {
+        "name": "min@example.org",
+        "minutes": [
+          "서울 회의"
+        ],
+        "pending": [
+          "금액 검토"
+        ]
+      },
+      "label": {
+        "integrity": "workspace_record",
+        "confidentiality": "workspace"
+      }
+    }
+  ],
+  "files": [
+    {
+      "slot": "calendar",
+      "path": "people.ics",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

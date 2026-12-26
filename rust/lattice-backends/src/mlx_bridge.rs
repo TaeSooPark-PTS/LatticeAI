@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+use lattice_harness_api::contract::IPC;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, Constraint, GenerationRequest, GenerationResponse, GrammarKind,
     ModelBackend, ModelCapabilityProfile, PrewarmReport, StopReason, TokenSink, TokenUsage,
@@ -107,6 +108,7 @@ impl MlxBridgeBackend {
         let sequence = self.sequence.fetch_add(1, Ordering::SeqCst) + 1;
         let envelope = IpcEnvelope {
             version: API_VERSION,
+            minor: IPC.current.minor,
             sequence,
             sender: self.sender,
             target: ProcessRole::ModelBackend,

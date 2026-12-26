@@ -9,6 +9,14 @@ const {
   summarizeRun,
 } = require("../vscode-extension/out/surface.js");
 
+test("the extension starts with the editor and has a sidebar of its own", () => {
+  const { activationEvents, contributes } = require("../vscode-extension/package.json");
+  assert.ok(activationEvents.includes("onStartupFinished"), "files are checked before the first command");
+  const [{ id }] = contributes.viewsContainers.activitybar;
+  assert.match(id, /^[\w-]+$/);
+  assert.deepEqual(Object.keys(contributes.views), [id]);
+});
+
 test("supported grounding reads as grounded and names its sources", () => {
   const badge = groundingBadge({
     grounding: {
@@ -362,6 +370,15 @@ test("repeated approval listings peek, and submitting consumes the cached token"
   assert.equal(client.peekCachedApprovalToken("run"), undefined);
 });
 
+test("an approval lists what will run as it will run", () => {
+  assert.deepEqual(studio.plannedCalls([
+    { action: "run_command", args: { command: "npm test", times: 2 }, description: "look around" },
+    { action: "write_file", args: { path: "a.md", content: "long" } },
+    { action: "computer_status" }, { action: 3 }, null,
+  ]), ["run_command command=npm test times=2", "write_file path=a.md content=…", "computer_status"]);
+  assert.deepEqual(studio.plannedCalls(undefined), []);
+});
+
 test("SecretStorage migration saves the effective token before clearing plaintext", async () => {
   const scopes = { globalValue: "  older-token ", workspaceValue: " current-token " };
   const events = [];
@@ -619,5 +636,64 @@ test("host discovery pairs only the loopback port it names", () => {
     assert.equal(discovery.discoveryPath({ HOME: dir }), path.join(dir, ".ltcai", "host.json"));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the open file is reported only after the owner switches it on, with its places that run code", async () => {
+  const { createHash } = require("node:crypto");
+  const on = noEvent;
+  let setting;
+  const document = {
+    uri: { toString: () => "file:///work/a.rs" }, version: 4, languageId: "rust", isDirty: true, getText: () => "fn main() {}",
+  };
+  const vscode = {
+    __esModule: true,
+    window: {
+      state: { focused: true }, activeTextEditor: { document }, activeTerminal: {},
+      onDidChangeActiveTextEditor: on, onDidChangeActiveNotebookEditor: on, onDidChangeActiveTerminal: on, onDidChangeWindowState: on,
+    },
+    debug: { onDidChangeActiveDebugSession: on },
+    workspace: {
+      isTrusted: true, workspaceFolders: [{ uri: { toString: () => "file:///work" } }],
+      onDidGrantWorkspaceTrust: on, onDidChangeTextDocument: on, onDidChangeConfiguration: on,
+      getConfiguration: () => ({ inspect: () => setting }),
+    },
+  };
+  let documents;
+  try {
+    moduleLoader._load = function (name, ...args) {
+      return name === "vscode" ? vscode : originalLoad.call(this, name, ...args);
+    };
+    documents = require("../vscode-extension/out/documents.js");
+  } finally {
+    moduleLoader._load = originalLoad;
+  }
+  const reports = [];
+  const reporter = new documents.DocumentReporter({ reportDocument: async (report) => reports.push(report) });
+  try {
+    for (setting of [undefined, { defaultValue: false }, { workspaceValue: true }]) await reporter.send();
+    assert.deepEqual(reports, [], "a project cannot switch it on");
+    setting = { globalValue: true };
+    const before = Date.now();
+    await reporter.send();
+    const { revision } = reports[0].document;
+    assert.ok(revision >= before && revision <= Date.now(), "a reopened file is never older than before");
+    assert.deepEqual(reports, [{ client: "vscode", document: {
+      file: "file:///work/a.rs", revision, sha256: createHash("sha256").update("fn main() {}").digest("hex"),
+      language: "rust", unsaved: true, trusted: true, folders: ["file:///work"], places: ["terminal"],
+    } }]);
+    vscode.window.state.focused = false;
+    await reporter.send();
+    assert.equal(reports.length, 1, "only the window in front reports");
+    vscode.window.state.focused = true;
+    vscode.window.activeTextEditor = undefined;
+    await reporter.send();
+    assert.deepEqual(reports[1], { client: "vscode" });
+    setting = {};
+    await reporter.send();
+    await reporter.send();
+    assert.deepEqual(reports.slice(2), [{ client: "vscode", on: false }]);
+  } finally {
+    reporter.dispose();
   }
 });

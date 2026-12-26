@@ -1,0 +1,212 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "sheet-formula",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Spreadsheet formulas",
+    "ko": "시트 수식 계산"
+  },
+  "description": {
+    "en": "Calculates formulas and workbooks, and shows what happens when values change.",
+    "ko": "수식과 통합문서를 계산하고 값이 바뀔 때의 결과를 보여 줍니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "calculate",
+      "title": {
+        "en": "Calculate a formula",
+        "ko": "수식 계산"
+      },
+      "description": {
+        "en": "Calculate a formula",
+        "ko": "수식 계산"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "function": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "function",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sensitivity",
+      "title": {
+        "en": "Vary one function argument",
+        "ko": "함수 인수별 민감도 분석"
+      },
+      "description": {
+        "en": "Vary one function argument",
+        "ko": "함수 인수별 민감도 분석"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "function": {
+            "type": "string"
+          },
+          "base": {
+            "type": "array"
+          },
+          "axis": {
+            "type": "integer"
+          },
+          "values": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "function",
+          "base",
+          "axis",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "evaluate",
+      "title": {
+        "en": "Evaluate workbook cells",
+        "ko": "통합문서 셀 계산"
+      },
+      "description": {
+        "en": "Evaluate workbook cells",
+        "ko": "통합문서 셀 계산"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array"
+          },
+          "outputs": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "cells",
+          "outputs"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "table",
+      "title": {
+        "en": "Two-variable What-If table",
+        "ko": "두 변수 가정 분석표"
+      },
+      "description": {
+        "en": "Two-variable What-If table",
+        "ko": "두 변수 가정 분석표"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "array"
+          },
+          "output": {
+            "type": "array"
+          },
+          "x": {
+            "type": "array"
+          },
+          "y": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "cells",
+          "output",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

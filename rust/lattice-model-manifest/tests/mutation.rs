@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use lattice_model_manifest::{gguf, safetensors, KvDtype, ModelManifest};
+use lattice_model_manifest::{gguf, safetensors, KvDtype, ModelManifest, SwaCells};
 
 const MUTATIONS_PER_SEED: u32 = 6_000;
 const INTERESTING_U64: [u64; 9] = [
@@ -165,8 +165,10 @@ fn exercise(manifest: &ModelManifest) {
         (KvDtype::Q8_0, KvDtype::Q8_0),
         (KvDtype::Q4_0, KvDtype::Q4_0),
     ] {
-        let short = manifest.arch.kv_bytes(4_096, k, v, false);
-        let long = manifest.arch.kv_bytes(u32::MAX, k, v, true);
+        let short = manifest
+            .arch
+            .kv_bytes(4_096, k, v, SwaCells::Window { ubatch: 512 });
+        let long = manifest.arch.kv_bytes(u32::MAX, k, v, SwaCells::Full);
         assert!(short <= long);
     }
     let _ = manifest.arch.recurrent_state_bytes();
@@ -194,7 +196,7 @@ fn run_config(data: &[u8]) -> bool {
     safetensors::inspect_config(data)
         .map(|arch| {
             assert!(arch.layer_count() <= 1024);
-            let _ = arch.kv_bytes(u32::MAX, KvDtype::F16, KvDtype::F16, true);
+            let _ = arch.kv_bytes(u32::MAX, KvDtype::F16, KvDtype::F16, SwaCells::Full);
         })
         .is_ok()
 }

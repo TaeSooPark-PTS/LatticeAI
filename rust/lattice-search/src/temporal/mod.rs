@@ -5,6 +5,7 @@ pub mod intent;
 pub mod params;
 pub mod plan;
 mod prefilter;
+pub mod reason;
 pub mod run;
 pub mod signals;
 mod stages;
@@ -109,6 +110,8 @@ pub struct TemporalRanking {
     pub parse_intent: bool,
     pub decay: RecencyDecay,
     pub gate: RelevanceGate,
+    /// Where the person is who asks, for "today" and for days without a time.
+    pub zone: lattice_base::zone::Zone,
 }
 
 impl Default for TemporalRanking {
@@ -123,6 +126,7 @@ impl Default for TemporalRanking {
             parse_intent: true,
             decay: RecencyDecay::default(),
             gate: RelevanceGate::default(),
+            zone: Default::default(),
         }
     }
 }

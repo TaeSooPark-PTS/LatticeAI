@@ -2,7 +2,7 @@
 
 # 개인정보 및 데이터 정책
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 ## 요약
 
@@ -10,7 +10,9 @@
 전송하지 않습니다.** 사용자가 명시적으로 선택한 클라우드 모델, 모델 다운로드,
 웹 페이지 읽기, Brain Network 같은 외부 기능은 해당 대상과 통신합니다.
 
-모든 데이터는 사용자의 로컬 머신에만 저장됩니다.
+모든 데이터는 사용자의 로컬 머신에만 저장됩니다. 관리자가 **설정 → 데이터 잠금과 보안 키**에서
+암호화할 수 있습니다. 내보낸 파일, 로그, 모델, 에이전트와 팩이 작업하는 폴더는 암호화하지 않습니다.
+자세한 내용은 [운영 가이드](OPERATIONS.md#613-암호화-보안-키-백업)에 있습니다.
 
 ## 저장되는 데이터
 
@@ -24,6 +26,7 @@
 | 수집 출처 기록(프로비넌스) | `~/.ltcai/knowledge_graph.sqlite` (`ingestion_provenance`) | 각 노드의 출처/시각/처리 방식 — 외부 전송 없음 |
 | 그래프 내보내기/백업 | `~/.ltcai/workspace_exports/` | 사용자가 직접 만든 로컬 export/backup 파일 (클라우드 미사용) |
 | 지식 정원 | `~/.ltcai-brain/` | P-Reinforce 분류 저장 |
+| 하루 동안 모은 글 (기본으로 꺼짐) | `~/.ltcai/perception.sqlite` | 맨 앞 창의 줄, 복사한 글, 터미널 명령, 브라우저 제목과 열린 페이지의 글. 관리자가 켠 것만 모으고 길어야 24시간 뒤 삭제하며 백업과 그래프에 넣지 않음 — 자세한 내용은 [프라이버시](./PRIVACY.md) |
 | 설정 | `~/.ltcai/config.json` | 모델 설정, API 키 (keyring) |
 
 ## 수집하지 않는 데이터
@@ -70,7 +73,7 @@ Discord 등의 권한 요청 알림에는 전체 승인 토큰이 아닌 짧은 
 ## API 키 보안
 
 - API 키는 OS keyring(macOS Keychain, Windows Credential Manager, Linux Secret Service)에 저장됩니다
-- `LATTICEAI_ALLOW_PLAINTEXT_API_KEYS=true` 설정 없이는 디스크에 평문 저장되지 않습니다
+- 키 보관함이 없는 컴퓨터에서는 데이터 폴더 주인만 읽을 수 있는 파일(`0600`)에 저장합니다
 - 채팅 히스토리 저장 전 API key/token/password 패턴 자동 마스킹
 
 ## 데이터 삭제
@@ -87,6 +90,9 @@ rm -rf ~/.ltcai/knowledge_graph_blobs/
 rm -rf ~/.ltcai/
 rm -rf ~/.ltcai-brain/
 ```
+
+파일을 지워도 많은 디스크에 조각이 남습니다. 암호화한 데이터 폴더에서는 **설정 → 작업 공간 완전
+삭제**로 작업 공간 하나와 그 키를 없애고, 그 작업 공간이 아직 든 백업을 확인할 수 있습니다.
 
 웹 UI에서: `/clear` 명령 (현재 대화 삭제), 어드민 패널에서 사용자별 데이터 관리
 

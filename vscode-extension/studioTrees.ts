@@ -132,7 +132,8 @@ export function registerStudioTrees(context: vscode.ExtensionContext, client: La
     if (!target) return;
     try {
       const action = approved ? "Approve" : "Reject";
-      if (await vscode.window.showWarningMessage(`${action} “${item.label}”?`, { modal: true }, action) !== action) return;
+      const detail = target.kind === "agentApproval" ? target.value.calls.join("\n") : undefined;
+      if (await vscode.window.showWarningMessage(`${action} “${item.label}”?`, { modal: true, detail }, action) !== action) return;
       if (target.kind === "agentApproval") await submitApproval(client, target.value, approved);
       else if (target.kind === "fileProposal") await drafts.decide(target.value.id, approved);
       else if (approved) await client.approveProposal(target.value.id);

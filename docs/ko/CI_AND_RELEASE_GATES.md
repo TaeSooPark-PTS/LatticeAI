@@ -2,7 +2,7 @@
 
 # CI 및 릴리스 게이트
 
-> **상태: 정본** — 2026-12-20 갱신. 현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+> **상태: 정본** — 2026-12-20 갱신. 현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 `main` 브랜치와 릴리스를 보호하는 GitHub Actions 워크플로우, 공급망 하드닝(액션 SHA 고정), CI 통과 강제형 자동 CD 파이프라인, 권장 브랜치 보호 설정을 정리한 문서입니다. 관련 문서: [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), [`BENCHMARKS.md`](../BENCHMARKS.md).
 
@@ -10,7 +10,7 @@
 
 | 워크플로우 | 파일 | 트리거 | 역할 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 16개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.13/3.14 Ubuntu + 3.11 macOS 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
+| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 23개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.14 Ubuntu 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`). `windows-desktop`과 `linux-desktop`은 실제 화면을 읽고 창을 조작하며, `editor-and-browser`는 JetBrains 플러그인과 Firefox 확장을 실행합니다 |
 | Release | `.github/workflows/release.yml` | `main` 푸시, 버전 태그, 수동 실행 | 머지된 PR의 전체 CI 통과와 테스트 트리 일치를 확인, `[skip release]` 제외 및 버전·문서 검증 후 태깅, 아티팩트와 GitHub Release 게시, CD 연결 |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 태그 트리의 CI를 독립 검증, GitHub Release의 SHA-256 검증 산출물 재사용 및 멱등 배포 |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |
@@ -47,11 +47,17 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:
-`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 28개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `lattice-xtask`를 제외한 27개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
+`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 39개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `lattice-xtask`를 제외한 38개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
 
-### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-macos`, `rust-windows`, `tauri-linux-gtk`, `docker-smoke`)
-- **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: 단일 `macos-latest` 러너에서 하나의 Cargo 캐시를 공유하며 Python 3.11 MLX 워커 계약 테스트, 네 개의 macOS 플랫폼 크레이트(`lattice-sandbox`, `lattice-computer`, `lattice-sys`, `lattice-ipc`) nextest, `cargo test --manifest-path src-tauri/Cargo.toml`을 순차 실행합니다.
+`rust-runtime`은 먼저 **레드팀 회귀 사례집**을 별도 단계로 실행합니다. 버전이 붙은 사례는 `rust/fixtures/redteam/corpus.json`에 있으며 프롬프트 주입, 위장된 창, 클립보드 유출, 권한 상승, SQL·경로 탈출을 다룹니다. `rust/lattice-host/tests/red_team.rs`가 모든 권한 모드에서 실제 제품의 보호 장치를 상대로 실행하며, 모델과 데스크톱만 대본을 따릅니다. 이 단계가 없거나, 건너뛰거나 실패를 무시할 수 있거나, 사례가 없는 분류가 있으면 `check_rust_ci.mjs`가 실패합니다. 사례가 실패하면 사례가 아니라 보호 장치를 고칩니다. 사례를 더할 때는 `version`과 테스트의 최소 개수를 함께 올립니다. 사례집은 Linux와 macOS에서 실행되며 Windows에서는 실행되지 않습니다.
+
+### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-macos`, `rust-windows`, `windows-desktop`, `linux-desktop`, `editor-and-browser`, `plugin-packs`, `tauri-linux-gtk`, `docker-smoke`)
+- **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: 단일 `macos-latest` 러너에서 하나의 Cargo 캐시를 공유하며 Python 3.11 MLX 워커 계약 테스트, 다섯 개의 macOS 플랫폼 크레이트(`lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`) nextest, `cargo test --manifest-path src-tauri/Cargo.toml`을 순차 실행합니다.
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`으로 PDB I/O 오버헤드를 줄인 상태로 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
+- **`Windows desktop (live screen, input and windows)` (`windows-desktop`)**: Windows 러너의 화면을 읽고 실제 마우스와 키 입력으로 창을 조작합니다. 여러 화면 배율에서의 클릭, 클립보드, Windows Graphics Capture, 관리자 창, 시작한 프로그램을 이 컴퓨터 안에 묶는 설치 규칙을 확인합니다.
+- **`Linux desktop (x11|sway|gnome)` (`linux-desktop`)**: openbox가 있는 실제 X 서버, 화면 없는 sway와 GNOME을 띄우고 각각 `scripts/linux_desktops.sh`를 실행합니다. GNOME에서는 시험이 사람처럼 공유 창에 답합니다. KDE의 창은 확인하지 않습니다.
+- **`JetBrains plugin & Firefox extension` (`editor-and-browser`)**: 플러그인을 IntelliJ IDEA 안에서 시험하고 빌드하며, 브라우저 확장을 Firefox에 넣어 시험합니다.
+- **`Rust (plugin packs)` (`plugin-packs`)**: `plugins/`에서 형식 검사와 Clippy를 실행하고 팩 워크스페이스 전체를 테스트합니다. 이어서 Linux 커널이 `uhid`로 보여 주는 점자 단말기에 글을 쓰고 쪽을 넘깁니다. 커널이 `usbip`로 꽂는 USB 시리얼 장치와도 주고받습니다. 장치 역할은 커널 가젯이 하고, 포트는 실제 어댑터용 드라이버인 `cdc_acm`이 맡습니다. `rust-pack-cases`는 `cargo pack check`로 모든 팩을 배포용으로 빌드하고 배포 사례를 다시 실행합니다.
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고, `lattice-host`의 링크 상태와 이미지에 Python 인터프리터가 없는지 확인한 뒤, 기본 컨테이너를 `-p 4825:4825`로 실행합니다. `/health`는 `access.require_auth: true`를 보고해야 하고, 익명 `GET /api/network-boundary`는 `401`을 반환해야 합니다.
 
 ### 6. Playwright 시각 검사 (`visual`)
@@ -79,8 +85,9 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 ## CI 통과 강제 및 자동 CD 안전장치 (`release.yml` → `publish.yml`)
 
 1. **실패 시 배포 완전 차단 (fail-closed):**
-   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 16개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
+   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 23개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
    - 필수 검사가 없거나 성공하지 않았거나, PR이 이전 `main`을 포함하지 않거나, 트리가 다르면 배포를 중단합니다. 수동 릴리스는 정확한 `main` SHA의 전체 수동 CI 성공 기록으로도 검증할 수 있습니다.
+   - 실행 장비를 얻지 못해 취소된 작업은 같은 실행에서 `gh run rerun <run-id> --failed`로 그 작업만 다시 돌립니다. GitHub가 이미 통과한 작업도 새 시도로 함께 알려 주므로 검증은 하나의 완전한 시도로 확인합니다.
 2. **CI 통과 시 자동 릴리스 & 조기 버전 범프 방지:**
    - `main` 푸시에서 전체 CI를 다시 돌리지 않고 `release.yml`이 바로 실행됩니다.
    - 커밋 메시지에 `[skip release]` 또는 `[no release]`가 포함되어 있으면 자동 태깅과 CD를 안전하게 건너뜁니다.
@@ -97,22 +104,29 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 
 ## `main` 권장 브랜치 보호 규칙
 
-PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 16개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
+PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 23개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
 
 필수 통과 체크(차단):
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
-- `Test (Python 3.12 on ubuntu-latest)`
-- `Test (Python 3.13 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
-- `Test (Python 3.11 on macos-latest)`
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
-- `Rust (macOS platform crates)`
+- `Rust (macOS platform crates, Python & Tauri)`
+- `Rust (plugin packs)`
+- `Rust (plugin pack cases)`
 - `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
-- `Desktop shell (Tauri check & tests)`
+- `Windows desktop (live screen, input and windows)`
+- `Linux desktop (x11)`
+- `Linux desktop (sway)`
+- `Linux desktop (gnome)`
+- `JetBrains plugin & Firefox extension`
+- `Formal models (TLA+)`
+- `Formal proofs (Kani, lattice-control-core)`
+- `Formal proofs (Kani, lattice-chat)`
+- `Formal proofs (Kani, lattice-agent)`
 - `Desktop shell (Linux GTK)`
 - `Docker image build smoke`
 - `Playwright visual smoke`

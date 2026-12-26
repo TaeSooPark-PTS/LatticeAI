@@ -1,13 +1,11 @@
-use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
-use lattice_knowledge::archive_limits::{ArchiveBudget, MAX_ENTRY_BYTES};
+use lattice_knowledge::archive_limits::ArchiveBudget;
 use serde_json::{json, Map, Value};
 
 use super::archive_tables::check_sqlite_integrity;
-use super::bounded_io::copy_entry;
-use super::graph::{add_file_to_zip, sha256_file, snapshot_live_db, table_count};
+use super::graph::{add_database_to_zip, place_database, snapshot_live_db, table_count};
 
 pub(super) const HARNESS_MEMORY_DB: &str = "harness_memory.sqlite";
 
@@ -19,7 +17,11 @@ pub(super) const SIDECARS: [(&str, &str); 2] = [
     ("sidecars/harness_memory.sqlite", HARNESS_MEMORY_DB),
 ];
 
-pub(super) const LEDGER_TABLES: [&str; 8] = [
+pub(super) const LEDGER_TABLES: [&str; 14] = [
+    "canvas_boards",
+    lattice_graph_store::graph_write::references::REFERENCES_TABLE,
+    "meeting_records",
+    "meeting_segments",
     "spatial_bookmarks",
     "spatial_export_jobs",
     "knowledge_corrections",
@@ -27,6 +29,8 @@ pub(super) const LEDGER_TABLES: [&str; 8] = [
     "task_spec_revisions",
     "task_spec_events",
     "whatif_scenarios",
+    "decision_records",
+    "decision_outcomes",
     "durable_workflow_runs",
 ];
 
@@ -54,8 +58,8 @@ pub(super) fn capture<W: Write + Seek>(
         if !snapshot_live_db(&live, &copy)? {
             continue;
         }
-        checksums.insert(entry.to_string(), json!(sha256_file(&copy)?));
-        add_file_to_zip(zip, options, &copy, entry, budget)?;
+        let checksum = add_database_to_zip(zip, options, &copy, entry, budget)?;
+        checksums.insert(entry.to_string(), json!(checksum));
     }
     Ok(Value::Object(checksums))
 }
@@ -82,10 +86,8 @@ pub(super) fn stage<R: Read + Seek>(
             .and_then(Value::as_str)
             .ok_or_else(|| format!("Archive sidecar {entry} has no manifest checksum."))?;
         let path = stage.join(format!("sidecar-{file_name}"));
-        let file = File::create(&path).map_err(|err| err.to_string())?;
-        let reader = archive.by_name(entry).map_err(|err| err.to_string())?;
-        copy_entry(reader, file, MAX_ENTRY_BYTES)?;
-        if !super::kdf::ct_eq(sha256_file(&path)?.as_bytes(), checksum.as_bytes()) {
+        let found = place_database(archive, entry, &path)?;
+        if !super::kdf::ct_eq(found.as_bytes(), checksum.as_bytes()) {
             return Err(format!(
                 "Archive sidecar {entry} checksum does not match the manifest."
             ));

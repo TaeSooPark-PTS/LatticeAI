@@ -1,0 +1,787 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "smt-z3",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Rule checker (Z3)",
+    "ko": "규칙 검증기(Z3)"
+  },
+  "description": {
+    "en": "Checks budgets, schedules, access policies and logic exactly. It answers with a checked example, the few rules that contradict each other, or \"unknown\", and never with a guess. Runs without a network.",
+    "ko": "예산, 일정, 접근 정책, 논리를 정확하게 검증합니다. 확인을 마친 예시, 서로 모순되는 최소한의 규칙, 또는 \"알 수 없음\"으로만 답하며 추측하지 않습니다. 네트워크를 쓰지 않습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 2048,
+    "timeout_ms": 130000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "check",
+      "title": {
+        "en": "Check rules or a claim",
+        "ko": "규칙·주장 검증"
+      },
+      "description": {
+        "en": "Finds values that fulfil all rules, or the rules that contradict each other. With a claim, proves that it follows from the rules or shows an example against it.",
+        "ko": "모든 규칙을 만족하는 값을 찾거나 서로 모순되는 규칙을 짚어 줍니다. 주장을 주면 규칙에서 따라 나오는지 증명하거나 반례를 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Name used in rules. Put names with spaces between ` signs there. / 규칙에서 쓸 이름. 띄어쓰기가 있으면 규칙에서 `로 감쌉니다."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "bool",
+                    "whole",
+                    "decimal",
+                    "choice"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "minItems": 0,
+                  "maxItems": 1000,
+                  "description": "Options of a choice. / 선택지"
+                },
+                "least": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Least value of a number. / 최솟값"
+                },
+                "most": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Most value of a number. / 최댓값"
+                }
+              },
+              "required": [
+                "name",
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 500,
+            "description": "Everything that the rules talk about. / 규칙에 나오는 변수"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "rule": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000,
+                  "description": "Such as: 인건비 + 장비 <= 1000 and (휴일 -> 인원 = 0). Has and, or, not, ->, <=>, = != < <= > >=, + - * /, if(a,b,c), sum(), count(), distinct(), \"option\". / 규칙 식"
+                }
+              },
+              "required": [
+                "name",
+                "rule"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 2000,
+            "description": "Rules that all have to hold. / 모두 지켜야 할 규칙"
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "A rule to prove. / 증명할 주장"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120,
+            "default": 10,
+            "description": "Time limit. After it the answer is `unknown`. / 제한 시간(초). 넘으면 답은 `unknown`입니다."
+          },
+          "max_steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000000000,
+            "description": "Limit on the steps of the solver, the same on every computer. / 풀이 단계 제한"
+          }
+        },
+        "required": [
+          "variables",
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "possible",
+              "contradiction",
+              "proven",
+              "refuted",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "time",
+              "memory",
+              "steps",
+              "incomplete",
+              "not_confirmed"
+            ]
+          },
+          "example": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "of": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "limits"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "of",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "smallest": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "schedule",
+      "title": {
+        "en": "Check a schedule",
+        "ko": "일정 검증"
+      },
+      "description": {
+        "en": "Finds a time for every item, or the demands that cannot all be met. Nobody is at two items at once.",
+        "ko": "모든 일정에 시간을 배정하거나, 함께 지킬 수 없는 조건을 짚어 줍니다. 한 사람이나 장소가 동시에 두 일정에 쓰이지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "description": "Beginning, such as 2026-03-02T09:00. / 시작 시각"
+          },
+          "until": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "description": "End, such as 2026-03-02T18:00. / 끝 시각"
+          },
+          "step_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "default": 15,
+            "description": "Items start on multiples of this after the beginning. / 시작 시각 간격(분)"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "Length. / 길이(분)"
+                },
+                "needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "minItems": 0,
+                  "maxItems": 50,
+                  "description": "People, rooms and things. / 필요한 사람·장소·물건"
+                },
+                "after": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "minItems": 0,
+                  "maxItems": 200,
+                  "description": "Items that have to end before. / 먼저 끝나야 할 일정"
+                },
+                "earliest": {
+                  "type": "string",
+                  "minLength": 16,
+                  "maxLength": 16,
+                  "description": "Not before. / 이 시각 이후"
+                },
+                "latest_end": {
+                  "type": "string",
+                  "minLength": 16,
+                  "maxLength": 16,
+                  "description": "Ends by then. / 이 시각까지 끝"
+                }
+              },
+              "required": [
+                "name",
+                "minutes"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 300
+          },
+          "busy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "who": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 16,
+                  "maxLength": 16,
+                  "description": "Beginning. / 시작"
+                },
+                "until": {
+                  "type": "string",
+                  "minLength": 16,
+                  "maxLength": 16,
+                  "description": "End. / 끝"
+                }
+              },
+              "required": [
+                "who",
+                "from",
+                "until"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 2000,
+            "description": "Times when somebody or something is taken. / 이미 찬 시간"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120,
+            "default": 10,
+            "description": "Time limit. After it the answer is `unknown`. / 제한 시간(초). 넘으면 답은 `unknown`입니다."
+          },
+          "max_steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000000000,
+            "description": "Limit on the steps of the solver, the same on every computer. / 풀이 단계 제한"
+          }
+        },
+        "required": [
+          "from",
+          "until",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "possible",
+              "contradiction",
+              "proven",
+              "refuted",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "time",
+              "memory",
+              "steps",
+              "incomplete",
+              "not_confirmed"
+            ]
+          },
+          "schedule": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "conflict": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "window",
+                    "order",
+                    "shared",
+                    "busy"
+                  ]
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "who": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "until": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "smallest": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "access",
+      "title": {
+        "en": "Check access policies",
+        "ko": "접근 정책 검증"
+      },
+      "description": {
+        "en": "Proves that nobody gets in who must not, and that nobody is kept out who must get in, or shows a request that breaks this. A denying policy wins over an allowing one, and nothing is allowed by default.",
+        "ko": "들어오면 안 되는 사람은 못 들어오고 들어와야 할 사람은 막히지 않는지 증명하거나, 어긋나는 요청을 보여 줍니다. 거부 정책이 허용 정책보다 우선하고, 기본은 거부입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Name used in rules. Put names with spaces between ` signs there. / 규칙에서 쓸 이름. 띄어쓰기가 있으면 규칙에서 `로 감쌉니다."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "bool",
+                    "whole",
+                    "decimal",
+                    "choice"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "minItems": 0,
+                  "maxItems": 1000,
+                  "description": "Options of a choice. / 선택지"
+                },
+                "least": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Least value of a number. / 최솟값"
+                },
+                "most": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "Most value of a number. / 최댓값"
+                }
+              },
+              "required": [
+                "name",
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 500,
+            "description": "What a request has, such as a role. / 역할처럼 요청이 가진 속성"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "rule": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000,
+                  "description": "Such as: 인건비 + 장비 <= 1000 and (휴일 -> 인원 = 0). Has and, or, not, ->, <=>, = != < <= > >=, + - * /, if(a,b,c), sum(), count(), distinct(), \"option\". / 규칙 식"
+                }
+              },
+              "required": [
+                "name",
+                "rule"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 2000,
+            "description": "What is true about every request. / 모든 요청에 참인 사실"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "effect": {
+                  "type": "string",
+                  "enum": [
+                    "allow",
+                    "deny"
+                  ]
+                },
+                "when": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000,
+                  "description": "Condition in the language of rules. / 적용 조건"
+                }
+              },
+              "required": [
+                "name",
+                "effect",
+                "when"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "expected": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "must": {
+                  "type": "string",
+                  "enum": [
+                    "never_allowed",
+                    "always_allowed"
+                  ]
+                },
+                "when": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000,
+                  "description": "Case that is checked. / 확인할 경우"
+                }
+              },
+              "required": [
+                "name",
+                "must",
+                "when"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120,
+            "default": 10,
+            "description": "Time limit. After it the answer is `unknown`. / 제한 시간(초). 넘으면 답은 `unknown`입니다."
+          },
+          "max_steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000000000,
+            "description": "Limit on the steps of the solver, the same on every computer. / 풀이 단계 제한"
+          }
+        },
+        "required": [
+          "attributes",
+          "policies",
+          "expected"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "contradiction": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "of": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "limits"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "of",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "possible",
+                    "contradiction",
+                    "proven",
+                    "refuted",
+                    "unknown"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "time",
+                    "memory",
+                    "steps",
+                    "incomplete",
+                    "not_confirmed"
+                  ]
+                },
+                "example": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "of": {
+                        "type": "string",
+                        "enum": [
+                          "rule",
+                          "limits"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "of",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "smallest": {
+                  "type": "boolean"
+                },
+                "decided_by": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "result"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "findings"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

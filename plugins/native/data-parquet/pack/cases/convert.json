@@ -1,0 +1,64 @@
+{
+  "action": "convert",
+  "input": {
+    "format": "jsonl",
+    "name": "orders",
+    "columns": [
+      {
+        "column": "주문",
+        "rename": "order"
+      },
+      {
+        "column": "금액"
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "sales.parquet",
+      "media_type": "application/vnd.apache.parquet"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "bytes": 122,
+        "columns": [
+          {
+            "name": "order",
+            "nullable": true,
+            "type": "string"
+          },
+          {
+            "name": "금액",
+            "nullable": true,
+            "type": "float64"
+          }
+        ],
+        "format": "jsonl",
+        "inputs": [
+          {
+            "file": "sales.parquet",
+            "format": "parquet",
+            "scan": {
+              "bytes": 2198,
+              "bytes_read": 2489,
+              "mapped": false,
+              "pages": 0,
+              "pages_read": 0,
+              "row_groups": 2,
+              "row_groups_read": 2,
+              "rows_matched": 4
+            },
+            "sha256": "7a51584c6771071cc9d14f8e6aa32efb2797e271ae8ef95a0b2c9275d6ca36e2"
+          }
+        ],
+        "rows": 4
+      },
+      "files": {
+        "orders.jsonl": "orders.jsonl"
+      }
+    }
+  }
+}

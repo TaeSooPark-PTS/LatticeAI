@@ -6,13 +6,16 @@ use super::{RunRequest, Runtime, SNAPSHOT_MAX_BYTES};
 use crate::kernel::breaker::is_circuit_breaker;
 use crate::kernel::governor::classify_tool_call;
 use crate::kernel::mode::should_stage_proposal;
-use crate::kernel::permission::block_reason_for_tool;
+use crate::kernel::permission::{block_reason_for_tool, needs_a_press, plan_holds, SPOKEN};
 use crate::kernel::policy::{risk_level, ToolPolicy};
 use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
+use crate::kernel::trust;
 use crate::seam::worker::ToolOutcome;
 use crate::tools::{CallScope, NativeCall};
+use lattice_auth::TrustLabel;
 use lattice_base::pystr::{is_truthy, py_str};
+use lattice_egress::proxy::with_carried;
 
 fn without_content(args: &Map<String, Value>) -> Value {
     Value::Object(
@@ -43,6 +46,7 @@ impl Runtime {
         name: &str,
         args: &Map<String, Value>,
         req: &RunRequest,
+        origin: TrustLabel,
     ) -> ToolOutcome {
         if !self.deps.native.handles(name) {
             return ToolOutcome::Error(format!("Unknown tool: {name}"));
@@ -58,6 +62,7 @@ impl Runtime {
                 args,
                 policy: self.deps.policies.get(name),
                 scope: &scope,
+                origin,
             })
             .await
     }
@@ -79,7 +84,12 @@ impl Runtime {
         }
         let mode = self.resolve_permission_mode(ctx, req);
         let workspace_id = req.workspace_id.as_deref();
-        if !should_stage_proposal(mode, true) {
+        let staged_format = self.deps.native.formats().is_some_and(|formats| {
+            path_arg(args).is_some_and(|path| {
+                formats.is_staged(&path) && self.governed_path_exists(name, &path)
+            })
+        });
+        if !should_stage_proposal(mode, true) && !staged_format {
             if !self.deps.governed_tools.contains(name) {
                 return (false, false);
             }
@@ -108,6 +118,7 @@ impl Runtime {
         let user_email = req.user_email.clone();
         let workspace_id = workspace_id.map(str::to_string);
         let conversation_id = req.conversation_id.clone();
+        let formats = self.deps.native.formats().cloned();
         let tool = name.to_string();
         let call_args = args.clone();
         let call_policy = policy.clone();
@@ -118,6 +129,7 @@ impl Runtime {
                 user_email: user_email.as_deref(),
                 workspace_id: workspace_id.as_deref(),
                 conversation_id: conversation_id.as_deref(),
+                formats: formats.as_deref(),
             }
             .review(&tool, &call_args, &call_policy)
         })
@@ -309,14 +321,32 @@ impl Runtime {
             return true;
         }
 
-        let Some(reason) = block_reason_for_tool(
-            mode,
-            name,
-            policy,
-            args,
-            ctx.approved_by_human,
-            governor_allows_additive,
-        ) else {
+        let spoken = ctx.approved_by_voice
+            || (!ctx.approved_by_human && req.source.as_deref() == Some(SPOKEN));
+        let unheard = (spoken && needs_a_press(&self.deps.policies, name, policy)).then(|| {
+            format!("BLOCKED: action '{name}' needs a press on the screen; a spoken request does not allow it.")
+        });
+        // WHY: a person saw the plan and not what the run read afterwards, which may ask for more.
+        let unseen = ctx.approved_by_human
+            && needs_a_press(&self.deps.policies, name, policy)
+            && !plan_holds(&ctx.steps(), name, args);
+        let Some(reason) = unheard.or_else(|| {
+            block_reason_for_tool(
+                mode,
+                name,
+                policy,
+                args,
+                ctx.approved_by_human && !unseen,
+                governor_allows_additive,
+            )
+            .map(|reason| {
+                if unseen {
+                    format!("{reason} The approved plan does not hold this call.")
+                } else {
+                    reason
+                }
+            })
+        }) else {
             return false;
         };
         self.audit(
@@ -418,7 +448,7 @@ impl Runtime {
             })
             .count();
 
-        if self.deps.file_create_actions.contains(name) {
+        if self.deps.workspace.journal().is_none() && self.deps.file_create_actions.contains(name) {
             if let Some(path) = path_arg(args) {
                 let already = ctx
                     .rollback_log
@@ -436,7 +466,10 @@ impl Runtime {
             }
         }
 
-        let execute = self.run_tool(name, args, req);
+        let origin = trust::context_label(req, &ctx.project_context, &ctx.transcript);
+        let carried = trust::carried(&ctx.transcript);
+        self.note_grounds(ctx, req);
+        let execute = with_carried(carried, self.run_tool(name, args, req, origin));
         let outcome = if policy.risk() == "read" {
             let Some(outcome) = self.deps.worker.until_disconnect(execute).await else {
                 return;
@@ -512,11 +545,15 @@ impl Runtime {
             return json!({"existed": true, "content": null, "too_large": true});
         }
         match std::fs::read(&target) {
-            Ok(bytes) => json!({
-                "existed": true,
-                "content": String::from_utf8_lossy(&bytes),
-                "too_large": false,
-            }),
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(content) => json!({
+                    "existed": true, "content": content, "too_large": false,
+                }),
+                Err(error) => json!({
+                    "existed": true, "content": null, "too_large": true,
+                    "error": error.to_string(),
+                }),
+            },
             Err(error) => json!({
                 "existed": true, "content": null, "too_large": true,
                 "error": error.to_string(),

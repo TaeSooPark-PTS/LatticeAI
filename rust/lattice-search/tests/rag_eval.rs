@@ -19,7 +19,7 @@ impl Drop for EnvClearGuard {
     }
 }
 
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::bm25::{
     bm25f_search, bm25f_search_with_options, cached_sidecar_stats, hybrid_bm25_vector_graph_search,
     load_scoped_corpus, Bm25fParams, GraphRagOptions, SidecarCachePool, DEFAULT_MAX_CACHE_BYTES,
@@ -320,6 +320,7 @@ fn vector_search_reports_semantic_match_hash_fallback_and_reindex_required() {
             model_id: "embeddinggemma-2:768",
             vector: &q_vec,
             is_hash_fallback: false,
+            fresh: &[],
         },
         "Semantic Embedding",
         &VectorSearchOptions {

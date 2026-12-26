@@ -2,12 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_base::chat_layout::{compose_turn, turn_system, HistoryMessage, TURN_CONTEXT_LAYOUT};
-use lattice_base::inference::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
-use lattice_base::inference::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
+use lattice_base::resource::kv::{ServerSlots, SlotLease};
+use lattice_base::resource::tenants::{self, Grant};
+use lattice_egress::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
+use lattice_egress::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use lattice_harness_api::model::TaskClass;
 use serde_json::{json, Value};
 
-use crate::inference::{ChatCaller, ChatInference, ChatRoute, GatewayStream};
+use crate::inference::{on_slot, ChatCaller, ChatInference, ChatRoute, GatewayStream};
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 
 pub const LLM_STREAM_PATH: &str = "/worker/llm/stream";
@@ -40,6 +42,8 @@ pub struct LocalEndpoint {
     pub base_url: String,
     pub api_key: String,
     pub model: Option<String>,
+    /// The slots of the server at `base_url`, when this program started it.
+    pub slots: Option<ServerSlots>,
 }
 
 pub type LocalEndpointResolver = Arc<dyn Fn() -> Option<LocalEndpoint> + Send + Sync>;
@@ -69,6 +73,7 @@ struct LocalLlm {
     transport: LlmHttp,
     provider: String,
     model: Option<String>,
+    slots: Option<ServerSlots>,
 }
 
 fn text(value: Option<&Value>) -> Option<String> {
@@ -94,8 +99,8 @@ fn history_json(history: &[HistoryMessage]) -> Value {
 }
 
 pub enum ChatUpstream {
-    Worker(SseUpstream),
-    Native(Box<LlmStream>),
+    Worker(SseUpstream, Option<Grant>),
+    Native(Box<LlmStream>, Option<SlotLease>, Option<Grant>),
     Gateway(Box<GatewayStream>),
 }
 
@@ -104,10 +109,15 @@ fn text_frame(piece: String) -> bytes::Bytes {
 }
 
 impl ChatUpstream {
+    /// Whether this source says when an answer is complete. The others report a cut as an error.
+    pub fn marks_the_end(&self) -> bool {
+        matches!(self, Self::Worker(..))
+    }
+
     pub async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, WorkerSeamError> {
         match self {
-            Self::Worker(worker) => worker.chunk().await,
-            Self::Native(native) => native
+            Self::Worker(worker, _) => worker.chunk().await,
+            Self::Native(native, ..) => native
                 .next_text()
                 .await
                 .map(|piece| piece.map(text_frame))
@@ -133,7 +143,7 @@ fn build_local_llm(
     timeout: Duration,
 ) -> Result<LocalLlm, WorkerSeamError> {
     let mut endpoint =
-        reqwest::Url::parse(url).map_err(|_| native_error(TransportError::Endpoint))?;
+        lattice_egress::Url::parse(url).map_err(|_| native_error(TransportError::Endpoint))?;
     match endpoint.host_str() {
         Some("localhost") => endpoint
             .set_host(Some("127.0.0.1"))
@@ -155,6 +165,7 @@ fn build_local_llm(
         transport,
         provider,
         model,
+        slots: None,
     })
 }
 
@@ -200,7 +211,7 @@ impl ChatWorker {
         })
     }
 
-    pub fn with_client(client: reqwest::Client, origin: impl AsRef<str>) -> Self {
+    pub fn with_client(client: lattice_egress::Client, origin: impl AsRef<str>) -> Self {
         Self {
             client: WorkerSeamClient::with_client(client, origin),
             inference: None,
@@ -217,16 +228,24 @@ impl ChatWorker {
 
     fn resolve_local(&self) -> Result<Option<LocalLlm>, WorkerSeamError> {
         if let Some(endpoint) = self.local_endpoint.as_ref().and_then(|resolver| resolver()) {
-            return build_local_llm(
+            let local = build_local_llm(
                 endpoint.provider,
                 &endpoint.base_url,
                 endpoint.api_key,
                 endpoint.model,
                 self.client.timeout(),
-            )
-            .map(Some);
+            )?;
+            return Ok(Some(LocalLlm {
+                slots: endpoint.slots,
+                ..local
+            }));
         }
         local_transport(self.client.timeout())
+    }
+
+    /// Whether answers come from a server of this device that the chat calls itself.
+    pub fn has_local_endpoint(&self) -> bool {
+        self.resolve_local().is_ok_and(|local| local.is_some())
     }
 
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
@@ -366,15 +385,17 @@ impl ChatWorker {
             "temperature": temperature,
             "image_data": image_data,
             "mode": "chat",
+            "asker": self.caller.asker(),
         });
         if let ChatLayout::TurnContext(history) = layout {
             body["layout"] = json!(TURN_CONTEXT_LAYOUT);
             body["messages"] = history_json(history);
         }
+        let turn = self.turn(&body, max_tokens).await?;
         self.client
             .stream_sse(LLM_STREAM_PATH, &body)
             .await
-            .map(ChatUpstream::Worker)
+            .map(|upstream| ChatUpstream::Worker(upstream, turn))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -412,11 +433,28 @@ impl ChatWorker {
             "temperature": temperature,
             "image_data": Value::Null,
             "mode": "document",
+            "asker": self.caller.asker(),
         });
+        let turn = self.turn(&body, max_tokens).await?;
         self.client
             .stream_sse(LLM_STREAM_PATH, &body)
             .await
-            .map(ChatUpstream::Worker)
+            .map(|upstream| ChatUpstream::Worker(upstream, turn))
+    }
+
+    /// Waits until the caller's tenant may have an answer. The governor of the inference port
+    /// does this for the answers that go through it.
+    async fn turn(
+        &self,
+        prompt: &Value,
+        max_tokens: i64,
+    ) -> Result<Option<Grant>, WorkerSeamError> {
+        let caller = self.caller.principal();
+        let person = (!caller.local_user).then_some(caller.subject.as_str());
+        let tokens = prompt.to_string().len() as u64 / 3 + u64::try_from(max_tokens).unwrap_or(0);
+        tenants::turn_at_the_model(person, tokens.saturating_mul(tenants::BYTES_PER_TOKEN))
+            .await
+            .map_err(|refusal| WorkerSeamError::Client(refusal.to_string()))
     }
 
     async fn native_stream(
@@ -438,19 +476,27 @@ impl ChatWorker {
         self.coverage
             .record(CallPath::routed(self.inference.is_some()));
         if let Some(inference) = self.inference.as_ref() {
-            let route = ChatRoute::local(local.transport, &local.provider);
+            let route = ChatRoute::local(local.transport, &local.provider).with_slots(local.slots);
             return inference
                 .open(route, completion, task, &self.caller)
                 .await
                 .map(|stream| ChatUpstream::Gateway(Box::new(stream)))
                 .map_err(WorkerSeamError::Client);
         }
-        let stream = local
-            .transport
+        let asked = json!([prompt.system, prompt.user, history_json(prompt.history)]);
+        let turn = self.turn(&asked, prompt.max_tokens).await?;
+        let mut lease = match &local.slots {
+            Some(slots) => Some(slots.lease("").await),
+            None => None,
+        };
+        let stream = on_slot(local.transport, lease.as_ref())
             .stream(completion)
             .await
             .map_err(native_error)?;
-        Ok(ChatUpstream::Native(Box::new(stream)))
+        if let Some(lease) = &mut lease {
+            lease.accepted();
+        }
+        Ok(ChatUpstream::Native(Box::new(stream), lease, turn))
     }
 }
 
@@ -627,6 +673,7 @@ mod tests {
         });
         let local = || LocalLlm {
             transport: LlmHttp::new(Provider::OpenAi, &base, "").unwrap(),
+            slots: None,
             provider: "llamacpp".into(),
             model: None,
         };
@@ -698,6 +745,7 @@ mod tests {
                     base_url: base.clone(),
                     api_key: String::new(),
                     model: Some("muse-1.5".into()),
+                    slots: None,
                 })
             }));
         let snapshot = worker.models().await.unwrap();
@@ -712,6 +760,7 @@ mod tests {
                     base_url: "http://example.com/v1".into(),
                     api_key: String::new(),
                     model: Some("muse-1.5".into()),
+                    slots: None,
                 })
             }));
         assert!(remote.models().await.is_err());

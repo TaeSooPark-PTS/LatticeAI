@@ -374,6 +374,10 @@ export class LatticeAIClient {
   }
 
 
+  async reportDocument(report: { client: "vscode"; on?: boolean; document?: object }): Promise<any> {
+    return this._post("/api/documents/reports", report);
+  }
+
   async setupScan(): Promise<any> {
     return this._get("/setup/scan");
   }

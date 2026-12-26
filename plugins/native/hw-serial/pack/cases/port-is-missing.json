@@ -1,0 +1,17 @@
+{
+  "action": "send",
+  "input": {
+    "port": "/dev/cu.lattice-no-such-port",
+    "baud": 115200,
+    "frames": [
+      {
+        "text": "상태",
+        "ending": "crlf",
+        "reply_ms": 100
+      }
+    ]
+  },
+  "expect": {
+    "error": "not_found"
+  }
+}

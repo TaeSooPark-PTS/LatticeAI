@@ -1,91 +1,77 @@
-use lattice_harness_api::{HarnessError, HarnessResult};
-use serde::{Deserialize, Serialize};
+use lattice_control_core::permissions::TccReport;
+use lattice_harness_api::actionable::ActionableError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TccState {
-    Granted,
-    NotGranted,
-    Unsupported,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TccReport {
-    pub accessibility: TccState,
-    pub screen_recording: TccState,
-}
-
+/// Reports the grants of the calling process. It never prompts.
 #[cfg(target_os = "macos")]
-fn probe() -> TccReport {
-    let state = |granted: bool| {
-        if granted {
-            TccState::Granted
-        } else {
-            TccState::NotGranted
-        }
-    };
-    // SAFETY: `AXIsProcessTrusted` takes no arguments and only queries the TCC grant for this process.
-    let accessibility = unsafe { crate::ffi::AXIsProcessTrusted() } != 0;
-    // SAFETY: `CGPreflightScreenCaptureAccess` takes no arguments and never prompts; it only reports the current grant.
-    let screen_recording = unsafe { crate::ffi::CGPreflightScreenCaptureAccess() };
-    TccReport {
-        accessibility: state(accessibility),
-        screen_recording: state(screen_recording),
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn probe() -> TccReport {
-    TccReport {
-        accessibility: TccState::Unsupported,
-        screen_recording: TccState::Unsupported,
-    }
-}
-
 pub fn tcc_report() -> TccReport {
-    probe()
+    lattice_desktop_macos::permissions::tcc_report()
 }
 
-pub fn check(state: TccState, permission: &str) -> HarnessResult<()> {
-    match state {
-        TccState::Granted => Ok(()),
-        TccState::NotGranted => Err(HarnessError::denied(
-            "tcc",
-            format!("{permission} permission is not granted to this process"),
-        )),
-        TccState::Unsupported => Err(HarnessError::unsupported(format!(
-            "{permission} permission on this platform"
-        ))),
+/// Reports the grants of the calling process. It never prompts.
+#[cfg(windows)]
+pub fn tcc_report() -> TccReport {
+    lattice_desktop_windows::permissions::report()
+}
+
+/// Reports what the session allows before the person shared anything. It never
+/// prompts, and answers with nothing until the desktop was looked at once.
+#[cfg(target_os = "linux")]
+pub fn tcc_report() -> TccReport {
+    linux::report().map_or(ABSENT, |report| report.permissions())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+pub fn tcc_report() -> TccReport {
+    ABSENT
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+const ABSENT: TccReport = TccReport {
+    accessibility: lattice_control_core::TccState::Unsupported,
+    screen_recording: lattice_control_core::TccState::Unsupported,
+};
+
+/// What the person can do so that more of the desktop can be used, the most
+/// needed first.
+pub fn desktop_advice() -> Vec<ActionableError> {
+    #[cfg(target_os = "linux")]
+    let advice = linux::report().map_or_else(Vec::new, |report| report.advice.clone());
+    #[cfg(not(target_os = "linux"))]
+    let advice = Vec::new();
+    advice
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+
+    use lattice_desktop_linux::probe::LinuxDesktopProbe;
+    use lattice_desktop_linux::report::Report;
+
+    /// How long a caller waits for the first look at the desktop, which goes on without it.
+    const GLANCE: Duration = Duration::from_millis(300);
+
+    pub fn report() -> Option<&'static Report> {
+        static STARTED: OnceLock<()> = OnceLock::new();
+        static FOUND: OnceLock<Report> = OnceLock::new();
+        STARTED.get_or_init(|| {
+            let looking = std::thread::Builder::new()
+                .name("desktop-report".into())
+                .spawn(|| FOUND.get_or_init(|| LinuxDesktopProbe::from_env().run()));
+            drop(looking);
+            let until = Instant::now() + GLANCE;
+            while FOUND.get().is_none() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        FOUND.get()
     }
-}
-
-pub fn require_accessibility() -> HarnessResult<()> {
-    check(tcc_report().accessibility, "Accessibility")
-}
-
-pub fn require_screen_recording() -> HarnessResult<()> {
-    check(tcc_report().screen_recording, "Screen Recording")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_missing_grant_is_a_tcc_policy_denial() {
-        match check(TccState::NotGranted, "Accessibility") {
-            Err(HarnessError::PolicyDenied { action, reason }) => {
-                assert_eq!(action, "tcc");
-                assert!(reason.contains("Accessibility"));
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-        assert!(check(TccState::Granted, "Accessibility").is_ok());
-        assert!(matches!(
-            check(TccState::Unsupported, "Screen Recording"),
-            Err(HarnessError::Unsupported { .. })
-        ));
-    }
 
     #[test]
     fn probing_never_prompts_and_reports_both_permissions() {

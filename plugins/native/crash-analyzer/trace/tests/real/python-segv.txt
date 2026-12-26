@@ -1,0 +1,5 @@
+Fatal Python error: Segmentation fault
+
+Current thread 0x00007f5bebae65c0 (most recent call first):
+  File "/usr/lib/python3.13/ctypes/__init__.py", line 551 in string_at
+  File "/home/minji/shop/c.py", line 11 in <module>

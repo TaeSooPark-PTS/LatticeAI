@@ -1,0 +1,49 @@
+//! What the pack does.
+
+use lattice_pack_sdk::{[[export_name]]input, Host, Outcome, Pack, PackError, PackResult, Request};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Default)]
+pub struct {{type}};
+
+{{export}}#[derive(Deserialize)]
+struct GreetInput {
+    name: String,
+}
+
+#[derive(Serialize)]
+struct GreetOutput {
+    greeting: String,
+}
+
+impl Pack for {{type}} {
+    const MANIFEST: &'static str = include_str!("../pack.json");
+
+    fn invoke(&mut self, _host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        match request.action.as_str() {
+            "greet" => {
+                let GreetInput { name } = input(request)?;
+                Outcome::of(&GreetOutput {
+                    greeting: format!("Hello, {name}!"),
+                })
+            }
+            other => Err(PackError::invalid(format!("unknown action `{other}`"))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lattice_pack_sdk::testing::MemoryHost;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn greets_by_name() -> PackResult<()> {
+        let host = MemoryHost::for_pack::<{{type}}>()?;
+        let outcome = host.run::<{{type}}>("greet", json!({"name": "Mina"}))?;
+        assert_eq!(outcome.output, json!({"greeting": "Hello, Mina!"}));
+        Ok(())
+    }
+}

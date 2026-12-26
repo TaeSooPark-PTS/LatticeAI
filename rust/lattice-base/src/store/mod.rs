@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
+
+pub use spare::{spare_reader, SpareReader};
 
 use crate::paths::{resolve_data_dir, DATA_DIR_ENV, DB_FILE_NAME};
 
@@ -15,6 +17,16 @@ pub const DEFAULT_READER_POOL: usize = 4;
 
 pub const DEFAULT_WRITER_POOL: usize = 1;
 
+/// The write-ahead log is cut back to this size after a checkpoint.
+pub const JOURNAL_SIZE_LIMIT: u64 = 64 * 1024 * 1024;
+
+/// What SQLite may hold on its heap across every database of this process.
+pub const PROCESS_HEAP_LIMIT: u64 = 160 * 1024 * 1024;
+
+/// Older SQLite versions can lose committed pages when a separate connection
+/// restarts the write-ahead log.
+pub const MIN_SQLITE_VERSION: i32 = 3_051_003;
+
 pub const STATIC_DIR_ENV: &str = "LATTICEAI_STATIC_DIR";
 
 pub const WORKER_ORIGIN_ENV: &str = "LATTICEAI_WORKER_ORIGIN";
@@ -22,10 +34,15 @@ pub const WORKER_ORIGIN_ENV: &str = "LATTICEAI_WORKER_ORIGIN";
 #[derive(Debug)]
 pub enum CoreError {
     Sqlite(rusqlite::Error),
-    DimensionMismatch { left: usize, right: usize },
+    DimensionMismatch {
+        left: usize,
+        right: usize,
+    },
     InvalidRequest(String),
     Io(String),
     Runtime(String),
+    /// The data folder is encrypted and nothing opened it in this process.
+    Locked(String),
 }
 
 impl std::fmt::Display for CoreError {
@@ -39,7 +56,7 @@ impl std::fmt::Display for CoreError {
             ),
             CoreError::InvalidRequest(message) => f.write_str(message),
             CoreError::Io(message) => f.write_str(message),
-            CoreError::Runtime(message) => f.write_str(message),
+            CoreError::Runtime(message) | CoreError::Locked(message) => f.write_str(message),
         }
     }
 }
@@ -65,7 +82,7 @@ impl CoreError {
 }
 
 pub fn open_read_only(path: &Path) -> Result<Connection, CoreError> {
-    let conn = Connection::open_with_flags(
+    let conn = sealed::connect(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY
             | OpenFlags::SQLITE_OPEN_URI
@@ -89,7 +106,7 @@ pub fn open_read_write(path: &Path) -> Result<Connection, CoreError> {
             })?;
         }
     }
-    let conn = Connection::open_with_flags(
+    let conn = sealed::connect(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
@@ -98,9 +115,23 @@ pub fn open_read_write(path: &Path) -> Result<Connection, CoreError> {
     )?;
     conn.set_prepared_statement_cache_capacity(64);
     conn.busy_timeout(Duration::from_millis(WRITE_BUSY_TIMEOUT_MS as u64))?;
+    conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
     let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
-    conn.execute_batch("PRAGMA foreign_keys=ON")?;
+    conn.execute_batch(&format!(
+        "PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON; \
+         PRAGMA checkpoint_fullfsync=ON; PRAGMA journal_size_limit={JOURNAL_SIZE_LIMIT};"
+    ))?;
     Ok(conn)
+}
+
+/// Refuses a SQLite library that is too old for a separate checkpointer.
+pub fn require_sqlite_version(version: i32) -> Result<(), CoreError> {
+    if version >= MIN_SQLITE_VERSION {
+        return Ok(());
+    }
+    Err(CoreError::Runtime(format!(
+        "SQLite {version} is too old for this store; version {MIN_SQLITE_VERSION} or newer is required"
+    )))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,26 +145,31 @@ pub enum SqliteRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SqliteTuneOptions {
     pub role: SqliteRole,
-    pub small_ram: bool,
     pub allow_mmap: bool,
-    pub soft_heap_limit_bytes: Option<u64>,
 }
 
 impl SqliteTuneOptions {
     pub fn for_role(role: SqliteRole) -> Self {
         Self {
             role,
-            small_ram: false,
             allow_mmap: !matches!(role, SqliteRole::Ledger),
-            soft_heap_limit_bytes: None,
         }
     }
 
     pub fn cache_kib(self) -> i64 {
         match self.role {
             SqliteRole::Ledger => 8 * 1024,
-            SqliteRole::KnowledgeGraphWrite => 32 * 1024,
-            SqliteRole::KnowledgeGraphRead | SqliteRole::DerivedIndex => 16 * 1024,
+            SqliteRole::KnowledgeGraphWrite
+            | SqliteRole::KnowledgeGraphRead
+            | SqliteRole::DerivedIndex => 16 * 1024,
+        }
+    }
+
+    /// Every page that leaves this cache is decrypted again, so it is larger.
+    pub fn sealed_cache_kib(self) -> i64 {
+        match self.role {
+            SqliteRole::Ledger => 8 * 1024,
+            _ => 32 * 1024,
         }
     }
 
@@ -158,15 +194,16 @@ pub fn configure_connection(conn: &Connection, opts: SqliteTuneOptions) -> Resul
     if let Some(sync_mode) = opts.synchronous_mode() {
         conn.execute_batch(&format!("PRAGMA synchronous={sync_mode};"))?;
     }
-    let cache_kib = opts.cache_kib();
-    let mmap_bytes = opts.mmap_bytes();
-    let temp_store = if opts.small_ram { "FILE" } else { "DEFAULT" };
+    let sealed = sealed::is_sealed(conn);
+    let cache_kib = if sealed {
+        opts.sealed_cache_kib()
+    } else {
+        opts.cache_kib()
+    };
+    let mmap_bytes = if sealed { 0 } else { opts.mmap_bytes() };
     conn.execute_batch(&format!(
-        "PRAGMA cache_size=-{cache_kib}; PRAGMA mmap_size={mmap_bytes}; PRAGMA temp_store={temp_store};"
+        "PRAGMA cache_size=-{cache_kib}; PRAGMA mmap_size={mmap_bytes}; PRAGMA temp_store=MEMORY;"
     ))?;
-    if let Some(limit) = opts.soft_heap_limit_bytes {
-        let _ = conn.execute_batch(&format!("PRAGMA soft_heap_limit={limit};"));
-    }
     Ok(())
 }
 
@@ -220,6 +257,7 @@ pub struct Pool {
     tune: SqliteTuneOptions,
     path: PathBuf,
     generation: Arc<AtomicU64>,
+    checkpoints_elsewhere: AtomicBool,
 }
 
 impl Pool {
@@ -289,6 +327,7 @@ impl Pool {
             tune,
             path: path.to_path_buf(),
             generation,
+            checkpoints_elsewhere: AtomicBool::new(false),
         })
     }
 
@@ -329,7 +368,11 @@ impl Pool {
     }
 
     fn open_fresh(&self) -> Result<Connection, CoreError> {
-        open_with_role(&self.path, self.access, self.tune)
+        let conn = open_with_role(&self.path, self.access, self.tune)?;
+        if self.access == Access::Write && self.checkpoints_elsewhere.load(Ordering::Acquire) {
+            conn.execute_batch("PRAGMA wal_autocheckpoint=0;")?;
+        }
+        Ok(conn)
     }
 
     fn take_fresh(&self, generation: u64) -> Result<PooledConnection<'_>, CoreError> {
@@ -375,6 +418,35 @@ impl Pool {
             inner = self.free.wait(inner).map_err(|_| poisoned())?;
         }
     }
+
+    /// Takes an idle connection to `path` without waiting, unless it is the last one.
+    fn spare(&self, path: &str) -> Option<(Connection, u64)> {
+        let current = self.generation.load(Ordering::Acquire);
+        let mut inner = self.inner.lock().ok()?;
+        if inner.slots.len() < 2 {
+            return None;
+        }
+        let position = inner
+            .slots
+            .iter()
+            .rposition(|slot| slot.generation == current && slot.conn.path() == Some(path))?;
+        let slot = inner.slots.remove(position);
+        inner.outstanding += 1;
+        Some((slot.conn, slot.generation))
+    }
+}
+
+/// The limit belongs to the process, so a caller that lowered it keeps its own.
+fn limit_process_heap(conn: &Connection) -> Result<(), CoreError> {
+    let current: i64 = conn.query_row("PRAGMA soft_heap_limit", [], |row| row.get(0))?;
+    if current == 0 {
+        let _: i64 = conn.query_row(
+            &format!("PRAGMA soft_heap_limit={PROCESS_HEAP_LIMIT}"),
+            [],
+            |row| row.get(0),
+        )?;
+    }
+    Ok(())
 }
 
 fn poisoned() -> CoreError {
@@ -423,10 +495,11 @@ impl Drop for PooledConnection<'_> {
 #[derive(Debug)]
 pub struct Store {
     path: PathBuf,
-    readers: Pool,
+    readers: Arc<Pool>,
     writers: Pool,
     generation: Arc<AtomicU64>,
     maintenance: RwLock<()>,
+    log_full: tokio::sync::Notify,
 }
 
 impl Store {
@@ -435,17 +508,24 @@ impl Store {
     }
 
     pub fn open_with_sizes(path: &Path, readers: usize, writers: usize) -> Result<Self, CoreError> {
+        require_sqlite_version(rusqlite::version_number())?;
         let generation = Arc::new(AtomicU64::new(0));
         let writers =
             Pool::open_with_generation(path, Access::Write, writers, Arc::clone(&generation))?;
-        let readers =
-            Pool::open_with_generation(path, Access::Read, readers, Arc::clone(&generation))?;
+        let readers = Arc::new(Pool::open_with_generation(
+            path,
+            Access::Read,
+            readers,
+            Arc::clone(&generation),
+        )?);
+        limit_process_heap(&*writers.checkout()?)?;
         Ok(Self {
             path: path.to_path_buf(),
             readers,
             writers,
             generation,
             maintenance: RwLock::new(()),
+            log_full: tokio::sync::Notify::new(),
         })
     }
 
@@ -499,6 +579,7 @@ impl Store {
     {
         let _guard = self.maintenance.read().map_err(|_| poisoned())?;
         let conn = self.readers.checkout()?;
+        let _lending = spare::Lending::from(&self.readers);
         work(&conn)
     }
 
@@ -508,7 +589,9 @@ impl Store {
     {
         let _guard = self.maintenance.read().map_err(|_| poisoned())?;
         let mut conn = self.writers.checkout()?;
-        work(&mut conn)
+        let value = work(&mut conn)?;
+        self.watch_log_size();
+        Ok(value)
     }
 
     pub fn with_write_txn<T, F>(&self, work: F) -> Result<T, CoreError>
@@ -520,6 +603,7 @@ impl Store {
         let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let value = work(&txn)?;
         txn.commit()?;
+        self.watch_log_size();
         Ok(value)
     }
 
@@ -558,21 +642,7 @@ impl Store {
 }
 
 pub fn restore_database(source: &Path, live: &Path) -> Result<(), CoreError> {
-    use rusqlite::backup::{Backup, StepResult};
-
-    let source = open_read_only(source)?;
-    let mut live = open_read_write(live)?;
-    let backup = Backup::new(&source, &mut live)?;
-    let started = std::time::Instant::now();
-    loop {
-        match backup.step(-1)? {
-            StepResult::Done => return Ok(()),
-            _ if started.elapsed() >= Duration::from_secs(5) => {
-                return Err(CoreError::Runtime("Graph replacement timed out.".into()));
-            }
-            _ => std::thread::sleep(Duration::from_millis(25)),
-        }
-    }
+    sealed::replace_content(source, live, Duration::from_secs(5))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -685,8 +755,14 @@ impl Default for RuntimeConfig {
     }
 }
 
+pub mod erase;
 pub mod local_state;
+pub mod maintenance;
+pub mod pages;
+pub mod perception;
 pub mod schema_v15;
+pub mod sealed;
+mod spare;
 pub mod tables;
 pub mod workspace;
 

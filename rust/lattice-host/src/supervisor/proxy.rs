@@ -96,13 +96,13 @@ pub fn rewrite_location(value: &str, worker_origin: &str, gateway: Option<&str>)
     })
 }
 
-pub fn target_url(origin: &str, uri: &Uri) -> Result<reqwest::Url, String> {
+pub fn target_url(origin: &str, uri: &Uri) -> Result<lattice_egress::Url, String> {
     let path_and_query = uri
         .path_and_query()
         .map(|value| value.as_str())
         .unwrap_or("/");
     let raw = format!("{}{}", origin.trim_end_matches('/'), path_and_query);
-    reqwest::Url::parse(&raw).map_err(|err| format!("invalid upstream url '{raw}': {err}"))
+    lattice_egress::Url::parse(&raw).map_err(|err| format!("invalid upstream url '{raw}': {err}"))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

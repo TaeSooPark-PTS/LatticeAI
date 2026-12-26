@@ -14,9 +14,9 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**16.0.0 — Spatial Intelligence Studio**
+**16.1.0 — Trusted Local Workspace**
 
-Lattice AI 16.0.0 ships **Spatial Intelligence Studio** on top of the 28-crate Rust workspace ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): full Web Studio UI/UX overhaul, Three.js PBR 3D Knowledge Explorer with Blender 5.3.1 `.glb`/`.blend` pipelines, native **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** speculative decoding with `POST /models/fit`, and zero-worker native `ChatWorker` routing. Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+Lattice AI 16.1.0, **Trusted Local Workspace**, makes what the app stores, runs and sends easier to check. Agent runs can be taken back and each changing step is proven in the audit chain. The Library lists 47 signed packs that run in a sandbox on macOS and Linux. Voice conversations and meeting notes run on the computer. A decision ledger, questions about a past day and what-if branches keep the evidence as it was. The data folder can be encrypted and two of your own computers can be paired. The Brain store moves to `KG_DB_FORMAT_VERSION = 5`: an older store is copied and the copy verified before the upgrade, and 16.0.0 cannot open an upgraded store. The extension checks open files as soon as the editor starts, has a sidebar of its own, and can tell the app which file is in front, without its text, once you turn that on. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 
@@ -103,6 +103,9 @@ Confirm the displayed origin before using a non-default server or changing the d
 | `ltcai.serverUrl` | `http://127.0.0.1:4825` | Lattice AI workspace URL |
 | `ltcai.autoLoadModel` | `false` | Load the default model on extension activation |
 | `ltcai.defaultModel` | empty | Optional default model id |
+| `ltcai.checkDocuments` | `false` | Tell Lattice which file is open, so that it never types where text can run as a command |
+
+With `ltcai.checkDocuments` on, the window in front reports the address, version and SHA-256 of the open file, whether the folder is trusted, and whether a terminal, notebook or debugger is open. The text is not sent. With the editor and browser connector pack on, Lattice then refuses to type while one of those is open, into files that run when they are saved, such as `tasks.json`, and into files that lie elsewhere than their address says. Only your user settings can switch it on, so a project cannot.
 
 Use **Lattice AI: Set Auth Token** to store your Bearer token in VS Code SecretStorage. An empty value clears the saved token, and `LATTICEAI_API_TOKEN` remains an environment fallback. Activation migrates the legacy `ltcai.authToken` setting. **Lattice AI: Migrate Legacy Auth Token** retries a migration if needed.
 
@@ -126,5 +129,7 @@ Remote or tunnel server example:
 ## License
 
 MIT — [TaeSoo Park](https://github.com/TaeSooPark-PTS)
+
+The extension starts with VS Code, so that the check of open files, when it is on, covers the first file too. `npm run smoke:vscode-extension -- <address of a running app> <its install_token file>` runs the extension in the installed VS Code with a profile of its own and lets that app check what it reports. `LATTICE_VSCODE` names another VS Code to use.
 
 Explain Selection sends the filename and selection to the authenticated `/agents/api/code/outline` endpoint. Rust parses the selection with the matching grammar. The chat prompt requests inline citations using those line ranges. Check model-generated line references against the original text.

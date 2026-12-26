@@ -1557,6 +1557,16 @@
               "title": "Item Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "by_voice",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "By Voice",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -130,6 +130,7 @@ fn run_models(dir: &Path, embed_dir: &Path, rank_dir: &Path, dataset: &Versioned
                 ChatEvalOptions {
                     embeddings: Some(&embeddings),
                     rerank_scores,
+                    rerank_always: false,
                 },
             )
             .expect("neural retrieval")

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::audit_sink::{AuditReceipt, AuditRisk, AuditSinkError};
 use crate::AuthState;
 use fancy_regex::Regex;
 use lattice_base::pyjson::OrderedMap;
@@ -46,7 +47,7 @@ const AUDIT_PUBLIC_KEYS: &[&str] = &[
 const AUDIT_DELETE_EVENTS: &[&str] = &["conversation_delete", "history_delete", "user_delete"];
 
 pub fn load_audit_log(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = lattice_vault::files::read_to_string(path) else {
         return Vec::new();
     };
     match serde_json::from_str::<Value>(&text) {
@@ -64,7 +65,7 @@ fn writer_lock(path: &Path) -> Arc<Mutex<()>> {
     Arc::clone(writers.entry(path.to_path_buf()).or_default())
 }
 
-fn event_nonce() -> String {
+pub(crate) fn event_nonce() -> String {
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -77,11 +78,10 @@ fn event_nonce() -> String {
     )
 }
 
-pub fn try_append_audit_event(
-    path: &Path,
+pub(crate) fn seal_event(
     event_type: &str,
     payload: Map<String, Value>,
-) -> Result<String, String> {
+) -> Result<(String, Map<String, Value>), String> {
     let safe = match redact_secrets(&Value::Object(payload)) {
         Value::Object(map) => map,
         other => {
@@ -116,23 +116,66 @@ pub fn try_append_audit_event(
     let contract = audit_event_contract(&event);
     event.insert("contract".into(), contract);
 
+    Ok((event_id, event))
+}
+
+fn append_to_log(path: &Path, event: Map<String, Value>) -> Result<(), String> {
     let lock = writer_lock(path);
     let _guard = lock
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut events = load_audit_log(path);
-    events.push(Value::Object(event.clone()));
+    events.push(Value::Object(event));
     if events.len() > AUDIT_CAP {
         events = events.split_off(events.len() - AUDIT_CAP);
     }
     let text = lattice_base::pyjson::dumps_indent2(&events)
         .map_err(|e| format!("render audit log: {e}"))?;
     crate::atomic::try_write_text(path, &text)
-        .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
+        .map_err(|e| format!("write audit log {}: {e}", path.display()))
+}
+
+/// Appends an event to the hash chain, then to the JSON log that the reports read.
+///
+/// A high-risk event is on disk when this returns; a low-risk one may still be queued.
+pub fn try_append_audit_event(
+    path: &Path,
+    event_type: &str,
+    payload: Map<String, Value>,
+) -> Result<String, String> {
+    let (event_id, event) = seal_event(event_type, payload)?;
     if let Some(data_dir) = path.parent() {
-        crate::audit_sqlite::record_event(data_dir, &event)?;
+        crate::audit_sink::sink_for(data_dir)
+            .and_then(|sink| sink.try_record(event.clone()))
+            .map_err(|error| error.to_string())?;
     }
+    append_to_log(path, event)?;
     Ok(event_id)
+}
+
+/// Appends an event to the hash chain only, leaving the JSON log that the reports read alone.
+pub fn record_in_chain(
+    data_dir: &Path,
+    event_type: &str,
+    payload: Map<String, Value>,
+    risk: AuditRisk,
+) -> Result<AuditReceipt, AuditSinkError> {
+    let (_, event) = seal_event(event_type, payload).map_err(AuditSinkError::Store)?;
+    crate::audit_sink::sink_for(data_dir)?.try_record_as(event, risk)
+}
+
+/// Records on disk that a high-risk action is about to run. On an error it must not run.
+///
+/// The event carries `outcome: "started"`; the caller appends the usual event once it is done.
+pub fn begin_action(
+    data_dir: &Path,
+    event_type: &str,
+    mut payload: Map<String, Value>,
+) -> Result<(), String> {
+    payload.insert("outcome".into(), json!("started"));
+    record_in_chain(data_dir, event_type, payload, AuditRisk::High)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Value>) {
@@ -149,6 +192,14 @@ pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Va
 
 pub fn audit_log_path(data_dir: &Path) -> PathBuf {
     data_dir.join(state_files::AUDIT_LOG)
+}
+
+/// The time stamp that an event got `ago` seconds before `now`, in the form of the log.
+pub fn iso_before(now: i64, ago: i64) -> String {
+    format!(
+        "{}+00:00",
+        lattice_base::pytime::iso_seconds_for(now.saturating_sub(ago))
+    )
 }
 
 pub fn try_prune_audit_events_before(
@@ -447,7 +498,9 @@ pub fn build_admin_audit_report(
         let email = event.get("user_email").and_then(Value::as_str);
         let nick = event.get("user_nickname").and_then(Value::as_str);
         let key = ensure(&mut per_user, email, nick);
-        let u = per_user.get_mut(&key).expect("just inserted");
+        let Some(u) = per_user.get_mut(&key) else {
+            continue;
+        };
         if let Some(ts) = event.get("timestamp").and_then(Value::as_str) {
             let last = u
                 .get("last_activity_at")
@@ -737,7 +790,7 @@ fn tail_maps(items: &[&OrderedMap], n: usize) -> Vec<Value> {
         .collect()
 }
 
-fn sorted_json(value: &Value) -> Value {
+pub(crate) fn sorted_json(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<_> = map.keys().cloned().collect();
@@ -828,6 +881,6 @@ fn value_as_string(value: &Value) -> String {
     }
 }
 
-fn now_iso() -> String {
+pub(crate) fn now_iso() -> String {
     format!("{}+00:00", lattice_base::pytime::now_iso())
 }

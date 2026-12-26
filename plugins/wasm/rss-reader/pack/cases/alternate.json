@@ -1,0 +1,32 @@
+{
+  "action": "digest",
+  "input": {
+    "interests": [
+      "x"
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "title": "x",
+          "excerpt": "",
+          "topics": [
+            "x"
+          ],
+          "sources": [
+            "https://example.org/a"
+          ],
+          "trust": "web"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "feed",
+      "path": "alternate.xml",
+      "media_type": "application/atom+xml"
+    }
+  ]
+}

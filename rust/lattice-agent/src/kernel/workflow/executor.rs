@@ -9,6 +9,7 @@ use super::dag::{ExecutionWave, WorkflowStatus, WorkflowStepSpec, WorkflowStepSt
 use super::recovery::{
     capture_rollback_snapshot, restore_rollback_snapshots, StepReceipt, WorkflowRunRecord,
 };
+use super::sqlite_store::SaveError;
 use super::store::DurableWorkflowStore;
 
 pub const MAX_PARALLEL_STEPS: usize = 4;
@@ -158,7 +159,7 @@ impl DurableWorkflowStore {
         record: &mut WorkflowRunRecord,
         step_id: &str,
         now_secs: f64,
-    ) -> Result<StepGate, String> {
+    ) -> Result<StepGate, SaveError> {
         let workflow_id = record.spec.workflow_id.clone();
         let spec = record.steps[step_id].spec.clone();
         let key = record.steps[step_id].idempotency_key.clone();
@@ -226,7 +227,7 @@ impl DurableWorkflowStore {
         key: String,
         output: StepExecOutput,
         now_secs: f64,
-    ) -> Result<(), String> {
+    ) -> Result<(), SaveError> {
         record.idempotency_ledger.insert(
             key.clone(),
             StepReceipt {
@@ -278,19 +279,22 @@ impl DurableWorkflowStore {
         step_id: String,
         error: String,
         now_secs: f64,
-    ) -> Result<WorkflowAdvanceOutcome, String> {
+    ) -> Result<WorkflowAdvanceOutcome, SaveError> {
         let can_still_retry =
             record.steps[&step_id].attempts <= record.steps[&step_id].spec.max_retries;
         let mut rolled_back = false;
         if record.spec.rollback_on_failure && !can_still_retry {
-            restore_rollback_snapshots(&record.rollback_snapshots);
-            for state in record.steps.values_mut() {
-                if state.spec.mutating && state.status == WorkflowStepStatus::Completed {
-                    state.status = WorkflowStepStatus::RolledBack;
+            rolled_back = restore_rollback_snapshots(&record.rollback_snapshots);
+            if rolled_back {
+                for state in record.steps.values_mut() {
+                    if state.spec.mutating && state.status == WorkflowStepStatus::Completed {
+                        state.status = WorkflowStepStatus::RolledBack;
+                    }
                 }
+                record.status = WorkflowStatus::RolledBack;
+            } else {
+                record.status = WorkflowStatus::NeedsReview;
             }
-            record.status = WorkflowStatus::RolledBack;
-            rolled_back = true;
         } else {
             record.status = WorkflowStatus::Failed;
         }
@@ -315,13 +319,14 @@ impl DurableWorkflowStore {
         &self,
         record: &mut WorkflowRunRecord,
         now_secs: f64,
-    ) -> Result<WorkflowAdvanceOutcome, String> {
+    ) -> Result<WorkflowAdvanceOutcome, SaveError> {
         let all_completed = record
             .steps
             .values()
             .all(|s| s.status == WorkflowStepStatus::Completed);
         if !all_completed {
-            return Err("workflow yielded with blocked unfinished steps".into());
+            let reason = "workflow yielded with blocked unfinished steps";
+            return Err(SaveError::Failed(reason.into()));
         }
         record.status = WorkflowStatus::Completed;
         record.updated_at = now_secs;
@@ -342,11 +347,33 @@ impl DurableWorkflowStore {
         });
     }
 
+    /// Turns the end of a run into its outcome. A run that somebody else changed meanwhile keeps
+    /// what this one finished, so that no step runs twice, and ends as they left it.
+    fn conclude(
+        &self,
+        record: &WorkflowRunRecord,
+        ran: Result<WorkflowAdvanceOutcome, SaveError>,
+    ) -> Result<WorkflowAdvanceOutcome, String> {
+        if ran != Err(SaveError::Superseded) {
+            return ran.map_err(String::from);
+        }
+        let reason = self.hand_in(record)?.ok_or(SaveError::Superseded)?;
+        let workflow_id = record.spec.workflow_id.clone();
+        self.emit(WorkflowRunEvent::RunCancelled {
+            workflow_id: workflow_id.clone(),
+            reason: reason.clone(),
+        });
+        Ok(WorkflowAdvanceOutcome::Cancelled {
+            workflow_id,
+            reason,
+        })
+    }
+
     pub fn run_until_yield<F>(
         &self,
         workflow_id: &str,
         now_secs: f64,
-        mut executor: F,
+        executor: F,
     ) -> Result<WorkflowAdvanceOutcome, String>
     where
         F: FnMut(&WorkflowStepSpec) -> Result<StepExecOutput, String>,
@@ -355,29 +382,42 @@ impl DurableWorkflowStore {
             Ok(record) => record,
             Err(outcome) => return Ok(outcome),
         };
+        let ran = self.run_steps(&mut record, now_secs, executor);
+        self.conclude(&record, ran)
+    }
+
+    fn run_steps<F>(
+        &self,
+        record: &mut WorkflowRunRecord,
+        now_secs: f64,
+        mut executor: F,
+    ) -> Result<WorkflowAdvanceOutcome, SaveError>
+    where
+        F: FnMut(&WorkflowStepSpec) -> Result<StepExecOutput, String>,
+    {
         let mut wave = 0u32;
         while let Some(next) = record.next_wave() {
             wave += 1;
             let (step_ids, parallel) = wave_ids(next);
-            self.announce(&record, wave, &step_ids, parallel);
+            self.announce(record, wave, &step_ids, parallel);
             for step_id in step_ids {
-                let (spec, key) = match self.gate(&mut record, &step_id, now_secs)? {
+                let (spec, key) = match self.gate(record, &step_id, now_secs)? {
                     StepGate::Paused(outcome) => return Ok(outcome),
                     StepGate::Replayed => continue,
                     StepGate::Ready(spec, key) => (spec, key),
                 };
-                self.begin(&mut record, &spec, now_secs);
-                self.save(&record)?;
+                self.begin(record, &spec, now_secs);
+                self.save(record)?;
                 match executor(&spec) {
-                    Ok(output) => self.succeed(&mut record, &step_id, key, output, now_secs)?,
+                    Ok(output) => self.succeed(record, &step_id, key, output, now_secs)?,
                     Err(error) => {
-                        self.mark_failed(&mut record, &step_id, &error, now_secs);
-                        return self.settle_failure(&mut record, step_id, error, now_secs);
+                        self.mark_failed(record, &step_id, &error, now_secs);
+                        return self.settle_failure(record, step_id, error, now_secs);
                     }
                 }
             }
         }
-        self.finish(&mut record, now_secs)
+        self.finish(record, now_secs)
     }
 
     pub async fn run_until_yield_parallel<F, Fut>(
@@ -394,14 +434,28 @@ impl DurableWorkflowStore {
             Ok(record) => record,
             Err(outcome) => return Ok(outcome),
         };
+        let ran = self.run_waves(&mut record, now_secs, executor).await;
+        self.conclude(&record, ran)
+    }
+
+    async fn run_waves<F, Fut>(
+        &self,
+        record: &mut WorkflowRunRecord,
+        now_secs: f64,
+        executor: F,
+    ) -> Result<WorkflowAdvanceOutcome, SaveError>
+    where
+        F: Fn(WorkflowStepSpec) -> Fut + Clone + Send + Sync + 'static,
+        Fut: Future<Output = Result<StepExecOutput, String>> + Send + 'static,
+    {
         let mut wave = 0u32;
         while let Some(next) = record.next_wave() {
             wave += 1;
             let (step_ids, parallel) = wave_ids(next);
-            self.announce(&record, wave, &step_ids, parallel);
+            self.announce(record, wave, &step_ids, parallel);
             let mut ready = Vec::new();
             for step_id in &step_ids {
-                match self.gate(&mut record, step_id, now_secs)? {
+                match self.gate(record, step_id, now_secs)? {
                     StepGate::Paused(outcome) => return Ok(outcome),
                     StepGate::Replayed => {}
                     StepGate::Ready(spec, key) => ready.push((spec, key)),
@@ -411,17 +465,17 @@ impl DurableWorkflowStore {
                 continue;
             }
             for (spec, _) in &ready {
-                self.begin(&mut record, spec, now_secs);
+                self.begin(record, spec, now_secs);
             }
-            self.save(&record)?;
+            self.save(record)?;
             let failure = self
-                .drain_wave(&mut record, ready, executor.clone(), now_secs)
+                .drain_wave(record, ready, executor.clone(), now_secs)
                 .await?;
             if let Some((step_id, error)) = failure {
-                return self.settle_failure(&mut record, step_id, error, now_secs);
+                return self.settle_failure(record, step_id, error, now_secs);
             }
         }
-        self.finish(&mut record, now_secs)
+        self.finish(record, now_secs)
     }
 
     async fn drain_wave<F, Fut>(
@@ -430,7 +484,7 @@ impl DurableWorkflowStore {
         ready: Vec<(WorkflowStepSpec, String)>,
         executor: F,
         now_secs: f64,
-    ) -> Result<Option<(String, String)>, String>
+    ) -> Result<Option<(String, String)>, SaveError>
     where
         F: Fn(WorkflowStepSpec) -> Fut + Clone + Send + Sync + 'static,
         Fut: Future<Output = Result<StepExecOutput, String>> + Send + 'static,
@@ -439,6 +493,7 @@ impl DurableWorkflowStore {
         let mut running: JoinSet<Result<StepExecOutput, String>> = JoinSet::new();
         let mut owners: HashMap<tokio::task::Id, (String, String)> = HashMap::new();
         let mut failure: Option<(String, String)> = None;
+        let mut unsaved: Option<SaveError> = None;
         let spawn = |running: &mut JoinSet<Result<StepExecOutput, String>>,
                      owners: &mut HashMap<tokio::task::Id, (String, String)>,
                      (spec, key): (WorkflowStepSpec, String)| {
@@ -458,20 +513,26 @@ impl DurableWorkflowStore {
             let Some((step_id, key)) = owners.remove(&id) else {
                 continue;
             };
-            match result {
-                Ok(output) => self.succeed(record, &step_id, key, output, now_secs)?,
+            let saved = match result {
+                Ok(output) => self.succeed(record, &step_id, key, output, now_secs),
                 Err(error) => {
                     self.mark_failed(record, &step_id, &error, now_secs);
                     record.updated_at = now_secs;
-                    self.save(record)?;
                     failure.get_or_insert((step_id, error));
+                    self.save(record)
                 }
+            };
+            if let Err(error) = saved {
+                unsaved.get_or_insert(error);
             }
-            if failure.is_none() {
+            if failure.is_none() && unsaved.is_none() {
                 if let Some(job) = pending.next() {
                     spawn(&mut running, &mut owners, job);
                 }
             }
+        }
+        if let Some(error) = unsaved {
+            return Err(error);
         }
         for (spec, _) in pending {
             if let Some(state) = record.steps.get_mut(&spec.step_id) {

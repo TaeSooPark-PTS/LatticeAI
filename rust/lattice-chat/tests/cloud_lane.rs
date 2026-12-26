@@ -61,11 +61,13 @@ async fn serve_chat(state: ChatState, auth: &AuthState) -> (String, String) {
     (format!("http://{addr}"), token)
 }
 
-fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client")
+fn client() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("client")
 }
 
 async fn spawn_mock_openai(status: u16, pieces: &[&str]) -> String {
@@ -154,7 +156,7 @@ async fn install(
     let provider = CloudProvider::api_key(adapter, "openai_compatible");
     let graph_db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -486,14 +488,14 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
 
     let graph_db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
     .expect("graph");
     let _ = graph
         .upsert_nodes(&[
-            lattice_knowledge::graph_write::types::NodeSpec {
+            lattice_store_api::graph::NodeSpec {
                 id: "doc:public".into(),
                 node_type: "Note".into(),
                 title: "Public roadmap alpha".into(),
@@ -507,7 +509,7 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
                 workspace_id: Some("default".into()),
                 visibility: None,
             },
-            lattice_knowledge::graph_write::types::NodeSpec {
+            lattice_store_api::graph::NodeSpec {
                 id: "doc:secret".into(),
                 node_type: "Note".into(),
                 title: "Secret payroll alpha".into(),

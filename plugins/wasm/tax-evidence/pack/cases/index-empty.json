@@ -1,0 +1,10 @@
+{
+  "action": "index",
+  "input": {
+    "required": [],
+    "documents": []
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

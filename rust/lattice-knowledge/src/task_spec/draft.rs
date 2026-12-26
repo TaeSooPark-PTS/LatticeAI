@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::{FieldKind, FieldSpec, RuleOrigin, RuleText};
-use crate::numeric::parse_numbers;
 use lattice_base::runtime::sha256_text;
+use lattice_store_api::task_spec::{FieldKind, FieldSpec, RuleOrigin, RuleText};
+use lattice_text::numeric::parse_numbers;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldCorrection {

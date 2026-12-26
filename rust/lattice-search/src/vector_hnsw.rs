@@ -1,12 +1,25 @@
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{vector_row_from, VectorRow, VECTOR_ROW_SELECT};
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_graph_store::read::{vector_row_from, VectorRow, VECTOR_ROW_SELECT};
+use lattice_store_api::epoch::GLOBAL_SCOPE;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
+use crate::hnsw::{query_fenced, FenceState, FencedCandidates};
+use crate::service::Scope;
 use crate::vector::{
     recall_report_custom, vector_match, BackendSelection, BRUTE_FORCE_BACKEND, VECTOR_INDEX_ENV,
 };
+
+/// Limits a statement over the stored embeddings to the given items.
+///
+/// The unary plus keeps SQLite from looking up the model instead, which every embedding shares.
+pub(crate) fn by_item(select_sql: &str, placeholders: &str) -> String {
+    let unindexed = select_sql
+        .replace("WHERE ve.embedding_model", "WHERE +ve.embedding_model")
+        .replace("AND ve.embedding_dim", "AND +ve.embedding_dim");
+    format!("{unindexed} AND ve.item_id IN ({placeholders})")
+}
 
 pub fn load_rows(
     conn: &Connection,
@@ -18,7 +31,7 @@ pub fn load_rows(
         return Ok(Vec::new());
     }
     let placeholders = vec!["?"; ids.len()].join(",");
-    let sql = format!("{VECTOR_ROW_SELECT} AND ve.item_id IN ({placeholders})");
+    let sql = by_item(VECTOR_ROW_SELECT, &placeholders);
     let mut params: Vec<&dyn rusqlite::ToSql> = vec![&model_id, &dim];
     for id in ids {
         params.push(id);
@@ -46,14 +59,44 @@ pub(crate) fn candidates(
     model_id: &str,
     dim: usize,
     vector: &[f64],
-    limit: i64,
-) -> Result<(Vec<String>, usize), String> {
-    let (ids, size) =
-        crate::hnsw::query_native_hnsw(conn, model_id, dim, vector, candidate_k(limit) as usize)?;
-    if ids.is_empty() {
+    count: i64,
+    scope: Option<&Scope>,
+) -> Result<FencedCandidates, String> {
+    let found = query_fenced(
+        conn,
+        model_id,
+        dim,
+        vector,
+        count as usize,
+        fence_scope(scope),
+    )?;
+    if found.ids.is_empty() {
         return Err("native HNSW returned no candidates".into());
     }
-    Ok((ids, size))
+    Ok(found)
+}
+
+/// A reader of exactly one workspace is only affected by that workspace's commits.
+fn fence_scope(scope: Option<&Scope>) -> &str {
+    let mut allowed = scope
+        .filter(|scope| !scope.include_legacy_global)
+        .and_then(|scope| scope.allowed_workspaces.as_ref())
+        .into_iter()
+        .flatten();
+    match (allowed.next(), allowed.next()) {
+        (Some(only), None) => only,
+        _ => GLOBAL_SCOPE,
+    }
+}
+
+/// Describes an index that lagged behind the store, or `None` when it was up to date.
+pub(crate) fn fence_report(state: FenceState) -> Option<Value> {
+    let scored = match state {
+        FenceState::Current => return None,
+        FenceState::Merged { rows } => rows,
+        FenceState::Pending { scored } => scored,
+    };
+    Some(serde_json::json!({ "state": state.as_str(), "scored_rows": scored }))
 }
 
 pub(crate) struct SearchQuery<'a> {
@@ -69,12 +112,17 @@ pub(crate) fn try_hnsw(
     model: &LocalEmbeddingModel,
     query: SearchQuery<'_>,
 ) -> Result<Value, String> {
-    let (ids, size) = candidates(
+    let FencedCandidates {
+        ids,
+        index_size: size,
+        state,
+    } = candidates(
         conn,
         model.model_id(),
         model.dim(),
         query.vector,
-        query.limit,
+        candidate_k(query.limit),
+        None,
     )?;
     let rows = load_rows(conn, model.model_id(), model.dim() as i64, &ids)
         .map_err(|error| format!("rescore: {error}"))?;
@@ -129,6 +177,9 @@ pub(crate) fn try_hnsw(
     let mut index = selection.as_json().as_object().cloned().unwrap_or_default();
     index.insert("candidates".into(), Value::from(candidate_count));
     index.insert("index_size".into(), Value::from(size));
+    if let Some(report) = fence_report(state) {
+        index.insert("fence".into(), report);
+    }
     out.insert("index".into(), Value::Object(index));
     Ok(Value::Object(out))
 }

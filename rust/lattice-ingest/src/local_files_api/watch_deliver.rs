@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_egress::worker::WorkerSeamClient;
 
 use crate::local_files_api::enrich;
 use crate::worker::{NoteIngestor, NoteSubmission};
@@ -53,12 +53,15 @@ pub(super) async fn deliver(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| relative_path.to_string());
-    let (text, parsed) = enrich::file_text(seam, &filename, &bytes).await?;
-    if text.trim().is_empty() {
+    let parsed = enrich::file_text(seam, &filename, &bytes).await?;
+    if parsed.text.trim().is_empty() {
         return Err("no readable text".into());
     }
-    let mut note = NoteSubmission::from_watched_file(root, relative_path, &text, Some(watch_id));
-    note.metadata.extend(parsed);
+    let mut note =
+        NoteSubmission::from_watched_file(root, relative_path, &parsed.text, Some(watch_id));
+    note.metadata.extend(parsed.fields);
+    note.table_chunks = parsed.table_chunks;
+    note.parts = parsed.parts;
     lattice_ingest_pipeline::fingerprint::attach(&mut note.metadata, size, mtime, &sha);
     if stored.is_some()
         && try_incremental_sync_async(ingestor, &note, &uri, None, owner, workspace_id).await
@@ -87,14 +90,16 @@ pub(super) async fn deliver_moved_file(
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(relative);
-    let (content, parsed) = enrich::file_text(seam, filename, &bytes).await?;
-    if content.trim().is_empty() {
+    let parsed = enrich::file_text(seam, filename, &bytes).await?;
+    if parsed.text.trim().is_empty() {
         return Err("no readable text".into());
     }
     let uri = target.display().to_string();
     let from_uri = root.join(from_relative).display().to_string();
-    let mut note = NoteSubmission::from_watched_file(root, relative, &content, None);
-    note.metadata.extend(parsed);
+    let mut note = NoteSubmission::from_watched_file(root, relative, &parsed.text, None);
+    note.metadata.extend(parsed.fields);
+    note.table_chunks = parsed.table_chunks;
+    note.parts = parsed.parts;
     note.metadata
         .insert("moved_from_uri".to_string(), serde_json::json!(from_uri));
     let meta = std::fs::metadata(&target).map_err(|e| e.to_string())?;
@@ -137,6 +142,8 @@ async fn try_incremental_sync_async(
         owner: owner.map(str::to_string),
         modified_at: None,
         metadata: note.metadata.clone(),
+        table_chunks: note.table_chunks.clone(),
+        parts: note.parts.clone(),
     };
     let graph = ingestor.graph().clone();
     let plan_contract = contract.clone();
@@ -164,8 +171,7 @@ async fn try_incremental_sync_async(
         }
         Some(batch.rows.clone())
     } else {
-        let local_model =
-            lattice_knowledge::embeddings::LocalEmbeddingModel::new(contract.dimension);
+        let local_model = lattice_base::embeddings::LocalEmbeddingModel::new(contract.dimension);
         Some(texts.iter().map(|t| local_model.embed(t)).collect())
     };
 

@@ -1,7 +1,8 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::Instant;
 
-use reqwest::header::{AUTHORIZATION, LINK};
+use lattice_egress::header::LINK;
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha1::Sha1;
@@ -63,7 +64,7 @@ struct TreeEntry {
 }
 
 pub struct HfFetcher {
-    client: reqwest::Client,
+    client: lattice_egress::Client,
     endpoint: String,
     token: Option<String>,
 }
@@ -79,7 +80,7 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
     clean.then(|| candidate.to_path_buf())
 }
 
-fn next_link(headers: &reqwest::header::HeaderMap) -> Option<String> {
+fn next_link(headers: &lattice_egress::header::HeaderMap) -> Option<String> {
     let raw = headers.get(LINK)?.to_str().ok()?;
     raw.split(',').find_map(|part| {
         let (url, rel) = part.split_once(';')?;
@@ -170,7 +171,7 @@ fn git_blob_sha1(size: u64) -> Sha1 {
 
 impl HfFetcher {
     pub fn new(env: EnvLookup<'_>) -> Result<Self, FetchError> {
-        let client = reqwest::Client::builder()
+        let client = HttpClientSpec::new(HttpPurpose::ModelDownload)
             .user_agent("lattice-ai-model-runtime")
             .connect_timeout(std::time::Duration::from_secs(20))
             .build()
@@ -182,10 +183,10 @@ impl HfFetcher {
         })
     }
 
-    fn request(&self, url: &str) -> reqwest::RequestBuilder {
+    fn request(&self, url: &str) -> lattice_egress::RequestBuilder {
         let request = self.client.get(url);
         match &self.token {
-            Some(token) => request.header(AUTHORIZATION, format!("Bearer {token}")),
+            Some(token) => request.bearer_auth(token),
             None => request,
         }
     }
@@ -680,10 +681,10 @@ mod tests {
 
     #[test]
     fn link_headers_page_forward() {
-        let mut headers = reqwest::header::HeaderMap::new();
+        let mut headers = lattice_egress::header::HeaderMap::new();
         headers.insert(
             LINK,
-            reqwest::header::HeaderValue::from_static(
+            lattice_egress::header::HeaderValue::from_static(
                 "<https://hf.co/api/x?cursor=2>; rel=\"next\"",
             ),
         );

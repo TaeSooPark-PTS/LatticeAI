@@ -1,0 +1,16 @@
+{
+  "action": "drawing",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": 1
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "cities.mmd",
+      "media_type": "text/plain"
+    }
+  ]
+}

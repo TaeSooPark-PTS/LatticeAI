@@ -1,44 +1,134 @@
-use std::collections::HashSet;
+//! Encrypted files that let a model server continue a conversation after a restart.
+//!
+//! A slot is written by the model server into a folder in memory and only leaves it encrypted
+//! with a key that belongs to its workspace, so destroying that key ends every slot of the
+//! workspace at once. The model, its files and its settings are part of the name and of what the
+//! encryption checks, so another model never reads a slot. Before one is used again, the commit
+//! log is asked whether anything it could contain was withdrawn since it was written.
+
 use std::fs;
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use lattice_base::resource::kv::{PrefixKey, SlotKeeper};
+use lattice_base::runtime::{epoch, from_hex, hex_lower};
+use lattice_sys::RamFolder;
+use lattice_vault::sealed::{Header, SealedReader, SealedWriter};
+use lattice_vault::{registry, Vault};
 
 pub const DEFAULT_KV_CACHE_BUDGET_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct KvCombo {
-    pub engine_build: String,
-    pub kv_format: String,
-    pub flash_attn: bool,
+const CONTEXT: &[u8] = b"lattice.kv.v1";
+const FOLDER: &str = "kv_cache";
+const ENDING: &str = "slot";
+
+/// Slots nobody continued for this long are deleted.
+const LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// How long writing one slot can take at most.
+const UNFINISHED: Duration = Duration::from_secs(60 * 60);
+
+/// The largest slot that is moved through memory.
+const LARGEST: u64 = 1024 * 1024 * 1024;
+
+/// Memory that has to stay free for everything else while a slot passes through.
+const HEADROOM: u64 = 512 * 1024 * 1024;
+
+/// A position in the commit log of one graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LogPosition {
+    pub lineage: [u8; 16],
+    pub seq: u64,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct KvRestorePolicy {
-    verified: HashSet<KvCombo>,
-}
+impl LogPosition {
+    const BYTES: usize = 24;
 
-impl KvRestorePolicy {
-    pub fn new() -> Self {
-        Self::default()
+    fn to_bytes(self) -> [u8; Self::BYTES] {
+        let mut out = [0; Self::BYTES];
+        out[..16].copy_from_slice(&self.lineage);
+        out[16..].copy_from_slice(&self.seq.to_le_bytes());
+        out
     }
 
-    pub fn record_verified(&mut self, combo: KvCombo) {
-        self.verified.insert(combo);
-    }
-
-    pub fn is_allowed(&self, combo: &KvCombo) -> bool {
-        self.verified.contains(combo)
+    fn from_bytes(bytes: [u8; Self::BYTES]) -> Self {
+        let (mut lineage, mut seq) = ([0; 16], [0; 8]);
+        lineage.copy_from_slice(&bytes[..16]);
+        seq.copy_from_slice(&bytes[16..]);
+        Self {
+            lineage,
+            seq: u64::from_le_bytes(seq),
+        }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KvSlotKey {
-    pub model_digest: String,
-    pub template_hash: String,
-    pub workspace_id: String,
-    pub cache_key: String,
+/// What the graph knows about records that were deleted or hidden.
+pub trait WithdrawalLog: Send + Sync {
+    /// Ends the cached prompts of every withdrawal so far, and returns how far that reaches.
+    fn follow(&self) -> Option<LogPosition>;
+
+    /// Whether nothing that a prompt in `workspace` could contain was withdrawn after `since`.
+    fn holds(&self, since: LogPosition, workspace: u64) -> bool;
 }
 
+/// The name of the key for the slots of `workspace`.
+pub fn key_scope(workspace: u64) -> String {
+    format!("workspace:{workspace:016x}")
+}
+
+/// What the place of a slot and its encryption are made of.
+#[derive(Debug, Clone, Copy)]
+struct Name {
+    engine: [u8; 32],
+    workspace: u64,
+    digest: [u8; 32],
+}
+
+impl From<&PrefixKey> for Name {
+    fn from(key: &PrefixKey) -> Self {
+        Self {
+            engine: *key.engine.as_bytes(),
+            workspace: key.scope.workspace(),
+            digest: *key.scope.digest(),
+        }
+    }
+}
+
+impl Name {
+    /// Reads the name back from where the slot is.
+    fn of(path: &Path) -> Option<Self> {
+        let mut parts = path.iter().rev();
+        let digest = parts
+            .next()?
+            .to_str()?
+            .strip_suffix(&format!(".{ENDING}"))?;
+        let workspace = u64::from_str_radix(parts.next()?.to_str()?, 16).ok()?;
+        Some(Self {
+            engine: from_hex(parts.next()?.to_str()?)?,
+            workspace,
+            digest: from_hex(digest)?,
+        })
+    }
+
+    fn path(&self, root: &Path) -> PathBuf {
+        root.join(hex_lower(&self.engine))
+            .join(format!("{:016x}", self.workspace))
+            .join(format!("{}.{ENDING}", hex_lower(&self.digest)))
+    }
+
+    fn context(&self) -> Vec<u8> {
+        let mut context = CONTEXT.to_vec();
+        context.extend_from_slice(&self.engine);
+        context.extend_from_slice(&self.workspace.to_le_bytes());
+        context.extend_from_slice(&self.digest);
+        context
+    }
+}
+
+/// The slot files of one data folder.
+#[derive(Debug)]
 pub struct KvSessionStore {
     root: PathBuf,
     budget_bytes: u64,
@@ -47,7 +137,7 @@ pub struct KvSessionStore {
 impl KvSessionStore {
     pub fn new(data_dir: &Path, budget_bytes: u64) -> Self {
         Self {
-            root: data_dir.join("kv_cache"),
+            root: data_dir.join(FOLDER),
             budget_bytes: budget_bytes.max(1024),
         }
     }
@@ -56,196 +146,314 @@ impl KvSessionStore {
         &self.root
     }
 
-    pub fn slot_path(&self, key: &KvSlotKey) -> Result<PathBuf, String> {
-        let model = sanitize_segment(&key.model_digest)?;
-        let tmpl = sanitize_segment(&key.template_hash)?;
-        let ws = sanitize_segment(&key.workspace_id)?;
-        let ck = sanitize_segment(&key.cache_key)?;
-        Ok(self
-            .root
-            .join(model)
-            .join(tmpl)
-            .join(ws)
-            .join(format!("{ck}.slot")))
+    fn slot_path(&self, key: &PrefixKey) -> PathBuf {
+        Name::from(key).path(&self.root)
     }
 
-    pub fn write_slot(&self, key: &KvSlotKey, bytes: &[u8]) -> Result<PathBuf, String> {
-        let path = self.slot_path(key)?;
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            restrict_dir_permissions(&self.root);
-            restrict_dir_permissions(parent);
-        }
-        let tmp = path.with_extension("slot.tmp");
-        fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-        self.enforce_budget(Some(&path))?;
-        Ok(path)
-    }
-
-    pub fn read_slot(
+    /// Encrypts everything `plain` holds and stores it under `key`.
+    pub fn store(
         &self,
-        key: &KvSlotKey,
-        combo: &KvCombo,
-        policy: &KvRestorePolicy,
-    ) -> Result<Option<Vec<u8>>, String> {
-        if !policy.is_allowed(combo) {
-            return Err(
-                "KV restore refused for unverified engine/KV/flash-attention combination"
-                    .to_string(),
-            );
-        }
-        let path = self.slot_path(key)?;
-        if !path.is_file() {
-            return Ok(None);
-        }
-        fs::read(&path).map(Some).map_err(|e| e.to_string())
+        vault: &Vault,
+        key: &PrefixKey,
+        position: LogPosition,
+        plain: &mut impl Read,
+    ) -> io::Result<()> {
+        let name = Name::from(key);
+        let path = name.path(&self.root);
+        let folder = path.parent().unwrap_or(&self.root);
+        fs::create_dir_all(folder)?;
+        restrict(&self.root);
+        restrict(folder);
+        let secret = vault
+            .scope_key(&key_scope(name.workspace))
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        // WHY: the name ends like a finished slot, so whatever deletes slots finds this one too.
+        let temp = tempfile::Builder::new()
+            .prefix("new-")
+            .suffix(&format!(".{ENDING}"))
+            .tempfile_in(folder)?;
+        let mut sealed = SealedWriter::new(temp, &secret, &name.context())?;
+        sealed.write_all(&position.to_bytes())?;
+        io::copy(plain, &mut sealed)?;
+        sealed
+            .finish()?
+            .persist(&path)
+            .map_err(|error| error.error)?;
+        self.enforce_budget(&path);
+        Ok(())
     }
 
-    pub fn purge_workspace(&self, workspace_id: &str) -> Result<usize, String> {
-        let ws = sanitize_segment(workspace_id)?;
-        if !self.root.is_dir() {
-            return Ok(0);
+    /// Decrypts what is stored under `key`, once `usable` agrees with its position. What can't be
+    /// used is deleted.
+    pub fn load(
+        &self,
+        vault: &Vault,
+        key: &PrefixKey,
+        usable: impl FnOnce(LogPosition) -> bool,
+        plain: &mut impl Write,
+    ) -> io::Result<bool> {
+        let path = self.slot_path(key);
+        // WHY: Windows changes the time of a file only through a handle that may write to it.
+        let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(&path) else {
+            return Ok(false);
+        };
+        let done = open_slot(vault, &Name::from(key), &file, usable).and_then(|sealed| {
+            sealed
+                .map(|mut sealed| io::copy(&mut sealed, plain))
+                .transpose()
+                .map(|copied| copied.is_some())
+        });
+        match done {
+            Ok(true) => {
+                // WHY: the time of the last use decides what goes first, and a wrong one harms nothing.
+                let _ = file.set_modified(SystemTime::now());
+            }
+            _ => {
+                fs::remove_file(&path)?;
+            }
         }
-        let mut removed = 0usize;
-        let mut stack = vec![self.root.clone()];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    if path.file_name().and_then(|n| n.to_str()) == Some(ws) {
-                        fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
-                        removed += 1;
-                    } else {
-                        stack.push(path);
-                    }
-                }
+        done
+    }
+
+    /// Deletes every slot of `workspace`, whichever model wrote it.
+    pub fn purge_workspace(&self, workspace: &str) -> io::Result<usize> {
+        let folder = format!("{:016x}", epoch::workspace_tag(workspace));
+        let mut removed = 0;
+        for engine in folders(&self.root) {
+            let path = engine.join(&folder);
+            if path.is_dir() {
+                removed += slots(&path).len();
+                fs::remove_dir_all(&path)?;
             }
         }
         Ok(removed)
     }
 
-    pub fn total_bytes(&self) -> u64 {
-        collect_slots(&self.root)
-            .iter()
-            .map(|(_, len, _)| *len)
-            .sum()
+    pub fn purge(&self) -> io::Result<()> {
+        match fs::remove_dir_all(&self.root) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 
-    fn enforce_budget(&self, protect: Option<&Path>) -> Result<(), String> {
-        let mut files = collect_slots(&self.root);
-        let mut total: u64 = files.iter().map(|(_, len, _)| *len).sum();
-        if total <= self.budget_bytes {
-            return Ok(());
-        }
-        files.sort_by_key(|(_, _, modified)| *modified);
-        for (path, len, _) in files {
-            if total <= self.budget_bytes {
-                break;
-            }
-            if protect == Some(path.as_path()) {
+    /// Deletes what can never be used again: old slots, broken ones, those without a key, and
+    /// those of a position and workspace that `usable` refuses.
+    pub fn sweep(
+        &self,
+        vault: Option<&Vault>,
+        usable: impl Fn(LogPosition, u64) -> bool,
+    ) -> io::Result<()> {
+        let Some(vault) = vault else {
+            return self.purge();
+        };
+        for (path, meta) in slots(&self.root) {
+            // WHY: a slot that is being written has no name yet and becomes one within moments.
+            if unfinished(&path) && !older_than(&meta, UNFINISHED) {
                 continue;
             }
-            if fs::remove_file(&path).is_ok() {
-                total = total.saturating_sub(len);
+            let good = Name::of(&path).is_some_and(|name| {
+                let holds = |since| usable(since, name.workspace);
+                fs::File::open(&path).is_ok_and(|file| {
+                    let sealed = open_slot(vault, &name, &file, holds);
+                    sealed.is_ok_and(|sealed| sealed.is_some())
+                })
+            });
+            if !good {
+                fs::remove_file(&path)?;
             }
         }
         Ok(())
     }
-}
 
-fn sanitize_segment(raw: &str) -> Result<&str, String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.contains("..")
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || trimmed.contains('\0')
-    {
-        return Err(format!("invalid KV cache key segment `{raw}`"));
+    pub fn total_bytes(&self) -> u64 {
+        slots(&self.root).iter().map(|(_, meta)| meta.len()).sum()
     }
-    Ok(trimmed)
+
+    fn enforce_budget(&self, newest: &Path) {
+        let mut files = slots(&self.root);
+        let mut total: u64 = files.iter().map(|(_, meta)| meta.len()).sum();
+        files.sort_by_key(|(_, meta)| meta.modified().unwrap_or(SystemTime::UNIX_EPOCH));
+        for (path, meta) in files {
+            if total <= self.budget_bytes {
+                return;
+            }
+            if path != newest && fs::remove_file(&path).is_ok() {
+                total = total.saturating_sub(meta.len());
+            }
+        }
+    }
 }
 
-fn collect_slots(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
+fn unfinished(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with("new-"))
+}
+
+fn older_than(meta: &fs::Metadata, limit: Duration) -> bool {
+    meta.modified()
+        .ok()
+        .and_then(|used| used.elapsed().ok())
+        .is_some_and(|age| age > limit)
+}
+
+/// The content of a slot, unless it is too old, sealed with a key that is gone, or refused.
+fn open_slot<'a>(
+    vault: &Vault,
+    name: &Name,
+    file: &'a fs::File,
+    usable: impl FnOnce(LogPosition) -> bool,
+) -> io::Result<Option<SealedReader<BufReader<&'a fs::File>>>> {
+    if older_than(&file.metadata()?, LIFETIME) {
+        return Ok(None);
+    }
+    let mut file = BufReader::new(file);
+    let Some(header) = Header::read(&mut file)? else {
+        return Ok(None);
+    };
+    let Ok(secret) = vault.key_named(header.key_id()) else {
+        return Ok(None);
+    };
+    let mut sealed = SealedReader::new(file, &header, &secret, &name.context())?;
+    let mut position = [0; LogPosition::BYTES];
+    sealed.read_exact(&mut position)?;
+    Ok(usable(LogPosition::from_bytes(position)).then_some(sealed))
+}
+
+fn folders(root: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(root).into_iter().flatten().flatten();
+    entries
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect()
+}
+
+fn slots(root: &Path) -> Vec<(PathBuf, fs::Metadata)> {
     let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
+    let mut open = vec![root.to_path_buf()];
+    while let Some(folder) = open.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
             let path = entry.path();
             if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().and_then(|s| s.to_str()) == Some("slot") {
-                if let Ok(meta) = entry.metadata() {
-                    let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-                    out.push((path, meta.len(), modified));
-                }
+                open.push(path);
+            } else if path.extension().is_some_and(|ending| ending == ENDING) {
+                out.extend(entry.metadata().ok().map(|meta| (path, meta)));
             }
         }
     }
     out
 }
 
-#[cfg(unix)]
-fn restrict_dir_permissions(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
+fn restrict(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // WHY: the files are encrypted, so this only hides their names and sizes.
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
-#[cfg(not(unix))]
-fn restrict_dir_permissions(_path: &Path) {}
+/// Moves slots between a model server and the store of a protected data folder.
+pub struct KvKeeper {
+    store: Arc<KvSessionStore>,
+    vault: Arc<Vault>,
+    log: Arc<dyn WithdrawalLog>,
+    ram: RamFolder,
+}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+impl KvKeeper {
+    /// Returns nothing where slots can't be kept safely: the data folder isn't protected, or the
+    /// system offers no folder in memory. Either way, what can't be used any more is deleted.
+    pub fn open(store: Arc<KvSessionStore>, log: Arc<dyn WithdrawalLog>) -> Option<Arc<Self>> {
+        let vault = registry::open_for(store.root());
+        let holds = |since, workspace| log.holds(since, workspace);
+        if let Err(error) = store.sweep(vault.as_deref(), holds) {
+            tracing::error!("kept prompts were not cleaned up: {error}");
+            return None;
+        }
+        let vault = vault?;
+        let ram = RamFolder::create(LARGEST)
+            .inspect_err(|error| tracing::info!("prompts are not kept: {error}"));
+        let keeper = Arc::new(Self {
+            store,
+            vault,
+            log,
+            ram: ram.ok()?,
+        });
+        let weak = Arc::downgrade(&keeper.store);
+        epoch::on_policy_change(move |_| {
+            if let Some(Err(error)) = weak.upgrade().map(|store| store.purge()) {
+                tracing::error!("kept prompts of the last policy were not deleted: {error}");
+            }
+        });
+        Some(keeper)
+    }
 
-    #[test]
-    fn kv_store_enforces_verification_budget_traversal_and_workspace_purge() {
-        let dir = std::env::temp_dir().join(format!("lattice-kv-store-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let store = KvSessionStore::new(&dir, 1500);
-        let k1 = KvSlotKey {
-            model_digest: "m1".into(),
-            template_hash: "t1".into(),
-            workspace_id: "ws-a".into(),
-            cache_key: "slot-1".into(),
+    /// Deletes the slots that can't be used any more.
+    pub fn tidy(&self) -> io::Result<()> {
+        let holds = |since, workspace| self.log.holds(since, workspace);
+        self.store.sweep(Some(&self.vault), holds)
+    }
+
+    fn store(&self, key: &PrefixKey, file: &str) -> io::Result<bool> {
+        let mut plain = fs::File::open(self.ram.path().join(file))?;
+        if plain.metadata()?.len() > LARGEST.min(self.store.budget_bytes) {
+            return Ok(false);
+        }
+        let Some(position) = self.log.follow().filter(|_| key.is_current()) else {
+            return Ok(false);
         };
-        let k2 = KvSlotKey {
-            cache_key: "slot-2".into(),
-            ..k1.clone()
-        };
-        store.write_slot(&k1, &[1u8; 900]).expect("w1");
-        store.write_slot(&k2, &[2u8; 900]).expect("w2");
-        assert!(store.total_bytes() <= 1500);
+        self.store.store(&self.vault, key, position, &mut plain)?;
+        // WHY: whoever withdraws first moves the epoch on and then deletes, so one of both sees it.
+        if !key.is_current() {
+            fs::remove_file(self.store.slot_path(key))?;
+            return Ok(false);
+        }
+        Ok(true)
+    }
 
-        let combo = KvCombo {
-            engine_build: "9270".into(),
-            kv_format: "q8_0".into(),
-            flash_attn: true,
+    fn fetch(&self, key: &PrefixKey, file: &str) -> io::Result<bool> {
+        let Ok(meta) = fs::metadata(self.store.slot_path(key)) else {
+            return Ok(false);
         };
-        let mut policy = KvRestorePolicy::new();
-        assert!(store.read_slot(&k2, &combo, &policy).is_err());
-        policy.record_verified(combo.clone());
-        assert_eq!(
-            store.read_slot(&k2, &combo, &policy).expect("read"),
-            Some(vec![2u8; 900])
-        );
+        if !self.fits(meta.len()) {
+            return Ok(false);
+        }
+        let mut plain = fs::File::create_new(self.ram.path().join(file))?;
+        let holds = |since| self.log.holds(since, key.scope.workspace());
+        self.store.load(&self.vault, key, holds, &mut plain)
+    }
 
-        let bad = KvSlotKey {
-            workspace_id: "../escape".into(),
-            ..k1.clone()
-        };
-        assert!(store.slot_path(&bad).is_err());
-
-        let purged = store.purge_workspace("ws-a").expect("purge");
-        assert_eq!(purged, 1);
-        assert_eq!(store.total_bytes(), 0);
-        let _ = fs::remove_dir_all(&dir);
+    fn fits(&self, bytes: u64) -> bool {
+        let free = lattice_sys::memory().available.unwrap_or(u64::MAX);
+        self.ram.free() >= bytes && free >= bytes.saturating_add(HEADROOM)
     }
 }
+
+impl SlotKeeper for KvKeeper {
+    fn folder(&self) -> &Path {
+        self.ram.path()
+    }
+
+    fn ready(&self) -> bool {
+        self.fits(HEADROOM)
+    }
+
+    fn keep(&self, key: &PrefixKey, file: &str) -> bool {
+        self.store(key, file).unwrap_or_else(|error| {
+            tracing::warn!("a prompt was not kept: {error}");
+            false
+        })
+    }
+
+    fn recall(&self, key: &PrefixKey, file: &str) -> bool {
+        self.fetch(key, file).unwrap_or_else(|error| {
+            tracing::warn!("a kept prompt can't be used: {error}");
+            false
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

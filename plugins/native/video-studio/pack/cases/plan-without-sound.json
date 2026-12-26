@@ -1,0 +1,51 @@
+{
+  "action": "plan",
+  "input": {
+    "transcript": [
+      {
+        "start_ms": 100,
+        "end_ms": 4000,
+        "text": "안녕하세요 음 예산을 보겠습니다",
+        "words": [
+          {
+            "start_ms": 100,
+            "end_ms": 1000,
+            "text": "안녕하세요"
+          },
+          {
+            "start_ms": 1100,
+            "end_ms": 2000,
+            "text": "음"
+          },
+          {
+            "start_ms": 2100,
+            "end_ms": 3000,
+            "text": "예산을"
+          },
+          {
+            "start_ms": 3100,
+            "end_ms": 4000,
+            "text": "보겠습니다"
+          }
+        ]
+      }
+    ],
+    "edits": [
+      {
+        "op": "delete",
+        "from": 1,
+        "to": 1
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "video",
+      "path": "meeting.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

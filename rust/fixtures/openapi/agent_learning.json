@@ -1,0 +1,1340 @@
+{
+  "components": {
+    "schemas": {
+      "TaskSpecRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "correction",
+              "model_suggestion"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "origin"
+        ]
+      },
+      "TaskSpecSuggestions": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSpecRule"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "embedded_instruction",
+                    "copied_from_document",
+                    "names_an_example",
+                    "unknown_field",
+                    "bad_length",
+                    "already_present"
+                  ]
+                }
+              },
+              "required": [
+                "text",
+                "reason"
+              ]
+            }
+          },
+          "withheld_examples": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "suggestions",
+          "refused",
+          "withheld_examples"
+        ]
+      },
+      "LearnedProcedure": {
+        "type": "object",
+        "properties": {
+          "procedure_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "usable": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "action",
+                "args"
+              ]
+            }
+          },
+          "uses": {
+            "type": "integer"
+          },
+          "stops": {
+            "type": "integer"
+          },
+          "saved_llm_calls": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "procedure_id",
+          "title",
+          "status",
+          "usable",
+          "steps",
+          "uses",
+          "stops",
+          "saved_llm_calls"
+        ]
+      },
+      "AgentChange": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "restored",
+              "needs_review",
+              "undone",
+              "reviewed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
+          },
+          "updated_ms": {
+            "type": "integer"
+          },
+          "can_undo": {
+            "type": "boolean"
+          },
+          "can_redo": {
+            "type": "boolean"
+          },
+          "needs_review": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "boolean"
+                },
+                "left": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "created",
+                "left"
+              ]
+            }
+          },
+          "outside": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "tier": {
+                  "type": "string"
+                },
+                "app": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "window": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "tool",
+                "tier",
+                "app",
+                "window"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "request",
+          "state",
+          "reason",
+          "updated_ms",
+          "can_undo",
+          "can_redo",
+          "needs_review",
+          "files",
+          "outside"
+        ]
+      },
+      "AgentChangeList": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentChange"
+            }
+          }
+        },
+        "required": [
+          "runs"
+        ]
+      },
+      "StepProofs": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "intact": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "unfinished": {
+            "type": "integer"
+          },
+          "unmet": {
+            "type": "integer"
+          },
+          "chain": {
+            "type": "object",
+            "properties": {
+              "events": {
+                "type": "integer"
+              },
+              "head": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "events",
+              "head"
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "event_id": {
+                  "type": "string"
+                },
+                "recorded_at": {
+                  "type": "string"
+                },
+                "prev_hash": {
+                  "type": "string"
+                },
+                "event_hash": {
+                  "type": "string"
+                },
+                "proof": {
+                  "$ref": "#/components/schemas/StepRecord"
+                }
+              },
+              "required": [
+                "event_id",
+                "recorded_at",
+                "prev_hash",
+                "event_hash",
+                "proof"
+              ]
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "intact",
+          "complete",
+          "steps",
+          "unfinished",
+          "unmet",
+          "chain",
+          "records"
+        ]
+      },
+      "StepRecord": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "before",
+              "after"
+            ]
+          },
+          "prev": {
+            "type": "string"
+          },
+          "step": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "proof_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "run_id",
+          "seq",
+          "phase",
+          "prev",
+          "step",
+          "proof_hash"
+        ]
+      }
+    }
+  },
+  "family": "agent_learning",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": [],
+  "operation_count": 11,
+  "operation_order": [
+    "POST /api/brain/task-specs/{spec_id}/suggestions",
+    "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
+    "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss",
+    "GET /api/agent/procedures",
+    "POST /api/agent/procedures/{procedure_id}/pause",
+    "POST /api/agent/procedures/{procedure_id}/resume",
+    "GET /api/agent/changes",
+    "POST /api/agent/changes/{run_id}/undo",
+    "POST /api/agent/changes/{run_id}/redo",
+    "POST /api/agent/changes/{run_id}/accept",
+    "GET /api/agent/changes/{run_id}/proof"
+  ],
+  "path_count": 11,
+  "path_order": [
+    "/api/brain/task-specs/{spec_id}/suggestions",
+    "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
+    "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss",
+    "/api/agent/procedures",
+    "/api/agent/procedures/{procedure_id}/pause",
+    "/api/agent/procedures/{procedure_id}/resume",
+    "/api/agent/changes",
+    "/api/agent/changes/{run_id}/undo",
+    "/api/agent/changes/{run_id}/redo",
+    "/api/agent/changes/{run_id}/accept",
+    "/api/agent/changes/{run_id}/proof"
+  ],
+  "paths": {
+    "/api/brain/task-specs/{spec_id}/suggestions": {
+      "post": {
+        "operationId": "brain_task_spec_suggestions_post",
+        "summary": "Ask the loaded model to propose rules for a taught task",
+        "description": "The proposals are kept beside the rules of a new draft revision. None of them is a rule until the owner adopts it.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSpecSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model gave no usable answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model is loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt": {
+      "post": {
+        "operationId": "brain_task_spec_suggestion_adopt_post",
+        "summary": "Turn a proposed rule into a rule of the owner",
+        "description": "Turn a proposed rule into a rule of the owner",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The proposal cannot be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss": {
+      "post": {
+        "operationId": "brain_task_spec_suggestion_dismiss_post",
+        "summary": "Drop a proposed rule",
+        "description": "Drop a proposed rule",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The proposal cannot be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/procedures": {
+      "get": {
+        "operationId": "agent_procedures_get",
+        "summary": "Procedures learned from your repeated runs",
+        "description": "Only approved procedures are listed. Drafts wait in the review queue.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "procedures": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LearnedProcedure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "procedures"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/procedures/{procedure_id}/pause": {
+      "post": {
+        "operationId": "agent_procedure_pause_post",
+        "summary": "Stop using a learned procedure",
+        "description": "Stop using a learned procedure",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnedProcedure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The procedure is in another state or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "procedure_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/procedures/{procedure_id}/resume": {
+      "post": {
+        "operationId": "agent_procedure_resume_post",
+        "summary": "Use a paused procedure again",
+        "description": "Use a paused procedure again",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnedProcedure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The procedure is in another state or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "procedure_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/changes": {
+      "get": {
+        "operationId": "agent_changes_get",
+        "summary": "What your agent runs changed",
+        "description": "Runs in progress are not listed. Runs that need a decision come first.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/changes/{run_id}/undo": {
+      "post": {
+        "operationId": "agent_changes_undo_post",
+        "summary": "Put back every file a finished run changed",
+        "description": "All files go back, or none when one of them changed after the run.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is in another state, or its files changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/changes/{run_id}/redo": {
+      "post": {
+        "operationId": "agent_changes_redo_post",
+        "summary": "Bring back the changes of an undone run",
+        "description": "Bring back the changes of an undone run",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is in another state, or its files changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/changes/{run_id}/accept": {
+      "post": {
+        "operationId": "agent_changes_accept_post",
+        "summary": "Settle what could not be taken back",
+        "description": "Settle what could not be taken back",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is in another state, or its files changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/changes/{run_id}/proof": {
+      "get": {
+        "operationId": "agent_change_proof",
+        "summary": "The proof of what a run did",
+        "description": "Each step that changes something has one record before it runs and one after. The proof_hash of a record is the SHA-256 of its JSON without that field, with sorted keys and no spaces, and prev is the proof_hash of the record before it.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepProofs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "schema_count": 7,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "What agents learn: rules a model proposes for a taught task and procedures distilled from repeated runs.",
+  "target": "lattice-platform-agent",
+  "wp": "16.1.0"
+}

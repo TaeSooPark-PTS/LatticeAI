@@ -1,8 +1,11 @@
+use std::path::Path;
 use std::time::Duration;
 
+use lattice_egress::child::{confine, ChildGateway, ChildReach};
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
+use crate::tools::bench::CodeBench;
 use crate::tools::sandbox::{ToolError, Workspace, MAX_COMMAND_OUTPUT, MAX_COMMAND_SECONDS};
 
 pub const MAX_BUILD_SECONDS: u64 = 180;
@@ -23,6 +26,19 @@ pub const DEPLOY_SCRIPT_NAMES: [&str; 11] = [
     "preview",
     "release",
 ];
+
+/// The hosts that a deploy script may reach, separated by commas. Without it, none.
+pub const DEPLOY_HOSTS_ENV: &str = "LATTICEAI_DEPLOY_HOSTS";
+
+fn deploy_hosts(listed: Option<&str>) -> Vec<String> {
+    listed
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 
 pub async fn run_command(
     workspace: &Workspace,
@@ -46,43 +62,61 @@ pub async fn run_command(
     }))
 }
 
+/// Runs a build or test script of the project, only inside the sandbox of `bench`.
 pub async fn build_project(
     workspace: &Workspace,
+    bench: Option<&CodeBench>,
     arguments: &Map<String, Value>,
 ) -> Result<Value, ToolError> {
     let script = args::optional_str(arguments, "script", "build")?;
-    run_script(
+    let (workdir, body) = script_in(workspace, arguments, &script, &BUILD_SCRIPT_NAMES)?;
+    confined(
         workspace,
-        arguments,
+        bench,
+        (&workdir, body),
         &script,
-        &BUILD_SCRIPT_NAMES,
         MAX_BUILD_SECONDS,
     )
     .await
 }
 
-pub async fn deploy_project(
+async fn confined(
     workspace: &Workspace,
-    arguments: &Map<String, Value>,
+    bench: Option<&CodeBench>,
+    (workdir, body): (&Path, String),
+    script: &str,
+    seconds: u64,
 ) -> Result<Value, ToolError> {
-    let script = args::optional_str(arguments, "script", "deploy")?;
-    run_script(
-        workspace,
-        arguments,
-        &script,
-        &DEPLOY_SCRIPT_NAMES,
-        MAX_DEPLOY_SECONDS,
-    )
-    .await
+    let bench = bench.ok_or_else(|| {
+        ToolError::tool("Nothing was run, because there is no sandbox for builds here.")
+    })?;
+    let limit = Duration::from_secs(seconds);
+    let done = bench
+        .build(workspace.root(), workdir, script, limit)
+        .await?;
+    if done.timed_out {
+        return Err(ToolError::tool(format!(
+            "npm run {script} timed out after {seconds} seconds."
+        )));
+    }
+    Ok(json!({
+        "command": format!("npm run {script}"),
+        "cwd": workspace.relative(workdir),
+        "script_body": body,
+        "returncode": done.exit_code,
+        "stdout": tail(&done.stdout),
+        "stderr": tail(&done.stderr),
+        "sandbox": done.isolation.backend.slug(),
+    }))
 }
 
-async fn run_script(
+/// The folder and the text of an allowed script.
+fn script_in(
     workspace: &Workspace,
     arguments: &Map<String, Value>,
     script: &str,
     allowed: &[&str],
-    timeout: u64,
-) -> Result<Value, ToolError> {
+) -> Result<(std::path::PathBuf, String), ToolError> {
     if !allowed.contains(&script) {
         return Err(ToolError::tool(format!(
             "Script is not allowed here: {script}"
@@ -94,14 +128,38 @@ async fn run_script(
         return Err(ToolError::tool("Working directory does not exist."));
     }
     let body = package_script(workspace, &workdir, script)?;
+    Ok((workdir, body))
+}
 
-    let mut command = tokio::process::Command::new("npm");
-    command
-        .arg("run")
-        .arg(script)
-        .current_dir(&workdir)
-        .env_clear()
-        .kill_on_drop(true);
+/// Runs a packaging or deploy script. Only one that may reach listed hosts leaves the sandbox of
+/// `bench`, for the gateway that opens those hosts.
+pub async fn deploy_project(
+    workspace: &Workspace,
+    bench: Option<&CodeBench>,
+    arguments: &Map<String, Value>,
+) -> Result<Value, ToolError> {
+    let script = args::optional_str(arguments, "script", "deploy")?;
+    let script = script.as_str();
+    let (workdir, body) = script_in(workspace, arguments, script, &DEPLOY_SCRIPT_NAMES)?;
+
+    let hosts = deploy_hosts(std::env::var(DEPLOY_HOSTS_ENV).ok().as_deref());
+    if hosts.is_empty() {
+        return confined(
+            workspace,
+            bench,
+            (&workdir, body),
+            script,
+            MAX_DEPLOY_SECONDS,
+        )
+        .await;
+    }
+    let gateway = ChildGateway::open(hosts)
+        .await
+        .map_err(|error| ToolError::tool(format!("no way out for npm: {error}")))?;
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    let mut command = confine(npm, ["run", script], ChildReach::Through(&gateway));
+    command.current_dir(&workdir).env_clear();
+    gateway.show(&mut command);
     for key in [
         "PATH", "HOME", "USER", "TMPDIR", "TEMP", "TMP", "NODE_ENV", "LANG", "LC_ALL",
     ] {
@@ -109,17 +167,21 @@ async fn run_script(
             command.env(key, val);
         }
     }
-    let output = match tokio::time::timeout(Duration::from_secs(timeout), command.output()).await {
-        Ok(Ok(output)) => output,
-        Ok(Err(error)) => {
-            return Err(ToolError::tool(format!("npm could not start: {error}")));
-        }
-        Err(_) => {
-            return Err(ToolError::tool(format!(
-                "npm run {script} timed out after {timeout} seconds."
-            )))
-        }
-    };
+    let mut command = tokio::process::Command::from(command);
+    command.kill_on_drop(true);
+    let output =
+        match tokio::time::timeout(Duration::from_secs(MAX_DEPLOY_SECONDS), command.output()).await
+        {
+            Ok(Ok(output)) => output,
+            Ok(Err(error)) => {
+                return Err(ToolError::tool(format!("npm could not start: {error}")));
+            }
+            Err(_) => {
+                return Err(ToolError::tool(format!(
+                    "npm run {script} timed out after {MAX_DEPLOY_SECONDS} seconds."
+                )))
+            }
+        };
     Ok(json!({
         "command": format!("npm run {script}"),
         "cwd": workspace.relative(&workdir),
@@ -130,7 +192,8 @@ async fn run_script(
     }))
 }
 
-fn package_script(
+/// What `script` of the `package.json` in `workdir` runs.
+pub fn package_script(
     workspace: &Workspace,
     workdir: &std::path::Path,
     script: &str,
@@ -256,14 +319,14 @@ mod tests {
     async fn the_script_allowlists_are_checked_first() {
         let (_dir, workspace) = workspace();
         assert_eq!(
-            build_project(&workspace, &args(json!({"script": "deploy"})))
+            build_project(&workspace, None, &args(json!({"script": "deploy"})))
                 .await
                 .expect_err("not a build script")
                 .message,
             "Script is not allowed here: deploy"
         );
         assert_eq!(
-            deploy_project(&workspace, &args(json!({"script": "build"})))
+            deploy_project(&workspace, None, &args(json!({"script": "build"})))
                 .await
                 .expect_err("not a deploy script")
                 .message,
@@ -275,7 +338,7 @@ mod tests {
     async fn a_workspace_without_the_script_says_so_rather_than_running_npm() {
         let (_dir, workspace) = workspace();
         assert_eq!(
-            build_project(&workspace, &Map::new())
+            build_project(&workspace, None, &Map::new())
                 .await
                 .expect_err("no package.json")
                 .message,
@@ -287,7 +350,7 @@ mod tests {
         )
         .expect("manifest");
         assert_eq!(
-            build_project(&workspace, &args(json!({"script": "build"})))
+            build_project(&workspace, None, &args(json!({"script": "build"})))
                 .await
                 .expect_err("absent script")
                 .message,
@@ -296,6 +359,25 @@ mod tests {
         assert_eq!(
             package_script(&workspace, workspace.root(), "test").expect("body"),
             "vitest run"
+        );
+    }
+
+    #[tokio::test]
+    async fn without_a_sandbox_a_script_does_not_run() {
+        let (_dir, workspace) = workspace();
+        let manifest = r#"{"scripts": {"build": "touch ran"}}"#;
+        std::fs::write(workspace.root().join("package.json"), manifest).expect("manifest");
+        let refused = build_project(&workspace, None, &Map::new()).await;
+        assert!(refused.expect_err("refused").message.contains("no sandbox"));
+        assert!(!workspace.root().join("ran").exists());
+    }
+
+    #[test]
+    fn deploy_hosts_are_a_list_and_none_by_default() {
+        assert!(deploy_hosts(None).is_empty());
+        assert_eq!(
+            deploy_hosts(Some("api.vercel.com, .example.com,")),
+            ["api.vercel.com", ".example.com"]
         );
     }
 

@@ -139,6 +139,12 @@ impl ToolCatalog for PlatformCatalog {
         scope: &'a CallScope,
     ) -> ToolFuture<'a> {
         Box::pin(async move {
+            let role = identity_from_scope(scope).role;
+            if let Err(error) =
+                lattice_agent::tools::authorize::check_organization(name, scope, &role).await
+            {
+                return ToolOutcome::Error(error.message);
+            }
             let Some(skill_name) = name.strip_prefix(lattice_agent::tools::catalog::SKILL_PREFIX)
             else {
                 let identity = identity_from_scope(scope);
@@ -165,14 +171,20 @@ impl ToolCatalog for PlatformCatalog {
             .ok()
             .flatten();
             match found {
-                Some(skill) => ToolOutcome::Result(json!({
-                    "kind": "skill",
-                    "name": skill.name,
-                    "description": skill.description,
-                    "text": skill.body,
-                    "note": "A skill is guidance, not an executable. Follow these instructions \
-                             with the run's own tools.",
-                })),
+                Some(skill) => {
+                    let mut result = json!({
+                        "kind": "skill",
+                        "name": skill.name,
+                        "description": skill.description,
+                        "text": skill.body,
+                        "note": "A skill is guidance, not an executable. Follow these instructions \
+                                 with the run's own tools.",
+                    });
+                    if let Some(origin) = skill.task_spec {
+                        result["task_spec"] = origin;
+                    }
+                    ToolOutcome::Result(result)
+                }
                 None => ToolOutcome::Error(format!(
                     "Skill '{skill_name}' is not installed on this machine."
                 )),

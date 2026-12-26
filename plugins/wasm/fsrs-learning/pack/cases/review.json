@@ -1,0 +1,20 @@
+{
+  "action": "review",
+  "input": {
+    "id": "1",
+    "day": 1,
+    "grade": 3,
+    "retention": 0.9
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "due": 4,
+        "count": 1
+      }
+    }
+  },
+  "records": {
+    "card/1": "{\"history\":[]}"
+  }
+}

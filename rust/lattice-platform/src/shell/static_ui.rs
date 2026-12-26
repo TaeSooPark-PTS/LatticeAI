@@ -14,8 +14,17 @@ script-src 'self'; \
 style-src 'self' 'unsafe-inline'; \
 img-src 'self' data: blob: http://127.0.0.1:*; \
 font-src 'self' data:; \
-connect-src 'self' http://127.0.0.1:*; \
-frame-src 'none'; \
+connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; \
+frame-src http://127.0.0.1:4845 \
+http://127.0.0.1:4846 \
+http://127.0.0.1:4847 \
+http://127.0.0.1:4848 \
+http://127.0.0.1:4849 \
+http://127.0.0.1:4850 \
+http://127.0.0.1:4851 \
+http://127.0.0.1:4852 \
+http://127.0.0.1:4853 \
+http://127.0.0.1:4854; \
 object-src 'none'; \
 base-uri 'none'; \
 form-action 'self'; \

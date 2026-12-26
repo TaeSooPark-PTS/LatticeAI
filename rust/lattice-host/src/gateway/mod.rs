@@ -1,21 +1,34 @@
 pub mod agent_bind;
 pub mod agent_catalog;
 pub mod agent_inference;
+pub mod devices;
 pub mod discovery;
+pub mod document_sources;
+pub mod documents;
 pub mod harness;
 pub mod host_guard;
 pub mod isolation;
+pub mod kept_prompts;
 pub mod metrics;
 pub mod mounts;
+pub mod observation;
+pub mod offline_bundle;
 pub mod onedoor;
+pub mod org_duty;
+pub mod org_guard;
+pub mod packs;
 pub mod posture;
 pub mod product;
 pub mod proxy;
 pub mod routes;
 pub mod scopes;
+pub mod screen;
 pub mod search;
 pub mod sinks;
 mod spatial;
+pub mod speech;
+mod upkeep;
+pub mod vault;
 
 use crate::worker_gateway::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
@@ -69,8 +82,8 @@ impl StatusProvider for Supervisor {
 
 pub struct GatewayState {
     provider: Arc<dyn StatusProvider>,
-    client: reqwest::Client,
-    proxy_client: reqwest::Client,
+    client: lattice_egress::Client,
+    proxy_client: lattice_egress::Client,
     db_path: PathBuf,
     agent_root: PathBuf,
     agent_runs_dir: Option<PathBuf>,
@@ -96,7 +109,7 @@ impl GatewayState {
 
     pub fn with_client(
         provider: Arc<dyn StatusProvider>,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
     ) -> Result<Self, GatewayError> {
         let proxy_client = proxy_client().map_err(|err| {
             GatewayError::Client(format!(
@@ -279,6 +292,9 @@ impl GatewayState {
         if let Some(dir) = &self.agent_runs_dir {
             config.runs_dir = dir.clone();
         }
+        if let Some(product) = self.product() {
+            config = config.with_journals(Arc::new(product.agent_changes.clone()));
+        }
         config
     }
 
@@ -298,11 +314,11 @@ impl GatewayState {
         self.provider.worker_origin()
     }
 
-    pub fn client(&self) -> &reqwest::Client {
+    pub fn client(&self) -> &lattice_egress::Client {
         &self.client
     }
 
-    pub fn proxy_client(&self) -> &reqwest::Client {
+    pub fn proxy_client(&self) -> &lattice_egress::Client {
         &self.proxy_client
     }
 
@@ -484,6 +500,10 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
                 agent_bind::bind_agent_run,
             ))
             .layer(axum::middleware::from_fn_with_state(
+                Arc::clone(&product.signing),
+                vault::signing::require,
+            ))
+            .layer(axum::middleware::from_fn_with_state(
                 Arc::clone(&product.auth),
                 lattice_auth::csrf_guard,
             ));
@@ -493,6 +513,10 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
     let token_gate = state.product().map(|product| Arc::clone(&product.auth));
     let mut app = metrics::router(app, state);
     if let Some(auth) = token_gate {
+        app = app.layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&auth),
+            org_guard::enforce_org_policy,
+        ));
         app = app.layer(axum::middleware::from_fn_with_state(
             auth,
             host_guard::enforce_local_token,
@@ -551,6 +575,37 @@ where
     serve_gateway_inner(listener, state, shutdown).await
 }
 
+/// Serves the page of a locked data folder until `closed` resolves.
+pub(super) async fn serve_door(
+    listener: TcpListener,
+    door: axum::Router,
+    closed: impl Future<Output = ()> + Send + 'static,
+) {
+    let served = axum::serve(listener, door).with_graceful_shutdown(closed);
+    if let Err(error) = served.await {
+        tracing::error!("the door of the data folder stopped: {error}");
+    }
+}
+
+/// Serves the screens of packs on their own origin for as long as the application runs.
+pub(super) async fn serve_screens(listener: TcpListener, screens: axum::Router) {
+    if let Err(error) = axum::serve(listener, screens).await {
+        tracing::warn!("the screens of packs ended: {error}");
+    }
+}
+
+/// Serves the page of one pack to other devices until `over`.
+pub(super) async fn serve_nearby<L, F>(door: L, page: axum::Router, over: F)
+where
+    L: axum::serve::Listener,
+    L::Addr: std::fmt::Debug,
+    F: Future<Output = ()> + Send + 'static,
+{
+    if let Err(error) = axum::serve(door, page).with_graceful_shutdown(over).await {
+        tracing::warn!("the nearby address ended: {error}");
+    }
+}
+
 async fn serve_gateway_inner<F>(
     listener: TcpListener,
     state: Arc<GatewayState>,
@@ -565,6 +620,51 @@ where
             tracing::warn!("harness role server did not start: {failure}");
         }
     }
+    let graph = state.product.as_ref().map(|product| product.graph.clone());
+    let answers = state
+        .product
+        .as_ref()
+        .and_then(|product| product.answers.clone());
+    let prompts = state.product.as_ref().map(|it| it.kept_prompts.clone());
+    let upkeep = upkeep::Upkeep::start(graph, answers, prompts);
+    let backups = state.product.as_ref().map(|product| {
+        let backups = Arc::clone(&product.backups);
+        let daily = Arc::clone(&backups).daily(product.data_dir.clone());
+        let service = lattice_base::resource::tasks::spawn_service(
+            "host.daily_backup",
+            lattice_base::resource::WorkClass::Maintenance,
+            daily,
+        );
+        (backups, service)
+    });
+    let devices = state.product.as_ref().map(|product| {
+        lattice_base::resource::tasks::spawn_service(
+            "host.devices",
+            lattice_base::resource::WorkClass::Background,
+            Arc::clone(&product.devices).run(),
+        )
+    });
+    let duty = state.product.as_ref().map(|product| {
+        lattice_base::resource::tasks::spawn_service(
+            "host.organization_duty",
+            lattice_base::resource::WorkClass::Background,
+            org_duty::OrgDuty::new(Arc::clone(&product.auth)).run(),
+        )
+    });
+    let noticing = state.product.as_ref().map(|product| {
+        [
+            lattice_base::resource::tasks::spawn_service(
+                "host.observation",
+                lattice_base::resource::WorkClass::Background,
+                Arc::clone(&product.observation).run(),
+            ),
+            lattice_base::resource::tasks::spawn_service(
+                "host.memory_consolidation",
+                lattice_base::resource::WorkClass::Maintenance,
+                Arc::clone(&product.observation).consolidate_when_idle(),
+            ),
+        ]
+    });
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
@@ -574,6 +674,29 @@ where
     .map_err(|err| GatewayError::Serve(err.to_string()));
     if let Some(runtime) = roles {
         runtime.stop_roles().await;
+    }
+    if let Some(devices) = devices {
+        devices.abort();
+        // WHY: an aborted task ends with an error by design, and the ports are free after it.
+        let _ = devices.await;
+    }
+    for task in noticing.into_iter().flatten().chain(duty) {
+        task.abort();
+        // WHY: an aborted task ends with an error by design.
+        let _ = task.await;
+    }
+    if let Some((backups, daily)) = backups {
+        backups.halt();
+        daily.abort();
+        // WHY: an aborted task ends with an error by design.
+        let _ = daily.await;
+    }
+    upkeep.stop().await;
+    if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {
+        tracing::warn!("ANN shutdown flush failed: {error}")
+    }
+    if let Err(error) = tokio::task::spawn_blocking(lattice_auth::flush_audit).await {
+        tracing::warn!("audit shutdown flush failed: {error}")
     }
     served
 }

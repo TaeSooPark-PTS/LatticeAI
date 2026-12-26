@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 export type BrainStage = "seed" | "cortex" | "neural_web" | "lattice";
 
 export type BrainHemisphere = "left" | "right";
@@ -267,7 +268,7 @@ export function isRecentNode(node: Brain3DNodeInput, nowMs = Date.now()): boolea
     if (typeof candidate === "number" && Number.isFinite(candidate)) {
       if (nowMs - candidate <= sevenDaysMs) return true;
     } else if (typeof candidate === "string" && candidate.trim()) {
-      const parsed = Date.parse(candidate);
+      const parsed = storedMs(candidate);
       if (Number.isFinite(parsed) && nowMs - parsed <= sevenDaysMs) return true;
     }
   }

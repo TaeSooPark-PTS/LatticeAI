@@ -1,3 +1,4 @@
+pub mod location;
 pub mod policy;
 pub mod proposals;
 

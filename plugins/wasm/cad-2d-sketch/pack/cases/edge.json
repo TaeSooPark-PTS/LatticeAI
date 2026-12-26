@@ -1,0 +1,14 @@
+{
+  "action": "lines",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "invalid.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

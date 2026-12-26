@@ -359,7 +359,7 @@ anything it does not say):\n{}",
             args.insert("content".into(), json!(content));
             let policy = self.deps.policies.policy_for("write_file", &args);
             let before = ctx.transcript.len();
-            self.dispatch_step(
+            self.dispatch_checked(
                 ctx,
                 req,
                 Call {

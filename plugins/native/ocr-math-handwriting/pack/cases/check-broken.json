@@ -1,0 +1,12 @@
+{
+  "action": "check",
+  "input": {
+    "latex": "\\frac{1}{2"
+  },
+  "expect": {
+    "output": {
+      "problem": "`\\frac` lacks a part",
+      "whole": false
+    }
+  }
+}

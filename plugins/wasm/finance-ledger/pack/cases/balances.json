@@ -1,0 +1,11 @@
+{
+  "action": "balances",
+  "input": {
+    "currency": "KRW"
+  },
+  "expect": {
+    "output": {
+      "result": {}
+    }
+  }
+}

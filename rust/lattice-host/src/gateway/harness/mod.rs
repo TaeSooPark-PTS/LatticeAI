@@ -1,6 +1,7 @@
 pub mod actionable;
 pub mod control;
 pub mod engines;
+mod idle;
 pub mod images;
 pub mod media;
 pub mod media_runtime;
@@ -23,7 +24,8 @@ use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_auth::governance::proposals::ProposalStore;
 use lattice_auth::AuthState;
 use lattice_base::resource::slots::UnifiedMemorySlots;
-use lattice_computer::AtomicKillSwitch;
+use lattice_computer::ControlClient;
+use lattice_control_core::AtomicKillSwitch;
 use lattice_harness::memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_harness::orchestrator::OrchestratorConfig;
 use lattice_harness_api::model::ModelRouter;
@@ -43,7 +45,7 @@ use crate::worker_gateway::settings::{physical_memory_mb, HarnessSettings};
 pub struct HarnessRuntime {
     settings: HarnessSettings,
     policy: Arc<DefaultPolicyEngine>,
-    kill_switch: AtomicKillSwitch,
+    control: Arc<ControlClient>,
     proposals: Arc<dyn ProposalStore>,
     auth: Arc<AuthState>,
     worker: WorkerClient,
@@ -65,7 +67,6 @@ pub struct HarnessRuntime {
     _hnsw_consumer: Arc<dyn lattice_base::resource::MemoryConsumer>,
     sqlite_consumer: Option<Arc<dyn lattice_base::resource::MemoryConsumer>>,
     memory_monitor: Arc<resource_ledger::MemoryMonitor>,
-    kv_store: Arc<lattice_harness::kv_store::KvSessionStore>,
     capability_store: Arc<lattice_harness::capability_store::CapabilityStore>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
@@ -82,18 +83,9 @@ impl HarnessRuntime {
         proposals: Arc<dyn ProposalStore>,
         worker: WorkerClient,
     ) -> Self {
-        Self::with_kill_switch(settings, auth, proposals, worker, AtomicKillSwitch::new())
-    }
-
-    pub fn with_kill_switch(
-        settings: HarnessSettings,
-        auth: Arc<AuthState>,
-        proposals: Arc<dyn ProposalStore>,
-        worker: WorkerClient,
-        kill_switch: AtomicKillSwitch,
-    ) -> Self {
+        let control = crate::worker_gateway::pointer::control_client(AtomicKillSwitch::new());
         let retrieval = Arc::new(RetrievalModels::new(&settings.data_dir));
-        Self::assemble(settings, auth, proposals, worker, kill_switch, retrieval)
+        Self::assemble(settings, auth, proposals, worker, control, retrieval)
     }
 
     fn assemble(
@@ -101,7 +93,7 @@ impl HarnessRuntime {
         auth: Arc<AuthState>,
         proposals: Arc<dyn ProposalStore>,
         worker: WorkerClient,
-        kill_switch: AtomicKillSwitch,
+        control: Arc<ControlClient>,
         retrieval: Arc<RetrievalModels>,
     ) -> Self {
         let policy = Arc::new(DefaultPolicyEngine::new(settings.policy_config()));
@@ -111,7 +103,7 @@ impl HarnessRuntime {
             &settings.data_dir,
             &settings.workspace_root,
             engine,
-            kill_switch.clone(),
+            Arc::clone(&control),
             Arc::clone(&retrieval),
         );
         let sandbox_client = Arc::new(IpcClient::new(
@@ -159,10 +151,6 @@ impl HarnessRuntime {
             &settings.data_dir,
         ));
         let _ = capability_store.migrate_legacy();
-        let kv_store = Arc::new(lattice_harness::kv_store::KvSessionStore::new(
-            &settings.data_dir,
-            lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
-        ));
         Self {
             slots,
             ledger,
@@ -171,7 +159,6 @@ impl HarnessRuntime {
             _hnsw_consumer: hnsw_consumer,
             sqlite_consumer: None,
             memory_monitor,
-            kv_store,
             capability_store,
             media,
             setup_jobs: Arc::new(SetupJobs::default()),
@@ -180,7 +167,7 @@ impl HarnessRuntime {
             retrieval,
             settings,
             policy,
-            kill_switch,
+            control,
             proposals,
             auth,
             worker,
@@ -200,7 +187,7 @@ impl HarnessRuntime {
     pub fn from_product(
         product: &OneDoorState,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
     ) -> Self {
         Self::from_product_with_supervisor(product, worker_origin, client, None)
     }
@@ -208,7 +195,7 @@ impl HarnessRuntime {
     pub fn from_product_with_supervisor(
         product: &OneDoorState,
         worker_origin: &str,
-        client: reqwest::Client,
+        client: lattice_egress::Client,
         supervisor: Option<crate::supervisor::Supervisor>,
     ) -> Self {
         let mut runtime = Self::assemble(
@@ -217,7 +204,7 @@ impl HarnessRuntime {
             Arc::clone(&product.auth),
             Arc::new(product.governance.clone()),
             WorkerClient::with_client(worker_origin, client),
-            product.pointer.kill_switch().clone(),
+            Arc::clone(product.pointer.control()),
             Arc::clone(&product.retrieval_models),
         );
         runtime.resolver =
@@ -276,7 +263,7 @@ impl HarnessRuntime {
     }
 
     pub async fn modalities(&self) -> Vec<ModalityStatus> {
-        let loaded = self.retrieval.current().await;
+        let loaded = self.retrieval.observed();
         let mut bm25 = ModalityStatus::new(Modality::Bm25, ModalityState::Ready);
         bm25.model_id = Some("bm25".into());
         let text_model = loaded
@@ -324,7 +311,7 @@ impl HarnessRuntime {
     }
 
     pub fn kill_switch(&self) -> &AtomicKillSwitch {
-        &self.kill_switch
+        self.control.switch()
     }
 
     pub fn proposals(&self) -> Arc<dyn ProposalStore> {
@@ -358,13 +345,37 @@ impl HarnessRuntime {
     pub fn router(&self) -> Option<Arc<dyn ModelRouter>> {
         match &self.router_override {
             Some(router) => Some(Arc::clone(router)),
-            None => models::configured_router(
-                &self.settings.data_dir,
-                self.policy(),
-                self.secrets(),
-                &self.slots,
-            ),
+            None => {
+                let mut lanes = models::configured_lanes(&self.settings.data_dir, &|name| {
+                    std::env::var(name).ok()
+                });
+                let limits = lattice_base::runtime::org_limits::current();
+                lanes.retain(|lane| {
+                    limits.allows_model(&lane.model)
+                        && (limits.cloud_models || lane.location.is_local())
+                });
+                self.policy.declare_backends(
+                    "lanes",
+                    lanes.iter().map(models::ModelLane::descriptor).collect(),
+                );
+                models::router_for_lanes(&lanes, self.policy(), self.secrets(), Some(&self.slots))
+            }
         }
+    }
+
+    /// Declares the installed media models, then hands out the policy that judges them.
+    pub fn media_policy(&self) -> Arc<dyn PolicyEngine> {
+        self.policy
+            .declare_backends("media", self.media.descriptors());
+        self.policy()
+    }
+
+    /// The same declared backends under a configuration that allows the cloud lanes.
+    pub fn cloud_policy(&self) -> Arc<dyn PolicyEngine> {
+        let mut config = self.settings.policy_config();
+        config.cloud_allowed = true;
+        config.egress_hosts = models::cloud_hosts(&self.settings.data_dir);
+        Arc::new(self.policy.reconfigured(config))
     }
 
     pub fn slots(&self) -> Arc<UnifiedMemorySlots> {
@@ -377,10 +388,6 @@ impl HarnessRuntime {
 
     pub fn memory_monitor(&self) -> Arc<resource_ledger::MemoryMonitor> {
         Arc::clone(&self.memory_monitor)
-    }
-
-    pub fn kv_store(&self) -> Arc<lattice_harness::kv_store::KvSessionStore> {
-        Arc::clone(&self.kv_store)
     }
 
     pub fn capability_store(&self) -> Arc<lattice_harness::capability_store::CapabilityStore> {
@@ -491,7 +498,8 @@ pub fn search_status(
 ) -> ModalityStatus {
     let state = match backend.state.as_str() {
         "ready" => ModalityState::Ready,
-        "not_installed" | "unloaded" => ModalityState::NotInstalled,
+        "unloaded" => ModalityState::Installed,
+        "not_installed" => ModalityState::NotInstalled,
         "disabled" => ModalityState::Disabled,
         _ => ModalityState::Refused,
     };

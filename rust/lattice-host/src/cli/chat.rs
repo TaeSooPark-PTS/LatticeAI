@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use reqwest::Method;
+use lattice_egress::Method;
 use serde_json::{json, Value};
 
 use super::{body, failure, print_json, usage, Args, Gateway, Result};

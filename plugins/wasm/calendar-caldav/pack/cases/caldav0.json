@@ -1,0 +1,27 @@
+{
+  "action": "caldav",
+  "input": {
+    "url": "https://example.org/feed"
+  },
+  "http": [
+    {
+      "url": "https://example.org/feed",
+      "method": "REPORT",
+      "status": 207,
+      "body": "<calendar-data>BEGIN:VEVENT\nUID:a\nDTSTART:20270101T001500Z\nDURATION:PT1H\nEND:VEVENT</calendar-data>"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "uid": "a",
+          "summary": "",
+          "starts": 1798762500,
+          "ends": 1798766100
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

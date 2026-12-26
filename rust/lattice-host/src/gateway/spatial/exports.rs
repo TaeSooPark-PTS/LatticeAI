@@ -69,7 +69,7 @@ impl Access {
             .filter(|s| !matches!(*s, "workspace" | "all"))
         {
             if s.trim().is_empty()
-                || lattice_knowledge::viewer_scope::is_viewer_entry(s)
+                || lattice_graph_store::viewer_scope::is_viewer_entry(s)
                 || scope
                     .allowed_workspaces
                     .as_ref()
@@ -78,9 +78,9 @@ impl Access {
             {
                 return Err(DENIED);
             }
-            scope.allowed_workspaces = lattice_knowledge::workspace_scope(
+            scope.allowed_workspaces = lattice_graph_store::workspace_scope(
                 Some(s),
-                lattice_knowledge::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
+                lattice_graph_store::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
             );
         }
         let limit = r.limit.unwrap_or(300);
@@ -123,7 +123,7 @@ impl Access {
         let parent = path.parent().ok_or(INTERNAL)?;
         fs::create_dir_all(parent)?;
         let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-        temp.write_all(bytes)?;
+        temp.write_all(&lattice_vault::files::to_store(&path, bytes)?)?;
         temp.persist_noclobber(&path).map_err(|_| INTERNAL)?;
         let result = self.transition(
             id,
@@ -140,24 +140,28 @@ impl Access {
         result
     }
     fn queue(self, id: String, hash: String, glb: Vec<u8>) {
-        lattice_base::resource::tasks::spawn("spatial-blender", async move {
-            if self.transition(&id, Transition::Start).is_err() {
-                return;
-            }
-            let conversion = blender::convert(&self.dir, &id, &hash, glb);
-            tokio::pin!(conversion);
-            let result = loop {
-                tokio::select! {
-                    result=&mut conversion=>break result.and_then(|(bytes,report)|self.finish(&id,"blend",&bytes,Some(report))),
-                    _=tokio::time::sleep(std::time::Duration::from_millis(250))=>{
-                        if !self.job(&id).is_ok_and(|job|job["status"]=="running"){return}
-                    }
+        lattice_base::resource::tasks::spawn(
+            "spatial-blender",
+            lattice_base::resource::WorkClass::Foreground,
+            async move {
+                if self.transition(&id, Transition::Start).is_err() {
+                    return;
                 }
-            };
-            if let Err(e) = result {
-                let _ = self.transition(&id, Transition::Fail(e.1));
-            }
-        });
+                let conversion = blender::convert(&self.dir, &id, &hash, glb);
+                tokio::pin!(conversion);
+                let result = loop {
+                    tokio::select! {
+                        result=&mut conversion=>break result.and_then(|(bytes,report)|self.finish(&id,"blend",&bytes,Some(report))),
+                        _=tokio::time::sleep(std::time::Duration::from_millis(250))=>{
+                            if !self.job(&id).is_ok_and(|job|job["status"]=="running"){return}
+                        }
+                    }
+                };
+                if let Err(e) = result {
+                    let _ = self.transition(&id, Transition::Fail(e.1));
+                }
+            },
+        );
     }
 }
 
@@ -343,14 +347,15 @@ pub(super) async fn download(a: Access, Path(id): Path<String>) -> Api<Response>
     }
     let format = job["format"].as_str().ok_or(INTERNAL)?;
     let path = a.location(&id, format)?;
-    if !path
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_file() && m.len() <= LIMIT && job["bytes"] == m.len())
+    if !path.symlink_metadata().is_ok_and(|m| m.is_file())
+        || !lattice_vault::files::open(&path)
+            .and_then(|file| file.size())
+            .is_ok_and(|size| size <= LIMIT && job["bytes"] == size)
     {
         a.transition(&id, Transition::Expire)?;
         return Err(MISSING);
     }
-    let bytes = fs::read(path)?;
+    let bytes = lattice_vault::files::read(path)?;
     if job["sha256"] != sha256_bytes(&bytes) {
         a.transition(&id, Transition::Expire)?;
         return Err(MISSING);

@@ -1,4 +1,4 @@
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::hybrid::{hybrid_search, HybridOptions};
 use rusqlite::Connection;
 

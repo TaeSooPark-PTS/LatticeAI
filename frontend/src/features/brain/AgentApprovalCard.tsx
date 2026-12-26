@@ -1,13 +1,15 @@
+import { storedMs } from "@/lib/storedTime";
 import * as React from "react";
 import { PencilLine, ShieldAlert } from "lucide-react";
 
 import { t, type Language } from "@/i18n";
-import { type ApprovalResolution, resolveApprovalRequest } from "./approvalFlow";
+import { type ApprovalResolution, plannedCalls, resolveApprovalRequest } from "./approvalFlow";
+import { useWaitingForVoice } from "@/features/voice/session";
 import type { MessageApproval } from "./types";
 
 function expiryTime(language: Language, expiresAt: string): string {
   if (!expiresAt) return "";
-  const date = new Date(expiresAt);
+  const date = new Date(storedMs(expiresAt));
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString(language === "ko" ? "ko-KR" : "en-US", {
     hour: "2-digit",
@@ -41,6 +43,19 @@ export function AgentApprovalCard({
   const [editOpen, setEditOpen] = React.useState(false);
   const [editText, setEditText] = React.useState("");
   const [editInvalid, setEditInvalid] = React.useState(false);
+  const editorId = React.useId();
+  const editButton = React.useRef<HTMLButtonElement>(null);
+  const editor = React.useRef<HTMLTextAreaElement>(null);
+  const restoreEditorFocus = React.useRef(false);
+  React.useEffect(() => {
+    if (editOpen) {
+      restoreEditorFocus.current = true;
+      editor.current?.focus();
+    } else if (restoreEditorFocus.current) {
+      editButton.current?.focus();
+      restoreEditorFocus.current = false;
+    }
+  }, [editOpen]);
   const primaryRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
@@ -50,7 +65,7 @@ export function AgentApprovalCard({
   const pending = approval.status === "pending";
   const expiryMs = React.useMemo(() => {
     if (!approval.expiresAt) return null;
-    const parsed = Date.parse(approval.expiresAt);
+    const parsed = storedMs(approval.expiresAt);
     return Number.isFinite(parsed) ? parsed : null;
   }, [approval.expiresAt]);
   const [now, setNow] = React.useState(() => Date.now());
@@ -80,6 +95,19 @@ export function AgentApprovalCard({
       setBusy(false);
     }
   }
+
+  const spokenLabel = approval.planSummary.split("\n")[0]!.trim() || t(language, "brain.approval.title");
+  useWaitingForVoice(approval.runId, spokenLabel, pending, async (approve) => {
+    setBusy(true);
+    try {
+      const resolution = await resolveApprovalRequest(approval, { approve, byVoice: true });
+      if (resolution.kind === "press") return "press";
+      onResolved(resolution);
+      return resolution.kind === "error" || resolution.kind === "expired" ? "failed" : "done";
+    } finally {
+      setBusy(false);
+    }
+  });
 
   function openEditor() {
     setEditText(
@@ -119,6 +147,7 @@ export function AgentApprovalCard({
     return (
       <div
         className={`brain-approval-note is-${approval.status}`}
+        aria-live={approval.status === "approved" ? "polite" : "assertive"}
         role={approval.status === "approved" ? "status" : "alert"}
         data-testid="agent-approval-note"
       >
@@ -138,10 +167,18 @@ export function AgentApprovalCard({
   }
 
   const expiry = expiryTime(language, approval.expiresAt);
+  const calls = plannedCalls(approval.plan);
   return (
     <section
       className={`brain-approval-card ${urgent ? "is-urgent" : ""}`}
       aria-label={t(language, "brain.approval.aria")}
+      aria-busy={busy}
+      onKeyDown={(event) => {
+        if (editOpen && !busy && event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          setEditOpen(false);
+        }
+      }}
       data-testid="agent-approval-card"
     >
       <header className="brain-approval-head">
@@ -173,6 +210,12 @@ export function AgentApprovalCard({
           <pre data-testid="approval-plan-summary">{approval.planSummary}</pre>
         </div>
       ) : null}
+      {calls.length ? (
+        <div className="brain-approval-summary">
+          <span className="brain-approval-summary-label">{t(language, "brain.approval.callsLabel")}</span>
+          <pre data-testid="approval-plan-calls">{calls.join("\n")}</pre>
+        </div>
+      ) : null}
       {expiry ? (
         <small className="brain-approval-expiry">{t(language, "brain.approval.expiry", { time: expiry })}</small>
       ) : null}
@@ -183,9 +226,12 @@ export function AgentApprovalCard({
       ) : null}
       {editOpen ? (
         <div className="brain-approval-editor">
-          <label htmlFor="brain-approval-plan-editor">{t(language, "brain.approval.edit.label")}</label>
+          <label htmlFor={editorId}>{t(language, "brain.approval.edit.label")}</label>
           <textarea
-            id="brain-approval-plan-editor"
+            id={editorId}
+            ref={editor}
+            aria-invalid={editInvalid}
+            aria-describedby={editInvalid ? editorId + "-error" : undefined}
             data-testid="approval-edit-textarea"
             value={editText}
             rows={8}
@@ -193,7 +239,7 @@ export function AgentApprovalCard({
             onChange={(event) => setEditText(event.target.value)}
           />
           {editInvalid ? (
-            <small className="brain-approval-edit-error" role="alert">
+            <small id={editorId + "-error"} className="brain-approval-edit-error" role="alert" aria-live="assertive">
               {t(language, "brain.approval.edit.invalid")}
             </small>
           ) : null}
@@ -224,7 +270,7 @@ export function AgentApprovalCard({
           >
             {busy ? t(language, "brain.approval.running") : t(language, "brain.approval.approve")}
           </button>
-          <button type="button" data-testid="approval-edit" disabled={busy} onClick={openEditor}>
+          <button type="button" ref={editButton} data-testid="approval-edit" disabled={busy} onClick={openEditor}>
             <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
             {t(language, "brain.approval.edit")}
           </button>

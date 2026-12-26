@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::numeric::{ComputedReceipt, Decimal, Rounding};
+use lattice_text::numeric::{ComputedReceipt, Decimal, Rounding};
 
 pub const BREAKPOINT_PLACES: u32 = 6;
 

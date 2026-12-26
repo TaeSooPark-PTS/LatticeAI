@@ -66,8 +66,12 @@ async function releaseFixture(t) {
   const pem = publicKey.export({ type: "spki", format: "pem" });
   fs.writeFileSync(path.join(root, "scripts", "host-public.pem"), pem);
   const release = await import("../scripts/release_files.mjs");
+  const bundles = path.join(root, "bundles");
+  fs.mkdirSync(bundles);
+  fs.writeFileSync(path.join(bundles, "one-pack.latticepack"), "signed pack");
+  const shelf = assets.makeShelf(bundles);
   for (const name of [...release.coreNames(version), ...release.windowsNames(version), release.dmgName(version),
-    ...assets.targets.map(item => item.assetName)]) fs.writeFileSync(path.join(dir, name), name);
+    ...assets.assetNames]) fs.writeFileSync(path.join(dir, name), name.endsWith(".shelf") ? shelf : name);
   release.signHosts(dir, version, privateKey.export({ type: "pkcs8", format: "pem" }), pem);
   const fetchImpl = async url => new Response(fs.readFileSync(path.join(dir, path.basename(url))));
   const { installHostBinary } = await import("../scripts/postinstall.mjs");
@@ -84,6 +88,39 @@ test("clean home installs every target and validates offline reuse", async t => 
     assert.equal(assets.cachedHost(root, asset, version), installed.path);
     assert.equal((await install({ platform, arch, fetchImpl: null })).status, "present");
   }
+});
+
+test("macOS installs the control helpers beside the host and refuses a changed one", async t => {
+  const { install, dir, root, version } = await releaseFixture(t);
+  const mac = assets.target("darwin-arm64");
+  assert.deepEqual(mac.helpers.map(item => item.binaryName), ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd", "packs.shelf"]);
+  assert.deepEqual(assets.target("linux-x64").helpers.map(item => item.binaryName), ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd", "packs.shelf"]);
+  assert.deepEqual(assets.target("win32-x64").helpers.map(item => item.binaryName), ["lattice-egressd.exe", "lattice-control.exe", "lattice-inputguard.exe"]);
+  const release = path.join(dir, mac.helpers[0].assetName);
+  const original = fs.readFileSync(release);
+  fs.writeFileSync(release, "x".repeat(original.length));
+  assert.equal((await install({ platform: "darwin", arch: "arm64" })).status, "checksum-mismatch");
+  assert.equal(fs.existsSync(assets.cacheDir(root, mac.key, version)), false);
+  fs.writeFileSync(release, original);
+  const installed = await install({ platform: "darwin", arch: "arm64" });
+  assert.equal(installed.status, "installed");
+  const beside = mac.helpers.map(item => path.join(path.dirname(installed.path), item.binaryName));
+  assert.ok(beside.every(file => (fs.statSync(file).mode & 0o111) !== 0 || process.platform === "win32"));
+  const packs = path.join(path.dirname(installed.path), "packs");
+  assert.deepEqual(fs.readdirSync(packs), ["one-pack.latticepack"]);
+  assert.equal(fs.readFileSync(path.join(packs, "one-pack.latticepack"), "utf8"), "signed pack");
+  fs.writeFileSync(beside[1], "forged");
+  assert.equal(assets.cachedHost(root, mac, version), null);
+});
+
+test("a pack shelf with a foreign name or a wrong size is refused", t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ltcai-shelf-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const shelf = entries => Buffer.concat([Buffer.from(JSON.stringify(entries) + "\n"), Buffer.from("content")]);
+  const wrong = [[{ name: "../up.latticepack", size: 7 }], [{ name: "a.sh", size: 7 }], [{ name: "a.latticepack", size: 8 }], [{ name: "a.latticepack", size: -1 }], []];
+  for (const entries of wrong) assert.throws(() => assets.openShelf(shelf(entries), folder), /Invalid pack shelf/);
+  assert.throws(() => assets.openShelf(Buffer.from("no head"), folder), /Invalid pack shelf/);
+  assert.deepEqual(fs.readdirSync(folder), []);
 });
 
 test("stale caches are isolated and modified binaries are never replaced or selected", async t => {

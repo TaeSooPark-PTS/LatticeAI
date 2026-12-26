@@ -9,10 +9,8 @@ use lattice_base::{
     runtime::{hex_lower, sha256_bytes, sha256_text},
     store::CoreError,
 };
-use lattice_knowledge::graph_write::{
-    spatial::{ExportRecord, Partition, Transition},
-    GraphWriter,
-};
+use lattice_graph_store::graph_write::spatial::{ExportRecord, Partition, Transition};
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_retrieval::search_api::RetrievalApiState;
 use lattice_search::service::Scope;
 use serde::Deserialize;

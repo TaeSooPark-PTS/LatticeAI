@@ -1,0 +1,31 @@
+name: Set up C++ build tools
+description: Make sure CMake, a C++ compiler and Python are there for packs that build C++ sources, such as Z3
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        NEEDRESTART_MODE: l
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y --no-install-recommends cmake g++ make python3
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: command -v cmake || brew install cmake
+    - if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        cmake --version
+        c++ --version
+        python3 --version
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        cmake --version
+        python --version
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+        $tools = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (-not $tools) { throw "The Visual C++ build tools are missing" }
+        Write-Output $tools

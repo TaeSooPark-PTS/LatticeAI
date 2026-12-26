@@ -9,7 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Map, Value};
 
-use lattice_base::pystr::{decode_utf8_ignore, py_strip};
+use lattice_base::pystr::py_strip;
 use lattice_ingest_pipeline::chunk::{
     chunk_meta_fields, typed_chunks, DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE,
 };
@@ -160,7 +160,7 @@ fn build_plan(
             entry.insert("note".into(), Value::from("over the size cap"));
         } else {
             let text = std::fs::read(&file.path)
-                .map(|bytes| decode_utf8_ignore(&bytes))
+                .map(|bytes| lattice_text::legacy::lenient_text(&bytes))
                 .unwrap_or_default();
             let planned = lattice_ingest_pipeline::chunk::plan_chunks(
                 &text,

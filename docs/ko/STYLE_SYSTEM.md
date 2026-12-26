@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../STYLE_SYSTEM.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./STYLE_SYSTEM.md)
 
-# Lattice AI 스타일 시스템 (v16.0.0)
+# Lattice AI 스타일 시스템 (v16.1.0)
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 React Studio 소스를 시각 디자인의 기준으로 사용합니다. `frontend/src/main.tsx`는 `styles.css`와 `styles/experience.css`를 불러옵니다. Vite가 콘텐츠 해시를 포함한 에셋을 생성하고 `scripts/build_frontend_assets.mjs`가 `static/app/asset-manifest.json`에 패키지 버전을 기록하며 서비스 워커 캐시 버전을 갱신합니다. 생성 번들은 Git에 포함하지 않습니다.
 

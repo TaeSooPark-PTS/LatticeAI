@@ -4,7 +4,7 @@ use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use lattice_harness_api::{HarnessError, HarnessResult};
 
-use crate::roi_diff::Frame;
+use lattice_control_core::frame::Frame;
 
 const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 

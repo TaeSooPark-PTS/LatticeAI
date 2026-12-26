@@ -1,3 +1,5 @@
+mod documents;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -6,8 +8,8 @@ use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
-use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 struct Install {
@@ -63,11 +65,13 @@ impl Install {
 
     async fn ingest(&self) -> (u16, Value) {
         let folder_s = self.folder.to_string_lossy().to_string();
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let probe = client
             .post(format!("{}/api/ingestion/folder", self.origin))
             .header("content-type", "application/json")
@@ -203,4 +207,25 @@ async fn a_folder_of_many_files_lands_every_note_through_the_inflight_pool() {
     assert_eq!(status, 200, "{second}");
     assert_eq!(second["ingested"], json!(0), "{second}");
     assert_eq!(second["skipped_unchanged"], json!(10), "{second}");
+}
+
+#[tokio::test]
+async fn a_folder_document_brings_its_merged_table() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let install = Install::start(data.path()).await;
+    std::fs::write(
+        install.folder.join("sales.docx"),
+        documents::merged_sales_docx("140"),
+    )
+    .expect("docx");
+    let (status, report) = install.ingest().await;
+    assert_eq!(status, 200, "{report}");
+    assert_eq!(report["ingested"], json!(3), "{report}");
+    let chunks = documents::stored_table_chunks(&install.db);
+    assert_eq!(chunks.len(), 1, "{chunks:?}");
+    assert!(
+        chunks[0].contains("지역=서울; 매출 / 분기=2분기; 매출 / 금액=140"),
+        "{}",
+        chunks[0]
+    );
 }

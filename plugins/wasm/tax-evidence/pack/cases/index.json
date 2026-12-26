@@ -1,0 +1,132 @@
+{
+  "action": "index",
+  "input": {
+    "required": [
+      "invoice"
+    ],
+    "documents": [
+      "cash_receipt",
+      "card",
+      "education",
+      "insurance",
+      "donation",
+      "medical"
+    ]
+  },
+  "documents": [
+    {
+      "id": "cash_receipt",
+      "stage": "text",
+      "path": "cash_receipt.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "card",
+      "stage": "text",
+      "path": "card.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "education",
+      "stage": "text",
+      "path": "education.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "insurance",
+      "stage": "text",
+      "path": "insurance.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "donation",
+      "stage": "text",
+      "path": "donation.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "medical",
+      "stage": "text",
+      "path": "medical.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "cash_receipt",
+      "stage": "original",
+      "path": "cash_receipt.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "card",
+      "stage": "original",
+      "path": "card.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "education",
+      "stage": "original",
+      "path": "education.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "insurance",
+      "stage": "original",
+      "path": "insurance.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "donation",
+      "stage": "original",
+      "path": "donation.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "medical",
+      "stage": "original",
+      "path": "medical.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "redacted_index": [
+          [
+            "cash_receipt",
+            "5b35788364361e64855097df9a4bb00e060cc2af8b96e35b6cf1ce7b66327a1a",
+            "0d143740527548f9d0e70135405ed2a8741fe0cf725144757ef8a998b885dc68"
+          ],
+          [
+            "card",
+            "35e0587a05655788b849bcd2a86ac93a629e754a6d6adc48154464a84c037c89",
+            "8367cd66fdd136bba8ba23f8805bb050dd6289401c8ec3b0be44a3c233eef90d"
+          ],
+          [
+            "education",
+            "09ad7ef51ac5626c217b6b70b75269ffff6bb8dcd78396aaf4807cba9c815c01",
+            "68bf0109c6f8a87bfa96d1ecd9503326ba35cf4a6086988a1d2c8a20fbef00d1"
+          ],
+          [
+            "insurance",
+            "d0e10597b6d78dbcc53e75b4e43991c8b89116f6c52ebbd876235e11617538e6",
+            "64e8937abc6d71cf2d2f0fe05e52c33666883443ae4e8af7924c71198caa1f9d"
+          ],
+          [
+            "donation",
+            "a29546856484e6aad788d7c2fd038268fe8d705f845bd80f7850c73745f6d0f4",
+            "3433844a443e80708d701b27c3442d17911a71d7269f6495309237829d82fbc3"
+          ],
+          [
+            "medical",
+            "071ba5dbfd77c54c289b570017db10a2744f1bd324b2226f58e381ed5bf0a071",
+            "948dbde67a8ef961ee8b24e10eac195791e61a4460cc984ce509210979d7539c"
+          ]
+        ],
+        "missing": [
+          "invoice"
+        ]
+      },
+      "warnings": []
+    }
+  }
+}

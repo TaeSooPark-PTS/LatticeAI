@@ -1,8 +1,9 @@
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use lattice_agent::tools::{CallScope, HookSink};
+use lattice_auth::step_proof::{Actor, RunProof, StepClaim, StepEnd};
 use serde_json::{json, Value};
 
 use super::HooksStore;
@@ -13,20 +14,6 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const DETAIL_CHARS: usize = 500;
 
 const OUTPUT_CHARS: usize = 4000;
-
-const ALLOWED_ENV: [&str; 11] = [
-    "PATH",
-    "HOME",
-    "LANG",
-    "LC_ALL",
-    "LC_CTYPE",
-    "TMPDIR",
-    "TMP",
-    "TEMP",
-    "SYSTEMROOT",
-    "WINDIR",
-    "PATHEXT",
-];
 
 #[derive(Clone)]
 pub struct NativeHookSink {
@@ -56,6 +43,14 @@ impl NativeHookSink {
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
+    }
+
+    fn actor<'a>(&'a self, scope: &'a CallScope) -> Actor<'a> {
+        Actor {
+            user_email: scope.user_email.as_deref(),
+            workspace_id: scope.workspace_id.as_deref(),
+            source: &self.source,
+        }
     }
 
     fn dispatch(
@@ -124,6 +119,19 @@ impl HookSink for NativeHookSink {
             Some(reason) => Err(reason),
             None => Ok(()),
         }
+    }
+
+    fn record_before(
+        &self,
+        run: &RunProof,
+        claim: &StepClaim,
+        scope: &CallScope,
+    ) -> Result<(), String> {
+        run.begin(self.hooks.data_dir(), claim, self.actor(scope))
+    }
+
+    fn record_after(&self, run: &RunProof, end: &StepEnd, scope: &CallScope) -> Result<(), String> {
+        run.end(self.hooks.data_dir(), end, self.actor(scope))
     }
 
     fn post_tool(&self, tool: &str, status: &str, detail: &str, scope: &CallScope) {
@@ -225,7 +233,12 @@ fn run_one(
     if command.is_empty() {
         return Outcome::advisory();
     }
-    run_command(&command, kind, hook_id, context_json, timeout)
+    let mut outcome = run_command(&command, kind, hook_id, context_json, timeout);
+    if kind.starts_with("pre_") && outcome.status == "error" {
+        outcome.blocked = true;
+        outcome.status = "blocked";
+    }
+    outcome
 }
 
 fn run_command(
@@ -249,16 +262,21 @@ fn run_command(
     };
     let is_gate = kind.starts_with("pre_");
 
-    let mut child = match Command::new(program)
-        .args(arguments)
-        .env_clear()
-        .envs(
-            std::env::vars().filter(|(key, _)| ALLOWED_ENV.contains(&key.to_uppercase().as_str())),
-        )
-        .env("LATTICE_HOOK_KIND", kind)
-        .env("LATTICE_HOOK_EVENT", hook_event(context_json, kind))
-        .env("LATTICE_HOOK_ID", hook_id)
-        .env("LATTICE_HOOK_CONTEXT", context_json)
+    let env = [
+        ("LATTICE_HOOK_KIND".into(), kind.to_owned()),
+        ("LATTICE_HOOK_EVENT".into(), hook_event(context_json, kind)),
+        ("LATTICE_HOOK_ID".into(), hook_id.to_owned()),
+        ("LATTICE_HOOK_CONTEXT".into(), context_json.to_owned()),
+    ]
+    .into_iter()
+    .collect();
+    let mut launch = match crate::isolated::prepare(program, arguments, &env) {
+        Ok(launch) => launch,
+        Err(error) => return Outcome::error(error.to_string()),
+    };
+    let timeout = timeout.min(COMMAND_TIMEOUT);
+    let mut child = match launch
+        .command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -270,9 +288,13 @@ fn run_command(
 
     if let Some(mut stdin) = child.stdin.take() {
         let payload = context_json.to_string();
-        let writer = lattice_base::resource::tasks::spawn_thread("hooks.stdin", move || {
-            let _ = stdin.write_all(payload.as_bytes());
-        });
+        let writer = lattice_base::resource::tasks::spawn_thread(
+            "hooks.stdin",
+            lattice_base::resource::WorkClass::Foreground,
+            move || {
+                let _ = stdin.write_all(payload.as_bytes());
+            },
+        );
         if let Err(error) = writer {
             let _ = child.kill();
             let _ = child.wait();
@@ -286,8 +308,18 @@ fn run_command(
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Err(error) => return Outcome::error(error.to_string()),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Outcome::error(error.to_string());
+            }
             Ok(None) => {
+                #[cfg(target_os = "macos")]
+                if crate::isolated::over_memory_limit(child.id()) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Outcome::error("Hook exceeded the memory limit".into());
+                }
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -338,12 +370,16 @@ fn run_command(
     }
 }
 
-fn drain<R: Read + Send + 'static>(mut pipe: R) -> Option<std::thread::JoinHandle<String>> {
-    lattice_base::resource::tasks::spawn_thread("hooks.drain", move || {
-        let mut buffer = Vec::new();
-        let _ = pipe.read_to_end(&mut buffer);
-        String::from_utf8_lossy(&buffer).into_owned()
-    })
+fn drain<R: Read + Send + 'static>(pipe: R) -> Option<std::thread::JoinHandle<String>> {
+    lattice_base::resource::tasks::spawn_thread(
+        "hooks.drain",
+        lattice_base::resource::WorkClass::Foreground,
+        move || {
+            let mut buffer = Vec::new();
+            let _ = pipe.take(16 * 1024).read_to_end(&mut buffer);
+            String::from_utf8_lossy(&buffer).into_owned()
+        },
+    )
     .ok()
 }
 
@@ -373,6 +409,7 @@ mod tests {
     use lattice_agent::seam::worker::{ToolOutcome, WorkerClient};
     use lattice_agent::tools::sandbox::Workspace;
     use lattice_agent::tools::{NativeCall, NativeTools, ToolConfig, ToolHost};
+    use lattice_auth::TrustLabel;
     use std::sync::Arc;
 
     struct Wired {
@@ -421,6 +458,7 @@ mod tests {
                 args: &args,
                 policy: &policy,
                 scope: &scope,
+                origin: lattice_auth::TrustLabel::UserDirect,
             })
             .await
     }
@@ -506,7 +544,7 @@ mod tests {
     async fn a_successful_command_hook_keeps_its_output_and_lets_the_write_through() {
         let wired = wire();
         register(&wired, "Logger", "pre_tool", "/bin/sh -c 'echo seen'");
-        register(&wired, "After", "post_tool", "/bin/sh -c 'cat >/dev/null'");
+        register(&wired, "After", "post_tool", "/bin/cat");
         assert!(matches!(
             write(&wired, "note.md", "hello").await,
             ToolOutcome::Result(_)
@@ -555,7 +593,7 @@ mod tests {
     #[tokio::test]
     async fn a_hook_that_hangs_fails_closed_for_a_gate() {
         let wired = wire();
-        register(&wired, "Slow", "pre_tool", "/bin/sh -c 'sleep 30'");
+        register(&wired, "Slow", "pre_tool", "/bin/sleep 30");
         assert_eq!(
             write(&wired, "slow.md", "hello").await,
             ToolOutcome::Error("timed out after 0s".into()),
@@ -573,7 +611,7 @@ mod tests {
         let script = wired._dir.path().join("probe.sh");
         std::fs::write(
             &script,
-            "#!/bin/sh\ncat\necho \"env=${LATTICEAI_SECRET_TOKEN:-absent}\"\n\
+            "#!/bin/sh\nIFS= read -r payload; echo \"$payload\"\necho \"env=${LATTICEAI_SECRET_TOKEN:-absent}\"\n\
 echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n",
         )
         .expect("script");
@@ -621,34 +659,63 @@ echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n
     }
 
     #[cfg(unix)]
+    #[test]
+    fn a_changing_tool_call_is_in_the_audit_chain_before_it_runs() {
+        use lattice_auth::audit_sqlite::{query_recent_events, sqlite_path};
+        let dir = tempfile::tempdir().unwrap();
+        let sink = NativeHookSink::new(HooksStore::open(dir.path()), "mcp");
+        let scope = CallScope {
+            user_email: Some("u@example.com".into()),
+            ..CallScope::default()
+        };
+        let claim = |origin| StepClaim {
+            tool: "write_file".into(),
+            tier: "A3",
+            origin,
+            approval: "direct".into(),
+            policy: json!({"risk": "write"}),
+            args_hash: String::new(),
+            evidence_hash: None,
+            before: Default::default(),
+        };
+        let run = RunProof::new("run-1");
+        sink.record_before(&run, &claim(TrustLabel::WebContent), &scope)
+            .unwrap();
+        let events = query_recent_events(dir.path(), 5, None).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["event_type"], "agent_tool_call");
+        assert_eq!(events[0]["action_tier"], "A3");
+        assert_eq!(events[0]["origin"], "web_content");
+        assert_eq!(events[0]["outcome"], "started");
+
+        let blocked = tempfile::tempdir().unwrap();
+        std::fs::create_dir(sqlite_path(blocked.path())).unwrap();
+        let sink = NativeHookSink::new(HooksStore::open(blocked.path()), "mcp");
+        assert!(sink
+            .record_before(
+                &RunProof::new("run-2"),
+                &claim(TrustLabel::UserDirect),
+                &scope
+            )
+            .is_err());
+    }
+
     #[tokio::test]
-    async fn a_missing_or_unparseable_command_is_an_error_rather_than_a_block() {
-        let wired = wire();
-        register(&wired, "Quoted", "pre_tool", "/bin/sh -c 'unterminated");
-        register(&wired, "Absent", "pre_tool", "/nonexistent/hook-binary");
-        assert!(
-            matches!(
+    async fn pre_tool_commands_fail_closed_on_invalid_or_missing_executables() {
+        for command in [
+            "/bin/sh -c 'unterminated",
+            "/nonexistent/hook-binary",
+            "npx -y pkg",
+        ] {
+            let wired = wire();
+            register(&wired, "Invalid", "pre_tool", command);
+            assert!(matches!(
                 write(&wired, "note.md", "hello").await,
-                ToolOutcome::Result(_)
-            ),
-            "a broken hook never blocks the write"
-        );
-        let runs = runs(&wired);
-        let quoted = runs
-            .iter()
-            .find(|run| run["hook_id"] == json!("user:quoted"))
-            .expect("quoted");
-        assert_eq!(quoted["status"], json!("error"));
-        assert_eq!(
-            quoted["detail"],
-            json!("invalid command: No closing quotation")
-        );
-        let absent = runs
-            .iter()
-            .find(|run| run["hook_id"] == json!("user:absent"))
-            .expect("absent");
-        assert_eq!(absent["status"], json!("error"));
-        assert_eq!(absent["blocked"], json!(false));
+                ToolOutcome::Error(_)
+            ));
+            assert!(!wired.workspace.root().join("note.md").exists());
+            assert_eq!(runs(&wired)[0]["blocked"], true);
+        }
     }
 
     #[tokio::test]

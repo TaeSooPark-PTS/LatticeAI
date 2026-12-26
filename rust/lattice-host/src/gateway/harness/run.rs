@@ -10,7 +10,6 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
-use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, RunOutcome, TaskRequest,
 };
@@ -30,7 +29,6 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use super::actionable::respond_as;
-use super::models::cloud_hosts;
 use super::registry::{HarnessRegistry, RegistryContext};
 use super::summary::{loop_summary, outcome_json};
 use super::verifier::ModelVerifier;
@@ -150,10 +148,7 @@ fn run_policy(runtime: &HarnessRuntime, allow_cloud: bool) -> Arc<dyn PolicyEngi
     if !allow_cloud {
         return runtime.policy();
     }
-    let mut config = runtime.settings().policy_config();
-    config.cloud_allowed = true;
-    config.egress_hosts = cloud_hosts(runtime.data_dir());
-    Arc::new(DefaultPolicyEngine::new(config))
+    runtime.cloud_policy()
 }
 
 pub fn plan_run(
@@ -304,9 +299,11 @@ async fn stream_run(
     let orchestrator = Orchestrator::new(plan.deps, plan.config).within(exec.clone());
     let request = plan.request;
     let run_cancel = cancel.clone();
-    let mut handle = lattice_base::resource::tasks::spawn("harness.run", async move {
-        orchestrator.run(request, run_cancel).await
-    });
+    let mut handle = lattice_base::resource::tasks::spawn(
+        "harness.run",
+        lattice_base::resource::WorkClass::Interactive,
+        async move { orchestrator.run(request, run_cancel).await },
+    );
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
     let mut watch = tokio::time::interval(Duration::from_millis(200));
     let stopped = || runtime.kill_switch().engaged();
@@ -401,7 +398,7 @@ pub async fn run(
             "no harness model lane is configured (agent LLM endpoint or cloud provider)",
         );
     };
-    runtime.retrieval_models().current().await;
+    runtime.retrieval_models().text().await;
     let (record_tx, record_rx) = mpsc::channel(256);
     let sink: Arc<dyn TrajectorySink> = Arc::new(ChannelSink { sender: record_tx });
     let workspace_id = match lattice_auth::resolve_workspace_scope(
@@ -436,6 +433,7 @@ pub async fn run(
     let (frame_tx, frame_rx) = mpsc::channel::<String>(256);
     lattice_base::resource::tasks::spawn(
         "harness.run",
+        lattice_base::resource::WorkClass::Interactive,
         stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx),
     );
     Response::builder()

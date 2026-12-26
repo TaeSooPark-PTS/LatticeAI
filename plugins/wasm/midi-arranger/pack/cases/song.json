@@ -1,0 +1,30 @@
+{
+  "action": "render",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "song.mid",
+      "media_type": "audio/midi"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "result": {
+          "tracks": [
+            5,
+            3,
+            3,
+            3,
+            3
+          ],
+          "note": ""
+        }
+      },
+      "files": {
+        "sequence.mid": "song.mid"
+      }
+    }
+  }
+}

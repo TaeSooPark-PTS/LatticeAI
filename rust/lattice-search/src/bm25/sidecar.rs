@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::bm25_stats::{
+use lattice_graph_store::bm25_stats::{
     compute_node_bm25_stats_from_row, extract_doc_field_strings, load_bm25_node_stats,
     NodeBm25Stats,
 };
+use lattice_graph_store::NodeRow;
 use lattice_knowledge::intern::{Symbol, SymbolTable};
-use lattice_knowledge::NodeRow;
 use rusqlite::Connection;
 
 use crate::service::Scope;
@@ -121,6 +121,10 @@ pub struct Bm25SidecarIndex {
     edges_sync_token: Option<SyncToken>,
     edge_layout: Option<EdgeColumnLayout>,
     last_sync_token: Option<SyncToken>,
+    applied_seq: i64,
+    ranks: super::changes::Ranks,
+    lineage: String,
+    scope: Option<Scope>,
     pub(crate) stats: SidecarCacheStats,
 }
 
@@ -571,6 +575,8 @@ impl Bm25SidecarIndex {
         records: &[ScopedNodeRecord],
         precomputed: Option<&HashMap<String, NodeBm25Stats>>,
     ) {
+        self.applied_seq = 0;
+        self.last_sync_token = None;
         let incoming_ids: HashSet<&str> = records.iter().map(|r| r.node.id.as_str()).collect();
         let to_remove: Vec<String> = self
             .id_to_idx
@@ -641,20 +647,80 @@ impl Bm25SidecarIndex {
         max_rows: i64,
         include_historical: bool,
     ) -> Result<(), CoreError> {
+        let transaction = if conn.is_autocommit() {
+            Some(conn.unchecked_transaction()?)
+        } else {
+            None
+        };
+        let conn = transaction.as_deref().unwrap_or(conn);
         let token = conn_sync_token(conn, max_rows, include_historical)?;
-        if self.last_sync_token.as_ref() == Some(&token) {
+        let same_scope = self.scope.as_ref() == Some(scope);
+        if same_scope && self.last_sync_token.as_ref() == Some(&token) {
             self.stats.cache_hits += 1;
             return Ok(());
         }
+        let (lineage, seq) = super::changes::head(conn)?;
+        let options = CorpusLoadOptions {
+            max_rows,
+            include_historical,
+        };
 
-        let records = load_scoped_corpus_records(
-            conn,
-            scope,
-            &CorpusLoadOptions {
-                max_rows,
-                include_historical,
-            },
-        )?;
+        if same_scope
+            && self.applied_seq > 0
+            && seq >= self.applied_seq
+            && lineage == self.lineage
+            && self.last_sync_token.as_ref().is_some_and(|last| {
+                last.schema_version == token.schema_version
+                    && last.max_rows == max_rows
+                    && last.include_historical == include_historical
+            })
+        {
+            if seq == self.applied_seq {
+                self.stats.cache_hits += 1;
+                self.last_sync_token = Some(token);
+                return Ok(());
+            }
+            let mut ids = conn
+                .prepare("SELECT id FROM bm25_changes WHERE seq>? AND seq<=?")?
+                .query_map([self.applied_seq, seq], |r| r.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            let since = self.applied_seq;
+            self.applied_seq = 0;
+            let selected = self
+                .ranks
+                .update(conn, scope, &options, Some(since), &mut ids)?;
+            let records =
+                super::scoring::load_records_by_id(conn, scope, &options, Some(&selected))?;
+            let precomputed = load_bm25_node_stats(conn, &ids);
+            for id in &ids {
+                self.remove_doc_by_id(id);
+            }
+            for rec in records {
+                let (doc, terms, hit) = build_sidecar_doc(
+                    &rec.node,
+                    precomputed.get(&rec.node.id),
+                    Some((rec.lifecycle_status, rec.importance_score, rec.visibility)),
+                );
+                if hit {
+                    self.stats.sidecar_table_hits += 1
+                } else {
+                    self.stats.tokenized_nodes += 1
+                }
+                self.insert_doc(doc, terms);
+            }
+            self.stats.incremental_updates += ids.len() as u64;
+            self.recompute_avgs();
+            self.applied_seq = seq;
+            self.last_sync_token = Some(token);
+            return Ok(());
+        }
+        self.applied_seq = 0;
+        self.ranks = Default::default();
+        if seq > 0 {
+            self.ranks
+                .update(conn, scope, &options, None, &mut Vec::new())?;
+        }
+        let records = load_scoped_corpus_records(conn, scope, &options)?;
         let mut stale_or_missing_ids: Vec<String> = Vec::new();
         for rec in &records {
             let row = &rec.node;
@@ -693,6 +759,9 @@ impl Bm25SidecarIndex {
         } else {
             self.stats.cache_hits += 1;
         }
+        self.lineage = lineage;
+        self.applied_seq = seq;
+        self.scope = Some(scope.clone());
         self.last_sync_token = Some(token);
         Ok(())
     }

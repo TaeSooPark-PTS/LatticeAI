@@ -1,0 +1,35 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://a.example/f",
+      "document_id": "D1",
+      "origin": "null",
+      "frame_id": 4
+    },
+    "page": {
+      "url": "https://a.example/f",
+      "origin": "null",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "around": [
+      "https://b.example"
+    ]
+  },
+  "expect": {
+    "output": {
+      "forms": [],
+      "places": [],
+      "signs": [
+        "no_origin",
+        "origin_differs",
+        "inside_another_site"
+      ],
+      "surface": "unknown",
+      "title": "",
+      "usable": false
+    }
+  }
+}

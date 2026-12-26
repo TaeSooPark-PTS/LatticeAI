@@ -3,10 +3,21 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
+use lattice_egress::child::{confine, ChildGateway, ChildReach};
 use serde_json::{json, Map, Value};
 
 use super::SetupState;
 
+/// Where brew, pip and uv load packages from.
+const PACKAGE_HOSTS: [&str; 7] = [
+    "formulae.brew.sh",
+    "ghcr.io",
+    "github.com",
+    ".githubusercontent.com",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "astral.sh",
+];
 const EXECUTE_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
@@ -159,9 +170,15 @@ async fn run_consented(
         runner(&cmd)
     } else {
         let spawned = cmd.clone();
-        match tokio::task::spawn_blocking(move || spawn_allowlisted(&spawned)).await {
-            Ok(result) => result,
-            Err(err) => Err(format!("install task failed: {err}")),
+        match ChildGateway::open(PACKAGE_HOSTS).await {
+            Ok(gateway) => {
+                let run = move || spawn_allowlisted(&spawned, &gateway);
+                match tokio::task::spawn_blocking(run).await {
+                    Ok(result) => result,
+                    Err(err) => Err(format!("install task failed: {err}")),
+                }
+            }
+            Err(error) => Err(format!("no way out for the installer: {error}")),
         }
     };
     match output {
@@ -378,12 +395,23 @@ pub fn is_allowlisted(cmd: &AllowlistedCommand) -> bool {
     }
 }
 
-fn spawn_allowlisted(cmd: &AllowlistedCommand) -> Result<RunnerOutput, String> {
+fn spawn_allowlisted(
+    cmd: &AllowlistedCommand,
+    gateway: &ChildGateway,
+) -> Result<RunnerOutput, String> {
     if !is_allowlisted(cmd) {
         return Err("command is not an allowlisted brew/pip/uv invocation".into());
     }
-    let mut child = Command::new(&cmd.program)
-        .args(&cmd.args)
+    let mut command = if cfg!(target_os = "macos") && cmd.program == "brew" {
+        // WHY: brew puts its own steps into a sandbox, which macOS refuses inside another one.
+        let mut command = Command::new(&cmd.program);
+        command.args(&cmd.args);
+        gateway.show(&mut command);
+        command
+    } else {
+        confine(&cmd.program, &cmd.args, ChildReach::Through(gateway))
+    };
+    let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -595,13 +623,14 @@ mod tests {
         assert_eq!(cmd.display(), "python3 -m pip --version");
     }
 
-    #[test]
-    fn spawn_runs_a_harmless_pip_version() {
+    #[tokio::test]
+    async fn spawn_runs_a_harmless_pip_version() {
+        let gateway = ChildGateway::open(PACKAGE_HOSTS).await.expect("gateway");
         let cmd = AllowlistedCommand {
             program: "python3".into(),
             args: vec!["-m".into(), "pip".into(), "--version".into()],
         };
-        let output = spawn_allowlisted(&cmd).expect("python3 -m pip --version");
+        let output = spawn_allowlisted(&cmd, &gateway).expect("python3 -m pip --version");
         assert_eq!(output.code, 0, "{}", output.stderr);
         assert!(
             output.stdout.to_ascii_lowercase().contains("pip"),

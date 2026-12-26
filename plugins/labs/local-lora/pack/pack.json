@@ -1,0 +1,1201 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "local-lora",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Adapters taught here",
+    "ko": "내 컴퓨터에서 가르치는 어댑터"
+  },
+  "description": {
+    "en": "Teaches a small adapter for a language model from a training collection, only while the computer is plugged in and at rest. An adapter keeps the strictest label and the rights of what it learned, and is used only after a trial: it must win on its own questions, keep its general knowledge and give away none of the hidden markers.",
+    "ko": "학습 데이터 모음으로 언어 모델에 얹는 작은 어댑터를 가르칩니다. 전원이 연결되어 있고 컴퓨터가 쉴 때만 배웁니다. 어댑터는 배운 글 가운데 가장 엄격한 등급과 권리 근거를 그대로 물려받고, 시험을 통과해야 쓸 수 있습니다. 시험에서는 맡은 질문을 더 잘 맞히는지, 일반 질문을 그대로 맞히는지, 숨은 표식을 흘리지 않는지 봅니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 8192,
+    "timeout_ms": 3600000,
+    "output_mib": 512
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 64,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "teach",
+      "title": {
+        "en": "Teach an adapter",
+        "ko": "어댑터 가르치기"
+      },
+      "description": {
+        "en": "Learns from one version of a collection. Give an unfinished adapter as well to go on with it.",
+        "ko": "모음의 버전 하나로 배웁니다. 끝나지 않은 어댑터를 함께 주면 이어서 배웁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Name of the adapter. / 어댑터 이름"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "lora",
+              "dora"
+            ],
+            "description": "How it changes the model. / 모델을 바꾸는 방식",
+            "default": "lora"
+          },
+          "four_bits": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keeps the model in four bits to save memory. / 모델을 4비트로 줄여 메모리를 아낍니다."
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Size of the adapter. / 어댑터 크기",
+            "default": 8
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20000,
+            "description": "Lessons in all. / 전체 학습 횟수",
+            "default": 300
+          },
+          "rate": {
+            "type": "number",
+            "minimum": 1e-06,
+            "maximum": 0.1,
+            "description": "How much one lesson changes. / 한 번에 바꾸는 정도",
+            "default": 0.001
+          },
+          "batch": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Texts in one lesson. / 한 번에 배우는 글 수",
+            "default": 8
+          },
+          "longest": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 2048,
+            "description": "Most words of a text at once. / 한 번에 보는 글의 최대 길이",
+            "default": 256
+          },
+          "hold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "How firmly it keeps what the model already knows. / 원래 알던 것을 지키는 정도",
+            "default": 1.0
+          },
+          "when": {
+            "type": "string",
+            "enum": [
+              "resting",
+              "plugged"
+            ],
+            "description": "Learn only at rest, or whenever plugged in. / 쉴 때만 배울지, 전원만 연결되면 배울지",
+            "default": "resting"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "adapter": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "unfinished",
+                  "untried",
+                  "passed",
+                  "stopped"
+                ]
+              },
+              "format": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "made_at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "base": {
+                "type": "string"
+              },
+              "four_bits": {
+                "type": "boolean"
+              },
+              "learned": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "label": {
+                "type": "object",
+                "properties": {
+                  "integrity": {
+                    "type": "string"
+                  },
+                  "confidentiality": {
+                    "type": "string"
+                  },
+                  "origins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "integrity",
+                  "confidentiality",
+                  "origins"
+                ],
+                "additionalProperties": false
+              },
+              "rights": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string"
+                    },
+                    "holder": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "holder"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wanted": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "worn": {
+                "type": "object",
+                "properties": {
+                  "peft_type": {
+                    "type": "string"
+                  },
+                  "task_type": {
+                    "type": "string"
+                  },
+                  "r": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "lora_alpha": {
+                    "type": "number"
+                  },
+                  "use_dora": {
+                    "type": "boolean"
+                  },
+                  "use_rslora": {
+                    "type": "boolean"
+                  },
+                  "target_modules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "peft_type",
+                  "task_type",
+                  "r",
+                  "lora_alpha",
+                  "use_dora",
+                  "use_rslora",
+                  "target_modules"
+                ],
+                "additionalProperties": false
+              },
+              "trial": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "own": {
+                        "type": "object",
+                        "properties": {
+                          "questions": {
+                            "type": "integer",
+                            "minimum": 20
+                          },
+                          "before": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "after": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "questions",
+                          "before",
+                          "after"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "general": {
+                        "type": "object",
+                        "properties": {
+                          "questions": {
+                            "type": "integer",
+                            "minimum": 20
+                          },
+                          "before": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "after": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "questions",
+                          "before",
+                          "after"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "markers": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "found": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "passed": {
+                        "type": "boolean"
+                      },
+                      "reasons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "own",
+                      "general",
+                      "markers",
+                      "found",
+                      "passed",
+                      "reasons"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sha256",
+              "state",
+              "format",
+              "name",
+              "made_at_ms",
+              "base",
+              "four_bits",
+              "learned",
+              "label",
+              "rights",
+              "steps",
+              "wanted",
+              "worn",
+              "trial"
+            ],
+            "additionalProperties": false
+          },
+          "loss": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "number"
+              },
+              "after": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "adapter",
+          "loss",
+          "seconds"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "samples",
+          "media_types": [
+            "application/jsonl",
+            "application/x-ndjson",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "record",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "adapter",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": false,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "judge",
+      "title": {
+        "en": "Try an adapter",
+        "ko": "어댑터 시험"
+      },
+      "description": {
+        "en": "Asks the model with and without the adapter. Each file has at least 20 questions, one to a line: {\"prompt\": …, \"answer\": …}.",
+        "ko": "어댑터가 있을 때와 없을 때 같은 질문을 합니다. 파일마다 질문이 20개 이상 있어야 하고, 한 줄에 하나씩 {\"prompt\": …, \"answer\": …}로 적습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "adapter": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "unfinished",
+                  "untried",
+                  "passed",
+                  "stopped"
+                ]
+              },
+              "format": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "made_at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "base": {
+                "type": "string"
+              },
+              "four_bits": {
+                "type": "boolean"
+              },
+              "learned": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "label": {
+                "type": "object",
+                "properties": {
+                  "integrity": {
+                    "type": "string"
+                  },
+                  "confidentiality": {
+                    "type": "string"
+                  },
+                  "origins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "integrity",
+                  "confidentiality",
+                  "origins"
+                ],
+                "additionalProperties": false
+              },
+              "rights": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string"
+                    },
+                    "holder": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "holder"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "steps": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wanted": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "worn": {
+                "type": "object",
+                "properties": {
+                  "peft_type": {
+                    "type": "string"
+                  },
+                  "task_type": {
+                    "type": "string"
+                  },
+                  "r": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "lora_alpha": {
+                    "type": "number"
+                  },
+                  "use_dora": {
+                    "type": "boolean"
+                  },
+                  "use_rslora": {
+                    "type": "boolean"
+                  },
+                  "target_modules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "peft_type",
+                  "task_type",
+                  "r",
+                  "lora_alpha",
+                  "use_dora",
+                  "use_rslora",
+                  "target_modules"
+                ],
+                "additionalProperties": false
+              },
+              "trial": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "own": {
+                        "type": "object",
+                        "properties": {
+                          "questions": {
+                            "type": "integer",
+                            "minimum": 20
+                          },
+                          "before": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "after": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "questions",
+                          "before",
+                          "after"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "general": {
+                        "type": "object",
+                        "properties": {
+                          "questions": {
+                            "type": "integer",
+                            "minimum": 20
+                          },
+                          "before": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "after": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "questions",
+                          "before",
+                          "after"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "markers": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "found": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "passed": {
+                        "type": "boolean"
+                      },
+                      "reasons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "own",
+                      "general",
+                      "markers",
+                      "found",
+                      "passed",
+                      "reasons"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sha256",
+              "state",
+              "format",
+              "name",
+              "made_at_ms",
+              "base",
+              "four_bits",
+              "learned",
+              "label",
+              "rights",
+              "steps",
+              "wanted",
+              "worn",
+              "trial"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "adapter"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "adapter",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "samples",
+          "media_types": [
+            "application/jsonl",
+            "application/x-ndjson",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "record",
+          "media_types": [
+            "application/json"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "questions",
+          "media_types": [
+            "application/jsonl",
+            "application/x-ndjson",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "general",
+          "media_types": [
+            "application/jsonl",
+            "application/x-ndjson",
+            "text/plain",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "ask",
+      "title": {
+        "en": "Ask with an adapter",
+        "ko": "어댑터로 묻기"
+      },
+      "description": {
+        "en": "Answers with an adapter that passed its trial.",
+        "ko": "시험을 통과한 어댑터로 답합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "What the model continues. / 모델이 이어 쓸 글"
+          },
+          "most": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Most words of the answer. / 답의 최대 길이",
+            "default": 128
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "label": {
+            "type": "object",
+            "properties": {
+              "integrity": {
+                "type": "string"
+              },
+              "confidentiality": {
+                "type": "string"
+              },
+              "origins": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "integrity",
+              "confidentiality",
+              "origins"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "answer",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "model",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": true
+        },
+        {
+          "slot": "adapter",
+          "media_types": [
+            "application/json",
+            "application/octet-stream",
+            "application/x-safetensors",
+            "text/plain"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "adapters",
+      "title": {
+        "en": "Show adapters",
+        "ko": "어댑터 보기"
+      },
+      "description": {
+        "en": "Lists the adapters made here, with their labels and trials.",
+        "ko": "여기서 만든 어댑터를 등급, 시험 결과와 함께 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "adapters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sha256": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "unfinished",
+                    "untried",
+                    "passed",
+                    "stopped"
+                  ]
+                },
+                "format": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "made_at_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "base": {
+                  "type": "string"
+                },
+                "four_bits": {
+                  "type": "boolean"
+                },
+                "learned": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sha256": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "label": {
+                  "type": "object",
+                  "properties": {
+                    "integrity": {
+                      "type": "string"
+                    },
+                    "confidentiality": {
+                      "type": "string"
+                    },
+                    "origins": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "integrity",
+                    "confidentiality",
+                    "origins"
+                  ],
+                  "additionalProperties": false
+                },
+                "rights": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "basis": {
+                        "type": "string"
+                      },
+                      "holder": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "basis",
+                      "holder"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "steps": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "wanted": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "worn": {
+                  "type": "object",
+                  "properties": {
+                    "peft_type": {
+                      "type": "string"
+                    },
+                    "task_type": {
+                      "type": "string"
+                    },
+                    "r": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "lora_alpha": {
+                      "type": "number"
+                    },
+                    "use_dora": {
+                      "type": "boolean"
+                    },
+                    "use_rslora": {
+                      "type": "boolean"
+                    },
+                    "target_modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "peft_type",
+                    "task_type",
+                    "r",
+                    "lora_alpha",
+                    "use_dora",
+                    "use_rslora",
+                    "target_modules"
+                  ],
+                  "additionalProperties": false
+                },
+                "trial": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "questions": {
+                              "type": "integer",
+                              "minimum": 20
+                            },
+                            "before": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "after": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "questions",
+                            "before",
+                            "after"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "general": {
+                          "type": "object",
+                          "properties": {
+                            "questions": {
+                              "type": "integer",
+                              "minimum": 20
+                            },
+                            "before": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "after": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "questions",
+                            "before",
+                            "after"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "markers": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "found": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "reasons": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "own",
+                        "general",
+                        "markers",
+                        "found",
+                        "passed",
+                        "reasons"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "sha256",
+                "state",
+                "format",
+                "name",
+                "made_at_ms",
+                "base",
+                "four_bits",
+                "learned",
+                "label",
+                "rights",
+                "steps",
+                "wanted",
+                "worn",
+                "trial"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "adapters"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Forget an adapter",
+        "ko": "어댑터 지우기"
+      },
+      "description": {
+        "en": "Removes an adapter from the list, so that its file is refused from then on.",
+        "ko": "목록에서 어댑터를 지웁니다. 그 뒤로는 그 파일을 쓸 수 없습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "Checksum of the adapter. / 어댑터의 체크섬"
+          }
+        },
+        "required": [
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "forgotten": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

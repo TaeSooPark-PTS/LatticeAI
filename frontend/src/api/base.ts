@@ -14,10 +14,11 @@ export type ApiResult<T = unknown> = {
   data: T;
   source: "live" | "unavailable";
   error?: string;
+  code?: string;
   actionable?: ActionableError;
 };
 
-type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Query = Record<string, string | number | boolean | null | undefined>;
 export type OpenApiClient = ReturnType<typeof createClient<paths>>;
 
@@ -113,9 +114,22 @@ export async function apiBase() {
   return sameOriginBase();
 }
 
+async function held(request: Request): Promise<() => Request> {
+  const body = await request.arrayBuffer();
+  return () => new Request(request, body.byteLength ? { body } : undefined);
+}
+
+export async function signedFetch(input: Request | string, init?: RequestInit): Promise<Response> {
+  const copy = input instanceof Request ? await held(input) : null;
+  const response = await fetch(copy ? copy() : input, init);
+  if (response.status !== 428) return response;
+  const { sendSigned } = await import("./signing");
+  return sendSigned(copy ? copy() : new Request(new URL(String(input), window.location.href), { ...init, signal: null }));
+}
+
 function clientFor(baseUrl: string) {
   if (!clients.has(baseUrl)) {
-    clients.set(baseUrl, createClient<paths>({ baseUrl, credentials: "include" }));
+    clients.set(baseUrl, createClient<paths>({ baseUrl, credentials: "include", fetch: signedFetch }));
   }
   return clients.get(baseUrl)!;
 }
@@ -220,6 +234,7 @@ export async function apiJson<T>(
     const call =
       method === "GET" ? client.GET :
       method === "POST" ? client.POST :
+      method === "PUT" ? client.PUT :
       method === "PATCH" ? client.PATCH :
       client.DELETE;
     const result = await (
@@ -236,11 +251,13 @@ export async function apiJson<T>(
       return { ok: true, status: response.status, data: data as T, source: "live" };
     }
     const actionable = extractActionableError(error);
+    const code = (error as { code?: unknown } | undefined)?.code;
     return {
       ok: false,
       status: response.status,
       data: emptyFor(opts.shape),
       source: "unavailable",
+      ...(typeof code === "string" ? { code } : {}),
       error: actionable
         ? localizeActionableBody(actionable, uiLanguage())
         : friendlyError(error, requestFailedMessage(response.status)),
@@ -305,6 +322,10 @@ export function get<T>(path: string, shape: T, query?: Query, signal?: AbortSign
 
 export function post<T>(path: string, body: unknown, shape: T, timeoutMs?: number) {
   return apiJson<T>("POST", path, { body, shape, timeoutMs });
+}
+
+export function put<T>(path: string, body: unknown, shape: T, timeoutMs?: number) {
+  return apiJson<T>("PUT", path, { body, shape, timeoutMs });
 }
 
 export function patch<T>(path: string, body: unknown, shape: T) {

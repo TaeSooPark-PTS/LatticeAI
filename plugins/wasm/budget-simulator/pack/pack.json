@@ -1,0 +1,177 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "budget-simulator",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Budget simulator",
+    "ko": "예산 시뮬레이터"
+  },
+  "description": {
+    "en": "Forecasts monthly balances and compares changes in rates, exchange rates and income.",
+    "ko": "월별 잔액을 예측하고 금리, 환율, 소득이 바뀔 때를 비교합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "forecast",
+      "title": {
+        "en": "Forecast monthly balances",
+        "ko": "월별 잔액 예측"
+      },
+      "description": {
+        "en": "Forecast monthly balances",
+        "ko": "월별 잔액 예측"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "integer"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "income, fixed, subscriptions, loan, annual_bps, foreign, fx_ppm",
+              "minItems": 7,
+              "maxItems": 7
+            }
+          }
+        },
+        "required": [
+          "opening",
+          "months"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "balances",
+              "runway"
+            ],
+            "properties": {
+              "balances": {
+                "type": "array"
+              },
+              "runway": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "stress",
+      "title": {
+        "en": "Compare rate, FX and income shocks",
+        "ko": "금리·환율·소득 충격 비교"
+      },
+      "description": {
+        "en": "Compare rate, FX and income shocks",
+        "ko": "금리·환율·소득 충격 비교"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "integer"
+          },
+          "months": {
+            "type": "array"
+          },
+          "scenarios": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "opening",
+          "months",
+          "scenarios"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ledger",
+      "title": {
+        "en": "Forecast cash movements from balanced journal entries",
+        "ko": "균형 분개에서 현금 잔액 예측"
+      },
+      "description": {
+        "en": "Forecast cash movements from balanced journal entries",
+        "ko": "균형 분개에서 현금 잔액 예측"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "integer"
+          },
+          "account": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "opening",
+          "account",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

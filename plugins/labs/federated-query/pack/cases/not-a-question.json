@@ -1,0 +1,6 @@
+{
+  "action": "review",
+  "input": {},
+  "files": [{ "slot": "question", "path": "not-a-question.txt", "media_type": "application/json" }],
+  "expect": { "error": "invalid_input" }
+}

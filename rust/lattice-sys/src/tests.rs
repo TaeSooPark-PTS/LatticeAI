@@ -380,3 +380,39 @@ fn macos_power_reading_never_panics() {
     let power = crate::detect().power;
     assert!(power.low_power_mode.is_some());
 }
+
+#[test]
+fn a_thermal_zone_is_judged_by_its_own_limits() {
+    let trips = |pairs: &[(&str, i64)]| -> Vec<(String, i64)> {
+        pairs
+            .iter()
+            .map(|(kind, limit)| ((*kind).to_owned(), *limit))
+            .collect()
+    };
+    let zone = trips(&[("passive", 85_000), ("critical", 100_000)]);
+    let level = |temperature| parse::thermal_level(temperature, &zone);
+    assert_eq!(level(45_000), Some(0));
+    assert_eq!(level(81_000), Some(1));
+    assert_eq!(level(85_000), Some(2));
+    assert_eq!(level(97_500), Some(3));
+    assert_eq!(level(0), None);
+    assert_eq!(
+        parse::thermal_level(60_000, &trips(&[("active", 50_000)])),
+        None
+    );
+    assert_eq!(
+        parse::thermal_level(60_000, &trips(&[("critical", 0)])),
+        None
+    );
+}
+
+#[test]
+fn only_power_and_thermal_device_messages_count() {
+    let message = |subsystem: &str| {
+        format!("change@/devices/x\0ACTION=change\0SUBSYSTEM={subsystem}\0SEQNUM=4\0").into_bytes()
+    };
+    assert!(parse::is_power_uevent(&message("power_supply")));
+    assert!(parse::is_power_uevent(&message("thermal")));
+    assert!(!parse::is_power_uevent(&message("block")));
+    assert!(!parse::is_power_uevent(b""));
+}

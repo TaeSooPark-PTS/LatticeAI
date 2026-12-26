@@ -3,14 +3,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_base::runtime::lock;
-use lattice_computer::AtomicKillSwitch;
+use lattice_computer::ControlClient;
 use lattice_harness_api::security::{AuditSink, IpcHandler, PolicyEngine, ProcessRole};
-use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle, JsonlAuditSink};
+use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle};
 use lattice_ipc_proto::current_uid;
 use lattice_ipc_proto::{socket_path, IpcGuard, RouteTable, UidPeerAuthenticator, SOCKET_DIR_MODE};
 
 use crate::gateway::harness::retrieval_models::RetrievalModels;
 
+use super::chain_audit::ChainAudit;
 use super::role_handlers::{
     ComputerRoleHandler, RagMemoryRoleHandler, SandboxRoleHandler, COMPUTER_METHODS,
     RAG_MEMORY_METHODS, SANDBOX_METHODS,
@@ -22,7 +23,8 @@ pub const HARNESS_ROLES: [ProcessRole; 3] = [
     ProcessRole::ComputerUseAgent,
 ];
 
-pub const AUDIT_DIR: &str = "audit";
+/// Methods that change the machine. They are refused when their audit event cannot be stored.
+pub const RECORDED_METHODS: [&str; 3] = ["sandbox.exec", "patch.apply", "computer.step"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleServerState {
@@ -63,7 +65,11 @@ pub fn routes_for(role: ProcessRole) -> RouteTable {
     methods_for(role)
         .iter()
         .fold(RouteTable::new(), |routes, method| {
-            routes.allow(method, ProcessRole::Orchestrator)
+            if RECORDED_METHODS.contains(method) {
+                routes.allow_recorded(method, ProcessRole::Orchestrator)
+            } else {
+                routes.allow(method, ProcessRole::Orchestrator)
+            }
         })
 }
 
@@ -71,7 +77,7 @@ pub struct RoleServers {
     data_dir: PathBuf,
     workspace_root: PathBuf,
     policy: Arc<dyn PolicyEngine>,
-    kill_switch: AtomicKillSwitch,
+    control: Arc<ControlClient>,
     retrieval: Arc<RetrievalModels>,
     authenticator: Arc<UidPeerAuthenticator>,
     handles: tokio::sync::Mutex<BTreeMap<ProcessRole, IpcServerHandle>>,
@@ -83,7 +89,7 @@ impl RoleServers {
         data_dir: &Path,
         workspace_root: &Path,
         policy: Arc<dyn PolicyEngine>,
-        kill_switch: AtomicKillSwitch,
+        control: Arc<ControlClient>,
         retrieval: Arc<RetrievalModels>,
     ) -> Self {
         let authenticator = Arc::new(UidPeerAuthenticator::new(current_uid()));
@@ -92,7 +98,7 @@ impl RoleServers {
             data_dir: data_dir.to_path_buf(),
             workspace_root: workspace_root.to_path_buf(),
             policy,
-            kill_switch,
+            control,
             retrieval,
             authenticator,
             handles: tokio::sync::Mutex::new(BTreeMap::new()),
@@ -115,7 +121,7 @@ impl RoleServers {
             ProcessRole::ComputerUseAgent => Some(Arc::new(ComputerRoleHandler::new(
                 &self.data_dir,
                 Arc::clone(&self.policy),
-                self.kill_switch.clone(),
+                Arc::clone(&self.control),
             ))),
             _ => None,
         }
@@ -127,11 +133,7 @@ impl RoleServers {
             failures.push(format!("socket directory: {error}"));
             return failures;
         }
-        let audit: Option<Arc<dyn AuditSink>> =
-            JsonlAuditSink::open(&self.data_dir.join(AUDIT_DIR))
-                .map(|sink| Arc::new(sink) as Arc<dyn AuditSink>)
-                .map_err(|error| failures.push(format!("audit sink: {error}")))
-                .ok();
+        let audit: Arc<dyn AuditSink> = Arc::new(ChainAudit::new(&self.data_dir));
         let mut handles = self.handles.lock().await;
         for role in HARNESS_ROLES {
             if handles.get(&role).is_some_and(IpcServerHandle::is_running) {
@@ -146,15 +148,13 @@ impl RoleServers {
                 Arc::clone(&self.policy),
                 routes_for(role),
             ));
-            let mut server = IpcServer::new(
+            let server = IpcServer::new(
                 IpcServerConfig::new(&self.data_dir, role),
                 guard,
                 self.authenticator.clone(),
                 handler,
-            );
-            if let Some(audit) = &audit {
-                server = server.with_audit(Arc::clone(audit));
-            }
+            )
+            .with_audit(Arc::clone(&audit));
             match server.start().await {
                 Ok(handle) => {
                     lock(&self.errors).remove(&role);
@@ -217,5 +217,11 @@ mod tests {
             }
         }
         assert!(methods_for(ProcessRole::Ui).is_empty());
+        for method in RECORDED_METHODS {
+            assert!(HARNESS_ROLES
+                .into_iter()
+                .any(|role| routes_for(role).requires_record(method)));
+        }
+        assert!(!routes_for(ProcessRole::RagMemoryWorker).requires_record("rag.retrieve"));
     }
 }

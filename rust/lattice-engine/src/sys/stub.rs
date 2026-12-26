@@ -30,6 +30,10 @@ impl LlamaModel {
         0
     }
 
+    pub fn swa_window(&self) -> u32 {
+        0
+    }
+
     pub fn tokenize(
         &self,
         _text: &str,
@@ -81,6 +85,10 @@ impl<'m> LlamaContext<'m> {
     }
 
     pub fn seq_rm(&mut self, _seq_id: i32, _p0: i32, _p1: i32) -> Result<bool, LlamaError> {
+        Err(LlamaError::Unavailable)
+    }
+
+    pub fn seq_pos_min(&self, _seq_id: i32) -> Result<Option<i32>, LlamaError> {
         Err(LlamaError::Unavailable)
     }
 

@@ -25,7 +25,11 @@ async fn native_autoresume_replays_pending_content_and_checkpoints_the_graph_wri
     ).unwrap();
 
     let config = SchedulerConfig::new("http://127.0.0.1:1").with_db_path(&db);
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let jobs = tick::list_jobs(&client, &config).await.unwrap();
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].remaining(), 1);

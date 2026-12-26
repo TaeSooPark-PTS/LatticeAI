@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, message_detail, parse_json_object};
 
-use super::archive_restore::PreparedRestore;
+use super::archive_restore::{refuse_newer_graph, PreparedRestore};
 use super::archive_tables::{check_sqlite_integrity, export_counts_json, export_full_tables};
 use super::bounded_io::{archive_job, copy_entry, destination, open_zip, read_entry, unique_stamp};
 use super::crypto::{
@@ -21,7 +21,9 @@ use super::crypto::{
     verify_and_decrypt_archive, EncryptionMode, ARCHIVE_CIPHER, ARCHIVE_FORMAT,
     ARCHIVE_FORMAT_VERSION,
 };
-use super::graph::{add_dir_to_zip, add_file_to_zip, blobs_dir, sha256_file, snapshot_live_db};
+use super::graph::{
+    add_database_to_zip, add_dir_to_zip, blobs_dir, place_database, snapshot_live_db,
+};
 use super::share::emit_portability_audit;
 use super::status::{graph_refusal, schema_versions};
 use super::*;
@@ -379,8 +381,7 @@ fn capture_archive_payload(
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         if snapshot_written {
-            db_sha = sha256_file(&snapshot_path)?;
-            add_file_to_zip(
+            db_sha = add_database_to_zip(
                 &mut inner_zip,
                 options,
                 &snapshot_path,
@@ -585,14 +586,8 @@ fn verify_archive_with_decrypted(
     if inner_entries.iter().any(|e| e == SQLITE_ENTRY) {
         let stage = tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;
         let path = stage.path().join("verify.sqlite");
-        let file = std::fs::File::create(&path).map_err(|err| err.to_string())?;
-        let entry = inner_zip
-            .by_name(SQLITE_ENTRY)
-            .map_err(|err| err.to_string())?;
-        copy_entry(entry, file, MAX_ENTRY_BYTES)?;
-        if !expected_db_sha.is_empty()
-            && !ct_eq(expected_db_sha.as_bytes(), sha256_file(&path)?.as_bytes())
-        {
+        let found = place_database(&mut inner_zip, SQLITE_ENTRY, &path)?;
+        if !expected_db_sha.is_empty() && !ct_eq(expected_db_sha.as_bytes(), found.as_bytes()) {
             return Err("Archive verification failed: SQLite snapshot SHA-256 mismatch.".into());
         }
         integrity_status = check_sqlite_integrity(&path)?;
@@ -656,6 +651,8 @@ fn execute_archive_restore(
     if decrypted.header.get("kind").and_then(Value::as_str) != Some("full") {
         return Err("Expected a full Knowledge Graph archive.".into());
     }
+    let format = decrypted.manifest.get("db_format_version");
+    refuse_newer_graph(format.and_then(Value::as_i64).unwrap_or_default())?;
     let names = validate_zip_entries(&mut archive)?;
     let sidecar_stage =
         tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;

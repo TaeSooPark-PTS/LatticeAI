@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
+use lattice_egress::header::{CONTENT_LENGTH, RANGE};
+use lattice_egress::{StatusCode, Url};
 use lattice_harness_api::{HarnessError, HarnessResult};
-use reqwest::header::{CONTENT_LENGTH, RANGE};
-use reqwest::{StatusCode, Url};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -64,14 +64,14 @@ pub fn safe_file_name(name: &str) -> HarnessResult<&str> {
     }
 }
 
-fn is_loopback(host: &str) -> bool {
+pub(crate) fn is_loopback(host: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
 }
 
 impl Downloader {
     pub fn new(dest_dir: impl Into<PathBuf>, allowed_hosts: Vec<String>) -> HarnessResult<Self> {
         Ok(Self {
-            core: HttpCore::new(BACKEND, "", 10_000)?,
+            core: HttpCore::for_downloads(BACKEND, 10_000)?,
             dest_dir: dest_dir.into(),
             allowed_hosts,
         })
@@ -164,7 +164,7 @@ impl Downloader {
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|error| transport_error(BACKEND, &error))?
+            .map_err(|error| transport_error(BACKEND, &error.into()))?
         {
             file.write_all(&chunk)
                 .await

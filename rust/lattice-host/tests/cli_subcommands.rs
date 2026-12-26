@@ -70,6 +70,116 @@ async fn doctor_reports_the_sqlite_journal_integrity_and_optional_worker() {
     assert_eq!(value["worker"]["running"], false);
 }
 
+async fn doctor(directory: &std::path::Path, args: &[&str]) -> (bool, Value, String) {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let output = cli(port)
+        .env("LATTICEAI_DATA_DIR", directory)
+        .args(["doctor", "--json"])
+        .args(args)
+        .output()
+        .await
+        .unwrap();
+    (
+        output.status.success(),
+        serde_json::from_slice(&output.stdout).unwrap_or(Value::Null),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn brain(directory: &std::path::Path) -> std::path::PathBuf {
+    let db = directory.join(lattice_base::paths::DB_FILE_NAME);
+    std::fs::copy(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/http/brain_store.sqlite"
+        ),
+        &db,
+    )
+    .unwrap();
+    db
+}
+
+#[tokio::test]
+async fn doctor_repairs_what_can_be_computed_again_only_when_told_to() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = brain(directory.path());
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("DELETE FROM node_fts_data WHERE id > 10")
+        .unwrap();
+    let ann = directory.path().join("ann");
+    std::fs::create_dir(&ann).unwrap();
+    std::fs::write(ann.join("broken.v2"), b"noise").unwrap();
+
+    let (ok, report, _) = doctor(directory.path(), &["--repair"]).await;
+    assert!(!ok);
+    assert_eq!(report["applied"], false);
+    assert_eq!(report["store"]["damage"]["word_indexes"][0], "node_fts");
+    assert_eq!(report["vector_indexes"]["damaged"], 1);
+    assert!(ann.join("broken.v2").exists());
+
+    let (ok, report, err) = doctor(directory.path(), &["--repair", "--apply"]).await;
+    assert!(ok, "{err}");
+    assert_eq!(report["applied"], true);
+    assert_eq!(report["status"], "ok");
+    assert!(!ann.join("broken.v2").exists());
+    assert!(std::path::Path::new(report["store"]["backup"].as_str().unwrap()).is_file());
+
+    let (ok, report, err) = doctor(directory.path(), &["--repair"]).await;
+    assert!(ok, "{err}");
+    assert_eq!(report["next"], Value::Null);
+}
+
+#[tokio::test]
+async fn doctor_puts_the_copy_from_before_an_upgrade_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = brain(directory.path());
+    let format = |db: &std::path::Path| -> i64 {
+        rusqlite::Connection::open(db)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap()
+    };
+    let old = format(&db);
+    drop(
+        lattice_graph_store::graph_write::GraphWriter::open(
+            std::sync::Arc::new(lattice_base::store::Store::open(&db).unwrap()),
+            directory.path().join("blobs"),
+        )
+        .unwrap(),
+    );
+    let new = format(&db);
+    assert!(new > old);
+
+    let (ok, listed, err) = doctor(directory.path(), &["--backups"]).await;
+    assert!(ok, "{err}");
+    let file = listed["backups"][0]["file"].as_str().unwrap();
+    let (ok, report, err) = doctor(directory.path(), &["--restore-upgrade", file]).await;
+    assert!(ok, "{err}");
+    assert_eq!(report["restored"]["format"], old);
+    assert_eq!(format(&db), old);
+}
+
+#[tokio::test]
+async fn doctor_leaves_the_store_of_a_running_host_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    brain(directory.path());
+    let addr = mock(Router::new()).await;
+    for args in [["--repair", "--apply"], ["--restore-upgrade", "latest"]] {
+        let output = cli(addr.port())
+            .env("LATTICEAI_DATA_DIR", directory.path())
+            .arg("doctor")
+            .args(args)
+            .output()
+            .await
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("running"));
+    }
+}
+
 #[tokio::test]
 async fn search_json_uses_the_selected_mode_and_workspace() {
     let addr = mock(Router::new().route("/api/search/keyword", get(
@@ -192,7 +302,11 @@ async fn metrics_correlate_proxied_requests_and_export_bounded_route_labels() {
     let gateway = format!("http://{}", listener.local_addr().unwrap());
     let state = Arc::new(GatewayState::new(Arc::new(Worker(worker))).unwrap());
     tokio::spawn(serve_gateway(listener, state, std::future::pending()));
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
 
     let id = "a9241cb2-9a77-4f58-9dde-01020af79070";
     let response = client
@@ -299,4 +413,30 @@ async fn local_only_chat_passes_the_network_boundary_and_collects_stream_frames(
     );
     let payload: Value = serde_json::from_slice(&response.stdout).unwrap();
     assert_eq!(payload["chunk"], "안녕");
+}
+
+#[tokio::test]
+async fn stop_asks_the_running_host_to_stop_everything() {
+    let stops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let heard = stops.clone();
+    let addr = mock(Router::new().route(
+        "/api/screen/stop",
+        post(|headers: HeaderMap| async move {
+            assert_eq!(headers["authorization"], "Bearer key");
+            heard.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Json(json!({}))
+        }),
+    ))
+    .await;
+    let run = |args: &'static [&'static str]| {
+        cli(addr.port())
+            .env("LATTICEAI_API_TOKEN", "key")
+            .args(args)
+            .output()
+    };
+    let stopped = run(&["stop"]).await.unwrap();
+    assert!(stopped.status.success());
+    assert_eq!(stopped.stdout, b"stopped\n");
+    assert_eq!(run(&["stop", "now"]).await.unwrap().status.code(), Some(2));
+    assert_eq!(stops.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

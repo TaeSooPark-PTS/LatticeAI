@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use lattice_knowledge::graph_write::chunk_parents::{
+use lattice_graph_store::graph_write::chunk_parents::{
     load_chunk_parents, ChunkParentRow, PARENT_ID_FIELD,
 };
 use rusqlite::Connection;
@@ -60,13 +60,11 @@ mod tests {
 
     use std::sync::Arc;
 
+    use lattice_base::embeddings::LocalEmbeddingModel;
     use lattice_base::store::Store;
-    use lattice_knowledge::graph_write::chunk_parents::PARENT_INDEX_FIELD;
-    use lattice_knowledge::graph_write::types::{
-        ChunkParentPiece, ChunkPiece, IngestContentRequest,
-    };
-    use lattice_knowledge::graph_write::GraphWriter;
-    use lattice_knowledge::LocalEmbeddingModel;
+    use lattice_graph_store::graph_write::chunk_parents::PARENT_INDEX_FIELD;
+    use lattice_graph_store::graph_write::GraphWriter;
+    use lattice_store_api::graph::{ChunkParentPiece, ChunkPiece, IngestContentRequest};
     use serde_json::Map;
 
     use crate::context::{assemble_context, ContextRequest};
@@ -207,7 +205,7 @@ mod tests {
         .collect();
         std::fs::copy(fixture, &path).expect("copy fixture");
         let conn = Connection::open(&path).expect("conn");
-        assert!(!lattice_knowledge::graph_write::chunk_parents::chunk_parents_exist(&conn));
+        assert!(!lattice_graph_store::graph_write::chunk_parents::chunk_parents_exist(&conn));
         let out = assemble_context(
             &conn,
             &LocalEmbeddingModel::new(384),

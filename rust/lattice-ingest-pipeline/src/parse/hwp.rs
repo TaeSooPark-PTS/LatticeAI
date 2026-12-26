@@ -3,6 +3,7 @@ use std::io::Read;
 use flate2::read::DeflateDecoder;
 use lattice_knowledge::archive_limits::MAX_DOC_EXPANDED_BYTES;
 
+use super::tables::{hwp::SectionTables, TableSink};
 use super::{ParseError, TextOutput};
 
 const OLE_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -241,7 +242,11 @@ impl<'a> Cfb<'a> {
     }
 }
 
-pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpOutcome, ParseError> {
+pub(super) fn read(
+    bytes: &[u8],
+    output: &mut TextOutput,
+    mut tables: Option<&mut TableSink>,
+) -> Result<HwpOutcome, ParseError> {
     let cfb = Cfb::open(bytes)?;
     let root_children = cfb.children_of(0);
 
@@ -301,7 +306,7 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpOutcome, 
         ..HwpOutcome::default()
     };
 
-    for (_, entry) in sections {
+    for (number, entry) in sections {
         let raw = cfb.read_stream(entry)?;
         let remaining = MAX_DOC_EXPANDED_BYTES.saturating_sub(outcome.expanded_bytes);
         let decoded = if compressed {
@@ -312,8 +317,12 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpOutcome, 
             raw
         };
         outcome.expanded_bytes += decoded.len() as u64;
-        if !extract_section_records(&decoded, output, &mut outcome) {
+        let mut found = tables.is_some().then(|| SectionTables::new(number));
+        if !extract_section_records(&decoded, output, &mut outcome, found.as_mut()) {
             outcome.damaged_sections += 1;
+        }
+        if let (Some(sink), Some(found)) = (tables.as_deref_mut(), found) {
+            found.finish(sink);
         }
     }
 
@@ -342,12 +351,18 @@ fn inflate_bounded(raw: &[u8], limit: u64) -> Result<Vec<u8>, ParseError> {
     Ok(out)
 }
 
-fn extract_section_records(data: &[u8], output: &mut TextOutput, outcome: &mut HwpOutcome) -> bool {
+fn extract_section_records(
+    data: &[u8],
+    output: &mut TextOutput,
+    outcome: &mut HwpOutcome,
+    mut tables: Option<&mut SectionTables>,
+) -> bool {
     let mut pos = 0usize;
     while pos + 4 <= data.len() {
         let header = u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]);
         pos += 4;
         let tag_id = (header & 0x3FF) as u16;
+        let level = ((header >> 10) & 0x3FF) as u16;
         let mut size = ((header >> 20) & 0xFFF) as usize;
         if size == 0xFFF {
             if pos + 4 > data.len() {
@@ -363,8 +378,12 @@ fn extract_section_records(data: &[u8], output: &mut TextOutput, outcome: &mut H
         if end > data.len() {
             return false;
         }
-        if tag_id == HWPTAG_PARA_TEXT {
-            let text = decode_hwp_para_text(&data[pos..end]);
+        let payload = &data[pos..end];
+        let text = (tag_id == HWPTAG_PARA_TEXT).then(|| decode_hwp_para_text(payload));
+        if let Some(tables) = tables.as_deref_mut() {
+            tables.record(tag_id, level, payload, text.as_deref());
+        }
+        if let Some(text) = text {
             let trimmed = text.trim();
             if !trimmed.is_empty() {
                 if outcome.paragraphs != 0 {
@@ -385,6 +404,12 @@ fn decode_hwp_para_text(bytes: &[u8]) -> String {
     while idx + 1 < bytes.len() {
         let code = u16::from_le_bytes([bytes[idx], bytes[idx + 1]]);
         idx += 2;
+        // WHY: tabs and field ends take eight units and repeat their code in the last one.
+        if matches!(code, 4..=9 | 19..=20)
+            && bytes.get(idx + 12..idx + 14) == Some(&code.to_le_bytes())
+        {
+            idx += 14;
+        }
         match code {
             0 => {}
             1..=3 | 11..=12 | 14..=18 | 21..=23 => {

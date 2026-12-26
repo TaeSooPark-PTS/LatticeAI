@@ -1,3 +1,5 @@
+mod documents;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -7,12 +9,12 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::text_models::{FnEmbedder, TextModels};
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{FnEmbedder, TextModels};
 use serde_json::{json, Value};
 
 const TINY_PDF: &[u8] = b"%PDF-1.1\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Size 2>>\n%%EOF\n";
@@ -38,7 +40,7 @@ impl SeamLog {
 }
 
 fn hash_models(seams: SeamLog) -> TextModels {
-    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),
@@ -208,12 +210,14 @@ async fn boot(data: &Path) -> Install {
     }
 }
 
-fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .expect("client")
+fn client() -> lattice_egress::Client {
+    lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .expect("client")
 }
 
 impl Install {
@@ -288,7 +292,7 @@ impl Install {
     }
 }
 
-async fn json_of(response: reqwest::Response) -> Value {
+async fn json_of(response: lattice_egress::Response) -> Value {
     let text = response.text().await.expect("body");
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("not JSON ({err}): {text}"))
 }
@@ -672,6 +676,30 @@ async fn semantic_watched_edit_reembeds_only_changed_chunks_via_two_phase_sync()
         incremental_batch < initial_batch,
         "two-phase semantic incremental sync must reuse unchanged chunks: initial={initial_batch}, incremental={incremental_batch}"
     );
+}
+
+#[tokio::test]
+async fn a_watched_table_follows_its_file() {
+    let data = tempfile::tempdir().expect("data");
+    let vault = tempfile::tempdir().expect("vault");
+    let install = boot(data.path()).await;
+    install.enable(vault.path()).await;
+    let path = vault.path().join("sales.docx");
+    let db = data.path().join("knowledge_graph.sqlite");
+    for amount in ["140", "155"] {
+        std::fs::write(&path, documents::merged_sales_docx(amount)).expect("docx");
+        let report = local_files_api::scan_watches(&install.state).await;
+        assert_eq!(report["watches"][0]["ingested"], 1, "{report}");
+        let chunks = documents::stored_table_chunks(&db);
+        assert_eq!(chunks.len(), 1, "{chunks:?}");
+        assert!(
+            chunks[0].contains(&format!(
+                "지역=서울; 매출 / 분기=2분기; 매출 / 금액={amount}"
+            )),
+            "{}",
+            chunks[0]
+        );
+    }
 }
 
 fn urlencode(value: &str) -> String {

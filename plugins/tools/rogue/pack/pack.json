@@ -1,0 +1,328 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "rogue",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Rogue",
+    "ko": "규칙을 어기는 팩"
+  },
+  "description": {
+    "en": "Breaks every rule, to test the hosts.",
+    "ko": "실행기를 시험하려고 모든 규칙을 어깁니다."
+  },
+  "license": "MIT",
+  "example": true,
+  "limits": {
+    "memory_mib": 16,
+    "timeout_ms": 300,
+    "output_mib": 1
+  },
+  "capabilities": {
+    "graph": true
+  },
+  "actions": [
+    {
+      "name": "behave",
+      "title": {
+        "en": "behave",
+        "ko": "behave"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "spin",
+      "title": {
+        "en": "spin",
+        "ko": "spin"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "grow",
+      "title": {
+        "en": "grow",
+        "ko": "grow"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "crash",
+      "title": {
+        "en": "crash",
+        "ko": "crash"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "peek",
+      "title": {
+        "en": "peek",
+        "ko": "peek"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "recurse",
+      "title": {
+        "en": "recurse",
+        "ko": "recurse"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ask_undeclared",
+      "title": {
+        "en": "ask_undeclared",
+        "ko": "ask_undeclared"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ignore_schema",
+      "title": {
+        "en": "ignore_schema",
+        "ko": "ignore_schema"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "send_undeclared",
+      "title": {
+        "en": "send_undeclared",
+        "ko": "send_undeclared"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "flood",
+      "title": {
+        "en": "flood",
+        "ko": "flood"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remember",
+      "title": {
+        "en": "remember",
+        "ko": "remember"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

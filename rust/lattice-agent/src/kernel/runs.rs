@@ -128,7 +128,9 @@ impl AgentRunStore {
         let suffix = token_urlsafe(9)?;
         let temporary = self.root.join(format!("{name}.{suffix}.tmp"));
         let body = serde_json::to_vec(record).map_err(std::io::Error::other)?;
-        if let Err(error) = std::fs::write(&temporary, &body) {
+        if let Err(error) = lattice_vault::files::to_store(path, &body)
+            .and_then(|stored| std::fs::write(&temporary, stored))
+        {
             let _ = std::fs::remove_file(&temporary);
             return Err(error);
         }
@@ -147,7 +149,7 @@ impl AgentRunStore {
 
     pub fn load(&self, run_id: &str) -> Option<Value> {
         let path = self.path_for(run_id)?;
-        let raw = std::fs::read_to_string(path).ok()?;
+        let raw = lattice_vault::files::read_to_string(path).ok()?;
         let record: Value = serde_json::from_str(&raw).ok()?;
         (record.is_object() && record.get("run_id") == Some(&json!(run_id))).then_some(record)
     }
@@ -165,7 +167,7 @@ impl AgentRunStore {
         names.sort();
         let mut summaries = Vec::new();
         for path in names {
-            let Some(record) = std::fs::read_to_string(&path)
+            let Some(record) = lattice_vault::files::read_to_string(&path)
                 .ok()
                 .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
                 .filter(Value::is_object)
@@ -185,11 +187,13 @@ impl AgentRunStore {
                     continue;
                 }
             }
-            let goal = record["ctx"]["plan"]["goal"].as_str().unwrap_or_default();
+            let plan = &record["ctx"]["plan"];
+            let goal = plan["goal"].as_str().unwrap_or_default();
             summaries.push(json!({
                 "run_id": record.get("run_id").cloned().unwrap_or(Value::Null),
                 "user": record.get("user").cloned().unwrap_or(Value::Null),
                 "goal": lattice_base::pystr::char_slice(goal, 200),
+                "steps": plan["steps"],
                 "expires_at": record.get("expires_at").cloned().unwrap_or(Value::Null),
             }));
         }
@@ -207,7 +211,11 @@ impl AgentRunStore {
             .map(|entry| entry.path())
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
         {
-            let expires = std::fs::read_to_string(&path)
+            let text = lattice_vault::files::read_to_string(&path);
+            if matches!(&text, Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied) {
+                continue;
+            }
+            let expires = text
                 .ok()
                 .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
                 .and_then(|record| record.get("expires_epoch").and_then(Value::as_f64))

@@ -1,0 +1,43 @@
+{
+  "action": "solve",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "constraints": [
+      {
+        "Distance": [
+          0,
+          1,
+          1
+        ]
+      }
+    ],
+    "unit": "inch"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "mm": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            25.4,
+            0.0
+          ]
+        ],
+        "freedom": 3,
+        "redundant": 0
+      }
+    }
+  }
+}

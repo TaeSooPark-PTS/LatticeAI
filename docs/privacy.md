@@ -2,7 +2,7 @@
 
 # Privacy and Data Policy
 
-Current release: **16.0.0 — Spatial Intelligence Studio**.
+Current release: **16.1.0 — Trusted Local Workspace**.
 
 ## Summary
 
@@ -11,7 +11,10 @@ externally.** External features explicitly chosen by the user—such as cloud
 models, model downloads, web page reading, or Brain Network—communicate
 only with their configured targets.
 
-All data is stored exclusively on the user's local machine.
+All data is stored exclusively on the user's local machine. An administrator can
+encrypt it under **Settings → Data lock and security keys**. Exports, logs,
+models and the folders that agents and packs work in stay plain; see the
+[Operations Guide](OPERATIONS.md#613-encryption-security-keys-and-backups).
 
 ## Data Stored Locally
 
@@ -25,7 +28,33 @@ All data is stored exclusively on the user's local machine.
 | Ingestion provenance | `~/.ltcai/knowledge_graph.sqlite` (`ingestion_provenance`) | Source, timestamp, and processing metadata per node — never sent externally |
 | Graph exports / backups | `~/.ltcai/workspace_exports/` | Local export/backup files created by the user (no cloud dependency) |
 | Knowledge Garden | `~/.ltcai-brain/` | P-Reinforce classification store |
+| Texts noticed within a day (off by default) | `~/.ltcai/perception.sqlite` | Lines of the front window, copied text, terminal commands, browser titles and the text of open pages, each only after an administrator turned it on. Deleted after 24 hours at most, never backed up, never part of the graph |
 | Configuration | `~/.ltcai/config.json` | Model settings; API keys stored via OS keyring |
+
+### Texts noticed within a day
+
+The source is chosen in **Settings → Remember for a day**. Before anything is
+stored, a text is dropped as a whole when it contains a password, key, token,
+card or resident number, or a word such as "password". Copies that a password
+manager marks as private are not read, and neither is a copy made while a
+password manager, a bank or an excluded app was in front. Addresses lose
+everything after `?` or `#`. A password made only of lowercase letters cannot be
+told from a word: exclude the app it comes from.
+
+Expired texts are deleted every 30 seconds while the app runs, and at the next
+start otherwise. The file keeps no deleted text. A line that comes back on the
+screen three separate times within the day is copied to the memory reviews in
+`harness_memory.sqlite`, where it stays until a person decides, and which is
+part of backups.
+
+The text of an open page arrives only when the browser extension was also
+allowed to send it. It is stored line by line without the lines that look
+secret, and pages of a private window are never sent. **Use in chat** is a
+switch of its own and off by default. When an administrator turns it on, their
+own questions to a model on this device may use kept texts that fit. The texts
+are quoted as data, lines that address an assistant are left out, and they are
+never sent to a cloud model. An answer stays in the conversation, also after the
+text it used was deleted.
 
 ## Data Not Collected
 
@@ -78,8 +107,8 @@ responsibility.
 
 - API keys are stored in the OS keyring (macOS Keychain, Windows Credential
   Manager, Linux Secret Service).
-- Keys are never written to disk in plaintext unless
-  `LATTICEAI_ALLOW_PLAINTEXT_API_KEYS=true` is explicitly set.
+- Where no keyring is available, keys are kept in a file that only the owner of
+  the data folder can read (`0600`).
 - API key, token, and password patterns are automatically masked before saving
   chat history.
 
@@ -97,6 +126,10 @@ rm -rf ~/.ltcai/knowledge_graph_blobs/
 rm -rf ~/.ltcai/
 rm -rf ~/.ltcai-brain/
 ```
+
+Deleting a file leaves its blocks on many disks. In an encrypted data folder,
+**Settings → Erase a workspace for good** removes one workspace and its key, and
+lists the backups that still hold it.
 
 In the web UI: use `/clear` to clear the active conversation, or manage per-user
 data from the admin panel.

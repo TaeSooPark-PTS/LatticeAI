@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use lattice_base::pytext::{round6, truncate_chars};
-use lattice_knowledge::text_models::{TextModelError, TextModels};
+use lattice_egress::text_models::{TextModelError, TextModels};
 use serde_json::{json, Map, Value};
 
 pub const RERANK_UNAVAILABLE: &str = "rerank_unavailable";
@@ -16,10 +16,18 @@ pub const MAX_RERANK_CANDIDATES: usize = 64;
 pub const RERANK_DOCUMENT_CHARS: usize = 1_200;
 pub const STRATEGY_CROSS_ENCODER: &str = "cross_encoder";
 pub const STRATEGY_RRF: &str = "rrf";
+/// Why a clear order is left as it is.
+pub const RERANK_NOT_NEEDED: &str = "rerank_not_needed";
+const ALWAYS: &str = "always";
+/// How far the best match has to be ahead of the next, as a share of its own score.
+const CLEAR_LEAD: f64 = 0.2;
+const CHANNELS: [&str; 3] = ["keyword", "vector", "graph"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RerankConfig {
     pub enabled: bool,
+    /// Asks the model even when the order is already clear.
+    pub always: bool,
     pub timeout: Duration,
     pub candidates: usize,
     pub promote: usize,
@@ -29,6 +37,7 @@ impl Default for RerankConfig {
     fn default() -> Self {
         Self {
             enabled: true,
+            always: false,
             timeout: Duration::from_millis(DEFAULT_RERANK_TIMEOUT_MS),
             candidates: DEFAULT_RERANK_CANDIDATES,
             promote: DEFAULT_RERANK_PROMOTE,
@@ -39,7 +48,7 @@ impl Default for RerankConfig {
 fn parse_switch(raw: &str) -> Option<bool> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "0" | "false" | "no" | "off" | "disabled" => Some(false),
-        "1" | "true" | "yes" | "on" | "auto" | "enabled" => Some(true),
+        "1" | "true" | "yes" | "on" | "auto" | "enabled" | ALWAYS => Some(true),
         _ => None,
     }
 }
@@ -72,6 +81,7 @@ impl RerankConfig {
             .clamp(1, candidates);
         Self {
             enabled,
+            always: lookup(RERANK_ENV).is_some_and(|raw| raw.trim().eq_ignore_ascii_case(ALWAYS)),
             timeout: Duration::from_millis(timeout_ms),
             candidates,
             promote,
@@ -187,6 +197,36 @@ pub fn apply_rerank_scores(
     promoted_ids
 }
 
+fn channel_score(item: &Value, channel: &str) -> f64 {
+    item["source_scores"][channel].as_f64().unwrap_or(0.0)
+}
+
+/// Fewer candidates than this cost so little that they are always compared.
+const FEWEST_TO_SKIP: usize = 3;
+
+/// Whether the first match leads every channel that found anything, at least two of them, and is
+/// well ahead of the next one overall.
+fn order_is_clear(matches: &[Value]) -> bool {
+    let [first, rest @ ..] = matches else {
+        return false;
+    };
+    let score = |item: &Value| item["score"].as_f64().unwrap_or(0.0);
+    let best = score(first);
+    let next = rest.iter().map(score).fold(0.0, f64::max);
+    if best <= 0.0 || best - next < best * CLEAR_LEAD {
+        return false;
+    }
+    let leads = CHANNELS
+        .iter()
+        .filter(|channel| channel_score(first, channel) > 0.0)
+        .count();
+    leads >= 2
+        && CHANNELS.iter().all(|channel| {
+            let own = channel_score(first, channel);
+            rest.iter().all(|item| channel_score(item, channel) <= own)
+        })
+}
+
 pub fn rerank_candidate_count(
     query: &str,
     matches: &[Value],
@@ -198,6 +238,9 @@ pub fn rerank_candidate_count(
     }
     if query.trim().is_empty() || candidates < 2 {
         return Err("rerank_too_few_candidates");
+    }
+    if !config.always && candidates >= FEWEST_TO_SKIP && order_is_clear(&matches[..candidates]) {
+        return Err(RERANK_NOT_NEEDED);
     }
     Ok(candidates)
 }

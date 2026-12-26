@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
+use lattice_egress::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
 #[path = "probe_sysinfo.rs"]

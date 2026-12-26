@@ -9,7 +9,10 @@ use super::mlx::MlxClient;
 use super::servers::HostFacts;
 use super::*;
 
-fn runtime_with(env: BTreeMap<&'static str, String>, home: &std::path::Path) -> ModelRuntime {
+pub(super) fn runtime_with(
+    env: BTreeMap<&'static str, String>,
+    home: &std::path::Path,
+) -> ModelRuntime {
     let env: SharedEnv = Arc::new(move |key: &str| env.get(key).cloned());
     let config = RuntimeConfig {
         home: home.to_path_buf(),
@@ -26,7 +29,11 @@ fn runtime_with(env: BTreeMap<&'static str, String>, home: &std::path::Path) -> 
             (owner == "a@example.com" && provider == "groq").then(|| "user-key".to_string())
         })),
     };
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
     let mlx = MlxClient::new(client.clone(), Arc::new(|| None), "token");
     ModelRuntime::new(config, client, mlx)
 }

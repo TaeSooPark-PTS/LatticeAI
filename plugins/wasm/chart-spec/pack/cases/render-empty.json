@@ -1,0 +1,10 @@
+{
+  "action": "render",
+  "input": {
+    "mark": "line",
+    "points": []
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

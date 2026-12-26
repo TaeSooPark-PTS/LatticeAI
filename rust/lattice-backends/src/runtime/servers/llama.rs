@@ -4,12 +4,14 @@ use std::process::Stdio;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
+use lattice_egress::child::{confine, ChildReach};
 use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::llama_mmproj::{
     is_projector_failure, MmprojCompatCache, MmprojVerdict, MultimodalStatus,
 };
+use super::slot_files::{server_slots, SlotFiles};
 use super::{Binaries, ServerError, ServerManager};
 use crate::runtime::fit_launch::{
     catalog_recommendations, constrain_to_ram, fit_request, plan_on_device,
@@ -24,6 +26,8 @@ use crate::runtime::llama_server::{
     LOG_CAP_BYTES,
 };
 use crate::runtime::providers::EnvLookup;
+use lattice_base::resource::kv::ServerSlots;
+use lattice_base::resource::{DraftGain, EcoScheduler};
 use lattice_model_manifest as manifest;
 
 pub const LABEL: &str = "llamacpp";
@@ -37,9 +41,15 @@ const ERROR_TAIL_BYTES: usize = 4096;
 
 type EnvPairs = Vec<(String, String)>;
 
+#[derive(Default)]
+struct PublishedEntry {
+    values: EnvPairs,
+    slots: Option<ServerSlots>,
+}
+
 #[derive(Clone, Default)]
 pub struct PublishedEndpoints {
-    entries: Arc<RwLock<BTreeMap<String, EnvPairs>>>,
+    entries: Arc<RwLock<BTreeMap<String, PublishedEntry>>>,
 }
 
 impl PublishedEndpoints {
@@ -50,23 +60,42 @@ impl PublishedEndpoints {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         entries
             .values()
-            .flatten()
+            .flat_map(|entry| &entry.values)
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.clone())
     }
 
-    pub fn publish(&self, label: &str, values: EnvPairs) {
-        self.entries
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(label.to_string(), values);
+    /// The slots of the server that answers at `base_url`, when this program started that server
+    /// and so knows how many it has.
+    pub fn slots(&self, base_url: &str) -> Option<ServerSlots> {
+        let entries = self
+            .entries
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        entries
+            .values()
+            .find(|entry| entry.values.iter().any(|(_, value)| value == base_url))
+            .and_then(|entry| entry.slots.clone())
     }
 
-    pub fn withdraw(&self, label: &str) {
+    pub fn publish(&self, label: &str, values: EnvPairs) {
+        self.publish_with_slots(label, values, None);
+    }
+
+    pub fn publish_with_slots(&self, label: &str, values: EnvPairs, slots: Option<ServerSlots>) {
         self.entries
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(label);
+            .insert(label.to_string(), PublishedEntry { values, slots });
+    }
+
+    /// Nobody gets the slots of the server from here any more. They are returned to be saved.
+    pub fn withdraw(&self, label: &str) -> Option<ServerSlots> {
+        self.entries
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(label)?
+            .slots
     }
 }
 
@@ -113,8 +142,7 @@ pub fn ready_timeout(value: Option<String>) -> Duration {
 }
 
 async fn command_text(binary: &Path, flag: &str) -> Result<String, ServerError> {
-    let run = Command::new(binary)
-        .arg(flag)
+    let run = Command::from(confine(binary, [flag], ChildReach::Nothing))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -141,11 +169,11 @@ pub fn parse_version(text: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-struct ResolvedBinary {
-    path: PathBuf,
-    features: ServerFeatures,
+pub(super) struct ResolvedBinary {
+    pub path: PathBuf,
+    pub features: ServerFeatures,
     provenance: Value,
-    facts: EngineFacts,
+    pub facts: EngineFacts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -167,7 +195,7 @@ impl EngineFacts {
     }
 }
 
-async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
+pub(super) async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
     let pin = llama_server::pin().map_err(|error| ServerError::new(500, error.to_string()))?;
     match source {
         LlamaBinary::Pinned(candidate) => {
@@ -245,6 +273,12 @@ fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
         plan.n_cpu_moe = Some(moe);
     }
     plan.speculative = resolve_speculative(plan.speculative.take(), env);
+}
+
+/// Whether the power state and the free memory leave room for a draft model beside the main one.
+/// Nothing has measured this pair yet, so on battery the draft stays off.
+pub(crate) fn drafting_pays() -> bool {
+    EcoScheduler::process().draft_ok(DraftGain::default())
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -337,9 +371,16 @@ pub(crate) fn plan_llama_launch(
     }
 }
 
-struct LaunchFailure {
-    error: ServerError,
-    output: Option<String>,
+pub(super) struct Launch<'a> {
+    pub binary: &'a Path,
+    pub args: &'a [String],
+    pub key: &'a str,
+    pub port: u16,
+}
+
+pub(super) struct LaunchFailure {
+    pub error: ServerError,
+    pub(super) output: Option<String>,
 }
 
 fn speculative_report(plan: &LlamaServerPlan, compiled: &CompiledArgs) -> Value {
@@ -355,7 +396,7 @@ fn speculative_report(plan: &LlamaServerPlan, compiled: &CompiledArgs) -> Value 
     })
 }
 
-fn compile_for(
+pub(super) fn compile_for(
     plan: &LlamaServerPlan,
     features: &ServerFeatures,
 ) -> Result<CompiledArgs, ServerError> {
@@ -421,9 +462,9 @@ impl ServerManager {
         self.llama_engine_facts(binaries)
     }
 
-    async fn engine_log(&self) -> Result<EngineLog, ServerError> {
+    pub(super) async fn engine_log(&self, name: &str) -> Result<EngineLog, ServerError> {
         match &self.log_dir {
-            Some(dir) => EngineLog::create(&dir.join("llama-server.log"), LOG_CAP_BYTES)
+            Some(dir) => EngineLog::create(&dir.join(name), LOG_CAP_BYTES)
                 .await
                 .map_err(|error| {
                     ServerError::new(500, format!("엔진 로그를 열지 못했습니다: {error}"))
@@ -432,18 +473,17 @@ impl ServerManager {
         }
     }
 
-    async fn spawn_llamacpp(
+    pub(super) async fn spawn_llamacpp(
         &self,
-        binary: &Path,
-        compiled: &CompiledArgs,
-        key: &str,
-        port: u16,
+        label: &str,
+        launch: Launch<'_>,
         log: &EngineLog,
         timeout: Duration,
     ) -> Result<String, Box<LaunchFailure>> {
-        let mut command = Command::new(binary);
+        let Launch { key, port, .. } = launch;
+        let confined = confine(launch.binary, launch.args, ChildReach::ThisMachine);
+        let mut command = Command::from(confined);
         command
-            .args(&compiled.args)
             .env("LLAMA_API_KEY", key)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -461,9 +501,10 @@ impl ServerManager {
         if let Some(stderr) = child.stderr.take() {
             log.drain(stderr);
         }
-        self.processes.lock().await.insert(LABEL.to_string(), child);
+        self.processes.lock().await.insert(label.to_string(), child);
         let origin = format!("http://{}:{port}", llama_server::args::LOOPBACK);
-        self.wait_llamacpp_ready(&origin, key, timeout, log).await?;
+        self.wait_llamacpp_ready(label, &origin, key, timeout, log)
+            .await?;
         Ok(origin)
     }
 
@@ -491,7 +532,7 @@ impl ServerManager {
         self.remember_engine(&binary.facts);
         let cache = self.mmproj_cache();
         let engine = LaunchEngine {
-            supports_dflash2: binary.facts.supports_dflash2,
+            supports_dflash2: binary.facts.supports_dflash2 && drafting_pays(),
             build: &binary.facts.build,
             mmproj_cache: cache.as_ref(),
         };
@@ -505,11 +546,23 @@ impl ServerManager {
             env,
             &engine,
         )?;
+        let keeper = self.slot_keeper.get().cloned();
+        plan.slot_folder = keeper.as_ref().map(|keeper| keeper.folder().to_path_buf());
         let mut compiled = compile_for(&plan, &binary.features)?;
-        let log = self.engine_log().await?;
+        let log = self.engine_log("llama-server.log").await?;
         let timeout = ready_timeout(env(READY_TIMEOUT_ENV));
         let mut outcome = self
-            .spawn_llamacpp(&binary.path, &compiled, &key, plan.port, &log, timeout)
+            .spawn_llamacpp(
+                LABEL,
+                Launch {
+                    binary: &binary.path,
+                    args: &compiled.args,
+                    key: &key,
+                    port: plan.port,
+                },
+                &log,
+                timeout,
+            )
             .await;
         if let (Err(failure), Some(mmproj)) = (&outcome, plan.mmproj.clone()) {
             if let Some(output) = failure
@@ -536,7 +589,17 @@ impl ServerManager {
                 plan.port = free_loopback_port()?;
                 compiled = compile_for(&plan, &binary.features)?;
                 outcome = self
-                    .spawn_llamacpp(&binary.path, &compiled, &key, plan.port, &log, timeout)
+                    .spawn_llamacpp(
+                        LABEL,
+                        Launch {
+                            binary: &binary.path,
+                            args: &compiled.args,
+                            key: &key,
+                            port: plan.port,
+                        },
+                        &log,
+                        timeout,
+                    )
                     .await;
             }
         }
@@ -554,12 +617,21 @@ impl ServerManager {
                     .unwrap_or(MultimodalStatus::Ready);
             }
         }
-        self.published.publish(
+        let keeping = keeper.map(|keeper| {
+            let files = SlotFiles {
+                client: self.client.clone(),
+                origin: origin.clone(),
+                key: key.clone(),
+            };
+            (keeper, files)
+        });
+        self.published.publish_with_slots(
             LABEL,
             vec![
                 (BASE_URL_ENV.to_string(), format!("{origin}/v1")),
                 (API_KEY_ENV.to_string(), key),
             ],
+            server_slots(&plan, &compiled, &binary.facts.build, keeping),
         );
         Ok(json!({
             "engine": binary.provenance,
@@ -577,6 +649,7 @@ impl ServerManager {
 
     async fn wait_llamacpp_ready(
         &self,
+        label: &str,
         origin: &str,
         key: &str,
         timeout: Duration,
@@ -587,7 +660,7 @@ impl ServerManager {
         loop {
             let exited = {
                 let mut processes = self.processes.lock().await;
-                match processes.get_mut(LABEL) {
+                match processes.get_mut(label) {
                     Some(child) => child
                         .try_wait()
                         .ok()
@@ -636,5 +709,42 @@ impl ServerManager {
             }
             tokio::time::sleep(READY_POLL).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slots_are_handed_out_only_when_their_number_is_known() {
+        let mut plan = LlamaServerPlan::from_environment(
+            PathBuf::from("m.gguf"),
+            "m",
+            None,
+            16.0,
+            1,
+            &|_: &str| None,
+        );
+        let mut compiled = CompiledArgs {
+            args: Vec::new(),
+            dropped: Vec::new(),
+        };
+        assert_eq!(server_slots(&plan, &compiled, "b1", None), None);
+        plan.parallel = Some(2);
+        let slots = server_slots(&plan, &compiled, "b1", None);
+        let published = PublishedEndpoints::default();
+        let url = "http://127.0.0.1:9/v1";
+        let values = vec![(BASE_URL_ENV.to_string(), url.to_string())];
+        published.publish_with_slots(LABEL, values.clone(), slots.clone());
+        assert!(slots.is_some() && published.slots(url) == slots);
+        assert_eq!(published.slots("http://127.0.0.1:8/v1"), None);
+        published.publish(LABEL, values);
+        assert_eq!(published.slots(url), None);
+        compiled.dropped.push(llama_server::args::DroppedOption {
+            option: "parallel".into(),
+            reason: "not supported by this build".into(),
+        });
+        assert_eq!(server_slots(&plan, &compiled, "b1", None), None);
     }
 }

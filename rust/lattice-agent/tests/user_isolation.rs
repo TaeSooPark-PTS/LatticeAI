@@ -183,6 +183,7 @@ async fn user_a_cannot_read_write_traverse_symlink_or_exec_user_b_files() {
             args: &args,
             policy: &policy,
             scope: &scope_a,
+            origin: lattice_auth::TrustLabel::UserDirect,
         })
         .await;
     match outcome {
@@ -201,6 +202,7 @@ async fn user_a_cannot_read_write_traverse_symlink_or_exec_user_b_files() {
             args: &vault_args,
             policy: &policy,
             scope: &scope_a,
+            origin: lattice_auth::TrustLabel::UserDirect,
         })
         .await
     {
@@ -240,7 +242,14 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
             hooks: None,
             external: None,
             pointer: None,
+            formats: None,
+            sources: None,
+            code: Default::default(),
             completion: None,
+            interruptions: Default::default(),
+            procedures: None,
+            journals: None,
+            bench: None,
         },
         Some(authorizer),
     );
@@ -251,7 +260,11 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    let client = reqwest::Client::new();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .build()
+    .expect("client");
 
     let resp = client
         .post(format!("{app_origin}/rust/agent/run"))
@@ -268,7 +281,7 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
         .send()
         .await
         .expect("resp");
-    assert_eq!(resp.status(), reqwest::StatusCode::FORBIDDEN);
+    assert_eq!(resp.status(), lattice_egress::StatusCode::FORBIDDEN);
 
     let resp_anon = client
         .post(format!("{app_origin}/rust/agent/run"))
@@ -283,14 +296,14 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
         .send()
         .await
         .expect("resp");
-    assert_eq!(resp_anon.status(), reqwest::StatusCode::FORBIDDEN);
+    assert_eq!(resp_anon.status(), lattice_egress::StatusCode::FORBIDDEN);
 
     let resp_approvals = client
         .get(format!("{app_origin}/rust/agent/approvals"))
         .send()
         .await
         .expect("approvals");
-    assert_eq!(resp_approvals.status(), reqwest::StatusCode::OK);
+    assert_eq!(resp_approvals.status(), lattice_egress::StatusCode::OK);
     let bytes = resp_approvals.bytes().await.unwrap();
     let payload: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(payload["pending"], json!([]));

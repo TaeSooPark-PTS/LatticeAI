@@ -12,8 +12,8 @@ use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{
-    detail, json_status, missing_fields, parse_json_object, requested_scope, require_admin,
-    require_user, value_to_ordered, PlatformStore,
+    detail, json_status, missing_fields, parse_json_object, require_admin, require_user,
+    value_to_ordered, PlatformStore,
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -54,10 +54,9 @@ impl PluginsState {
     pub fn new(auth: Arc<AuthState>, data_dir: impl AsRef<Path>) -> Self {
         let plugins_dir = std::env::var("LATTICEAI_PLUGINS_DIR")
             .ok()
+            .filter(|dir| !dir.trim().is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../latticeai/plugins")
-            });
+            .unwrap_or_else(|| data_dir.as_ref().join("plugins"));
         Self {
             auth,
             store: PlatformStore::new(data_dir),
@@ -570,7 +569,6 @@ async fn plugin_execute(
     if let Err(r) = require_user(&state.auth, &headers) {
         return r;
     }
-    let _ = requested_scope(&headers, None);
     let parsed = match parse_json_object(&body) {
         Ok(v) => v,
         Err(r) => return r,
@@ -584,16 +582,5 @@ async fn plugin_execute(
             return missing_fields(&parsed, &[field]);
         }
     }
-    let plugin_id = parsed
-        .get("plugin_id")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let action = parsed.get("action").and_then(Value::as_str).unwrap_or("");
-    let mut out = OrderedMap::new();
-    out.insert("plugin_id", json!(plugin_id));
-    out.insert("action", json!(action));
-    out.insert("status", json!("error"));
-    out.insert("output", Value::Null);
-    out.insert("reason", json!("plugin not found or invalid"));
-    json_status(StatusCode::OK, &out)
+    super::unsupported("Plugin execution")
 }

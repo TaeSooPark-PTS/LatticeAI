@@ -458,7 +458,7 @@ pub(in crate::portability) fn foreign_conversation_nodes(
     ids: &HashSet<String>,
     viewer: &str,
 ) -> Result<HashSet<String>, String> {
-    let Some(viewer) = lattice_knowledge::viewer_scope::normalize_viewer(viewer) else {
+    let Some(viewer) = lattice_graph_store::viewer_scope::normalize_viewer(viewer) else {
         return Ok(HashSet::new());
     };
     if ids.is_empty() {
@@ -467,7 +467,7 @@ pub(in crate::portability) fn foreign_conversation_nodes(
     let conn = conn.ok_or_else(|| SCOPE_UNVERIFIED.to_string())?;
     let wanted: Vec<String> = ids.iter().cloned().collect();
     let mut hidden =
-        lattice_knowledge::viewer_scope::foreign_conversation_ids(conn, &wanted, &viewer)
+        lattice_graph_store::viewer_scope::foreign_conversation_ids(conn, &wanted, &viewer)
             .map_err(|_| SCOPE_UNVERIFIED.to_string())?;
     hidden.extend(wanted.into_iter().filter(|id| {
         node_lookup
@@ -498,9 +498,9 @@ fn legacy_foreign_conversation(node: &Value, viewer: &str) -> bool {
             .get("visibility")
             .and_then(Value::as_str)
             .is_some_and(|v| v.trim().eq_ignore_ascii_case("private"));
-    let derived = lattice_knowledge::viewer_scope::CONVERSATION_NODE_TYPES.contains(&ntype)
+    let derived = lattice_graph_store::viewer_scope::CONVERSATION_NODE_TYPES.contains(&ntype)
         || text("source_node").is_some_and(|source| {
-            lattice_knowledge::viewer_scope::CONVERSATION_SOURCE_PREFIXES
+            lattice_graph_store::viewer_scope::CONVERSATION_SOURCE_PREFIXES
                 .iter()
                 .any(|prefix| source.starts_with(prefix))
         })

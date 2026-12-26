@@ -9,11 +9,13 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::runtime::org_limits;
 use lattice_base::store::{tables, RuntimeConfig};
-use lattice_knowledge::graph_write::types::IngestContentRequest;
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::IngestContentRequest;
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::http::{
@@ -156,6 +158,8 @@ async fn read_url(
                 content: text,
                 source: Some(url.clone()),
                 metadata,
+                table_chunks: Vec::new(),
+                parts: Default::default(),
             };
             let ingestor = match state.seam.as_ref() {
                 Some(seam) => crate::worker::NoteIngestor::new(graph).with_seam(seam.clone()),
@@ -460,6 +464,10 @@ pub fn resolve_public(url: &str) -> Result<Vec<IpAddr>, String> {
         }
         return Ok(vec![ip]);
     }
+    // WHY: looking a name up already tells a server outside which page was asked for.
+    if lattice_egress::offline() || !org_limits::current().allows_host(hostname) {
+        return Err("This device may not reach other machines.".into());
+    }
     let port = parsed.port_or_known_default().unwrap_or(80);
     let records = (hostname, port)
         .to_socket_addrs()
@@ -503,9 +511,9 @@ fn is_public_ip(address: IpAddr) -> bool {
 }
 
 async fn fetch_url(url: &str) -> Result<(String, String), String> {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
+    let client = HttpClientSpec::new(HttpPurpose::WebFetch)
+        .bypass_proxy()
+        .refuse_redirects()
         .timeout(URL_FETCH_TIMEOUT)
         .build()
         .map_err(|error| format!("Could not reach the page: {error}"))?;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::agentloop::test_gate::Checked;
 
 impl Runtime {
     pub(in crate::kernel::agentloop) async fn perform_action(
@@ -61,9 +62,14 @@ impl Runtime {
                         &[("action", json!(original)), ("args", json!(stated))],
                     );
                 }
-                if let Some((element, cx, cy)) =
-                    self.resolve_ui_element_coords(ctx, req, &original, &mut args)
-                {
+                let picked = self.pick_on_screen(ctx, req, &original, &mut args).await;
+                if let screen_pick::Pick::Undecided(message) = picked {
+                    return self.refuse_ambiguous_element(ctx, &original, message);
+                }
+                let resolved = (picked == screen_pick::Pick::Unread)
+                    .then(|| self.resolve_ui_element_coords(ctx, req, &original, &mut args))
+                    .flatten();
+                if let Some((element, cx, cy)) = resolved {
                     ctx.trace.decision(
                         "execute",
                         "ui_element_resolved",
@@ -184,7 +190,10 @@ with its own path and its own content.";
             let keep_last = args.get("keep_last").cloned().unwrap_or(json!(0));
             let mut call = Map::new();
             call.insert("keep_last".into(), keep_last);
-            let outcome = self.run_tool("clear_history", &call, req).await;
+            let origin =
+                crate::kernel::trust::context_label(req, &ctx.project_context, &ctx.transcript);
+            self.note_grounds(ctx, req);
+            let outcome = self.run_tool("clear_history", &call, req, origin).await;
             let mut step = json!({
                 "state": AgentState::Executing.as_str(),
                 "action": name, "thoughts": thoughts,
@@ -244,8 +253,16 @@ with its own path and its own content.";
             args,
             policy: &policy,
         };
+        let checked = self.check_test(ctx, req, call).await;
+        if matches!(checked, Checked::Refused) {
+            remember_catalog_name(ctx, name, original);
+            return false;
+        }
         let (proposed, allows_additive) = self.governor_review(ctx, req, call).await;
         if proposed {
+            if let Checked::Test(test) = checked {
+                Self::note_test(ctx, test);
+            }
             remember_catalog_name(ctx, name, original);
             return false;
         }
@@ -254,6 +271,9 @@ with its own path and its own content.";
             return false;
         }
         self.dispatch_step(ctx, req, call).await;
+        if let Checked::Test(test) = checked {
+            Self::note_test(ctx, test);
+        }
         remember_catalog_name(ctx, name, original);
         true
     }

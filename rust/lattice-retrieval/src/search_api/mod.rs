@@ -4,10 +4,10 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::TextModels;
+use lattice_egress::text_models::TextModels;
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 
 use lattice_search::service::Scope;
 
@@ -53,6 +53,7 @@ pub struct RetrievalApiState {
     scopes: Option<Arc<dyn AllowedScopes>>,
     pub(crate) collection_runs: Arc<crate::collections_api::CompletedRuns>,
     pub(crate) graph_layout: Arc<lattice_search::graph_layout::LayoutCache>,
+    pub(crate) spatial_graphs: Arc<crate::knowledge_graph_api::SpatialCache>,
 }
 
 impl std::fmt::Debug for RetrievalApiState {
@@ -77,6 +78,7 @@ impl RetrievalApiState {
             text_models: TextModels::none(),
             scopes: None,
             graph_layout: Arc::default(),
+            spatial_graphs: Arc::default(),
             collection_runs: Arc::default(),
         }
     }
@@ -132,13 +134,37 @@ impl RetrievalApiState {
         }
     }
 
+    /// What `email` may read in one workspace, or nothing when that person has no access to it.
+    pub fn scope_in(&self, email: &str, workspace: &str) -> Option<Scope> {
+        if lattice_graph_store::viewer_scope::is_viewer_entry(workspace) {
+            return None;
+        }
+        let viewer = self.auth.graph_viewer(email);
+        let all = viewer.as_ref().and_then(|viewer| {
+            let resolver = self.scopes.as_ref()?;
+            Some(resolver.allowed_scopes(viewer))
+        });
+        if all.is_some_and(|all| !all.contains(workspace)) {
+            return None;
+        }
+        Some(Scope {
+            allowed_workspaces: lattice_graph_store::workspace_scope(
+                Some(workspace),
+                viewer.as_deref(),
+            ),
+            include_legacy_global: false,
+        })
+    }
+
     pub(crate) fn collection_scope(&self, identity: &Identity) -> Scope {
-        let allowed_workspaces = lattice_knowledge::viewer_scope::normalize_viewer(&identity.email)
-            .and_then(|viewer| {
-                self.scopes.as_ref().map(|resolver| {
-                    lattice_knowledge::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
-                })
-            });
+        let allowed_workspaces = lattice_graph_store::viewer_scope::normalize_viewer(
+            &identity.email,
+        )
+        .and_then(|viewer| {
+            self.scopes.as_ref().map(|resolver| {
+                lattice_graph_store::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+            })
+        });
         Scope {
             allowed_workspaces,
             include_legacy_global: false,
@@ -148,7 +174,7 @@ impl RetrievalApiState {
     pub fn allowed_workspaces(&self, identity: &Identity) -> Option<BTreeSet<String>> {
         let viewer = self.auth.graph_viewer(&identity.email)?;
         self.scopes.as_ref().map(|resolver| {
-            lattice_knowledge::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+            lattice_graph_store::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
         })
     }
 
@@ -167,7 +193,7 @@ impl RetrievalApiState {
         let (identity, mut scope) = self.guard(headers)?;
         let workspace = lattice_auth::requested_workspace(headers, query, requested)?;
         if let Some(id) = workspace.as_deref() {
-            if lattice_knowledge::viewer_scope::is_viewer_entry(id)
+            if lattice_graph_store::viewer_scope::is_viewer_entry(id)
                 || scope
                     .allowed_workspaces
                     .as_ref()
@@ -177,9 +203,9 @@ impl RetrievalApiState {
                     axum::http::StatusCode::FORBIDDEN,
                 ));
             }
-            scope.allowed_workspaces = lattice_knowledge::workspace_scope(
+            scope.allowed_workspaces = lattice_graph_store::workspace_scope(
                 Some(id),
-                lattice_knowledge::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
+                lattice_graph_store::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
             );
         }
         Ok((identity, scope, workspace))

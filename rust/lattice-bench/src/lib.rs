@@ -1,8 +1,8 @@
 pub mod perf;
 
+use lattice_graph_store::read::NodeRow;
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};
-use lattice_knowledge::read::NodeRow;
 use lattice_search::bm25::Bm25SidecarIndex;
 use lattice_search::hnsw::NativeHnswGraph;
 

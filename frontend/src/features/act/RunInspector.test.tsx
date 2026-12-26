@@ -8,13 +8,15 @@ import RunInspector from "./RunInspector";
 
 vi.mock("@/api/workflowRuns", () => ({
   workflowRunsApi: {
-    inspect: vi.fn(), trace: vi.fn(), stop: vi.fn(), resume: vi.fn(), approve: vi.fn(), retry: vi.fn(),
+    inspect: vi.fn(), trace: vi.fn(), proof: vi.fn(), stop: vi.fn(), resume: vi.fn(), approve: vi.fn(), retry: vi.fn(),
+    agents: vi.fn(), handOver: vi.fn(),
   },
 }));
 
 const run: WorkflowInspection = {
   run_id: "run", durable_id: "run", status: "waiting_approval", updated_at: null,
   warning: "Saved checkpoint warning", receipt_count: 0, can_cancel: true, can_resume: true,
+  can_hand_over: false, holder: null,
   steps: [{
     id: "step", kind: "tool", status: "waiting_approval", attempts: 0, manual_retries: 0, manual_retries_remaining: 3,
     started_at: null, finished_at: null, error: null, receipt_count: 0, brain_references: [],
@@ -63,6 +65,17 @@ it.each([
   await waitFor(() => expect(workflowRunsApi.inspect).toHaveBeenCalledTimes(2));
   expect(invalidations).toHaveBeenCalledWith({ queryKey: ["activityRuns"] });
   expect(screen.getByText("Saved checkpoint warning")).toBeTruthy();
+});
+
+it("checks the proof of this run", async () => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({ ...ok, data: run });
+  vi.mocked(workflowRunsApi.proof).mockResolvedValue({ ...ok, data: {
+    run_id: "run", intact: true, complete: true, steps: 1, unfinished: 0, unmet: 0, chain: { events: 2, head: "a" }, records: [],
+  } });
+  mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Check proof" }));
+  expect(await screen.findByText(/All 1 steps/)).toBeTruthy();
+  expect(workflowRunsApi.proof).toHaveBeenCalledWith("run");
 });
 
 it("downloads the trace and shows failures without changing controls", async () => {
@@ -115,4 +128,18 @@ it("replays a saved trace locally and highlights changed and missing steps", asy
   fireEvent.change(slider, { target: { value: "0" } });
   expect(screen.queryByText(/→ —/)).toBeNull();
   expect(workflowRunsApi.approve).not.toHaveBeenCalled();
+});
+
+it("offers a handoff for a waiting run, names the holder and refetches afterwards", async () => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({ ...ok, data: { ...run, can_hand_over: true, holder: "agent:planner" } });
+  vi.mocked(workflowRunsApi.agents).mockResolvedValue({ ...ok, data: { agents: [{ id: "agent:executor", name: "Executor", enabled: true }] } });
+  vi.mocked(workflowRunsApi.handOver).mockResolvedValue({
+    ...ok, data: { run_id: "run", holder: "agent:executor", completed: [], remaining: ["step"] },
+  });
+  mount();
+  expect(await screen.findByText("Held by: agent:planner")).toBeVisible();
+  await userEvent.click(screen.getByText("Hand over to another agent"));
+  await screen.findByRole("option", { name: "Executor" });
+  await userEvent.click(screen.getByRole("button", { name: "Check and hand over" }));
+  await waitFor(() => expect(workflowRunsApi.inspect).toHaveBeenCalledTimes(2));
 });

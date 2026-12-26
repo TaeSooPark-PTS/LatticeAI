@@ -2,7 +2,7 @@
 
 # Lattice AI 코드 샌드박스
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 이 문서는 `sandbox_exec` 경계를 설명합니다. 운영체제별로 무엇을 강제하는지, Rust 하네스가 실행 허용 여부를 어떻게 판단하는지, 호출자가 어떤 결과를 받는지를 다룹니다. 기준이 되는 코드는 [`rust/lattice-harness-api/src/sandbox.rs`](../../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../../rust/lattice-harness/src/sandbox.rs), [`rust/lattice-sandbox/src/`](../../rust/lattice-sandbox/src/)입니다.
 
@@ -12,7 +12,7 @@
 
 1. **계약** (`lattice-harness-api`). `SandboxExecutor::isolation(profile)`은 실행 전에 프로필에 대한 `SandboxIsolation` 계획을 반환합니다. 계획에는 백엔드(`macos_seatbelt`, `linux_bwrap`, `windows_job_object`)와 계층별 `IsolationLevel`(`enforced`, `not_applicable`, `unverified`)이 들어 있습니다. 계층은 `filesystem`, `network`, `syscall_filter`, `process_limits`, `app_container`입니다. `ExecResult`에는 실제 적용된 `isolation`과 분류된 `SandboxViolation { kind, detail }` 목록인 `diagnostics`가 담깁니다. 두 필드 모두 값이 없으면 기본값을 쓰므로 이전 IPC 페이로드도 그대로 역직렬화됩니다.
 2. **통제** (`lattice-harness`). `GovernedSandbox`는 플랫폼 실행기를 감쌉니다. 실행 전에 파일 시스템·네트워크·프로세스 제한 계층이 모두 `enforced`인지 확인합니다. 하나라도 아니면 `PolicyDenied { action: "sandbox_exec" }`를 반환하고, 조치 가능한 오류 계층은 이를 `sandbox_denied`로 표시합니다. 샌드박스 없이 실행하는 경우는 없습니다. 실행 후 `reconcile`은 백엔드가 격리 정보를 보고하지 않았으면 계획을 채웁니다. 계획에 있었지만 적용되지 않은 계층은 `isolation_downgraded:<계층>`으로 기록하고, `wall_time_exceeded`와 `memory_exceeded`도 기록합니다. 모든 위반은 `wall_time`, `memory`, `filesystem`, `network`, `syscall`, `process`, `isolation`, `other` 중 하나로 분류합니다.
-3. **호스트** (`lattice-host`). 코드 샌드박스 역할 핸들러(`rust/lattice-host/src/supervisor/role_handlers.rs`)는 정책 엔진이 `Execute` 동작을 승인한 뒤 `GovernedSandbox<PlatformExecutor>`를 실행합니다. 16.0.0의 옵트인 **Blender 5.3.1 `.blend` 공간 내보내기**(`rust/lattice-host/src/gateway/spatial/blender.rs`)도 `--background --factory-startup --disable-autoexec --offline-mode`, SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, `allow_subprocess = false`, `NetworkPolicy::DenyAll` 조건으로 `GovernedSandbox`에서 실행되며, `is_benign_kernel_probe` 허용 목록으로 Seatbelt가 이미 차단한 macOS CoreFoundation/IOKit 초기화 프로브 외의 모든 네트워크·쓰기·실행 위반을 fail-closed로 거부합니다. `GET /harness/status`에는 기본 워크스페이스 프로필 기준의 `SandboxReport`(`backend`, `ready`, `unmet`, `isolation`)가 `sandbox` 필드로 포함됩니다. 그래서 UI와 운영자는 에이전트가 실행을 요청하기 전에 호스트가 무엇을 강제할지 확인할 수 있습니다.
+3. **호스트** (`lattice-host`). 코드 샌드박스 역할 핸들러(`rust/lattice-host/src/supervisor/role_handlers.rs`)는 정책 엔진이 `Execute` 동작을 승인한 뒤 `GovernedSandbox<PlatformExecutor>`를 실행합니다. 옵트인 **Blender 5.3.1 `.blend` 공간 내보내기**(`rust/lattice-host/src/gateway/spatial/blender.rs`)도 `--background --factory-startup --disable-autoexec --offline-mode`, SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, `allow_subprocess = false`, `NetworkPolicy::DenyAll` 조건으로 `GovernedSandbox`에서 실행되며, `is_benign_kernel_probe` 허용 목록으로 Seatbelt가 이미 차단한 macOS CoreFoundation/IOKit 초기화 프로브 외의 모든 네트워크·쓰기·실행 위반을 fail-closed로 거부합니다. `GET /harness/status`에는 기본 워크스페이스 프로필 기준의 `SandboxReport`(`backend`, `ready`, `unmet`, `isolation`)가 `sandbox` 필드로 포함됩니다. 그래서 UI와 운영자는 에이전트가 실행을 요청하기 전에 호스트가 무엇을 강제할지 확인할 수 있습니다.
 
 ## 플랫폼별 백엔드
 
@@ -48,6 +48,7 @@
 - `AssignProcessToJobObject`의 결과를 확인합니다. 실패하면 일시 중지된 자식을 `TerminateProcess`로 종료하고 `HarnessError::Internal`을 반환합니다. `ResumeThread`는 할당에 성공한 뒤에만 호출하므로 작업 밖에서 자식 코드가 실행되는 일은 없습니다. 재개되지 않은 일시 중지 자식은 해제될 때 종료됩니다.
 - AppContainer 프로필 이름은 `lattice.sandbox.<실행 ID>`입니다. 안전하지 않은 문자는 바꾸고, 64자를 넘으면 해시 접미사를 붙여 줄입니다. 프로필은 실행마다 만들거나(이미 있으면 SID를 유도) 실행 후 삭제합니다. ACL 변경은 실행기 단위로 직렬화합니다.
 - 실행 파일은 `ALL APPLICATION PACKAGES`가 읽을 수 있거나(시스템 바이너리와 `Program Files`는 가능) 권한이 부여된 루트 안에 있어야 합니다.
+- 샌드박스 안의 프로그램은 디스크의 최상위 폴더를 읽을 수 없는데, Node는 링크를 거기서부터 따라갑니다. 그래서 Windows의 빌드는 `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main`으로 실행합니다. pnpm처럼 패키지를 링크로 잇는 프로젝트는 같은 패키지를 두 번 불러올 수 있습니다.
 
 ## 출력 스풀링
 
@@ -68,3 +69,12 @@
 - `cargo test -p lattice-harness-api sandbox` — 계약, 준비 상태, 위반 분류.
 - `cargo test -p lattice-harness sandbox` — 실행 전 거부, 결과 보정, 격리 저하 보고.
 - `cargo test -p lattice-sandbox` — 두 아키텍처용 seccomp 프로그램(테스트 안의 BPF 인터프리터로 평가), `--seccomp` 인자 위치, Windows 인용 규칙, 환경 블록, AppContainer 이름, 스풀링. `tests/platform_sandbox.rs`는 Linux에서 실제 bubblewrap·seccomp 실행을(bubblewrap이 네임스페이스를 만들 수 없으면 건너뜀), Windows에서 실제 Job Object·AppContainer 실행을 검증합니다. `src/windows_launch.rs`는 작업 할당 실패, 작업 종료, AppContainer 안에서의 자식 프로세스 시작을 검증합니다.
+
+## 작업 공간의 빌드와 테스트
+
+`lattice-agent::tools::bench::CodeBench`가 빌드·패키징 스크립트와 Agent가 쓴 테스트를 실행합니다. 호스트가 `GovernedSandbox`를 넘깁니다. 샌드박스가 없거나 제한을 강제할 수 없으면 아무것도 실행하지 않습니다.
+
+- 스크립트는 자기 작업 공간과 빈 홈 폴더만 읽고 쓰며, 이 컴퓨터 안에서만 통신합니다. 작업 공간에서 바깥 폴더로 이어지는 링크는 따라갈 수 없습니다. 배포 스크립트는 `LATTICEAI_DEPLOY_HOSTS`에 호스트를 적었을 때만 이 샌드박스를 벗어나고, 그 호스트만 여는 게이트웨이 뒤에서 실행됩니다.
+- 새로 쓰거나 고친 테스트는 가져오는 파일의 사본에서 네트워크 없이 실행합니다. 그다음 비교를 뒤집거나 반환값을 없애는 식으로 사본을 한 번에 한 곳씩 망가뜨립니다. 한 번도 실패하지 않는 테스트는 아무것도 확인하지 않으므로 파일을 거절하고, 어떤 테스트였는지 모델에 알려 줍니다.
+- 코드보다 먼저 쓴 테스트는 실행이 끝나기 전에 다시 판정합니다. `node:test`를 쓰는 JavaScript·TypeScript와 `unittest`나 일반 `test_*` 함수를 쓰는 Python을 지원합니다. 그 밖의 테스트, 통과하지 않는 테스트, 검사할 코드를 찾을 수 없는 테스트는 판정하지 못한 채로 두고 실행을 `NEEDS_REVIEW`로 끝냅니다.
+- Node.js나 Python이 작업 공간 밖에 설치되어 있어야 합니다.

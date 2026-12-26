@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use lattice_base::pystr::decode_utf8_ignore;
-
 pub const DEFAULT_SKIP_DIRS: [&str; 16] = [
     ".git",
     "node_modules",
@@ -66,7 +64,7 @@ pub fn load_latticeignore(root: &Path) -> Vec<String> {
     let Ok(bytes) = std::fs::read(root.join(LATTICEIGNORE_FILENAME)) else {
         return Vec::new();
     };
-    decode_utf8_ignore(&bytes)
+    lattice_text::legacy::lenient_text(&bytes)
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))

@@ -108,10 +108,10 @@ pub fn read_facts(
         let metadata = safe_loads(row.get::<_, Option<String>>("metadata_json")?.as_deref());
         let Some(fact) = row_to_fact(
             row.get("id")?,
-            lattice_knowledge::sql_json(row.get_ref("type")?),
-            lattice_knowledge::sql_json(row.get_ref("title")?),
+            lattice_graph_store::sql_json(row.get_ref("type")?),
+            lattice_graph_store::sql_json(row.get_ref("title")?),
             &metadata,
-            lattice_knowledge::sql_json(row.get_ref("updated_at")?),
+            lattice_graph_store::sql_json(row.get_ref("updated_at")?),
         ) else {
             continue;
         };
@@ -119,7 +119,7 @@ pub fn read_facts(
     }
     if let Some(allowed) = allowed {
         let workspaces: BTreeSet<&str> =
-            lattice_knowledge::viewer_scope::workspace_entries(allowed)
+            lattice_graph_store::viewer_scope::workspace_entries(allowed)
                 .map(String::as_str)
                 .collect();
         facts.retain(|fact| match fact.get("workspace_id") {
@@ -128,7 +128,7 @@ pub fn read_facts(
             }
             _ => true,
         });
-        facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
+        facts = lattice_graph_store::viewer_scope::retain_visible_to_viewer(
             conn,
             facts,
             Some(allowed),
@@ -168,10 +168,10 @@ pub fn profile(
     now: &str,
 ) -> Result<OrderedMap, CoreError> {
     let allowed: Option<BTreeSet<String>> = match workspace_id {
-        Some(workspace) => lattice_knowledge::workspace_scope(Some(workspace), viewer),
+        Some(workspace) => lattice_graph_store::workspace_scope(Some(workspace), viewer),
         None => viewer.map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),

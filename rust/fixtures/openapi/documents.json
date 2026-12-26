@@ -1,0 +1,226 @@
+{
+  "components": {
+    "schemas": {
+      "DocumentChecked": {
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "enum": [
+              "off",
+              "unreadable",
+              "pack_is_off"
+            ],
+            "type": "string"
+          },
+          "signs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "surface": {
+            "type": "string"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "DocumentChecked",
+        "type": "object"
+      },
+      "DocumentReport": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "enum": [
+              "chrome",
+              "edge",
+              "firefox",
+              "vscode",
+              "jetbrains"
+            ],
+            "type": "string"
+          },
+          "document": {
+            "additionalProperties": true,
+            "description": "What the program and the page say. Without it the page could not be read.",
+            "nullable": true,
+            "type": "object"
+          },
+          "on": {
+            "default": true,
+            "description": "False when the person switched the check off.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client"
+        ],
+        "title": "DocumentReport",
+        "type": "object"
+      },
+      "DocumentsReporting": {
+        "properties": {
+          "reporting": {
+            "items": {
+              "enum": [
+                "chrome",
+                "edge",
+                "firefox",
+                "vscode",
+                "jetbrains"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reporting"
+        ],
+        "title": "DocumentsReporting",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "family": "documents",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 2,
+  "operation_order": [
+    "GET /api/documents/reports",
+    "POST /api/documents/reports"
+  ],
+  "path_count": 1,
+  "path_order": [
+    "/api/documents/reports"
+  ],
+  "paths": {
+    "/api/documents/reports": {
+      "get": {
+        "description": "Name the programs whose extension reports now.",
+        "operationId": "api_documents_reports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsReporting"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Name the programs whose extension reports now"
+      },
+      "post": {
+        "description": "Check the document in front of a browser or an editor.",
+        "operationId": "api_documents_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChecked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check the document in front of a browser or an editor"
+      }
+    }
+  },
+  "schema_count": 5,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "What extensions of browsers and editors say about the open document.",
+  "target": "lattice-host",
+  "wp": "16.1.0"
+}

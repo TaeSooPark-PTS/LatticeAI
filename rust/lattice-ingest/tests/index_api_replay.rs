@@ -95,11 +95,13 @@ async fn index_reads_replay_auth_denials_and_serve_200() {
         .await;
     });
     let origin = format!("http://{addr}");
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .unwrap();
 
     let denied = client
         .get(format!("{origin}/api/index/queue"))
@@ -152,7 +154,7 @@ async fn index_reads_replay_auth_denials_and_serve_200() {
     }
 }
 
-async fn json_of(response: reqwest::Response) -> Value {
+async fn json_of(response: lattice_egress::Response) -> Value {
     let text = response.text().await.unwrap();
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("not JSON ({err}): {text}"))
 }

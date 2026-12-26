@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
+use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::{clean_text, round_to, safe_loads};
 use lattice_base::store::CoreError;
-use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -126,7 +126,7 @@ pub(crate) fn source_items(conn: &Connection) -> Result<Vec<SourceItem>, CoreErr
     })?;
     for (id, parent, text, metadata) in rows.filter_map(Result::ok) {
         let text = clean_text(
-            &lattice_knowledge::graph_write::chunk_parents::chunk_index_text(&text, &metadata),
+            &lattice_graph_store::graph_write::chunk_parents::chunk_index_text(&text, &metadata),
         );
         if text.is_empty() {
             continue;
@@ -408,7 +408,7 @@ fn recent_operations(conn: &Connection) -> Result<Vec<Operation>, CoreError> {
 }
 
 fn sql_value(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<Value> {
-    Ok(lattice_knowledge::read::sql_json(row.get_ref(index)?))
+    Ok(lattice_graph_store::read::sql_json(row.get_ref(index)?))
 }
 
 fn latency_budget(operations: &[Operation]) -> Value {

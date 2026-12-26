@@ -8,10 +8,18 @@
     {
       "family": "admin",
       "file": "admin.json",
-      "operations": 41,
-      "paths": 37,
-      "schemas": 9,
-      "sha256": "3a9241fecc260ca2972fe97f1f451394edc71e2f3594e42785fbe87b8ced1170"
+      "operations": 43,
+      "paths": 38,
+      "schemas": 11,
+      "sha256": "fd8956f2bc16b7fe3e4c2b4ff0f8c7033f91332f900383f1fcc3b6f87c58a999"
+    },
+    {
+      "family": "agent_learning",
+      "file": "agent_learning.json",
+      "operations": 11,
+      "paths": 11,
+      "schemas": 7,
+      "sha256": "2cf8e3b49576f0afea7a326befda403535f60f0de6d8c8963b2e1c7482073680"
     },
     {
       "family": "auth",
@@ -27,15 +35,31 @@
       "operations": 14,
       "paths": 11,
       "schemas": 6,
-      "sha256": "8e8172438fd27286d401bb452aaed3adb250b8c60c204068314f89af0eefa726"
+      "sha256": "01ca4bf30f26933fdd583785e19a8e67c1990fdbad9df1ba982558449c1bf1fe"
+    },
+    {
+      "family": "devices",
+      "file": "devices.json",
+      "operations": 22,
+      "paths": 18,
+      "schemas": 7,
+      "sha256": "647c77c55e93a9214273f3aff74348dcdbd8abb0d51c6cbf28155aa5c80ad97f"
+    },
+    {
+      "family": "documents",
+      "file": "documents.json",
+      "operations": 2,
+      "paths": 1,
+      "schemas": 5,
+      "sha256": "0d5f502afc75222674b475cc51d9d6f786788e130805fff145e49e1674ab5557"
     },
     {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
-      "operations": 67,
-      "paths": 56,
-      "schemas": 38,
-      "sha256": "681dcda46684a091b889bd90cfc1d575759cff3c1341c03fcc87cf663fa2d050"
+      "operations": 82,
+      "paths": 68,
+      "schemas": 44,
+      "sha256": "e3668793a4d4c97df79229940c80c198bacc45de959df59904ac87c0b6b5f671"
     },
     {
       "family": "mcp_market",
@@ -48,10 +72,10 @@
     {
       "family": "memory_brain",
       "file": "memory_brain.json",
-      "operations": 67,
-      "paths": 63,
-      "schemas": 29,
-      "sha256": "265b36b4405c54f9c277845b71abcdf73e0dc6461d720769774e0310ca0dabab"
+      "operations": 79,
+      "paths": 73,
+      "schemas": 67,
+      "sha256": "09823914504fb32d593a1b505e8f300335a29c55706428578649f44de05f8139"
     },
     {
       "family": "models_fit",
@@ -64,18 +88,42 @@
     {
       "family": "models_misc",
       "file": "models_misc.json",
-      "operations": 32,
-      "paths": 29,
-      "schemas": 18,
-      "sha256": "7071a6b901f6f41b372facf23c2661f17b73e51a62fd88670295a719ad49b13b"
+      "operations": 37,
+      "paths": 33,
+      "schemas": 21,
+      "sha256": "8a74b7ae5e687061ccc86c1c1eb8d7a3a59073d55bf7c38644ba1195f80d50a1"
+    },
+    {
+      "family": "observation",
+      "file": "observation.json",
+      "operations": 11,
+      "paths": 10,
+      "schemas": 14,
+      "sha256": "46bd49458df319558f1d432956295a7730f2d560786c3b7e4a9828d3fef898e5"
+    },
+    {
+      "family": "offline_bundle",
+      "file": "offline_bundle.json",
+      "operations": 2,
+      "paths": 1,
+      "schemas": 3,
+      "sha256": "a1c967f488aecf794d01a42a770de972cb08fc7d8c2de60ca4e321b45c9e45aa"
+    },
+    {
+      "family": "packs",
+      "file": "packs.json",
+      "operations": 30,
+      "paths": 26,
+      "schemas": 8,
+      "sha256": "2dcd79ed2866ca0be03d5dfad38aa923734a9e02f68175926a452cd76b0a0eae"
     },
     {
       "family": "portability_network",
       "file": "portability_network.json",
-      "operations": 64,
-      "paths": 58,
-      "schemas": 40,
-      "sha256": "e980e8a523cf730a1f723c1cceb8a7e9cdf757220cbc4eb5c839f9e07dc7872b"
+      "operations": 67,
+      "paths": 61,
+      "schemas": 52,
+      "sha256": "5cf0acce8fddc8fbe9b50fd68d98f9f9e6bf0f027304e0f57200983103507455"
     },
     {
       "family": "review_proposals",
@@ -83,7 +131,15 @@
       "operations": 33,
       "paths": 31,
       "schemas": 18,
-      "sha256": "f3daafb576449610f596f5bfee356397ae92d9d6f1c7fc0ac3c08b4432bfecd7"
+      "sha256": "3670eaac3876e10abcb8651de67eed98227a5a3499f08d1003308ff65b89a3c3"
+    },
+    {
+      "family": "screen",
+      "file": "screen.json",
+      "operations": 13,
+      "paths": 11,
+      "schemas": 26,
+      "sha256": "2d8a96f8535a5cc6902185813f8c8627583d6aaf31304cb65b7109340536d3cb"
     },
     {
       "family": "spatial",
@@ -94,12 +150,20 @@
       "sha256": "7da9cbfa7fc5b8e9f4424b5a68a8b649941758aae2349490f61dce40bf1e5422"
     },
     {
+      "family": "speech",
+      "file": "speech.json",
+      "operations": 8,
+      "paths": 6,
+      "schemas": 8,
+      "sha256": "acd8bd09e43a414616ac32a70d360aa32db3dbb30447017af42ec95085412ccd"
+    },
+    {
       "family": "static_ui",
       "file": "static_ui.json",
       "operations": 32,
       "paths": 32,
       "schemas": 52,
-      "sha256": "c29783b0ccbb1611c7953e2a8d462d0248c80b0e584002ab02283e55d18606cf"
+      "sha256": "4fd2489d768c5beed28c3e289078d67d9bac412ad080a779551f58153b007bc2"
     },
     {
       "family": "ui_redirects",
@@ -108,6 +172,14 @@
       "paths": 7,
       "schemas": 0,
       "sha256": "31cadea0d153d727566e01d23b096d59bdc413bab499bd3f1de1e3a6712d7d5e"
+    },
+    {
+      "family": "vault",
+      "file": "vault.json",
+      "operations": 21,
+      "paths": 16,
+      "schemas": 29,
+      "sha256": "154151d5ffc5d0cafa3e4108507b381da606e9199b50fc1e3e751876bf35a4fa"
     },
     {
       "family": "worker_keep",
@@ -144,9 +216,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 15,
-    "operations": 546,
-    "paths": 496,
-    "schemas": 291
+    "families": 24,
+    "operations": 703,
+    "paths": 626,
+    "schemas": 459
   }
 }

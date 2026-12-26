@@ -33,14 +33,20 @@ fn default_temperature() -> f64 {
     0.2
 }
 
+/// The person behind a session, or `None` for the owner of a machine without accounts.
+pub(super) fn person_of(identity: &Identity) -> Option<&str> {
+    (!identity.is_local_owner()).then_some(identity.email.as_str())
+}
+
 pub(super) async fn agent_llm(
     State(state): State<Arc<NativeRuntime>>,
     headers: HeaderMap,
     Json(body): Json<AgentLlmBody>,
 ) -> Response {
-    if let Err(refusal) = state.auth.require_user(&headers) {
-        return refusal;
-    }
+    let identity = match state.auth.require_user(&headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
     let request = Generation {
         model_id: body.model_id,
         message: body.message,
@@ -55,9 +61,12 @@ pub(super) async fn agent_llm(
         document: body.mode.as_deref() == Some("document"),
         sampling: None,
         context_in_turn: false,
+        asker: None,
+        grammar: None,
     }
     .with_turns(body.history);
-    match state.models.generate(&request).await {
+    let answer = state.models.generate(&request);
+    match tenants::on_behalf_of(person_of(&identity), answer).await {
         Ok(text) => Json(json!({
             "text": text,
             "model": state.models.current_model(),
@@ -86,6 +95,8 @@ pub(super) struct StreamLlmBody {
     messages: Vec<lattice_backends::runtime::remote::WireMessage>,
     #[serde(default)]
     layout: Option<String>,
+    #[serde(default)]
+    asker: Option<lattice_backends::runtime::Asker>,
 }
 
 fn stream_generation(body: StreamLlmBody) -> Generation {
@@ -110,6 +121,15 @@ fn stream_generation(body: StreamLlmBody) -> Generation {
         document,
         sampling: None,
         context_in_turn,
+        asker: body.asker,
+        grammar: None,
+    }
+}
+
+fn name_the_asker(request: &mut Generation, person: Option<&str>) {
+    // WHY: a cached prompt is continued for the person named here, so nobody may name another.
+    if let (Some(asker), Some(person)) = (&mut request.asker, person) {
+        asker.person = person.to_owned();
     }
 }
 
@@ -168,33 +188,38 @@ pub(super) async fn worker_llm_stream(
     headers: HeaderMap,
     Json(body): Json<StreamLlmBody>,
 ) -> Response {
-    if let Err(refusal) = state.auth.require_user(&headers) {
-        return refusal;
-    }
-    let request = stream_generation(body);
+    let identity = match state.auth.require_user(&headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
+    let mut request = stream_generation(body);
+    name_the_asker(&mut request, person_of(&identity));
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
-    lattice_base::resource::tasks::spawn("runtime.stream", async move {
-        let mut queue = FrameQueue::new(tx);
-        let outcome = models
-            .stream(&request, |chunk| {
+    lattice_base::resource::tasks::spawn(
+        "runtime.stream",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let mut queue = FrameQueue::new(tx);
+            let answer = models.stream(&request, |chunk| {
                 queue.push(format!(
                     "data: {}\n\n",
                     serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())
                 ))
-            })
-            .await;
-        let mut tail = Vec::new();
-        if let Err(error) = outcome {
-            tail.push(format!(
-                "data: {}\n\n",
-                serde_json::to_string(&json!({"error": error.message()}))
-                    .unwrap_or_else(|_| "{}".into())
-            ));
-        }
-        tail.push("data: [DONE]\n\n".to_string());
-        queue.finish(tail).await;
-    });
+            });
+            let outcome = tenants::on_behalf_of(person_of(&identity), answer).await;
+            let mut tail = Vec::new();
+            if let Err(error) = outcome {
+                tail.push(format!(
+                    "data: {}\n\n",
+                    serde_json::to_string(&json!({"error": error.message()}))
+                        .unwrap_or_else(|_| "{}".into())
+                ));
+            }
+            tail.push("data: [DONE]\n\n".to_string());
+            queue.finish(tail).await;
+        },
+    );
     let stream = ReceiverStream(rx);
     Response::builder()
         .status(StatusCode::OK)
@@ -261,6 +286,19 @@ mod tests {
         assert!(document.messages.is_empty());
         let legacy = parse(json!({"message": "q2", "context": "[1] doc"}));
         assert!(!legacy.context_in_turn);
+        assert_eq!(legacy.asker, None);
+        let asked = parse(json!({
+            "message": "q",
+            "asker": {"workspace": "team", "person": "ann@example.com"},
+        }));
+        let mut forged = asked;
+        name_the_asker(&mut forged, None);
+        assert_eq!(
+            forged.asker.as_ref().expect("asker").person,
+            "ann@example.com"
+        );
+        name_the_asker(&mut forged, Some("bob@example.com"));
+        assert_eq!(forged.asker.expect("asker").person, "bob@example.com");
         assert!(legacy.messages.is_empty());
     }
 }

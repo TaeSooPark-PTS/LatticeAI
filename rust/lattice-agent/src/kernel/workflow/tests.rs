@@ -385,3 +385,51 @@ fn a_stored_run_exports_a_handoff_that_only_its_workspace_can_accept() {
         .unwrap_err()
         .contains("not found"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_target_that_could_not_be_read_is_left_for_review_instead_of_deleted() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let target = dir.path().join("비밀 설정.toml");
+    std::fs::write(&target, "port = 4825").expect("seed");
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o200)).expect("mode");
+    if std::fs::read(&target).is_ok() {
+        return;
+    }
+    let step = WorkflowStepSpec {
+        step_id: "change".into(),
+        title: "Change".into(),
+        action: "write_file".into(),
+        args: json!({}),
+        depends_on: vec![],
+        mutating: true,
+        requires_approval: false,
+        max_retries: 0,
+        rollback_path: Some(target.clone()),
+        consulted_node_ids: vec![],
+    };
+    let store = DurableWorkflowStore::new(dir.path().join("workflows"));
+    let spec = WorkflowSpec {
+        workflow_id: "wf_unreadable".into(),
+        goal: "Change".into(),
+        user_email: None,
+        workspace_id: None,
+        rollback_on_failure: true,
+        steps: vec![step],
+    };
+    store.create(spec, 1.0).expect("create");
+    let outcome = store
+        .run_until_yield("wf_unreadable", 2.0, |_| Err("failed".into()))
+        .expect("run");
+    assert!(matches!(
+        outcome,
+        WorkflowAdvanceOutcome::Failed {
+            rolled_back: false,
+            ..
+        }
+    ));
+    assert!(target.exists(), "the file was deleted");
+    let record = store.load("wf_unreadable", 3.0).expect("load");
+    assert_eq!(record.expect("run").status, WorkflowStatus::NeedsReview);
+}

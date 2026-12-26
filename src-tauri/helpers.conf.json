@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "resources": [
+      "../requirements.txt",
+      "../latticeai",
+      "../static",
+      "helpers",
+      "packs"
+    ]
+  }
+}

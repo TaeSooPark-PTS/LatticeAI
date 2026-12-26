@@ -23,6 +23,28 @@ impl LoadedModel {
     pub fn is_local(&self) -> bool {
         !matches!(self, LoadedModel::Remote { .. })
     }
+
+    /// Whether what it is asked stays on this device.
+    pub fn answers_here(&self) -> bool {
+        match self {
+            LoadedModel::Remote { endpoint, .. } => {
+                endpoint.local_server && is_on_this_device(&endpoint.base_url)
+            }
+            _ => true,
+        }
+    }
+}
+
+fn is_on_this_device(url: &str) -> bool {
+    let Ok(url) = lattice_egress::Url::parse(url) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare == "localhost"
+        || bare
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 #[derive(Default)]
@@ -99,6 +121,22 @@ impl ModelRegistry {
         }
         state.current = Some(key.to_string());
         state.last_used.insert(key.to_string(), Instant::now());
+    }
+
+    /// Swaps the model behind a loaded key without changing which one is current.
+    pub fn replace(&self, key: &str, model: LoadedModel) -> bool {
+        let mut state = self.lock();
+        match state
+            .entries
+            .iter_mut()
+            .find(|(existing, _)| existing == key)
+        {
+            Some((_, slot)) => {
+                *slot = model;
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn touch_current(&self, key: &str) -> bool {

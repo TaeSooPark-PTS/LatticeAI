@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{json, Map, Value};
 
+use super::screen_pick::{named_element, points_at_an_element};
 use super::*;
 use crate::kernel::agentloop::guided;
 use crate::kernel::state::AgentState;
@@ -89,6 +90,20 @@ pub(super) fn last_step_copied_the_example(ctx: &AgentRunContext) -> bool {
             .and_then(Value::as_str)
             .is_some_and(|error| error.starts_with("COPIED_"))
     })
+}
+
+/// The text of a taught skill this run has already read. A run keeps the revision it started
+/// with, even when the owner activates or restores another one meanwhile.
+fn pinned_skill(ctx: &AgentRunContext, name: &str) -> Option<Value> {
+    if !name.starts_with(crate::tools::catalog::SKILL_PREFIX) {
+        return None;
+    }
+    ctx.transcript
+        .iter()
+        .filter(|step| step.get("action").and_then(Value::as_str) == Some(name))
+        .filter_map(|step| step.get("result"))
+        .find(|result| result.get("task_spec").is_some())
+        .cloned()
 }
 
 impl Runtime {
@@ -315,41 +330,10 @@ Send it again with that argument's value."
         action: &str,
         args: &mut Map<String, Value>,
     ) -> Option<(String, i64, i64)> {
-        let bare = action
-            .strip_prefix(crate::tools::catalog::MCP_PREFIX)
-            .unwrap_or(action);
-        if !matches!(bare, "computer_click" | "computer_scroll" | "computer_move") {
+        if !points_at_an_element(action) {
             return None;
         }
-        let has_numeric_xy = args.get("x").is_some_and(Value::is_number)
-            && args.get("y").is_some_and(Value::is_number);
-        let explicit_needle = [
-            "element_id",
-            "element",
-            "label",
-            "target",
-            "id",
-            "name",
-            "text",
-        ]
-        .into_iter()
-        .find_map(|key| {
-            args.get(key).and_then(|v| match v {
-                Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
-                Value::Number(n) => Some(n.to_string()),
-                _ => None,
-            })
-        })
-        .or_else(|| {
-            if has_numeric_xy {
-                return None;
-            }
-            args.get("x")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty() && s.parse::<f64>().is_err())
-                .map(String::from)
-        });
+        let explicit_needle = named_element(args);
         if let Some(needle) = explicit_needle {
             if let Some((cx, cy)) = find_ui_element_center(&ctx.transcript, &needle) {
                 args.insert("x".into(), json!(cx));
@@ -371,6 +355,50 @@ Send it again with that argument's value."
         None
     }
 
+    /// Runs a tool of the catalog and leaves the same proof as a native call that changes
+    /// something. A skill is only read.
+    async fn prove_external(
+        &self,
+        catalog: &dyn crate::tools::ToolCatalog,
+        name: &str,
+        args: &Map<String, Value>,
+        scope: &crate::tools::CallScope,
+        origin: lattice_auth::TrustLabel,
+    ) -> ToolOutcome {
+        use crate::tools::proof;
+        let bare = name.strip_prefix(crate::tools::MCP_PREFIX);
+        let policy = self.deps.policies.get(bare.unwrap_or(name));
+        let tier = bare.and_then(|_| crate::tools::host::action_tier(policy));
+        let (Some(hooks), Some(tier)) = (self.deps.native.hooks(), tier) else {
+            return catalog.execute(name, args, scope).await;
+        };
+        let call = crate::tools::NativeCall {
+            tool: name,
+            args,
+            policy,
+            scope,
+            origin,
+        };
+        let recorded = match proof::begin(hooks, tier, call, Default::default()).await {
+            Ok(recorded) => recorded,
+            Err(error) => return ToolOutcome::Error(error.message),
+        };
+        let outcome = match catalog.execute(name, args, scope).await {
+            ToolOutcome::Result(result) => Ok(result),
+            ToolOutcome::Error(error) => Err(crate::tools::sandbox::ToolError::tool(error)),
+        };
+        let target = proof::Target {
+            tool: name,
+            file: None,
+            root: self.deps.workspace.root(),
+            args,
+        };
+        match recorded.end(&target, outcome, Default::default()).await {
+            Ok(result) => ToolOutcome::Result(result),
+            Err(error) => ToolOutcome::Error(error.message),
+        }
+    }
+
     pub(super) async fn dispatch_external(
         &mut self,
         ctx: &mut AgentRunContext,
@@ -383,9 +411,22 @@ Send it again with that argument's value."
             user_email: req.user_email.clone(),
             workspace_id: req.workspace_id.clone(),
         };
-        let outcome = match &self.deps.external {
-            Some(catalog) => catalog.execute(name, args, &scope).await,
-            None => ToolOutcome::Error(format!(
+        let outcome = match (pinned_skill(ctx, name), &self.deps.external) {
+            (Some(pinned), _) => ToolOutcome::Result(pinned),
+            (None, Some(catalog)) => match crate::tools::capability::check_external(name) {
+                Ok(()) => {
+                    self.note_grounds(ctx, req);
+                    let origin = crate::kernel::trust::context_label(
+                        req,
+                        &ctx.project_context,
+                        &ctx.transcript,
+                    );
+                    self.prove_external(catalog.as_ref(), name, args, &scope, origin)
+                        .await
+                }
+                Err(error) => ToolOutcome::Error(error.message),
+            },
+            (None, None) => ToolOutcome::Error(format!(
                 "'{name}' is not available: this run has no external tool catalog."
             )),
         };
@@ -396,6 +437,13 @@ Send it again with that argument's value."
         });
         let ok = match outcome {
             ToolOutcome::Result(result) => {
+                if let Some(origin) = result.get("task_spec") {
+                    ctx.trace.decision(
+                        "execute",
+                        "skill_revision_pinned",
+                        &[("action", json!(name)), ("task_spec", origin.clone())],
+                    );
+                }
                 step["result"] = result;
                 true
             }

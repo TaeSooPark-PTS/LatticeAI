@@ -77,7 +77,12 @@ async fn http_mcp_discover_and_call_work_via_gateway() {
 
     let dir = tempfile::tempdir().unwrap();
     let (origin, handle) = spawn_platform_mcp(dir.path()).await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let discover = client
         .post(format!("{origin}/mcp/servers/http-demo/discover"))
@@ -113,7 +118,10 @@ async fn http_mcp_discover_and_call_work_via_gateway() {
 async fn stdio_mcp_discover_and_call_work_via_subprocesses() {
     let dir = tempfile::tempdir().unwrap();
     let script = r#"
-import json, sys
+import json, sys, os
+assert os.environ["MCP_TEST"] == "declared"
+assert "CARGO_MANIFEST_DIR" not in os.environ
+assert "AWS_SECRET_ACCESS_KEY" not in os.environ
 for line in sys.stdin:
     line = line.strip()
     if not line:
@@ -135,17 +143,20 @@ for line in sys.stdin:
     sys.stdout.write(json.dumps(resp) + "\n")
     sys.stdout.flush()
 "#;
-    let script_path = dir.path().join("mock_mcp.py");
-    std::fs::write(&script_path, script).unwrap();
 
     let (origin, handle) = spawn_platform_mcp(dir.path()).await;
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .unwrap();
 
     let discovered = client
         .post(format!("{origin}/mcp/servers/stdio-demo/discover"))
         .json(&json!({
             "command": "python3",
-            "args": [script_path.to_str().unwrap()],
+            "args": ["-c",script], "env":{"MCP_TEST":"declared"},
             "timeout_ms": 5000
         }))
         .send()
@@ -159,7 +170,7 @@ for line in sys.stdin:
         .post(format!("{origin}/mcp/servers/stdio-demo/call"))
         .json(&json!({
             "command": "python3",
-            "args": [script_path.to_str().unwrap()],
+            "args": ["-c",script], "env":{"MCP_TEST":"declared"},
             "tool": "upper",
             "arguments": {"text": "lattice"},
             "timeout_ms": 5000
@@ -172,4 +183,32 @@ for line in sys.stdin:
     assert_eq!(c_json["result"]["output"], "LATTICE");
 
     handle.abort();
+}
+
+#[tokio::test]
+async fn stdio_rejects_remote_launchers_before_spawn() {
+    use lattice_platform_agent::toolsurface::mcp::client::{
+        McpClient, McpClientError, McpServerConfig, McpTransport,
+    };
+    for (program, arg) in [
+        ("npx", "-y"),
+        ("/usr/bin/npx", "--yes"),
+        ("NPX.cmd", "-y"),
+        ("uvx", "pkg"),
+        ("pnpx", "pkg"),
+        ("bunx", "pkg"),
+    ] {
+        let cfg = McpServerConfig {
+            id: "denied".into(),
+            timeout_ms: 1000,
+            transport: McpTransport::Stdio {
+                command: program.into(),
+                args: vec![arg.into()],
+                env: Default::default(),
+            },
+        };
+        assert!(
+            matches!(McpClient::discover(&cfg).await,Err(McpClientError::InvalidConfig(message)) if message.contains("Unverified"))
+        );
+    }
 }

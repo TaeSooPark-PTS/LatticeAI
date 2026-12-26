@@ -1,0 +1,21 @@
+{
+  "action": "check",
+  "input": {
+    "rules": [
+      {
+        "kind": "not_null",
+        "column": "없음"
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "tables",
+      "path": "cities.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

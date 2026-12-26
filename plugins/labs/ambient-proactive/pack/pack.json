@@ -1,0 +1,285 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "ambient-proactive",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Quiet suggestions",
+    "ko": "조용한 제안"
+  },
+  "description": {
+    "en": "Notices when you are concentrating and stays silent. Between two tasks it may show one small card about something that waits, at most twice an hour. It keeps which cards you opened, for 30 days, to find out whether they help.",
+    "ko": "집중하고 있으면 아무것도 보여 주지 않습니다. 일과 일 사이에만 기다리는 일을 작은 카드로 알리며, 한 시간에 두 번을 넘지 않습니다. 도움이 되는지 알기 위해 어떤 카드를 열었는지 30일 동안 기록합니다."
+  },
+  "license": "MIT",
+  "labs": true,
+  "limits": {
+    "memory_mib": 32,
+    "timeout_ms": 5000,
+    "output_mib": 1
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 4,
+      "encrypted": true
+    }
+  },
+  "actions": [
+    {
+      "name": "consider",
+      "title": {
+        "en": "Look for a good moment",
+        "ko": "알맞은 때인지 보기"
+      },
+      "description": {
+        "en": "Decides from the last minutes of use whether a card may appear now, and which one.",
+        "ko": "최근 몇 분의 사용 기록으로 지금 카드를 보여도 되는지, 어떤 카드가 좋은지 정합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "activity": {
+            "type": "array",
+            "maxItems": 180,
+            "items": {
+              "type": "object",
+              "properties": {
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000,
+                  "description": "Minutes since 1970. / 1970년부터 지난 분"
+                },
+                "inputs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "description": "Key presses and clicks. / 키 입력과 클릭 수"
+                },
+                "switches": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "description": "Changes to another page or window. / 화면이나 창을 바꾼 횟수"
+                }
+              },
+              "required": [
+                "minute",
+                "inputs",
+                "switches"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "What the card is about. / 카드가 알리는 일"
+                },
+                "kind": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "description": "Group of similar cards. / 비슷한 카드의 묶음"
+                }
+              },
+              "required": [
+                "id",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "activity",
+          "candidates"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "moment": {
+            "type": "string",
+            "enum": [
+              "away",
+              "focused",
+              "settling",
+              "between",
+              "pause"
+            ]
+          },
+          "focus_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "card": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "held_back": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "moment",
+              "budget",
+              "nothing",
+              "other_window",
+              null
+            ]
+          }
+        },
+        "required": [
+          "moment",
+          "focus_minutes",
+          "card",
+          "held_back"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "answer",
+      "title": {
+        "en": "Keep an answer",
+        "ko": "답 기록"
+      },
+      "description": {
+        "en": "Keeps whether a card was opened or turned away.",
+        "ko": "카드를 열었는지 닫았는지 기록합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Number of the card. / 카드 번호"
+          },
+          "opened": {
+            "type": "boolean",
+            "description": "Whether it was opened. / 열었는지"
+          }
+        },
+        "required": [
+          "number",
+          "opened"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kept"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "acceptance",
+      "title": {
+        "en": "See whether the cards help",
+        "ko": "도움이 되는지 보기"
+      },
+      "description": {
+        "en": "Share of the cards that were opened in the last 30 days, against the target of 30%.",
+        "ko": "최근 30일 동안 열어 본 카드의 비율을 목표인 30%와 비교합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 31
+          },
+          "shown": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "opened": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "turned_away": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "opened_permille": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "keep",
+              "remove"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "shown",
+          "opened",
+          "turned_away",
+          "opened_permille",
+          "verdict"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

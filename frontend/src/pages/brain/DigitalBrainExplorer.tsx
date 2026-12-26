@@ -1,3 +1,4 @@
+import "@/i18n/manipulate";
 import "@/i18n/studio";
 import { CameraPresetBar } from "@/features/spatial/CameraPresetBar";
 import { SpatialBookmarksBar } from "@/features/spatial/SpatialBookmarksBar";
@@ -18,10 +19,11 @@ import { t } from "@/i18n";
 import { fmtNumber } from "@/lib/utils";
 import { CytoscapeGraph } from "./CytoscapeGraph";
 import { GraphNodeInspector } from "./GraphNodeInspector";
-import { buildExplorerModel, nodeDisplayLabels, parseGraph, type LabelMode } from "./graphExplorer";
+import { buildExplorerModel, nodeDisplayLabels, parseGraph, type GraphNode, type LabelMode } from "./graphExplorer";
 import { graphTypeLabel } from "./sourceMeta";
 
 const BlenderExportStudio = React.lazy(() => import("@/features/spatial/BlenderExportStudio"));
+const ConnectedManipulator = React.lazy(() => import("@/features/spatial/ConnectedManipulator"));
 const Brain3DCanvas = React.lazy(() =>
   import("@/features/brain3d/Brain3DCanvas").then((module) => ({ default: module.Brain3DCanvas })),
 );
@@ -60,7 +62,9 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const [labelMode, setLabelMode] = React.useState<LabelMode>("important");
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [farNode, setFarNode] = React.useState<GraphNode>();
   const [showCommunities, setShowCommunities] = React.useState(false);
+  const [manipulating, setManipulating] = React.useState(false);
   const [fitSignal, setFitSignal] = React.useState(0);
   React.useEffect(() => {
     if (saved?.angles && saved.center) camera.current?.restore({ angles: saved.angles, center: saved.center });
@@ -121,7 +125,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
 
   const labels = React.useMemo(() => nodeDisplayLabels(model), [model]);
 
-  const selected = parsed.nodes.find((node) => node.id === selectedId);
+  const selected = parsed.nodes.find((node) => node.id === selectedId) ?? (farNode?.id === selectedId ? farNode : undefined);
   const selectedGroup = selectedId?.startsWith("group:") ? model.groups.find((group) => group.id === selectedId.replace("group:", "")) : null;
   const toggleGroup = (id: string) => {
     setCollapsedGroups((current) => {
@@ -217,14 +221,19 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
 
       {graph.truncated === true && <span className="studio-pill">{t(language, "studio.truncated")}</span>}
       {graphViewMode === "3d" && <div className="studio-card graph-tools">
-        <CameraPresetBar language={language} preset={preset} choose={choosePreset} />
-        <SpatialBookmarksBar language={language} restore={restore} capture={() => ({
-          snapshot_id: graph.snapshot_id,
-          camera: { preset, ...camera.current?.snapshot() },
-          focus_node_ids: selectedId ? [selectedId] : [],
-          filters: { search, group: groupFilter, importance: minImportance, conflicts: conflictsOnly, superseded: showSuperseded },
-        })} />
+        {manipulating ? null : <>
+          <CameraPresetBar language={language} preset={preset} choose={choosePreset} />
+          <SpatialBookmarksBar language={language} restore={restore} capture={() => ({
+            snapshot_id: graph.snapshot_id,
+            camera: { preset, ...camera.current?.snapshot() },
+            focus_node_ids: selectedId ? [selectedId] : [],
+            filters: { search, group: groupFilter, importance: minImportance, conflicts: conflictsOnly, superseded: showSuperseded },
+          })} />
+        </>}
         <div className="studio-row">
+          <button aria-pressed={manipulating} onClick={() => setManipulating(!manipulating)}>
+            {t(language, "manipulate.toggle")}
+          </button>
           <button disabled={!graph.snapshot_id} aria-expanded={exportOpen} onClick={() => setExportOpen(!exportOpen)}>
             {t(language, "studio.export")}
           </button>
@@ -236,7 +245,21 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
 
       <div className="graph-explorer-stage" data-testid="brain-graph-stage">
         <div className="graph-explorer-canvas-col">
-          {graphViewMode === "3d" ? (
+          {graphViewMode === "3d" && manipulating ? (
+            <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
+              <ConnectedManipulator
+                nodes={parsed.nodes}
+                edges={parsed.edges}
+                spatialData={data}
+                showSuperseded={showSuperseded}
+                onSelect={(id, node) => {
+                  setSelectedId(id);
+                  setFarNode(node ? parseGraph({ nodes: [node] }, language).nodes[0] : undefined);
+                }}
+                language={language}
+              />
+            </React.Suspense>
+          ) : graphViewMode === "3d" ? (
             <React.Suspense
               fallback={
                 <CytoscapeGraph

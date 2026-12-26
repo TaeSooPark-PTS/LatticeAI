@@ -1,4 +1,5 @@
 use axum::http::HeaderMap;
+use lattice_text::legacy::{decode_text, TextEncoding};
 
 const PARSEABLE_EXTS: &[&str] = &[
     ".pdf", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp", ".txt", ".md", ".csv", ".html", ".htm",
@@ -20,7 +21,7 @@ pub(crate) fn unwrap_upload_with_visibility(
     let content_type = header_str(headers, "content-type");
     let hinted = filename_from_headers(headers);
     let header_vis = header_str(headers, "x-lattice-visibility");
-    let header_vis = lattice_knowledge::graph_write::types::normalize_visibility(Some(&header_vis));
+    let header_vis = lattice_store_api::graph::normalize_visibility(Some(&header_vis));
     if let Some((name, bytes, form_vis)) = parse_multipart_with_visibility(&content_type, body) {
         let name = hinted.unwrap_or(name);
         return (
@@ -46,7 +47,7 @@ pub(crate) fn needs_parse(filename: &str, bytes: &[u8]) -> bool {
     if looks_like_pdf(bytes) || looks_like_zip(bytes) || looks_like_ole(bytes) {
         return true;
     }
-    std::str::from_utf8(bytes).is_err()
+    decode_text(bytes).encoding == TextEncoding::Unknown
 }
 
 pub(crate) fn mime_hint(filename: &str) -> Option<String> {
@@ -266,8 +267,7 @@ fn parse_multipart_with_visibility(
         let (field, filename) = part_identity(&headers);
         if field.as_deref() == Some("visibility") && filename.is_none() {
             if let Ok(raw_vis) = std::str::from_utf8(&data) {
-                visibility =
-                    lattice_knowledge::graph_write::types::normalize_visibility(Some(raw_vis));
+                visibility = lattice_store_api::graph::normalize_visibility(Some(raw_vis));
             }
         } else if filename.is_some() || field.as_deref() == Some("file") {
             let name = filename.unwrap_or_else(|| "upload.bin".into());

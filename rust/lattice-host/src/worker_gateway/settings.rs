@@ -132,11 +132,68 @@ impl HarnessSettings {
     }
 
     pub fn policy_config(&self) -> PolicyConfig {
-        PolicyConfig::single_user_macos(
-            &self.home_dir.to_string_lossy(),
-            &self.data_dir.to_string_lossy(),
-            &self.workspace_root.to_string_lossy(),
-        )
+        let home_dir = &self.home_dir.to_string_lossy();
+        let data_dir = &self.data_dir.to_string_lossy();
+        let workspace_root = &self.workspace_root.to_string_lossy();
+        let owned = |values: &[&str]| -> Vec<String> {
+            values.iter().map(|value| (*value).to_string()).collect()
+        };
+        PolicyConfig {
+            home_dir: home_dir.trim_end_matches('/').to_string(),
+            data_dir: data_dir.trim_end_matches('/').to_string(),
+            workspace_roots: vec![workspace_root.trim_end_matches('/').to_string()],
+            cloud_allowed: false,
+            egress_hosts: Vec::new(),
+            sensitive_bundle_ids: owned(&[
+                "com.apple.keychainaccess",
+                "com.apple.Passwords",
+                "com.apple.SecurityAgent",
+                "com.apple.loginwindow",
+                "com.apple.systempreferences",
+                "com.1password.1password",
+                "com.bitwarden.desktop",
+                "com.agilebits.onepassword7",
+                "com.dashlane.dashlanephonefinal",
+                "org.keepassxc.keepassxc",
+                "KeePass.exe",
+                "KeePassXC.exe",
+                "Bitwarden.exe",
+                "1Password.exe",
+                "consent.exe",
+                "LogonUI.exe",
+                "CredentialUIBroker.exe",
+                "SecurityHealthSystray.exe",
+                "org.gnome.seahorse",
+                "org.kde.kwalletmanager5",
+                "polkit-gnome-authentication-agent-1",
+                "com.apple.AuthorizationHost",
+                "com.apple.LocalAuthentication.UIAgent",
+                "com.apple.CoreAuthUI",
+                "com.chase.sig.android",
+                "com.bankofamerica.BofA",
+            ]),
+            denied_path_fragments: owned(&[
+                "/.ssh/",
+                "/.aws/",
+                "/.gnupg/",
+                "/.config/gcloud/",
+                "/library/keychains/",
+                "/library/cookies/",
+                "/.docker/config.json",
+            ]),
+            denied_file_names: owned(&[
+                ".netrc",
+                "users.json",
+                "sessions.json",
+                "host.json",
+                "local_state.sqlite",
+                "local_state.sqlite-journal",
+                "local_state.sqlite-shm",
+                "local_state.sqlite-wal",
+                "cloud_provider.json",
+                "sso_config.json",
+            ]),
+        }
     }
 }
 
@@ -230,5 +287,18 @@ mod memory_tests {
         assert!(!harness_enabled_from_values(Some("1"), None));
         assert!(!harness_enabled_from_values(Some("1"), Some("1")));
         assert!(!harness_enabled_from_values(None, Some("0")));
+    }
+
+    #[test]
+    fn policy_covers_cross_platform_authentication_surfaces() {
+        let config = super::HarnessSettings::new("/data", "/work").policy_config();
+        for id in [
+            "consent.exe",
+            "org.keepassxc.keepassxc",
+            "com.apple.SecurityAgent",
+            "com.bankofamerica.BofA",
+        ] {
+            assert!(config.sensitive_bundle_ids.iter().any(|entry| entry == id));
+        }
     }
 }

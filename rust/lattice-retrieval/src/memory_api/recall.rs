@@ -103,6 +103,22 @@ pub fn recall(
     )
 }
 
+/// The workspaces a recall may read, or all of them when the caller names none.
+pub(super) fn allowed_workspaces(
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Option<BTreeSet<String>> {
+    match workspace_id {
+        Some(workspace) => lattice_graph_store::workspace_scope(Some(workspace), viewer),
+        None => viewer.map(|v| {
+            lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
+                Some(v),
+            )
+        }),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn recall_with_query_vector(
     conn: &Connection,
@@ -160,15 +176,7 @@ pub fn recall_with_query_vector(
         results.push(row);
     }
 
-    let allowed: Option<BTreeSet<String>> = match workspace_id {
-        Some(workspace) => lattice_knowledge::workspace_scope(Some(workspace), viewer),
-        None => viewer.map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
-                Some(v),
-            )
-        }),
-    };
+    let allowed = allowed_workspaces(workspace_id, viewer);
     if graph_enabled && !q.is_empty() {
         match lattice_search::keyword::search(conn, &search_q, limit, allowed.as_ref(), false) {
             Ok(payload) => {
@@ -225,16 +233,12 @@ pub fn recall_with_query_vector(
 
     let mut vector_used = false;
     if graph_enabled && !q.is_empty() {
-        let model = lattice_knowledge::LocalEmbeddingModel::from_env();
+        let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
         let vector_result = if let Some(reason) = semantic_degraded {
             Err(CoreError::InvalidRequest(reason.to_string()))
         } else {
             let query_input = match query_embedding {
-                Some(ovr) => lattice_search::vector::VectorQueryInput::Precomputed {
-                    model_id: &ovr.model_id,
-                    vector: &ovr.vector,
-                    is_hash_fallback: ovr.is_hash_fallback,
-                },
+                Some(ovr) => ovr.input(),
                 None => lattice_search::vector::VectorQueryInput::Model(&model),
             };
             let vector_scope = lattice_search::service::Scope {
@@ -262,7 +266,7 @@ pub fn recall_with_query_vector(
                     .cloned()
                     .unwrap_or_default();
                 if allowed.is_some() && !matches.is_empty() {
-                    lattice_knowledge::filter_scoped_nodes(
+                    lattice_graph_store::filter_scoped_nodes(
                         conn,
                         matches,
                         allowed.as_ref(),

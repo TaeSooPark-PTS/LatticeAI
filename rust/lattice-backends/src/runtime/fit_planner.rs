@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::hf::GGUF_QUANT_PREFERENCE;
 use super::hf_gguf::GgufSelection;
 use super::llama_server::args::{FlashAttention, GpuLayers, LlamaServerPlan, Speculative};
-use lattice_model_manifest::{KvDtype, ModelManifest};
+use lattice_model_manifest::{KvDtype, ModelManifest, SwaCells};
 
 const ENGINE_OVERHEAD_BYTES: u64 = 512 * 1024 * 1024;
 const CONTEXT_LADDER: [u32; 6] = [4_096, 8_192, 16_384, 32_768, 65_536, 131_072];
@@ -166,6 +166,7 @@ impl FitPlan {
             speculative,
             lazy_engram_cpu,
             lora: None,
+            slot_folder: None,
         }
     }
 }
@@ -296,6 +297,9 @@ impl<'a> SearchSpace<'a> {
             SpecMode::DFlash2 => &[1],
             SpecMode::Standard => self.slots_list,
         };
+        let swa = SwaCells::Window {
+            ubatch: self.n_ubatch,
+        };
         let mut best: Option<(CandidateScore, FitPlan)> = None;
         for &placement in &self.placements {
             let (resident_weights, gpu_weights, ssd_active_bytes, ram_active_bytes) =
@@ -305,9 +309,11 @@ impl<'a> SearchSpace<'a> {
             }
             for &context in &self.contexts {
                 for &(kv_k, kv_v) in &self.kv_pairs {
-                    let kv_per_slot = manifest.arch.kv_bytes(context, kv_k, kv_v, false);
+                    let kv_per_slot = manifest.arch.kv_bytes(context, kv_k, kv_v, swa);
                     let rec_per_slot = manifest.arch.recurrent_state_bytes();
-                    let companions = request.companions.resident_bytes(mode, context, kv_k, kv_v);
+                    let companions = request
+                        .companions
+                        .resident_bytes(mode, context, kv_k, kv_v, swa);
                     for &slots in slots_list {
                         let kv_total = kv_per_slot.saturating_mul(u64::from(slots));
                         let rec_total = rec_per_slot.saturating_mul(u64::from(slots));

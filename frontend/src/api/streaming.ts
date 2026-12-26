@@ -3,6 +3,7 @@ import {
   type ApiResult,
   friendlyCaughtError,
   friendlyError,
+  signedFetch,
   workspaceHeaders,
 } from "./base";
 import { readEventStream } from "./eventStream";
@@ -192,12 +193,13 @@ export type AgentResumeBody = {
   approval_token: string;
   approve: boolean;
   edited_plan?: Record<string, unknown>;
+  by_voice?: boolean;
 };
 
 export async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiResult<Record<string, unknown>>> {
   const base = await apiBase();
   try {
-    const res = await fetch(`${base}/agent/resume`, {
+    const res = await signedFetch(`${base}/agent/resume`, {
       method: "POST",
       credentials: "include",
       headers: {

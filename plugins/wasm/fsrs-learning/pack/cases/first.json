@@ -1,0 +1,17 @@
+{
+  "action": "schedule",
+  "input": {
+    "history": [
+      [
+        1,
+        3
+      ]
+    ],
+    "retention": 0.9
+  },
+  "expect": {
+    "output": {
+      "result": 4
+    }
+  }
+}

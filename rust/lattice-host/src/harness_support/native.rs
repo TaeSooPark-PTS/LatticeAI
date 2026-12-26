@@ -252,6 +252,7 @@ impl Tool for NativeTool {
                     args: &args,
                     policy: &policy,
                     scope: &self.scope,
+                    origin: lattice_auth::TrustLabel::default(),
                 })
                 .await;
             match outcome {

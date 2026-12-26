@@ -1,4 +1,4 @@
-pub mod backoff;
+mod chain_audit;
 pub mod command;
 pub mod health;
 mod lazy;
@@ -10,6 +10,7 @@ pub mod role_handlers;
 pub mod roles;
 pub mod status;
 pub mod token;
+mod usage;
 pub mod worker_env;
 
 use std::fmt;
@@ -20,7 +21,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::{oneshot, watch, Mutex as AsyncMutex};
 use tokio::task::JoinHandle;
 
-pub use backoff::BackoffPolicy;
+use lattice_sys::backoff::BackoffPolicy;
+
 pub use command::{
     resolve_worker_command, CommandOrigin, EnvOverlayProbe, HostProbe, ResolveError, StaticProbe,
     SystemProbe, WorkerCommand,
@@ -87,6 +89,8 @@ pub struct SupervisorConfig {
     pub health_poll_interval: Duration,
     pub backoff: BackoffPolicy,
     pub stop_grace: Duration,
+    /// Rest time of a worker started on demand, in place of the one of the power state.
+    pub worker_idle: Option<Duration>,
     pub extra_env: Vec<(String, String)>,
     pub worker_token: Option<WorkerToken>,
 }
@@ -102,9 +106,10 @@ impl SupervisorConfig {
             log_dir: None,
             health_interval: Duration::from_millis(250),
             health_deadline: Duration::from_secs(45),
-            health_poll_interval: Duration::from_secs(5),
+            health_poll_interval: Duration::from_secs(30),
             backoff: BackoffPolicy::default(),
             stop_grace: Duration::from_secs(5),
+            worker_idle: None,
             extra_env: Vec::new(),
             worker_token: WorkerToken::generate().ok(),
         }
@@ -199,6 +204,9 @@ struct Tasks {
 pub struct Supervisor {
     shared: Arc<Shared>,
     stop_tx: watch::Sender<bool>,
+    /// Ends the current worker alone; `stop_tx` ends the endpoint in front of it too.
+    rest_tx: watch::Sender<bool>,
+    usage: usage::Usage,
     tasks: Arc<AsyncMutex<Tasks>>,
     boot: Arc<AsyncMutex<()>>,
 }
@@ -238,6 +246,8 @@ impl Supervisor {
                 deferred,
             )),
             stop_tx: watch::channel(false).0,
+            rest_tx: watch::channel(false).0,
+            usage: usage::Usage::default(),
             tasks: Arc::new(AsyncMutex::new(Tasks::default())),
             boot: Arc::new(AsyncMutex::new(())),
         })
@@ -259,7 +269,7 @@ impl Supervisor {
         origin_for(self.port())
     }
 
-    pub fn client(&self) -> reqwest::Client {
+    pub fn client(&self) -> lattice_egress::Client {
         self.shared.client.clone()
     }
 
@@ -331,6 +341,10 @@ impl Supervisor {
 
     async fn start_worker(&self) -> Result<WorkerStatus, SupervisorError> {
         self.shared.state().last_error = None;
+        self.rest_tx.send_replace(false);
+        if *self.stop_tx.borrow() {
+            return Err(SupervisorError::Stopped("supervisor is stopped".into()));
+        }
         if !self.shared.config.supervise {
             let mut tasks = self.tasks.lock().await;
             tasks.health = Some(tokio::spawn(run_health_poller(
@@ -350,12 +364,8 @@ impl Supervisor {
             }
             tasks.monitor = Some(tokio::spawn(run_monitor(
                 Arc::clone(&self.shared),
-                self.stop_tx.subscribe(),
+                self.rest_tx.subscribe(),
                 gate_tx,
-            )));
-            tasks.health = Some(tokio::spawn(run_health_poller(
-                Arc::clone(&self.shared),
-                self.stop_tx.subscribe(),
             )));
         }
 
@@ -368,9 +378,9 @@ impl Supervisor {
         }
     }
 
-    pub async fn stop(&self) -> WorkerStatus {
-        self.stop_tx.send_replace(true);
-        let _boot = self.boot.lock().await;
+    /// Ends the worker process and waits for its monitor, so that the next start finds neither.
+    async fn end_worker(&self) {
+        self.rest_tx.send_replace(true);
         let pid = self.shared.state().pid;
         if let Some(pid) = pid {
             process::terminate(pid);
@@ -385,13 +395,47 @@ impl Supervisor {
             }
         }
 
-        let mut tasks = self.tasks.lock().await;
-        if let Some(mut handle) = tasks.monitor.take() {
+        let monitor = self.tasks.lock().await.monitor.take();
+        if let Some(mut handle) = monitor {
             let grace = self.shared.config.stop_grace + Duration::from_secs(1);
             if tokio::time::timeout(grace, &mut handle).await.is_err() {
                 handle.abort();
             }
         }
+        let mut state = self.shared.state();
+        state.running = false;
+        state.healthy = false;
+        state.pid = None;
+        state.started_at = None;
+    }
+
+    /// Ends a worker that nothing uses. One that still holds a model stays, because the next
+    /// message would find the model gone.
+    async fn rest_worker(&self) -> bool {
+        let _boot = self.boot.lock().await;
+        if !self.status().healthy || self.usage.quiet_for().is_none() {
+            return false;
+        }
+        let report = probe_health(&self.shared.client, &self.shared.origin()).await;
+        let holds_models = report
+            .body
+            .as_ref()
+            .and_then(|body| body.get("loaded")?.as_array())
+            .is_some_and(|loaded| !loaded.is_empty());
+        if !report.healthy || holds_models || self.usage.quiet_for().is_none() {
+            return false;
+        }
+        self.end_worker().await;
+        self.shared.state().last_error = None;
+        true
+    }
+
+    pub async fn stop(&self) -> WorkerStatus {
+        self.stop_tx.send_replace(true);
+        self.rest_tx.send_replace(true);
+        let _boot = self.boot.lock().await;
+        self.end_worker().await;
+        let mut tasks = self.tasks.lock().await;
         if let Some(handle) = tasks.health.take() {
             handle.abort();
         }
@@ -401,13 +445,7 @@ impl Supervisor {
         }
         drop(tasks);
 
-        {
-            let mut state = self.shared.state();
-            state.started = false;
-            state.running = false;
-            state.healthy = false;
-            state.pid = None;
-        }
+        self.shared.state().started = false;
         self.shared.snapshot()
     }
 

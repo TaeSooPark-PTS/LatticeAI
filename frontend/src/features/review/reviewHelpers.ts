@@ -1,3 +1,4 @@
+import { storedMs } from "@/lib/storedTime";
 import type * as React from "react";
 import type { ReviewItem, ReviewSourceFilter, ReviewStatusFilter } from "@/api/client";
 import type { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ export const reviewSourceFilters: Array<{ id: ReviewSourceFilter; labelKey: stri
   { id: "kg_change_digest", labelKey: "review.filter.source.kg_change_digest" },
   { id: "chat_followup", labelKey: "review.filter.source.chat_followup" },
   { id: "agent_followup", labelKey: "review.filter.source.agent_followup" },
+  { id: "skill_distillation", labelKey: "review.filter.source.skill_distillation" },
   { id: "change_proposal", labelKey: "review.filter.source.change_proposal" },
 ];
 
@@ -56,6 +58,8 @@ const REVIEW_SOURCE_LABEL_KEYS: Record<string, string> = {
   kg_change_digest: "review.source.kg_change_digest",
   chat_followup: "review.source.chat_followup",
   agent_followup: "review.source.agent_followup",
+  device_sync: "review.source.device_sync",
+  skill_distillation: "review.source.skill_distillation",
   change_proposal: "review.source.change_proposal",
 };
 
@@ -111,7 +115,7 @@ export function defaultSnoozeUntil() {
 
 export function formatSnoozedUntil(language: Language, value?: string | null) {
   if (!value) return t(language, "review.snoozed.badge");
-  const date = new Date(value);
+  const date = new Date(storedMs(value));
   if (Number.isNaN(date.getTime())) return t(language, "review.snoozed.until", { value });
   const formatted = new Intl.DateTimeFormat(language === "ko" ? "ko-KR" : "en-US", {
     dateStyle: "medium",

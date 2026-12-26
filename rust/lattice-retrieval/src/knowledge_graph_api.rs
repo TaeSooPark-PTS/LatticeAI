@@ -23,6 +23,7 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/knowledge-graph/pipeline/status"),
     ("GET", "/knowledge-graph/schema"),
     ("GET", "/knowledge-graph/graph"),
+    ("GET", "/knowledge-graph/spatial"),
     ("GET", "/knowledge-graph/documents"),
     ("GET", "/knowledge-graph/search"),
     ("GET", "/knowledge-graph/context"),
@@ -54,6 +55,7 @@ pub fn router(state: Arc<RetrievalApiState>) -> Router {
         .route("/knowledge-graph/pipeline/status", get(pipeline_status))
         .route("/knowledge-graph/schema", get(schema_route))
         .route("/knowledge-graph/graph", get(graph_route))
+        .route("/knowledge-graph/spatial", get(spatial::spatial_route))
         .route("/knowledge-graph/documents", get(documents_route))
         .route("/knowledge-graph/search", get(search_route))
         .route("/knowledge-graph/context", get(context_route))
@@ -76,6 +78,7 @@ where
 pub(crate) mod handlers;
 pub(crate) mod ingest;
 pub(crate) mod reads;
+pub(crate) mod spatial;
 pub(crate) mod view;
 pub(crate) mod writes;
 use handlers::{
@@ -89,6 +92,7 @@ pub use reads::{
     filter_scoped, list_documents, neighbors, pending_promotions, provenance_coverage, scope_sql,
     scoped_documents, stats,
 };
+pub use spatial::{spatial_graph, SpatialCache, SpatialGraph, MAX_SPATIAL_NODES};
 pub use view::{
     civil_from_days, context_for_query, format_context, get_node, graph_view,
     graph_view_with_layout, naive_local_iso_seconds, pipeline_payload, stage_view,
@@ -153,7 +157,7 @@ mod tests {
 
     #[test]
     fn the_route_table_includes_native_ingest() {
-        assert_eq!(MOUNTED.len(), 15);
+        assert_eq!(MOUNTED.len(), 16);
         assert!(MOUNTED.contains(&("POST", "/knowledge-graph/ingest")));
         assert!(MOUNTED
             .iter()
@@ -425,7 +429,7 @@ mod tests {
             include_legacy_global: true,
         };
         assert_eq!(scope_sql(&legacy).unwrap().0, "workspace_id IS NULL");
-        let personal = scoped(&[lattice_knowledge::DEFAULT_WORKSPACE_ID]);
+        let personal = scoped(&[lattice_graph_store::DEFAULT_WORKSPACE_ID]);
         let (predicate, params) = scope_sql(&personal).unwrap();
         assert!(
             predicate.contains("workspace_id IS NULL"),
@@ -433,7 +437,7 @@ mod tests {
         );
         assert_eq!(
             params,
-            vec![lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]
+            vec![lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]
         );
         let named = scoped(&["acme"]);
         let (predicate, _) = scope_sql(&named).unwrap();

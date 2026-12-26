@@ -21,6 +21,7 @@ export {
 } from "./brainDataReadiness";
 import type {
   AgentStepEvent,
+  AgentTestProof,
   ApiRecord,
   ConversationSummary,
   ExtractionQuality,
@@ -388,6 +389,7 @@ export function parseAgentStepEvent(value: unknown): AgentStepEvent | null {
   const event = textValue(value, ["event"]);
   if (!phase || !event) return null;
   const step = Number(value.step);
+  const testProof = parseTestProof(value.test_proof);
   return {
     phase,
     event,
@@ -398,7 +400,20 @@ export function parseAgentStepEvent(value: unknown): AgentStepEvent | null {
     ...(textValue(value, ["decision"]) ? { decision: textValue(value, ["decision"]) } : {}),
     ...(textValue(value, ["verdict"]) ? { verdict: textValue(value, ["verdict"]) } : {}),
     ...(textValue(value, ["state"]) ? { state: textValue(value, ["state"]) } : {}),
+    ...(testProof ? { testProof } : {}),
     ...(textValue(value, ["detail", "error"]) ? { detail: textValue(value, ["detail", "error"]) } : {}),
+  };
+}
+
+function parseTestProof(value: unknown): AgentTestProof | null {
+  if (!isRecord(value)) return null;
+  const verdict = textValue(value, ["verdict"]);
+  if (verdict !== "proven" && verdict !== "weak" && verdict !== "unproven") return null;
+  return {
+    verdict,
+    cases: asArray<unknown>(value.cases).filter((name): name is string => typeof name === "string"),
+    defects: numberValue(value, ["defects"]),
+    reason: textValue(value, ["reason"]),
   };
 }
 
@@ -412,13 +427,15 @@ export function parseAgentTranscript(steps: unknown): AgentStepEvent[] {
     const args = isRecord(item.args) ? item.args : {};
     const path = textValue(args, ["path", "target", "file"]);
     if (action) {
+      const testProof = parseTestProof(item.test_proof);
       return [{
         phase: "execute",
         event: "tool",
         action,
         ...(path ? { path } : {}),
         ok: !error,
-        ...(error ? { detail: error } : {}),
+        ...(testProof ? { testProof } : {}),
+        ...(error && testProof?.verdict !== "weak" ? { detail: error } : {}),
       }];
     }
     if (error) {

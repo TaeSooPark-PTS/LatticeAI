@@ -1,0 +1,79 @@
+{
+  "action": "search",
+  "input": {
+    "index": {
+      "scenes": [
+        {
+          "end_frame": 14,
+          "end_ms": 1400,
+          "end_pts": 14,
+          "key_frame": 7,
+          "key_pts": 7,
+          "picture": "scene-0001.png",
+          "start_frame": 0,
+          "start_ms": 0,
+          "start_pts": 0,
+          "text": "안녕하세요 음"
+        },
+        {
+          "end_frame": 30,
+          "end_ms": 3000,
+          "end_pts": 30,
+          "key_frame": 22,
+          "key_pts": 22,
+          "picture": "scene-0002.png",
+          "start_frame": 14,
+          "start_ms": 1400,
+          "start_pts": 14,
+          "text": "예산을"
+        },
+        {
+          "end_frame": 40,
+          "end_ms": 4000,
+          "end_pts": 40,
+          "key_frame": 35,
+          "key_pts": 35,
+          "picture": "scene-0003.png",
+          "start_frame": 30,
+          "start_ms": 3000,
+          "start_pts": 30,
+          "text": "보겠습니다"
+        }
+      ],
+      "schema": "lattice.video-index.v1",
+      "source": {
+        "duration_ms": 4000,
+        "frames": 40,
+        "height": 18,
+        "name": "meeting.y4m",
+        "sha256": "57fcdd139b072658f3b3dc68683533f4398a58bc8448625dd4367e6001cd0062",
+        "time_base": "1/10",
+        "width": 32
+      }
+    },
+    "query": "예산 그래프",
+    "shows": [
+      {
+        "scene": 1,
+        "text": "파란 막대그래프가 있는 화면"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "hits": [
+        {
+          "end_ms": 3000,
+          "key_frame": 22,
+          "key_pts": 22,
+          "scene": 1,
+          "score": 0.775,
+          "start_frame": 14,
+          "start_ms": 1400,
+          "start_pts": 14,
+          "text": "예산을"
+        }
+      ]
+    }
+  }
+}

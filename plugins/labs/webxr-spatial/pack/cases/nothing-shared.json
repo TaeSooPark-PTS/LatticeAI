@@ -1,0 +1,9 @@
+{
+  "action": "end",
+  "input": {},
+  "expect": {
+    "output": {
+      "ended": 0
+    }
+  }
+}

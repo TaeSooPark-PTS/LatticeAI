@@ -1,0 +1,241 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "diagram-engine",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Diagrams",
+    "ko": "다이어그램"
+  },
+  "description": {
+    "en": "Lays out Mermaid diagrams, draws SVG and converts to and from Excalidraw.",
+    "ko": "Mermaid 다이어그램을 배치해 SVG로 그리고 Excalidraw와 서로 변환합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "graph": true
+  },
+  "actions": [
+    {
+      "name": "layout",
+      "title": {
+        "en": "Lay out Mermaid nodes",
+        "ko": "Mermaid 노드 배치"
+      },
+      "description": {
+        "en": "Lay out Mermaid nodes",
+        "ko": "Mermaid 노드 배치"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "svg",
+      "title": {
+        "en": "Render Mermaid SVG",
+        "ko": "Mermaid SVG 렌더링"
+      },
+      "description": {
+        "en": "Render Mermaid SVG",
+        "ko": "Mermaid SVG 렌더링"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/vnd.excalidraw+json",
+            "text/vnd.mermaid"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "drawing",
+      "title": {
+        "en": "Export Excalidraw",
+        "ko": "Excalidraw 내보내기"
+      },
+      "description": {
+        "en": "Export Excalidraw",
+        "ko": "Excalidraw 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/vnd.excalidraw+json",
+            "text/vnd.mermaid"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "mermaid",
+      "title": {
+        "en": "Import Excalidraw",
+        "ko": "Excalidraw에서 Mermaid 변환"
+      },
+      "description": {
+        "en": "Import Excalidraw",
+        "ko": "Excalidraw에서 Mermaid 변환"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "text/plain",
+            "application/json",
+            "application/vnd.excalidraw+json",
+            "text/vnd.mermaid"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "graph",
+      "title": {
+        "en": "Draft a graph layout patch",
+        "ko": "지식 그래프 배치 변경 제안"
+      },
+      "description": {
+        "en": "Draft a graph layout patch",
+        "ko": "지식 그래프 배치 변경 제안"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

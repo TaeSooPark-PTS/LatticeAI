@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/minji/shop/c.py", line 12, in <module>
+    print(주문({"금액": 10, "수량": 0}).합계())
+          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/minji/shop/c.py", line 4, in 합계
+    def 합계(self): return self.자료["금액"] / self.자료["수량"]
+                           ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~
+ZeroDivisionError: division by zero

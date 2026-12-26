@@ -390,6 +390,11 @@ pub fn load_snapshot(
     model_id: &str,
     dim: usize,
 ) -> Result<Option<StoredSnapshot>, SnapshotError> {
+    if let Some(path) = conn.path().filter(|p| !p.is_empty()) {
+        if let Some(stored) = super::external::load(Path::new(path), model_id, dim)? {
+            return Ok(Some(stored));
+        }
+    }
     if !snapshot_table_exists(conn)? {
         return Ok(None);
     }

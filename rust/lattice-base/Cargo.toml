@@ -1,5 +1,5 @@
 [package]
-description = "Shared runtime, storage, inference clients and resource accounting"
+description = "Shared runtime, storage, text embedding and resource accounting"
 name = "lattice-base"
 version.workspace = true
 edition.workspace = true
@@ -9,21 +9,27 @@ publish.workspace = true
 [dependencies]
 lattice-harness-api = { workspace = true }
 lattice-sys = { workspace = true }
-bytes = "1"
+lattice-vault = { workspace = true }
+blake2 = "0.11"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = { workspace = true }
-futures-core = { workspace = true }
-futures-util = { version = "=0.3.34", default-features = false }
-reqwest = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
+zeroize = "1.9"
 
 [dev-dependencies]
-axum = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher"] }
+
+[target.'cfg(not(any(target_os = "macos", target_os = "ios")))'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher-vendored-openssl"] }

@@ -1,22 +1,31 @@
 mod bridge;
 mod document_read;
 mod fs_read;
-mod git_read;
+pub mod git_read;
 mod knowledge_read;
 mod network_read;
 mod screenshot;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use crate::tools::code_index::{self, CodeIndex};
+use crate::tools::formats::DocumentFormats;
+use crate::tools::host::CallScope;
 use crate::tools::sandbox::{ToolError, Workspace};
+use crate::tools::sources::{listing, SourceBook};
 
 pub use bridge::{bridge_act, bridge_configured, pointer_payload};
+pub(crate) use document_read::read_document;
+pub use document_read::DOCUMENT_MAX_READ_BYTES;
 pub use screenshot::computer_screenshot;
 
-pub const READONLY_TOOLS: [&str; 25] = [
+pub const READONLY_TOOLS: [&str; 27] = [
     "chrome_status",
+    "code_impact",
+    "code_usages",
     "computer_screenshot",
     "computer_status",
     "computer_use_status",
@@ -50,7 +59,7 @@ pub fn is_readonly(tool: &str) -> bool {
 pub fn runs_natively(tool: &str) -> bool {
     match tool {
         "computer_status" => bridge_configured(),
-        "computer_screenshot" => bridge_configured() || cfg!(target_os = "macos"),
+        "computer_screenshot" => true,
         other => is_readonly(other),
     }
 }
@@ -61,6 +70,9 @@ pub struct ReadContext {
     pub brain_dir: PathBuf,
     pub user_email: Option<String>,
     pub workspace_id: Option<String>,
+    pub formats: Option<Arc<dyn DocumentFormats>>,
+    pub sources: Option<Arc<dyn SourceBook>>,
+    pub code: Arc<CodeIndex>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,17 +144,34 @@ pub async fn dispatch(
         "knowledge_search" | "obsidian_search" | "knowledge_tree" | "obsidian_tree" => {
             let root = knowledge_read::scope_root_for(ctx)?;
             let name = tool.to_string();
-            blocking(move || knowledge_read::run(&root, &name, &owned)).await?
+            let sources = ctx.sources.clone().filter(|_| tool == "knowledge_search");
+            let scope = CallScope {
+                user_email: ctx.user_email.clone(),
+                workspace_id: ctx.workspace_id.clone(),
+            };
+            blocking(move || {
+                let mut found = knowledge_read::run(&root, &name, &owned)?;
+                if let Some(book) = sources {
+                    let query = str_arg(&owned, "query", "");
+                    found["sources"] = listing(book.as_ref(), &query, &scope)?;
+                }
+                Ok(found)
+            })
+            .await?
         }
+        "code_impact" | "code_usages" => code_index::run(&ctx.code, &workspace, tool, args).await?,
         "read_document" => {
-            return blocking(move || document_read::read_document(&workspace, &owned))
-                .await
-                .map(|value| match value {
-                    Value::Null => ReadOutcome::Unsupported(
-                        "read_document cannot read this format natively".into(),
-                    ),
-                    other => ReadOutcome::Done(other),
-                });
+            let formats = ctx.formats.clone();
+            return blocking(move || {
+                document_read::read_document(&workspace, formats.as_deref(), &owned)
+            })
+            .await
+            .map(|value| match value {
+                Value::Null => ReadOutcome::Unsupported(
+                    "read_document cannot read this format natively".into(),
+                ),
+                other => ReadOutcome::Done(other),
+            });
         }
         "local_list" => blocking(move || document_read::local_list(&workspace, &owned)).await?,
         "local_read" => blocking(move || document_read::local_read(&workspace, &owned)).await?,
@@ -166,12 +195,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_read_only_table_is_sorted_unique_and_twenty_five_long() {
+    fn the_read_only_table_is_sorted_and_unique() {
         let mut sorted = READONLY_TOOLS.to_vec();
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted, READONLY_TOOLS.to_vec());
-        assert_eq!(READONLY_TOOLS.len(), 25);
+        assert_eq!(READONLY_TOOLS.len(), 27);
         assert!(is_readonly("read_file"));
         assert!(!is_readonly("write_file"));
     }

@@ -7,7 +7,7 @@ use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use lattice_auth::install_token::{LocalTokenPolicy, LOCAL_TOKEN_QUERY};
+use lattice_auth::install_token::{LocalTokenPolicy, LOCAL_TOKEN_QUERY, LOCAL_WINDOW_QUERY};
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_platform::shell::ui_redirects::REDIRECTS;
 
@@ -220,6 +220,37 @@ fn token_refusal(method: &Method, path: &str) -> Response {
         .into_response()
 }
 
+const WINDOW_PAGE: &str = "<!doctype html><title>Lattice AI</title>\
+<script>location.replace(location.pathname + location.hash);</script>";
+const WINDOW_POLICY: &str = "default-src 'none'; \
+script-src 'sha256-f9mXrZxnvYq153b7mfaWl3DxDaCXthePQxtO0B48vvY='; \
+base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+fn asks_for_a_window(request: &Request) -> bool {
+    request.uri().query().is_some_and(|query| {
+        query
+            .split('&')
+            .any(|pair| pair.split('=').next() == Some(LOCAL_WINDOW_QUERY))
+    })
+}
+
+fn paired_window(auth: &AuthState, path: &str) -> Option<Response> {
+    let mut response = paired_redirect(auth, path)?;
+    *response.status_mut() = StatusCode::OK;
+    *response.body_mut() = Body::from(WINDOW_PAGE);
+    let headers = response.headers_mut();
+    headers.remove(header::LOCATION);
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(WINDOW_POLICY),
+    );
+    Some(response)
+}
+
 fn paired_redirect(auth: &AuthState, path: &str) -> Option<Response> {
     let token = auth.install_token()?;
     let mut response = Response::new(Body::empty());
@@ -258,7 +289,12 @@ pub async fn enforce_local_token(
                 .install_token()
                 .is_some_and(|token| token.matches(&offered));
             if valid {
-                if let Some(response) = paired_redirect(&auth, &path) {
+                let pair = if asks_for_a_window(&request) {
+                    paired_window
+                } else {
+                    paired_redirect
+                };
+                if let Some(response) = pair(&auth, &path) {
                     return response;
                 }
             }
@@ -277,6 +313,20 @@ pub async fn enforce_local_token(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_page_may_run_only_its_own_script() {
+        use base64::Engine;
+        use sha2::Digest;
+        let script = WINDOW_PAGE
+            .split_once("<script>")
+            .and_then(|(_, rest)| rest.split_once("</script>"))
+            .map(|(script, _)| script)
+            .unwrap_or_default();
+        let sum = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(script));
+        assert!(WINDOW_POLICY.contains(&format!("'sha256-{sum}'")));
+    }
+
     use std::collections::HashMap;
 
     fn auth(pairs: &[(&str, &str)]) -> AuthConfig {

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 use super::ingest::{next_job_id, now_stamp, write_job};
@@ -78,20 +78,24 @@ pub(super) async fn ingest_folder_native(
         let workspace_id = workspace_id.map(str::to_string);
         let job_id_task = job_id.clone();
         let walk_root = root.to_path_buf();
-        lattice_base::resource::tasks::spawn("ingest.folder", async move {
-            let _claim = claim;
-            let _ = run_folder_items(
-                &state,
-                graph,
-                &files,
-                &job_id_task,
-                &walk_root,
-                owner.as_deref(),
-                workspace_id.as_deref(),
-                Resume::default(),
-            )
-            .await;
-        });
+        lattice_base::resource::tasks::spawn(
+            "ingest.folder",
+            lattice_base::resource::WorkClass::Background,
+            async move {
+                let _claim = claim;
+                let _ = run_folder_items(
+                    &state,
+                    graph,
+                    &files,
+                    &job_id_task,
+                    &walk_root,
+                    owner.as_deref(),
+                    workspace_id.as_deref(),
+                    Resume::default(),
+                )
+                .await;
+            },
+        );
         return Ok(folder_payload(
             path,
             recursive,
@@ -395,20 +399,24 @@ pub(super) async fn resume_folder_job(
     let state = Arc::clone(state);
     let job = job_id.to_string();
     let plan = checkpoint.plan;
-    lattice_base::resource::tasks::spawn("ingest.folder", async move {
-        let _claim = claim;
-        let _ = run_folder_items(
-            &state,
-            graph,
-            &files,
-            &job,
-            &root,
-            plan.owner.as_deref(),
-            plan.workspace_id.as_deref(),
-            resume,
-        )
-        .await;
-    });
+    lattice_base::resource::tasks::spawn(
+        "ingest.folder",
+        lattice_base::resource::WorkClass::Background,
+        async move {
+            let _claim = claim;
+            let _ = run_folder_items(
+                &state,
+                graph,
+                &files,
+                &job,
+                &root,
+                plan.owner.as_deref(),
+                plan.workspace_id.as_deref(),
+                resume,
+            )
+            .await;
+        },
+    );
     Ok(json!({
         "status": "resumed",
         "job_id": job_id,
@@ -420,7 +428,7 @@ pub(super) async fn resume_folder_job(
 async fn ingest_one_folder_file(
     ingestor: &NoteIngestor,
     store: &lattice_base::store::Store,
-    seam: Option<&lattice_base::inference::worker::WorkerSeamClient>,
+    seam: Option<&lattice_egress::worker::WorkerSeamClient>,
     file: &ScannedFile,
     owner: Option<&str>,
     workspace_id: Option<&str>,
@@ -440,7 +448,12 @@ async fn ingest_one_folder_file(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| file.relative_path.clone());
-    let (text, mut metadata) = enrich::file_text(seam, &filename, &bytes).await?;
+    let enrich::FileText {
+        text,
+        fields: mut metadata,
+        table_chunks,
+        parts,
+    } = enrich::file_text(seam, &filename, &bytes).await?;
     if text.trim().is_empty() {
         return Err("no readable text".into());
     }
@@ -457,6 +470,8 @@ async fn ingest_one_folder_file(
         content: text,
         source: Some(uri),
         metadata,
+        table_chunks,
+        parts,
     };
     let receipt = ingestor
         .ingest_note(&note, owner, workspace_id)

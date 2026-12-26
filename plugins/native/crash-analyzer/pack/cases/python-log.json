@@ -1,0 +1,72 @@
+{
+  "action": "analyze",
+  "input": {},
+  "files": [
+    {
+      "slot": "crash",
+      "path": "../../trace/tests/real/python.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "format": "log",
+      "hints": [],
+      "masked": {
+        "person": 2
+      },
+      "modules": [],
+      "place": {
+        "code": null,
+        "file": "/home/[masked person]/shop/c.py",
+        "found_by": "report",
+        "function": "합계",
+        "inlined": false,
+        "line": 4,
+        "own": true
+      },
+      "processor": "unknown",
+      "program": null,
+      "reason": {
+        "access": null,
+        "fault": null,
+        "kind": "ZeroDivisionError",
+        "meaning": "처리하지 않은 예외입니다",
+        "message": "division by zero"
+      },
+      "signature": "ZeroDivisionError at c.py:4",
+      "system": "unknown",
+      "system_version": null,
+      "thread_count": 1,
+      "threads": [
+        {
+          "all_frames": true,
+          "crashed": true,
+          "frames": [
+            {
+              "code": null,
+              "file": "/home/[masked person]/shop/c.py",
+              "found_by": "report",
+              "function": "합계",
+              "inlined": false,
+              "line": 4,
+              "own": true
+            },
+            {
+              "code": null,
+              "file": "/home/[masked person]/shop/c.py",
+              "found_by": "report",
+              "function": "<module>",
+              "inlined": false,
+              "line": 12,
+              "own": true
+            }
+          ],
+          "id": 0,
+          "name": null
+        }
+      ],
+      "unreadable_symbols": []
+    }
+  }
+}

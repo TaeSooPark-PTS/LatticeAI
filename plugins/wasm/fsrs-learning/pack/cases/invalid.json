@@ -1,0 +1,10 @@
+{
+  "action": "schedule",
+  "input": {
+    "history": [],
+    "retention": 0.9
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

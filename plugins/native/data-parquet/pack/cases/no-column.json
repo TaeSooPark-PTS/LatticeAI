@@ -1,0 +1,18 @@
+{
+  "action": "query",
+  "input": {
+    "columns": [
+      "없음"
+    ]
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "sales.parquet",
+      "media_type": "application/vnd.apache.parquet"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

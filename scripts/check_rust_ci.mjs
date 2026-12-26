@@ -26,7 +26,7 @@ export function checkCoverage(workflow, metadata) {
   }
 }
 
-export const MACOS_PLATFORM_CRATES = ["lattice-sandbox", "lattice-computer", "lattice-sys", "lattice-ipc"];
+export const MACOS_PLATFORM_CRATES = ["lattice-sandbox", "lattice-computer", "lattice-desktop-macos", "lattice-sys", "lattice-ipc"];
 
 export function checkMacos(workflow, metadata) {
   const known = new Set(metadata.packages.map(pkg => pkg.name));
@@ -44,10 +44,25 @@ export function checkMacos(workflow, metadata) {
   console.log(`rust-macos: ${MACOS_PLATFORM_CRATES.length} platform crates tested on macOS`);
 }
 
+export const RED_TEAM_CATEGORIES = ["prompt_injection", "forged_ui", "clipboard_leakage", "permission_escalation", "sql_escape", "path_escape"];
+
+export function checkRedTeam(workflow, corpus) {
+  const job = workflow.split(/^  (?=[\w-]+:\s*$)/m).filter(block => block.startsWith("rust-runtime:"));
+  const command = "run: cargo nextest run -p lattice-host --test red_team --no-fail-fast --no-tests=fail";
+  const steps = job.length === 1 ? job[0].split(/^      - /m).filter(step => step.split("\n").some(line => line.trim() === command)) : [];
+  if (steps.length !== 1) throw Error("rust-runtime must run the red-team corpus in one step");
+  if (/^\s*(?:if|continue-on-error):/m.test(steps[0])) throw Error("The red-team step may be neither skipped nor ignored");
+  for (const category of RED_TEAM_CATEGORIES) {
+    if (!corpus.cases.some(entry => entry.category === category)) throw Error(`The red-team corpus has no ${category} case`);
+  }
+  console.log(`red-team corpus v${corpus.version}: ${corpus.cases.length} cases block CI`);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const metadata = execFileSync("cargo", ["metadata", "--no-deps", "--locked", "--format-version", "1",
     "--manifest-path", "rust/Cargo.toml"], { encoding: "utf8", maxBuffer: 8 << 20 });
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
   checkCoverage(workflow, JSON.parse(metadata));
   checkMacos(workflow, JSON.parse(metadata));
+  checkRedTeam(workflow, JSON.parse(readFileSync("rust/fixtures/redteam/corpus.json", "utf8")));
 }

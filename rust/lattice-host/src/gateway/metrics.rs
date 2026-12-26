@@ -180,6 +180,10 @@ impl Listener for MeasuredListener {
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         let (socket, addr) = Listener::accept(&mut self.0).await;
+        // WHY: small pieces of speech and text must not wait until the ones before are confirmed.
+        if let Err(error) = socket.set_nodelay(true) {
+            tracing::debug!("a connection gathers small pieces: {error}");
+        }
         (
             MeasuredSocket {
                 socket,
@@ -274,6 +278,9 @@ async fn observe(
         .headers()
         .get(header::UPGRADE)
         .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    if !request.method().is_safe() {
+        lattice_base::resource::tasks::TaskRegistry::process().touch();
+    }
     let route = metrics.route(&request);
     let start = Instant::now();
     let mut response = next.run(request).await;
@@ -295,21 +302,25 @@ async fn observe(
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
         let (sink, stream) = lattice_chat::stream::frame_channel();
-        lattice_base::resource::tasks::spawn("host.metrics_stream", async move {
-            let _guard = guard;
-            loop {
-                let frame = tokio::select! {
-                    _ = sink.closed() => break,
-                    frame = poll_fn(|context| Pin::new(&mut body).poll_frame(context)) => frame,
-                };
-                let Some(Ok(frame)) = frame else { break };
-                if let Ok(data) = frame.into_data() {
-                    if !sink.send(data).await {
-                        break;
+        lattice_base::resource::tasks::spawn_service(
+            "host.metrics_stream",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let _guard = guard;
+                loop {
+                    let frame = tokio::select! {
+                        _ = sink.closed() => break,
+                        frame = poll_fn(|context| Pin::new(&mut body).poll_frame(context)) => frame,
+                    };
+                    let Some(Ok(frame)) = frame else { break };
+                    if let Ok(data) = frame.into_data() {
+                        if !sink.send(data).await {
+                            break;
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
         response = Response::from_parts(parts, Body::from_stream(stream));
     }
     response
@@ -499,7 +510,12 @@ mod tests {
         origin
     }
 
-    async fn expect_streams(client: &reqwest::Client, origin: &str, transport: &str, count: u8) {
+    async fn expect_streams(
+        client: &lattice_egress::Client,
+        origin: &str,
+        transport: &str,
+        count: u8,
+    ) {
         let line = format!("lattice_active_streams{{transport=\"{transport}\"}} {count}");
         timeout(Duration::from_secs(3), async {
             loop {
@@ -599,7 +615,11 @@ mod tests {
             }),
         );
         let origin = server(app).await;
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         let response = client
             .get(format!("{origin}/api/realtime/ws"))
             .header(header::CONNECTION, "Upgrade")
@@ -633,7 +653,11 @@ mod tests {
             }),
         );
         let origin = server(app).await;
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         let mut response = client
             .get(format!("{origin}/host/status"))
             .send()

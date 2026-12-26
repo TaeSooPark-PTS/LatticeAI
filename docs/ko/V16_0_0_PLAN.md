@@ -20,7 +20,7 @@
 1. **사전 환경·코드 실측 (Gemini Neon)**:
    - Apple M5 / 32 GB 통합 메모리 / 여유 디스크 532 GB 확인.
    - **Blender 5.3.1** 설치 완료 (`/Applications/Blender.app/Contents/MacOS/Blender`, `/opt/homebrew/bin/blender`).
-   - **`llama.cpp 1.2.0` (`build 13368`, commit `7b923e60a`)** 업그레이드 완료 및 `--spec-type draft-dflash2` 지원 확인.
+   - 고정 엔진: **`llama.cpp 1.1.1` (`build 12977`, commit `1579b0254`)**. 기준은 `rust/lattice-backends/data/llama_server_pin.json`. 아래 DFlash-2와 `mmproj` 실측은 `--spec-type draft-dflash2`를 제공하는 별도 설치 `llama.cpp 1.2.0`에서 진행했으며, 고정 빌드에서는 다시 측정하지 않음.
    - **Muse Glimmer 1.5 (30B, Apache 2.0)** 공식 GGUF 3종을 LatticeAI 네이티브 경로(`~/.ltcai/hf-models/meta-models__Muse-Glimmer-1.5-30B-GGUF/revisions/916bf4e6737f6e99751310a7d4c569f21da516aa/`)에 다운로드 및 SHA-256 검증 완료.
    - M5 실기 추론 실측: `Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` + `dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf`(`--spec-type draft-dflash2`) 조합이 **프롬프트 75.41 tok/s, 생성 16.51 tok/s, DFlash-2 수락률 78.30%(평균 길이 3.31)** 로 정상 동작함을 확인.
    - 중요 실측 발견: `mmproj-Muse-Glimmer-1.5-30B-INT4.gguf`는 `llama.cpp 1.2.0`에서 `mtmd_init_from_file: error: load_hparams: unknown projector type: muse-glimmer-1.5`(GGUF 헤더 키 `clip.vision.projector_type = "muse-glimmer-1.5"`)를 반환하므로, 백엔드에서 `mmproj` 호환성 가드와 1회 자동 텍스트 폴백이 필수임을 실증.
@@ -128,7 +128,7 @@
 - [x] **Phase 0 — 코드베이스 감사 및 환경 구축** (2026-12-20 18:02~18:17 KST)
   - [x] 28-크레이트·프런트엔드·번들·i18n·무주석·문서 게이트 전수 감사
   - [x] **Blender 5.3.1** 설치 및 CLI 검증 (`/Applications/Blender.app/Contents/MacOS/Blender`)
-  - [x] **`llama.cpp 1.2.0` (`build 13368`)** 업그레이드 및 `--spec-type draft-dflash2` 지원 확인
+  - [x] 엔진 핀을 **`llama.cpp 1.1.1` (`build 12977`)** 로 유지하고, 별도 설치한 `llama.cpp 1.2.0`에서 `--spec-type draft-dflash2` 지원 확인
   - [x] **Muse Glimmer 1.5 (30B, Apache 2.0)** 공식 GGUF 3종 다운로드 및 SHA-256 3건 검증 완료
   - [x] Apple M5 32 GB 실기 추론 검증 완료 (**75.41 tok/s prompt · 16.51 tok/s eval · DFlash-2 수락률 78.30%**)
 - [x] **Phase 1 — 3자 아키텍처 협의회 (Round 1 + 교차 검토 + Round 2 합의)** (2026-12-20 18:02~18:31 KST)

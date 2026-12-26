@@ -170,6 +170,24 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.brain-shell-content:not(:has(.brain-home)) {
+  width: 100%;
+  padding-inline: max(1rem, calc((100% - var(--experience-content)) / 2));
+  scroll-padding-top: 9rem;
+}
+
+.page-tabs {
+  position: sticky;
+  top: 0;
+  z-index: var(--lt-z-sticky);
+  display: grid;
+  justify-items: start;
+  border-radius: var(--lt-radius-lg);
+  background: hsl(var(--surface));
+  box-shadow: var(--elev-1);
+  padding: var(--lt-space-1) var(--lt-space-3);
+}
+
 .brain-space > .admin-console {
   height: 100vh;
   height: 100dvh;
@@ -204,6 +222,34 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
+  }
+
+  html:has(.brain-shell-content):not(:has(.brain-home)),
+  html:not(:has(.brain-home)) > body:has(.brain-shell-content),
+  .brain-space:has(.brain-shell-content):not(:has(.brain-home)),
+  .brain-space .brain-shell-page:has(.brain-shell-content):not(:has(.brain-home)) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .brain-shell-content:not(:has(.brain-home)) {
+    padding-inline: 0;
+  }
+
+  .page-tabs {
+    padding-inline: var(--lt-space-2);
+  }
+
+  .page-tabs .system-tab-groups {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  .page-tabs .system-tab-group {
+    flex: none;
   }
 
   .brain-shell-content:has(.brain-chat-home-card.is-empty-home) :is(.brain-home, .brain-conversation, .brain-chat-home-layout, .brain-chat-home-card.is-empty-home, .brain-centered-home, .brain-home-station) {

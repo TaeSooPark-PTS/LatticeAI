@@ -12,7 +12,7 @@ use lattice_auth::org_policy::{
 };
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_platform::multimodal::{
     validate_multimodal_contract, Modality, MultimodalContractRequest,
 };
@@ -109,12 +109,14 @@ impl TestNode {
         }
     }
 
-    fn client(&self) -> reqwest::Client {
-        reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(15))
-            .build()
-            .expect("http client")
+    fn client(&self) -> lattice_egress::Client {
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .expect("http client")
     }
 
     async fn post_json(&self, path: &str, body: &Value) -> (u16, Value) {
@@ -151,7 +153,9 @@ impl TestNode {
         )
         .expect("write blob");
 
-        let conn = lattice_base::store::open_read_write(&self.db_path).expect("rw db");
+        let mut conn = lattice_base::store::open_read_write(&self.db_path).expect("rw db");
+        lattice_graph_store::register_graph_writer_functions(&mut conn)
+            .expect("graph writer functions");
         conn.execute(
             "INSERT INTO nodes (id, type, title, summary, metadata_json, raw_json, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -347,7 +351,9 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
     assert_eq!(verified["integrity_check"], json!("ok"));
 
     {
-        let conn = lattice_base::store::open_read_write(&node.db_path).unwrap();
+        let mut conn = lattice_base::store::open_read_write(&node.db_path).unwrap();
+        lattice_graph_store::register_graph_writer_functions(&mut conn)
+            .expect("graph writer functions");
         for tbl in [
             "vector_embeddings",
             "chunks",

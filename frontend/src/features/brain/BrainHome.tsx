@@ -21,6 +21,8 @@ import { useBrainHistory } from "./hooks/useBrainHistory";
 import { useBrainIngestion } from "./hooks/useBrainIngestion";
 import { useBrainProof } from "./hooks/useBrainProof";
 import { useGlobalFileDrop } from "./hooks/useGlobalFileDrop";
+import { useSharedVoice, useSpokenChat } from "@/features/voice/session";
+import { VoiceControl } from "@/features/voice/VoiceControl";
 
 const SavedCollections = React.lazy(() => import("@/features/search/SavedCollections").then((module) => ({ default: module.SavedCollections })));
 
@@ -158,6 +160,17 @@ export function BrainHome({
       ? 0.76
       : Math.max(0.92, intensity);
 
+  const lastMessage = chat.messages[chat.messages.length - 1];
+  const voice = useSharedVoice();
+  useSpokenChat({
+    ready: modelsQ.isFetched,
+    conversationId: chat.conversationId,
+    streaming: chat.streaming,
+    answer: lastMessage?.role === "assistant" ? lastMessage.content : null,
+    send: (text) => void chat.sendText(text, true),
+    interrupt: chat.stopStreaming,
+  });
+
   return (
     <main className="brain-home" aria-label={t(language, "brain.aria.home")}>
       {draggingFiles ? (
@@ -215,6 +228,7 @@ export function BrainHome({
         onProactiveAction={(action) => void chat.handleProactiveAction(action)}
         onApprovalResolved={chat.handleApprovalResolved}
         onStop={chat.stopStreaming}
+        voice={<VoiceControl language={language} voice={voice} />}
         onRegenerate={() => void chat.regenerate()}
         onNewConversation={startNewConversation}
         onResumeConversation={(id) => void history.resumeConversation(id, chat.streaming)}

@@ -1,0 +1,11 @@
+{
+  "action": "pop_on",
+  "input": {
+    "lines": [
+      "한글"
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

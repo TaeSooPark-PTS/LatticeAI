@@ -12,11 +12,14 @@ use lattice_platform::workspaceos::permissions::{
     LocalTokenPending, LocalTokenSnapshot, LocalTokenStatus, LocalTokenTable,
 };
 use lattice_platform::workspaceos::{
-    features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
+    appearance, features, invitations, permission_mode, permissions, project_sessions, realtime,
+    workspace,
 };
 use lattice_platform::{network, network_boundary, portability, voice};
+use lattice_platform_agent::governance::erasure::Gone;
 use lattice_platform_agent::governance::{
-    automation, change_proposals, hooks, review_queue, workflow_designer,
+    agent_changes, automation, change_proposals, hooks, learned_procedures, review_queue,
+    taught_tasks, workflow_designer,
 };
 use lattice_platform_agent::toolsurface::{
     agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
@@ -84,6 +87,14 @@ pub const REDIRECTS_OWNED_ELSEWHERE: [&str; 1] = ["/plugins/sdk"];
 pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str)])> {
     vec![
         ("host::metrics", super::metrics::MOUNTED),
+        ("host::packs", super::packs::MOUNTED),
+        ("host::offline_bundle", super::offline_bundle::MOUNTED),
+        ("host::devices", super::devices::MOUNTED),
+        ("host::observation", super::observation::MOUNTED),
+        ("host::documents", super::documents::MOUNTED),
+        ("host::screen", super::screen::MOUNTED),
+        ("host::vault", super::vault::MOUNTED),
+        ("host::speech", super::speech::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
         ("platform::admin", admin::MOUNTED),
@@ -103,6 +114,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("platform::network", network::MOUNTED),
         ("platform::network_boundary", network_boundary::MOUNTED),
         ("platform::permission_mode", permission_mode::MOUNTED),
+        ("platform::appearance", appearance::MOUNTED),
         ("platform::permissions", permissions::MOUNTED),
         ("platform::plugins", plugins::MOUNTED),
         ("platform::portability", portability::MOUNTED),
@@ -114,6 +126,9 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ),
         ("platform::security_dashboard", security_dashboard::MOUNTED),
         ("platform::setup", setup::MOUNTED),
+        ("platform::agent_changes", agent_changes::MOUNTED),
+        ("platform::learned_procedures", learned_procedures::MOUNTED),
+        ("platform::taught_tasks", taught_tasks::MOUNTED),
         ("platform::tools", tools::MOUNTED),
         ("platform::voice", voice::MOUNTED),
         ("platform::workflow_designer", workflow_designer::MOUNTED),
@@ -123,6 +138,15 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
             lattice_retrieval::knowledge_graph_api::MOUNTED,
         ),
         ("retrieval::search", lattice_retrieval::search_api::MOUNTED),
+        (
+            "retrieval::document_parts",
+            lattice_retrieval::document_parts_api::MOUNTED,
+        ),
+        ("retrieval::canvas", lattice_retrieval::canvas_api::MOUNTED),
+        (
+            "retrieval::references",
+            lattice_retrieval::references_api::MOUNTED,
+        ),
         (
             "retrieval::collections",
             lattice_retrieval::collections_api::MOUNTED,
@@ -253,6 +277,10 @@ fn platform_router_with_files(
 
     let mut admin_state = admin::AdminState::new(auth(), &data_dir);
     admin_state.graph_stats = state.graph_stats();
+    let governance = state.governance.clone();
+    admin_state.on_user_deleted = Some(Arc::new(move |email| {
+        super::onedoor::erase_kept(&governance, Gone::Person(email));
+    }));
 
     let security = security_dashboard::SecurityState::new(auth(), &data_dir);
 
@@ -270,11 +298,24 @@ fn platform_router_with_files(
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
     portability_state.graph = Some(state.graph.clone());
-    portability_state.on_database_restored = Some(Arc::new(lattice_search::hnsw::invalidate_db));
+    portability_state.known_index_trigger = Some(lattice_search::bm25::changes::is_change_trigger);
+    portability_state.on_database_restored = Some(Arc::new(|path: &std::path::Path| {
+        lattice_search::hnsw::invalidate_db(path);
+        if let Err(error) = lattice_search::bm25::changes::install_at(path) {
+            tracing::error!("the BM25 change journal was not installed after a restore: {error}");
+        }
+        let served = lattice_base::store::open_read_only(path)
+            .and_then(|conn| lattice_graph_store::serve_lineage(&conn));
+        if let Err(error) = served {
+            lattice_base::runtime::epoch::advance_policy();
+            tracing::error!("the restored graph has no readable lineage: {error}");
+        }
+    }));
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
-        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker));
+        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker))
+        .with_bench(state.loop_config.bench.clone());
     let governance = state
         .governance
         .clone()
@@ -301,6 +342,11 @@ fn platform_router_with_files(
                 IndexingError::Unavailable => IndexingControlError::Unavailable,
             })
         }));
+
+    let agents_state = agents::AgentsState::new(auth(), &data_dir)
+        .with_worker(state.seam.clone())
+        .with_workspace_resolver(Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>)
+        .with_agent_loop(state.workspace.clone(), state.loop_config.clone());
 
     Router::new()
         .merge(workspace::router(workspace_state))
@@ -345,12 +391,17 @@ fn platform_router_with_files(
         .merge(agent_registry::router(
             agent_registry::AgentRegistryState::new(auth(), &data_dir),
         ))
-        .merge(agents::router(
-            agents::AgentsState::new(auth(), &data_dir)
-                .with_worker(state.seam.clone())
-                .with_workspace_resolver(Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>)
-                .with_agent_loop(state.workspace.clone(), state.loop_config.clone()),
-        ))
+        .merge(agent_changes::router(state.agent_changes.clone()))
+        .merge(learned_procedures::router(state.governance.clone()))
+        .merge(taught_tasks::router(taught_tasks::TaughtTasksState::new(
+            lattice_search::state::BrainState::new(
+                auth(),
+                state.config.clone(),
+                Arc::clone(&state.store),
+            ),
+            agents_state.clone(),
+        )))
+        .merge(agents::router(agents_state))
         .merge(portability::router(portability_state))
         .merge(network::router(network_state))
         .merge(network_boundary::router(boundary))
@@ -363,14 +414,20 @@ fn platform_router_with_files(
             graph: Some(state.graph.clone()),
             seam: Some(state.seam.clone()),
         }))
-        .merge(computer_use::router(computer_use::ComputerUseState::new(
-            auth(),
-            Some(state.pointer.clone()),
-            state.agent_root.clone(),
-        )))
+        .merge(governed_computer_router(
+            computer_use::ComputerUseState::new(
+                auth(),
+                Some(state.pointer.clone()),
+                state.agent_root.clone(),
+            ),
+        ))
         .merge(models_catalog::router(
             models_catalog::ModelsCatalogState::new(auth(), &data_dir),
         ))
+        .merge(appearance::router(appearance::AppearanceState::new(
+            auth(),
+            &data_dir,
+        )))
         .merge(permission_mode::router(
             permission_mode::PermissionModeState::new(auth(), &data_dir),
         ))
@@ -410,10 +467,16 @@ fn knowledge_router_with_files(
         .with_scopes(Arc::new(WorkspaceScopes::new(Arc::clone(&state.resolver)))),
     );
 
+    let packs = packs_state(state, &retrieval);
+    let spoken_retrieval = Arc::clone(&retrieval);
+
     let index = Arc::new(
         lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
-            .with_text_models(state.text_models.clone()),
+            .with_text_models(super::devices::with_devices(
+                &state.text_models,
+                &state.devices,
+            )),
     );
 
     let review = Arc::new(super::sinks::PlatformReview::new(Arc::new(
@@ -446,6 +509,7 @@ fn knowledge_router_with_files(
             if let Some(base_url) = published.get(url_key) {
                 return Some(lattice_chat::LocalEndpoint {
                     provider: provider.to_string(),
+                    slots: published.slots(&base_url),
                     base_url,
                     api_key: published.get(key_var).unwrap_or_default(),
                     model: clean_model(prefix),
@@ -469,20 +533,95 @@ fn knowledge_router_with_files(
     .with_egress(egress)
     .with_audit(audit)
     .with_coverage(Arc::clone(&state.chat_coverage));
+    let chat = match state.answers.clone() {
+        Some(answers) => chat.with_answers(answers),
+        None => chat,
+    };
+    let chat = chat.with_noticed(Arc::new(super::observation::chat::ChatEyes {
+        auth: auth(),
+        observation: Arc::clone(&state.observation),
+        models: Arc::clone(&state.native_runtime.models),
+    }));
     let chat = match chat_inference(crate::worker_gateway::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,
     };
 
+    let speech = super::speech::SpeechState::new(
+        super::speech::SpeechServices {
+            auth: auth(),
+            retrieval: spoken_retrieval,
+            resolver: Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>,
+            graph: state.graph.clone(),
+            publication: Arc::clone(&chat.publication),
+            interruptions: state.loop_config.interruptions.clone(),
+            switch: state.pointer.kill_switch().clone(),
+        },
+        &state.data_dir,
+    );
+
     Router::new()
+        .merge(super::speech::router(speech))
         .merge(lattice_retrieval::memory_api::router(brain.clone()))
         .merge(lattice_retrieval::brain_api::router(brain.clone()))
         .merge(lattice_retrieval::garden_api::router(brain.clone()))
         .merge(lattice_retrieval::chronicle_api::router(brain.clone()))
         .merge(lattice_retrieval::command_center_api::router(brain.clone()))
         .merge(lattice_retrieval::evidence_api::router(brain))
+        .merge(super::offline_bundle::router(
+            super::offline_bundle::OfflineBundles::new(
+                auth(),
+                &state.data_dir,
+                Arc::clone(&state.native_runtime.models),
+                packs.clone(),
+            ),
+        ))
+        .merge(super::documents::router(super::documents::DocumentsState {
+            auth: auth(),
+            packs: packs.clone(),
+            documents: Arc::clone(state.pointer.documents()),
+        }))
+        .merge(super::packs::router(packs))
+        .merge(super::devices::router(super::devices::DevicesState::new(
+            auth(),
+            Arc::clone(&retrieval),
+            Arc::clone(&state.devices),
+        )))
+        .merge(super::observation::router(
+            super::observation::ObservationState {
+                auth: auth(),
+                observation: Arc::clone(&state.observation),
+            },
+        ))
+        .merge(super::screen::router(super::screen::ScreenState::new(
+            auth(),
+            Arc::clone(&state.pointer),
+            Arc::clone(&state.observation),
+            Arc::clone(&state.native_runtime.models),
+        )))
+        .merge(super::vault::router(super::vault::VaultState {
+            auth: auth(),
+            data_dir: state.data_dir.clone(),
+            signing: Arc::clone(&state.signing),
+            backups: Arc::clone(&state.backups),
+            stores: Arc::new(super::vault::erase::Stores {
+                graph: state.graph.clone(),
+                state: Arc::clone(&state.workspace_state.store),
+                governance: state.governance.clone(),
+                kept_prompts: state.kept_prompts.clone(),
+            }),
+        }))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
+            &retrieval,
+        )))
+        .merge(lattice_retrieval::document_parts_api::router(Arc::clone(
+            &retrieval,
+        )))
+        .merge(lattice_retrieval::canvas_api::router(Arc::clone(
+            &retrieval,
+        )))
+        .merge(lattice_retrieval::references_api::router(Arc::clone(
             &retrieval,
         )))
         .merge(lattice_retrieval::collections_api::router(Arc::clone(
@@ -496,6 +635,36 @@ fn knowledge_router_with_files(
         )))
         .merge(lattice_ingest::jobs::index_api::router(index))
         .merge(lattice_chat::router(chat))
+}
+
+fn packs_state(
+    state: &OneDoorState,
+    retrieval: &Arc<lattice_retrieval::search_api::RetrievalApiState>,
+) -> super::packs::PacksState {
+    let sign_ins = Arc::new(super::packs::sign_ins::SignIns::open(
+        &state.data_dir.join("packs"),
+    ));
+    let services = super::packs::AppServices {
+        runtime: tokio::runtime::Handle::try_current().ok(),
+        store: Arc::clone(&state.store),
+        retrieval: Arc::clone(retrieval),
+        models: Arc::clone(&state.native_runtime.models),
+        governance: state.governance.clone(),
+        blobs: state.data_dir.join(super::onedoor::BLOB_DIR),
+        sign_ins: Arc::clone(&sign_ins),
+        streams: super::packs::streams::Streams::default(),
+        inference: super::packs::models::PackModels::installed(&state.data_dir),
+    };
+    services
+        .governance
+        .set_effects(Arc::new(super::packs::PackEffects::new(&services)));
+    super::packs::PacksState::new(
+        Arc::clone(&state.auth),
+        Arc::clone(retrieval),
+        &state.data_dir,
+        Arc::new(services),
+    )
+    .with_sign_ins(sign_ins)
 }
 
 pub fn product_router(state: &OneDoorState) -> Router {
@@ -514,6 +683,56 @@ pub(crate) fn chat_inference(enabled: bool) -> Option<Arc<lattice_chat::inferenc
             lattice_harness::gateway_factory::GatewayFactory::new(),
         )))
     })
+}
+
+pub(super) fn governed_computer_router(state: computer_use::ComputerUseState) -> Router {
+    let pointer = state.pointer.clone();
+    let configured = state.pointer.is_some();
+    let auth = state.auth.clone();
+    computer_use::router(state).route_layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let auth = auth.clone();
+            let pointer = pointer.clone();
+            async move {
+                use axum::response::IntoResponse;
+                let path = request.uri().path();
+                if path == "/cu/screenshot" {
+                    if let Err(response) = auth.require_user(request.headers()) {
+                        return response;
+                    }
+                    let result = match pointer {
+                        Some(p) => p.screenshot().await,
+                        None => lattice_agent::tools::native_readonly::computer_screenshot().await,
+                    };
+                    return match result {
+                        Ok(data) => axum::Json(data).into_response(),
+                        Err(error) => {
+                            let body = serde_json::from_str::<serde_json::Value>(&error.message)
+                                .unwrap_or_else(
+                                    |_| serde_json::json!({"detail":"Capture unavailable"}),
+                                );
+                            (axum::http::StatusCode::FORBIDDEN, axum::Json(body)).into_response()
+                        }
+                    };
+                }
+                if request.method() == axum::http::Method::POST
+                    && (!configured
+                        || matches!(path, "/cu/agent" | "/cu/open_url" | "/cu/open_app"))
+                {
+                    if let Err(response) = auth.require_user(request.headers()) {
+                        return response;
+                    }
+
+                    use lattice_harness_api::{ActionCode, ActionableError};
+                    let error = ActionableError::new(ActionCode::PolicyDenied).with_detail(
+                        "Desktop action requires an approved driver. No action was performed.",
+                    );
+                    return (axum::http::StatusCode::FORBIDDEN, axum::Json(error)).into_response();
+                }
+                next.run(request).await
+            }
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -598,5 +817,30 @@ mod tests {
         assert!(chat_inference(false).is_none());
         let inference = chat_inference(true).expect("installed");
         assert!(inference.events().is_empty());
+    }
+
+    #[tokio::test]
+    async fn unconfigured_pointer_and_chrome_never_report_success() {
+        use tower::ServiceExt;
+        let router = governed_computer_router(computer_use::ComputerUseState::new(
+            lattice_auth::AuthState::new(lattice_auth::AuthConfig::default()),
+            None,
+            Default::default(),
+        ));
+        for path in ["/cu/agent", "/cu/type", "/cu/open_app", "/cu/open_url"] {
+            let request = axum::http::Request::post(path)
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    r#"{"task":"open Chrome","text":"private input","url":"https://example.com"}"#,
+                ))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+            let bytes = axum::body::to_bytes(response.into_body(), 16384)
+                .await
+                .unwrap();
+            assert!(serde_json::from_slice::<lattice_harness_api::ActionableError>(&bytes).is_ok());
+            assert!(!String::from_utf8_lossy(&bytes).contains("private input"));
+        }
     }
 }

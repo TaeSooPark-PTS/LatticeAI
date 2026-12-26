@@ -1,0 +1,3 @@
+[[profile.default.overrides]]
+filter = "package(lattice-host) & binary(speech_live) & test(=speaking_silences_the_voice_and_stops_the_work)"
+threads-required = "num-test-threads"

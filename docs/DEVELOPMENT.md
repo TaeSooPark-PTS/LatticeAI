@@ -60,7 +60,7 @@ npm run release:validate
 5. `scripts/check_i18n_literals.mjs` — no user-facing string literals in `frontend/src` TS/TSX. Move the words into the matching `frontend/src/i18n/` namespace (both `ko` and `en`).
 6. `check:i18n-namespaces` — a lazy chunk may only read keys whose namespace it imports. Import the namespace module from the route, do not reach into a sibling dictionary.
 7. `check:bundle` — initial JS gzip closure stays under 150 KiB. Heavy UI belongs behind `React.lazy`. Do not raise the budget to hide a sync import.
-8. `check:server-i18n` — routers listed in `scripts/check_server_i18n.mjs` (`LOCALIZED`) must raise through `http_error` / `translate`, never a quoted `detail=`, and non-router helpers (`worker_resilience.py`) are explicitly registered in `NON_ROUTER_HELPERS`. The gate fails closed (`exit 1`) on any unclassified `latticeai/api/*.py` module (`0 unclaimed`).
+8. `check:server-i18n` — server messages come from `lattice_base::messages`. The script checks routers of a Python product API and passes when, as now, there is none.
 9. `scripts/check_release_evidence_bound.mjs` — see the binding paragraph below.
 10. `check:max-file-lines` — see the line-limit paragraph below.
 
@@ -130,6 +130,54 @@ The other targets are `safetensors_header` and `model_config`. CI runs each for
 `rust/lattice-model-manifest/tests/mutation.rs`. A crash input lands in
 `rust/fuzz/artifacts/<target>/`. Turn it into a case in that test before you
 fix the parser.
+
+### Proofs and models
+
+Four checks cover the code that decides whether the assistant may act and whether an answer
+may still be shown:
+
+- **Models:** Loom runs two or three threads in every order on the real lease, ledger and
+  publication gate. They are part of `cargo test`.
+- **Orders of the workflow store:** a test of our own runs its writers in every order on a
+  real database. It is part of `cargo test` too.
+- **Proofs:** [Kani](https://model-checking.github.io/kani/) checks every value instead of
+  examples. The proofs are in the `proofs.rs` files and are only compiled by Kani.
+- **State machines:** `rust/formal/` describes the lease, the publication gate, held inputs and
+  a durable workflow run in TLA+. TLC visits every state of small versions of them. Each model
+  is also run without the rule that it depends on, and that run has to fail.
+
+Run the proofs after a change to one of those files. It takes a few minutes and a few GB of memory:
+
+```bash
+cargo install --locked kani-verifier --version 0.69.0
+cargo kani setup
+cd rust
+(cd lattice-control-core && cargo kani -Z stubbing)
+(cd lattice-chat && cargo kani -Z stubbing)
+(cd lattice-agent && cargo kani -Z stubbing)
+```
+
+| Part | Proved | Limits of the proof |
+| --- | --- | --- |
+| Lease word | No action is spent twice and nothing comes back after a revocation, from any of its 2^64 values and after any number of steps | The generation starts again after 16,777,216 revocations of one lease |
+| Permit | It acts at most once, and only on the state it was given for | The hash of the action is assumed to be right |
+| Lease and deadline | No lease above the ceiling is valid, and a deadline ends with its boot | Up to six targets, names of one character |
+| Held inputs | Worker and guard never both let go, and the guard leaves alone what a person holds | All eight slots. The guard's whole run is proved for one fixed mix of slot states |
+| Publication gate | No permit survives a revocation, a closure or a reopening | Three scopes, the most one answer uses |
+| Workflow approval | It is used up once, in time, and never reaches a cancelled run | One step. The token comparison may answer anything |
+
+The state machines need Java and the
+[TLA+ tools](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). They are written by hand, so
+they show that the design is right and not that the code follows it. The workflow model assumes one
+runner for each run at a time. With two, a step can run twice. A manual CI run checks the proofs
+and the state machines:
+
+```bash
+node scripts/check_formal_models.mjs path/to/tla2tools.jar
+```
+
+Kani looks at one thread at a time. That threads see each other in time is checked by the
+models only, and the database statement that keeps two writers apart by the tests only.
 
 ### Docs checks
 
@@ -208,10 +256,32 @@ Update the English and Korean guides affected by your change. Keep the [README](
 
 ### Release CI and npm host installation
 
-CI records the tree from the checked-out PR merge commit after checking its second parent against the PR head. Release and CD compare that tree with the target commit and require the full job set in the latest CI attempt. When changing job names or the Python matrix, update `requiredJobs` in `scripts/verify_release_ci.mjs`. If evidence is missing, dispatch full CI on the exact main commit, then dispatch Release. Only the explicit manual path accepts that evidence.
+CI records the tree from the checked-out PR merge commit after checking its second parent against the PR head. Release and CD compare that tree with the target commit and require the full job set in the latest CI attempt. When changing job names or the Python matrix, update `requiredJobs` in `scripts/verify_release_ci.mjs`. The TLA+ models, the Kani proofs, the cases of the plugin packs and the live Windows desktop tests run on every PR too, and a release requires them. If evidence is missing, dispatch full CI on the exact main commit, then dispatch Release. Only the explicit manual path accepts that evidence.
 
-Run `node scripts/check_rust_ci.mjs` after changing workspace membership. Each package belongs to one Linux nextest job and each doctestable package to one doctest job. The Windows workspace job remains independent. Only the Dependabot workflow can queue eligible minor or patch updates. It checks the live head and bot identity without checking out PR code.
+Run `node scripts/check_rust_ci.mjs` after changing workspace membership. Each package belongs to one Linux nextest job and each doctestable package to one doctest job. The Windows workspace job remains independent. Only the Dependabot workflow can queue eligible minor or patch updates. It checks the live head and bot identity without checking out PR code. It runs on `pull_request`, because GitHub refuses to start `pull_request_target` workflows in public repositories by default.
 
 Before releasing, configure the repository variable `HOST_PUBLIC_KEY` with a PEM Ed25519 SPKI public key and the secret `HOST_PRIVATE_KEY` with its PKCS#8 private key. Generate the pair offline. To rotate, replace both settings together before packing a new version and retain the old public key for verifying earlier versions. Never replace an existing version's manifest with one signed by another key. The npm tarball pins the public key in `scripts/host-public.pem`. The release job signs the version, target names, byte sizes and SHA-256 digests of the hosts and core packages. CD refuses incomplete or modified bundles.
 
-`scripts/host_assets.cjs` drives both runner matrices and the installer. Every listed runner must build the host, install the packed CLI from a temporary home, report the expected version and pass a local health and shutdown check before publication. A failed target blocks release. To withdraw support, remove its entry before rebuilding the release. An offline install can reuse a verified cache under `bin/native/<target>/<version>`. Move an invalid cache aside before running `npm rebuild ltcai`. Explicit `LATTICEAI_HOST_BIN` or `LTCAI_HOST` paths and custom hosts in `~/.ltcai/bin` remain user-managed.
+`scripts/host_assets.cjs` drives both runner matrices and the installer. Every listed runner must build the host, install the packed CLI from a temporary home, report the expected version and pass a local health and shutdown check before publication. A failed target blocks release. Every target also ships `lattice-egressd`, and macOS ships `lattice-control` and `lattice-inputguard`. They are listed under `helpers` in the signed manifest and installed beside the host with the same size and SHA-256 checks. `scripts/build_native.mjs host` and `npm run desktop:tauri:build` build the helpers first, sign them on macOS, and compile the SHA-256 of `lattice-egressd` into the host, so never sign that helper again afterwards. The desktop app keeps its helpers in `Resources/helpers`. To withdraw support, remove its entry before rebuilding the release. An offline install can reuse a verified cache under `bin/native/<target>/<version>`. Move an invalid cache aside before running `npm rebuild ltcai`. Explicit `LATTICEAI_HOST_BIN` or `LTCAI_HOST` paths and custom hosts in `~/.ltcai/bin` remain user-managed.
+
+### Packs in a build
+
+macOS and Linux targets also ship `lattice-inferd` for speech, `lattice-pluginhostd` and one file with every signed pack, `lattice-packs-<target>.shelf`. `scripts/build_native.mjs` builds the packs of `plugins/`, signs them and compiles the public key into the host, so it needs the `wasm32-unknown-unknown` target. Set `LATTICE_PACKS_SIGNING_KEY` to a base64 Ed25519 seed of 32 bytes to use one key for all builds. Without it every build makes its own key and trusts only its own packs. `LATTICE_PACKS` limits the build to a comma-separated list of pack ids. The installer unpacks the file into `packs/` beside the host, and the desktop app keeps the packs in `Resources/packs`.
+
+After a build run `node scripts/smoke_packs.mjs` to start that host in an empty home and run the recorded cases of every pack through `/api/packs`. Name packs as arguments to run only those. With experimental packs in the build (`LATTICE_PACKS_LABS=1`), `node scripts/smoke_labs.mjs` takes each of them through its whole job in two hosts, and `node scripts/smoke_nearby.mjs` opens the pages for phones and headsets in Chromium. `LATTICE_MODELS` names a folder with small models for the packs that need one.
+
+On Linux, the mail and MQTT packs have a test against real servers. Install Dovecot with LMTP, Postfix, Mosquitto with its clients, and Bubblewrap, build the packs with `cargo pack build local-mail` and `cargo pack build hw-mqtt` in `plugins`, and the network helper with `cargo build -p lattice-egress` in `rust`. Then run this from `rust` as root:
+
+```bash
+../scripts/with_mail_and_mqtt.sh cargo test -p lattice-host --test mail_and_mqtt -- --ignored
+```
+
+The script starts the servers on this computer only, with made-up accounts and a certificate of its own, and removes them afterwards. The mail server refuses every address outside `mail.test`.
+
+## Paired devices and offline pack checks
+
+Run `cargo test -p lattice-sync` from `rust` with UDP and TCP loopback available. `cargo test -p lattice-host --test paired_devices --test paired_binaries` starts two whole hosts with their own folders and ports, the second file as two real programs. They pair over HTTP and check sync, conflicts, a killed host, a revoked device, chosen collections, a moved workflow, a relay and delegated indexing.
+
+`lattice-sync` keeps keys, edits and trust and never touches the graph. `rust/lattice-host/src/gateway/devices` connects it to the graph, the review queue, workflows and the text models. Indexing goes to another device only after both were measured with meaningless text, and only when the remote p95 plus a margin beats the local one. An empty window denies it. The answer carries a signed receipt that is checked and stored in the audit chain.
+
+Use `rustup target add wasm32-wasip2` and run `cargo build --target wasm32-wasip2` in each changed pack. These libraries operate on caller-provided data. Building them does not install a plugin or migrate a workspace. Run the native relay tests with TCP loopback enabled. Provision fresh session IDs and one-time tokens over a private channel and encrypt content before framing.

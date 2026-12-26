@@ -1,4 +1,4 @@
-use lattice_knowledge::read::NodeRow;
+use lattice_graph_store::read::NodeRow;
 use serde_json::{Map, Value};
 
 pub fn haystack(row: &NodeRow) -> String {
@@ -50,6 +50,7 @@ pub const GRAPH_VISIBLE_TYPES: &[&str] = &[
     "Organization",
     "Workflow",
     "Agent",
+    "ActionItem",
 ];
 
 pub fn parent_node_id(item: &Map<String, Value>) -> String {

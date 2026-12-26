@@ -107,9 +107,13 @@ pub(super) struct Bridge {
 }
 impl Bridge {
     pub async fn inspect(dir: &FsPath) -> Api<Self> {
-        let found = lattice_base::resource::tasks::spawn_cpu("spatial-discovery", discover)
-            .await
-            .map_err(|_| INTERNAL)?;
+        let found = lattice_base::resource::tasks::spawn_cpu(
+            "spatial-discovery",
+            lattice_base::resource::WorkClass::Foreground,
+            discover,
+        )
+        .await
+        .map_err(|_| INTERNAL)?;
         let (binary, hash) = found.unzip();
         let saved: Value = fs::read(dir.join(SETTINGS))
             .ok()

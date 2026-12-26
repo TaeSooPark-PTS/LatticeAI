@@ -2,9 +2,9 @@
 
 # Lattice AI Gap Roadmap
 
-> **Status: reference** — refreshed for **v16.0.0 — Spatial Intelligence Studio** (2026-12-20).
+> **Status: reference** — refreshed for **v16.1.0 — Trusted Local Workspace** (2026-12-27).
 
-As of **2026-12-20**, against the **16.0.0 — Spatial Intelligence Studio** tree. This page
+As of **2026-12-27**, against the **16.1.0 — Trusted Local Workspace** tree. This page
 tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
@@ -18,15 +18,16 @@ multi-part program (credentials, model harness, index format, or platform port).
 
 ---
 
-## 16.0.0 implementation boundaries
+## 16.1.0 implementation boundaries
 
-The Rust workspace contains 28 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust 3D `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. Web Studio spans 10 redesigned screens with 100% backend-to-frontend parity. Existing Brain data stays on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust 3D `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. Web Studio spans 10 redesigned screens with 100% backend-to-frontend parity. 16.1.0 moves the Brain store to `KG_DB_FORMAT_VERSION = 5` and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
-## Recently Closed (`v13.0.0` – `v16.0.0`) — Do Not Reopen
+## Recently Closed (`v13.0.0` – `v16.1.0`) — Do Not Reopen
 
 | Item | Shipped In | Resolution |
 | --- | --- | --- |
-| Spatial Intelligence Studio (3D Blender 5.3.1 `.glb`/`.blend`, full 10-screen UI/UX overhaul, Muse Glimmer 1.5 30B + DFlash-2, `/models/fit`, `retrieval_edges` SSE, 100% BE-FE parity, 28-crate impact map) | `16.0.0` | Delivered 7 procedural Blender 5.3.1 PBR `.glb` assets, 12 `/api/spatial/*` endpoints with pure-Rust `.glb` and `GovernedSandbox` Blender `.blend` exports, Muse Glimmer 1.5 30B + DFlash-2 + `MmprojCompatCache`, zero-worker native `ChatWorker` routing, 100% Vitest coverage under 150 KiB gzip, and `docs/CRATE_MAP.md`. |
+| Undoable agent runs, signed packs in a sandbox, local voice and meetings, decision ledger and past-day questions, encrypted data folder, paired computers, organization policy, store format 5 | `16.1.0` | See [release notes](releases/RELEASE_NOTES_v16.1.0.md), which also list what is not measured or not finished. |
+| Spatial Intelligence Studio (3D Blender 5.3.1 `.glb`/`.blend`, full 10-screen UI/UX overhaul, Muse Glimmer 1.5 30B + DFlash-2, `/models/fit`, `retrieval_edges` SSE, 100% BE-FE parity, 33-crate impact map) | `16.0.0` | Delivered 7 procedural Blender 5.3.1 PBR `.glb` assets, 12 `/api/spatial/*` endpoints with pure-Rust `.glb` and `GovernedSandbox` Blender `.blend` exports, Muse Glimmer 1.5 30B + DFlash-2 + `MmprojCompatCache`, zero-worker native `ChatWorker` routing, 100% Vitest coverage under 150 KiB gzip, and `docs/CRATE_MAP.md`. |
 | Pure Rust `lattice-render`, PDF/AST ingest, direct HTTP LLM/embed, SIMD `LATHNSW1`, Leiden Global GraphRAG, 3D layout, SQLite `durable_workflow_runs` & `MultiAgentRunner`, outbound MCP, WS/SSE, SIEM audit, ReactFlow Studio, 16-route worker slimdown & native CLI | `15.0.0` | Completed all 8 waves of the v15.0.0 major release across Rust crates (`451` paths / `496` ops), slimmed Python worker (`20 -> 16`), desktop/Web Studio, VS Code, and Browser extensions. |
 | Native HNSW, extraction, OOXML parsing, and graph layout in Rust | `14.9.0` | Moved 10k-vector HNSW (`22.78x` p50), rule extraction (`300/300` parity), HTML/OOXML parsing (`3.27x`–`42.00x`), and 2D force-directed graph layout (`0.285 ms` warm p50) into Rust with post-scope edge truncation. |
 | Durable Run Inspector, Saved Collections, and safe archive merge | `14.9.0` | Shipped `RunInspector.tsx`/`StepTimeline.tsx` step approval/3-retry/stop/resume/`trace.v2`, `collections_api` + `SavedCollections.tsx` + `CommandPalette.tsx`, shared `CloudBudgetMeter`, folder pause/resume auditing, and `merge`-default archive import. |

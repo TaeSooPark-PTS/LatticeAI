@@ -1,0 +1,12 @@
+{
+  "action": "calculate",
+  "input": {
+    "function": "NOW",
+    "values": [
+      1
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

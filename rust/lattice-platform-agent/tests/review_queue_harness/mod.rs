@@ -7,8 +7,8 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
+use lattice_egress::worker::WorkerSeamClient;
 use lattice_platform::review_queue::GovernanceState;
 use lattice_platform_agent::governance::automation;
 use lattice_platform_agent::governance::change_proposals;
@@ -375,12 +375,14 @@ impl Install {
         body: Option<&Value>,
         session: &str,
     ) -> Answer {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
-        let method = reqwest::Method::from_bytes(method.as_bytes()).expect("method");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
+        let method = lattice_egress::Method::from_bytes(method.as_bytes()).expect("method");
         let url = format!("{}{}", self.origin, self.bind(path));
         let mut builder = client.request(method, url);
         builder = builder.header("host", "127.0.0.1:4825");

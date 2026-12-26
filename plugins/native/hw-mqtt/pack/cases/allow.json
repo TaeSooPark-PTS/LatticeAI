@@ -1,0 +1,33 @@
+{
+  "action": "allow",
+  "input": {
+    "broker": "우리 집",
+    "address": "broker.example:8883",
+    "credential": "home",
+    "read": [
+      "집/+/온도"
+    ],
+    "commands": [
+      "집/명령"
+    ],
+    "write": [
+      "집/거실/전등"
+    ]
+  },
+  "expect": {
+    "output": {
+      "address": "broker.example:8883",
+      "broker": "우리 집",
+      "commands": [
+        "집/명령"
+      ],
+      "credential": "home",
+      "read": [
+        "집/+/온도"
+      ],
+      "write": [
+        "집/거실/전등"
+      ]
+    }
+  }
+}

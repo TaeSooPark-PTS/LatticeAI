@@ -1,0 +1,29 @@
+{
+  "action": "browser",
+  "input": {
+    "browser": "chrome",
+    "sender": {
+      "url": "https://shop.example/cart",
+      "document_id": "D1"
+    },
+    "page": {
+      "url": "https://shop.example/cart",
+      "origin": "https://shop.example",
+      "revision": 3,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "window_url": "https://bank.example/"
+  },
+  "expect": {
+    "output": {
+      "forms": [],
+      "places": [],
+      "signs": [
+        "window_differs"
+      ],
+      "surface": "unknown",
+      "title": "",
+      "usable": false
+    }
+  }
+}

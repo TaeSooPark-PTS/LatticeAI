@@ -1,7 +1,9 @@
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
-use crate::tools::sandbox::{ToolError, Workspace};
+use crate::tools::deck::{compose, text_of, Checked};
+use crate::tools::sandbox::ToolError;
+use crate::tools::sources::{cited, Lender, Sources};
 
 const CREATORS: [(&str, &str, &str); 4] = [
     ("create_docx", "docx", "document.docx"),
@@ -9,14 +11,8 @@ const CREATORS: [(&str, &str, &str); 4] = [
     ("create_pptx", "pptx", "presentation.pptx"),
     ("create_xlsx", "xlsx", "spreadsheet.xlsx"),
 ];
-
-fn text_of(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Null) | None => String::new(),
-        Some(other) => lattice_base::pystr::py_str(other),
-    }
-}
+/// The place of a source that a whole document rests on.
+const WHOLE: &str = "document";
 
 fn cell_of(value: &Value) -> lattice_render::Cell {
     match value {
@@ -28,38 +24,16 @@ fn cell_of(value: &Value) -> lattice_render::Cell {
     }
 }
 
-fn slide_of(value: &Value) -> lattice_render::Slide {
-    let Value::Object(map) = value else {
-        return lattice_render::Slide {
-            title: text_of(Some(value)),
-            bullets: Vec::new(),
-        };
-    };
-    let bullets = ["bullets", "points", "body", "content"]
-        .iter()
-        .find_map(|key| map.get(*key))
-        .map(|raw| match raw {
-            Value::Array(items) => items.iter().map(|item| text_of(Some(item))).collect(),
-            other => text_of(Some(other))
-                .lines()
-                .map(str::to_string)
-                .filter(|line| !line.trim().is_empty())
-                .collect(),
-        })
-        .unwrap_or_default();
-    lattice_render::Slide {
-        title: text_of(map.get("title")),
-        bullets,
-    }
-}
-
-fn sections_of(arguments: &Map<String, Value>) -> Vec<lattice_render::DocSection> {
+fn sections_of(
+    arguments: &Map<String, Value>,
+    checked: &Checked,
+) -> Vec<lattice_render::DocSection> {
     listed(arguments, "sections")
         .unwrap_or_default()
         .iter()
         .map(|section| lattice_render::DocSection {
-            heading: text_of(section.get("heading").or_else(|| section.get("title"))),
-            body: text_of(section.get("body").or_else(|| section.get("content"))),
+            heading: checked.text(section.get("heading").or_else(|| section.get("title"))),
+            body: checked.text(section.get("body").or_else(|| section.get("content"))),
         })
         .collect()
 }
@@ -68,15 +42,16 @@ fn render_native(
     kind: &str,
     request: &Map<String, Value>,
     arguments: &Map<String, Value>,
+    checked: &Checked,
 ) -> Result<Vec<u8>, ToolError> {
-    let title = text_of(request.get("title"));
+    let title = checked.text(request.get("title"));
     let outcome = match kind {
         "docx" => lattice_render::render_docx(
             &title,
-            &text_of(request.get("body")),
-            &sections_of(arguments),
+            &checked.text(request.get("body")),
+            &sections_of(arguments, checked),
         ),
-        "pdf" => lattice_render::render_pdf(&title, &text_of(request.get("body"))),
+        "pdf" => lattice_render::render_pdf(&title, &checked.text(request.get("body"))),
         "xlsx" => {
             let rows: Vec<Vec<lattice_render::Cell>> = request
                 .get("rows")
@@ -92,14 +67,6 @@ fn render_native(
                 })
                 .unwrap_or_default();
             lattice_render::render_xlsx(&text_of(request.get("sheet_name")), &rows)
-        }
-        "pptx" => {
-            let slides: Vec<lattice_render::Slide> = request
-                .get("slides")
-                .and_then(Value::as_array)
-                .map(|slides| slides.iter().map(slide_of).collect())
-                .unwrap_or_default();
-            lattice_render::render_pptx(&title, &slides)
         }
         other => return Err(ToolError::tool(format!("unknown document kind '{other}'"))),
     };
@@ -136,8 +103,41 @@ fn body_to_str(body: Option<&Value>) -> String {
     }
 }
 
+/// Renders a deck and notes the sources of its places by the slide on which each came to stand.
+fn render_slides(
+    request: &Map<String, Value>,
+    arguments: &Map<String, Value>,
+    checked: &Checked,
+    sources: &mut Sources<'_>,
+) -> Result<(Vec<u8>, Map<String, Value>), ToolError> {
+    let slides = request
+        .get("slides")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let title = text_of(request.get("title"));
+    let deck = compose(&title, &slides, arguments.get("sources"), sources, checked)?;
+    let made = lattice_render::deck::render_deck(&deck.title, &deck.title_undecided, &deck.slides)
+        .map_err(|error| ToolError::tool(error.to_string()))?;
+    for (slide, place, cited) in &deck.places {
+        let number = made.starts.get(*slide).copied().unwrap_or_default();
+        sources.note(&format!("slide {number}: {place}"), cited);
+    }
+    let mut told = Map::new();
+    told.insert("slides".into(), json!(made.slides));
+    if !deck.open.is_empty() {
+        let key = if sources.count() > 0 {
+            "undecided_numbers"
+        } else {
+            "numbers_without_source"
+        };
+        told.insert(key.into(), json!(deck.open));
+    }
+    Ok((made.bytes, told))
+}
+
 pub fn create_document(
-    workspace: &Workspace,
+    lender: Lender<'_>,
     tool: &str,
     arguments: &Map<String, Value>,
 ) -> Result<Value, ToolError> {
@@ -146,6 +146,7 @@ pub fn create_document(
             "'{tool}' has no document output target."
         )));
     };
+    let workspace = lender.workspace;
     let filename = args::defaulted_str(arguments, "filename", default_name);
 
     let mut request = Map::new();
@@ -165,7 +166,6 @@ pub fn create_document(
         }
         "pptx" => {
             let slides = listed(arguments, "slides")?;
-            extra = Some(("slides", slides.len() + 1));
             request.insert("slides".into(), Value::Array(slides));
             request.insert(
                 "title".into(),
@@ -185,23 +185,66 @@ pub fn create_document(
         .ok_or_else(|| ToolError::tool(format!("'{tool}' has no document output target.")))?;
     let _precheck = workspace.resolve(&relative)?;
 
-    let content = render_native(kind, &request, arguments)?;
+    let checked = Checked::default();
+    let mut sources = Sources::new(lender);
+    let (content, told) = if *kind == "pptx" {
+        render_slides(&request, arguments, &checked, &mut sources)?
+    } else {
+        let whole = cited(arguments.get("sources"))?;
+        sources.check(&whole)?;
+        sources.note(WHOLE, &whole);
+        (
+            render_native(kind, &request, arguments, &checked)?,
+            Map::new(),
+        )
+    };
 
     let target = workspace.resolve(&relative)?;
     let written = crate::tools::safe_io::safe_write_bytes(workspace, &target, &content)?;
+    let path = workspace.relative(&target);
+    let title = match text_of(request.get("title")) {
+        title if title.trim().is_empty() => filename,
+        title => title,
+    };
+    sources.bind(&path, &title)?;
 
     let mut result = Map::new();
-    result.insert("path".into(), json!(workspace.relative(&target)));
+    result.insert("path".into(), json!(path));
+    result.extend(told);
     if let Some((key, count)) = extra {
         result.insert(key.into(), json!(count));
     }
     result.insert("bytes".into(), json!(written));
+    if sources.count() > 0 {
+        result.insert("sources".into(), json!(sources.count()));
+    }
+    let calculations = checked.0.into_inner();
+    if calculations.marked() > 0 {
+        result.insert("calculations".into(), json!(calculations));
+    }
     Ok(Value::Object(result))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::host::CallScope;
+    use crate::tools::sandbox::Workspace;
+
+    fn create_document(
+        workspace: &Workspace,
+        tool: &str,
+        arguments: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        let lender = Lender {
+            workspace,
+            formats: None,
+            book: None,
+            scope: &CallScope::default(),
+            role: "user",
+        };
+        super::create_document(lender, tool, arguments)
+    }
 
     fn args(value: Value) -> Map<String, Value> {
         value.as_object().expect("object").clone()
@@ -281,13 +324,12 @@ mod tests {
             cell_of(&json!(true)),
             lattice_render::Cell::Text("True".into())
         );
-        let slide = slide_of(&json!({"title": "Plan", "body": "one\n\ntwo"}));
-        assert_eq!(slide.title, "Plan");
-        assert_eq!(slide.bullets, vec!["one".to_string(), "two".to_string()]);
-        assert_eq!(slide_of(&json!("Intro")).title, "Intro");
-        let sections = sections_of(&args(json!({"sections": [{"heading": "H", "body": "B"}]})));
+        let sections = sections_of(
+            &args(json!({"sections": [{"heading": "H", "body": "B"}]})),
+            &Checked::default(),
+        );
         assert_eq!(sections[0].heading, "H");
-        assert!(render_native("odt", &Map::new(), &Map::new()).is_err());
+        assert!(render_native("odt", &Map::new(), &Map::new(), &Checked::default()).is_err());
     }
 
     #[test]
@@ -332,5 +374,19 @@ mod tests {
                 assert_eq!(result["slides"], 2);
             }
         }
+    }
+
+    #[test]
+    fn a_wrong_calculation_is_marked_in_the_document_and_reported() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = Workspace::new(dir.path()).expect("workspace");
+        let write = |body: &str| {
+            let arguments = args(json!({"title": "합계", "body": body}));
+            create_document(&workspace, "create_docx", &arguments).expect("document")
+        };
+        let result = write("총 비용은 3 kg + 5 km = 8 kg 입니다.\n12 * 12 = 145");
+        assert_eq!(result["calculations"]["unit_mismatch"], 1, "{result}");
+        assert_eq!(result["calculations"]["wrong"], 1, "{result}");
+        assert!(write("12 * 12 = 144").get("calculations").is_none());
     }
 }

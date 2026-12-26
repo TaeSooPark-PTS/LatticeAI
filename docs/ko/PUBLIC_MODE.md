@@ -2,7 +2,7 @@
 
 # Lattice AI 로컬 / 퍼블릭 모드
 
-현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
+현재 릴리스: **16.1.0 — Trusted Local Workspace**.
 
 `ltcai` 실행기는 Rust 호스트(`lattice-host`)를 시작하고 Apple Silicon에서 필요한 경우 루프백 전용 Python MLX 워커를 설정합니다. 호스트를 시작하기 전에 런타임 모드를 선택하세요.
 

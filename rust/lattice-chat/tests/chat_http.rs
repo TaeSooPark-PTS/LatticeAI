@@ -14,7 +14,7 @@ use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
 use lattice_base::pyjson::OrderedMap;
 use lattice_chat::intents::scoped_file_id;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_knowledge::text_models::{FnEmbedder, FnReranker, TextModels};
+use lattice_egress::text_models::{FnEmbedder, FnReranker, TextModels};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -143,7 +143,7 @@ impl SeamLog {
 
 fn native_document_id(document: &[u8]) -> String {
     use lattice_base::runtime::sha256_bytes;
-    use lattice_knowledge::graph_write::pyaux::scoped_hash_id;
+    use lattice_graph_store::graph_write::pyaux::scoped_hash_id;
     scoped_hash_id("file", &sha256_bytes(document), Some("personal"))
 }
 
@@ -155,7 +155,7 @@ fn rendered_document(request: &Value) -> String {
 }
 
 fn fixture_models(seams: SeamLog) -> TextModels {
-    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let embed_log = seams.clone();
     let embedder = FnEmbedder::new(
         "hash",
@@ -361,7 +361,7 @@ impl Install {
             ..ChatConfig::default()
         };
         let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
-        let graph = lattice_knowledge::graph_write::GraphWriter::open(
+        let graph = lattice_graph_store::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),
         )
@@ -456,14 +456,16 @@ impl Install {
                 url.push_str(&parts.join("&"));
             }
         }
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("client");
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .refuse_redirects()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
         let mut builder = client.request(
-            reqwest::Method::from_bytes(method.as_bytes()).expect("method"),
+            lattice_egress::Method::from_bytes(method.as_bytes()).expect("method"),
             &url,
         );
         if let Some(headers) = case["request_headers"].as_object() {
@@ -631,7 +633,7 @@ async fn with_model_stream_passthrough_records_then_dones() {
         lattice_base::store::Store::open(&data.path().join("knowledge_graph.sqlite"))
             .expect("store"),
     );
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -653,11 +655,13 @@ async fn with_model_stream_passthrough_records_then_dones() {
         )
         .await;
     });
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let response = client
         .post(format!("http://{addr}/chat"))
         .header("cookie", format!("session_token={token}"))
@@ -674,8 +678,10 @@ async fn with_model_stream_passthrough_records_then_dones() {
         .unwrap_or("")
         .starts_with("text/event-stream"));
     let body = response.text().await.expect("body");
-    assert!(body.contains("\"chunk\":\"Hel\""), "{body}");
-    assert!(body.contains("\"chunk\":\"lo\""), "{body}");
+    assert!(
+        body.contains("\"chunk\":\"Hello\""),
+        "a workspace turn publishes whole claims: {body}"
+    );
     assert!(
         body.trim_end().ends_with("data: [DONE]"),
         "stream must end with the sentinel: {body}"
@@ -807,7 +813,8 @@ async fn a_model_turn_reranks_its_knowledge_through_the_native_reranker() {
         vec!["data: {\"text\":\"ok\"}\n\n".to_string()],
     )
     .await;
-    let conn = Connection::open(&install.graph_db).expect("db");
+    let mut conn = Connection::open(&install.graph_db).expect("db");
+    lattice_graph_store::register_graph_writer_functions(&mut conn).expect("writer functions");
     for (id, title, summary) in [
         (
             "phx-1",
@@ -834,11 +841,13 @@ async fn a_model_turn_reranks_its_knowledge_through_the_native_reranker() {
         .expect("node v2");
     }
     drop(conn);
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .timeout(Duration::from_secs(20))
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{}/chat", install.origin))
         .header("cookie", format!("session_token={}", install.token))

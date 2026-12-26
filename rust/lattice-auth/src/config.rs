@@ -182,7 +182,7 @@ impl AuthConfig {
 
     pub fn with_stored_sso(mut self) -> Self {
         let path = self.data_dir.join("sso_config.json");
-        if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Ok(text) = lattice_vault::files::read_to_string(&path) {
             if let Ok(Value::Object(stored)) = serde_json::from_str::<Value>(&text) {
                 let text_of = |key: &str, current: &str| -> String {
                     match stored.get(key) {

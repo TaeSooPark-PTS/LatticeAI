@@ -3,13 +3,13 @@ use super::*;
 pub(super) fn knowledge_scope(workspace_id: Option<&str>, viewer: Option<&str>) -> Scope {
     match workspace_id.filter(|id| !id.is_empty()) {
         Some(id) => Scope {
-            allowed_workspaces: lattice_knowledge::workspace_scope(Some(id), viewer),
+            allowed_workspaces: lattice_graph_store::workspace_scope(Some(id), viewer),
             include_legacy_global: false,
         },
-        None => match viewer.and_then(lattice_knowledge::viewer_scope::normalize_viewer) {
+        None => match viewer.and_then(lattice_graph_store::viewer_scope::normalize_viewer) {
             Some(v) => Scope {
-                allowed_workspaces: Some(lattice_knowledge::with_viewer(
-                    BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+                allowed_workspaces: Some(lattice_graph_store::with_viewer(
+                    BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                     Some(&v),
                 )),
                 include_legacy_global: true,
@@ -31,6 +31,7 @@ pub(super) fn knowledge_options(request: &ContextRequest, limit: i64) -> Service
         } else {
             crate::keyword::KeywordRanking::Legacy
         },
+        leave_out: request.leave_out.clone(),
         ..ServiceHybridOptions::default()
     }
 }

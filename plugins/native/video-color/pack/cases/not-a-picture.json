@@ -1,0 +1,14 @@
+{
+  "action": "grade",
+  "input": {},
+  "files": [
+    {
+      "slot": "picture",
+      "path": "broken.cube",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

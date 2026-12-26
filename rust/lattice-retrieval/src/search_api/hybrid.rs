@@ -2,7 +2,7 @@ use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_knowledge::LocalEmbeddingModel;
+use lattice_base::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -215,6 +215,7 @@ pub(super) async fn hybrid_graphrag(
         &store,
         state.text_models(),
         &effective,
+        &scope,
     )
     .await;
     let graph_config = lattice_search::bm25::GraphRagConfig {
@@ -300,6 +301,7 @@ pub(super) async fn hybrid(
         &store,
         state.text_models(),
         &effective,
+        &scope,
     )
     .await;
     let HybridRequest {
@@ -491,6 +493,7 @@ pub(super) async fn vector(
         &store,
         state.text_models(),
         &search_text,
+        &scope,
     )
     .await;
     match run(state, move |conn| {
@@ -513,11 +516,7 @@ pub(super) async fn vector(
             |call| {
                 let model = LocalEmbeddingModel::from_env();
                 let query_input = match resolution.query_vector.as_ref() {
-                    Some(ovr) => lattice_search::vector::VectorQueryInput::Precomputed {
-                        model_id: &ovr.model_id,
-                        vector: &ovr.vector,
-                        is_hash_fallback: ovr.is_hash_fallback,
-                    },
+                    Some(ovr) => ovr.input(),
                     None => lattice_search::vector::VectorQueryInput::Model(&model),
                 };
                 vector_search_aligned_service(

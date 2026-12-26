@@ -368,7 +368,8 @@ impl IsolationState {
         let ws = scope.workspace()?;
         let state =
             tools::ToolsState::new(Arc::clone(&self.product.auth), ws, &self.product.brain_dir)
-                .with_worker(self.product.seam.clone());
+                .with_worker(self.product.seam.clone())
+                .with_bench(self.product.loop_config.bench.clone());
         let router = tools::router(state);
         guard.insert(scope.agent_root.clone(), router.clone());
         Ok(router)
@@ -390,7 +391,8 @@ impl IsolationState {
         let ws = scope.workspace()?;
         let tools_state =
             tools::ToolsState::new(Arc::clone(&self.product.auth), ws, &self.product.brain_dir)
-                .with_worker(self.product.seam.clone());
+                .with_worker(self.product.seam.clone())
+                .with_bench(self.product.loop_config.bench.clone());
         let mcp_state = mcp::McpState::new(Arc::clone(&self.product.auth), &self.product.data_dir)
             .with_skills_dir(skills_dir)
             .with_tools(tools_state);
@@ -408,7 +410,7 @@ impl IsolationState {
             guard.clear();
         }
         let _ = std::fs::create_dir_all(&scope.agent_root);
-        let router = computer_use::router(computer_use::ComputerUseState::new(
+        let router = super::product::governed_computer_router(computer_use::ComputerUseState::new(
             Arc::clone(&self.product.auth),
             Some(self.product.pointer.clone()),
             scope.agent_root.clone(),

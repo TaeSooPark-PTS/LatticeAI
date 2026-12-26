@@ -3,15 +3,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileWarning, RotateCcw } from "lucide-react";
 
 import { t, type Language } from "@/i18n";
-import { rebaseProposal, type RebaseOutcome } from "./proposalRebase";
+import { canRebase, rebaseProposal, type RebaseOutcome } from "./proposalRebase";
 
 export function ProposalConflictNote({
   language,
   itemId,
+  kind,
   onResolved,
 }: {
   language: Language;
   itemId: string;
+  kind?: string;
   onResolved?: (outcome: RebaseOutcome) => void;
 }) {
   const qc = useQueryClient();
@@ -36,8 +38,8 @@ export function ProposalConflictNote({
         <FileWarning className="h-4 w-4" aria-hidden="true" />
         <strong>{t(language, "proposals.conflict.title")}</strong>
       </div>
-      <p>{t(language, "proposals.conflict.detail")}</p>
-      {outcome === "rebased" ? (
+      <p>{t(language, canRebase(kind) ? "proposals.conflict.detail" : "proposals.conflict.askAgain")}</p>
+      {!canRebase(kind) ? null : outcome === "rebased" ? (
         <p className="proposal-conflict-done" role="status">{t(language, "proposals.conflict.rebased")}</p>
       ) : outcome === "already_applied" ? (
         <p className="proposal-conflict-done" role="status">{t(language, "proposals.conflict.alreadyApplied")}</p>

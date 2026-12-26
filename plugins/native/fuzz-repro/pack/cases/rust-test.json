@@ -1,0 +1,31 @@
+{
+  "action": "fixture",
+  "input": {
+    "language": "rust",
+    "call": "shop::report",
+    "takes": "text",
+    "name": "empty_order",
+    "crash": "ZeroDivisionError at shop.py:13"
+  },
+  "files": [
+    {
+      "slot": "input",
+      "path": "fine.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "checked": false,
+      "files": [
+        {
+          "bytes": 190,
+          "file": "tests-empty_order.rs",
+          "path": "tests/empty_order.rs"
+        }
+      ],
+      "private": [],
+      "signature": null
+    }
+  }
+}

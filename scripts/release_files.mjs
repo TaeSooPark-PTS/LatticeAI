@@ -25,7 +25,8 @@ export function inspect(file) {
 
 function inventory(dir, version) {
   const file = name => inspect(path.join(dir, name));
-  const hosts = assets.targets.map(({ key, assetName }) => ({ key, assetName, ...file(assetName) }));
+  const program = ({ assetName }) => ({ assetName, ...file(assetName) });
+  const hosts = assets.targets.map(asset => ({ key: asset.key, ...program(asset), helpers: asset.helpers.map(program) }));
   const core = coreNames(version).map(name => ({ name, ...file(name) }));
   return { version, hosts, core };
 }
@@ -38,7 +39,7 @@ export function signHosts(dir, version, privateKey, pem) {
   const name = path.join(dir, assets.manifestName(version));
   writeFileSync(name, bytes);
   writeFileSync(name + ".sig", signature);
-  for (const entry of manifest.hosts) {
+  for (const entry of manifest.hosts.flatMap(assets.programs)) {
     writeFileSync(path.join(dir, entry.assetName + ".sha256"), `${entry.sha256}  ${entry.assetName}\n`);
   }
 }
@@ -49,7 +50,7 @@ function verifyHosts(dir, version, pem) {
   assets.verifyManifest(bytes, readFileSync(name + ".sig"), pem, version);
   const expected = inventory(dir, version);
   if (!bytes.equals(Buffer.from(JSON.stringify(expected) + "\n"))) throw Error("Release files differ from signed manifest");
-  for (const { assetName, sha256 } of expected.hosts) {
+  for (const { assetName, sha256 } of expected.hosts.flatMap(assets.programs)) {
     if (readFileSync(path.join(dir, assetName + ".sha256"), "utf8") !== `${sha256}  ${assetName}\n`) {
       throw Error(`Bad checksum for ${assetName}`);
     }
@@ -60,7 +61,7 @@ export function validateBundle(dir, version, pem, assemble = false) {
   verifyHosts(dir, version, pem);
   const manifest = assets.manifestName(version);
   const files = [...coreNames(version), ...windowsNames(version), dmgName(version),
-    ...assets.targets.map(asset => asset.assetName), manifest, manifest + ".sig"].sort();
+    ...assets.assetNames, manifest, manifest + ".sig"].sort();
   const sums = `SHA256SUMS-${version}.txt`;
   const allowed = new Set([sums, ...files, ...files.map(name => name + ".sha256")]);
   const present = new Set(readdirSync(dir));

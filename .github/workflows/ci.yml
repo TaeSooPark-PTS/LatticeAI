@@ -71,7 +71,7 @@ jobs:
           npm run check:max-file-lines
           npm run check:no-comments
           npm run docs:check-current
-          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs tests/rag-regression.test.cjs tests/no-comments-gate.test.cjs
+          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs tests/rag-regression.test.cjs tests/no-comments-gate.test.cjs tests/red-team-ci.test.cjs
           npm run docs:check-links
           npm run docs:check-languages
           node scripts/check_ubuntu_runner_compat.mjs --diagnostic
@@ -203,6 +203,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -245,14 +249,18 @@ jobs:
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-xtask -p lattice-bench -p lattice-text -p lattice-render -p lattice-sys
-          cargo test --doc -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-bench -p lattice-text -p lattice-render -p lattice-sys
+          cargo nextest run --no-fail-fast -p lattice-store-api -p lattice-graph-store -p lattice-knowledge -p lattice-egress -p lattice-sync -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-vault -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-xtask -p lattice-bench -p lattice-text -p lattice-render -p lattice-sys -p lattice-control-core -p lattice-inferd -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs
+          cargo test --doc -p lattice-store-api -p lattice-graph-store -p lattice-knowledge -p lattice-egress -p lattice-sync -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-vault -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-bench -p lattice-text -p lattice-render -p lattice-sys -p lattice-control-core -p lattice-inferd -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs
 
   rust-runtime:
     if: github.event_name != 'schedule'
     name: Rust (agent, platform, chat & host)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -273,11 +281,15 @@ jobs:
         with:
           tool: nextest
 
+      - name: Red-team regression corpus
+        working-directory: rust
+        run: cargo nextest run -p lattice-host --test red_team --no-fail-fast --no-tests=fail
+
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag
-          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag
+          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
+          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
 
   rust-macos:
     if: github.event_name != 'schedule'
@@ -319,10 +331,117 @@ jobs:
 
       - name: Test macOS platform crates (Seatbelt, computer use, sys probes, IPC)
         working-directory: rust
-        run: cargo nextest run --no-fail-fast -p lattice-sandbox -p lattice-computer -p lattice-sys -p lattice-ipc
+        run: cargo nextest run --no-fail-fast -p lattice-sandbox -p lattice-computer -p lattice-desktop-macos -p lattice-sys -p lattice-ipc -p lattice-packs
 
       - name: Check & test src-tauri
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  plugin-packs:
+    if: github.event_name != 'schedule'
+    name: Rust (plugin packs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: plugins
+          key: plugin-packs
+          cache-on-failure: true
+
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
+
+      - name: Format
+        working-directory: plugins
+        run: cargo fmt --all -- --check
+
+      - name: Lint
+        working-directory: plugins
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Install both debuggers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gdb lldb-22
+
+      # WHY: the debugger pack is also tested on programs that it did not start.
+      - name: Let debuggers look into running programs
+        run: sudo sysctl kernel.yama.ptrace_scope=0
+
+      - name: Test
+        working-directory: plugins
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Read a braille display that the kernel shows
+        working-directory: plugins
+        run: |
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe uhid
+          test=$(cargo test -p braille-adapter-pack --test kernel --locked --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
+          sudo "$test" --ignored --nocapture --test-threads 1
+
+      - name: Talk to a USB serial device that the kernel plugs in
+        working-directory: plugins
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" linux-tools-common || sudo apt-get install -y --no-install-recommends linux-tools-azure linux-tools-common
+          sudo modprobe usbip-vudc num=1
+          sudo modprobe g_serial
+          sudo modprobe vhci-hcd
+          sudo modprobe cdc-acm
+          sudo usbipd --device -D
+          sleep 1
+          sudo usbip attach -r 127.0.0.1 -d usbip-vudc.0
+          for _ in $(seq 50); do test -e /dev/ttyACM0 && break; sleep 0.2; done
+          test=$(cargo test -p hw-serial-pack --test kernel --locked --no-run --message-format json | jq -r 'select(.executable != null and .target.name == "kernel") | .executable')
+          sudo LATTICE_SERIAL_PORT=/dev/ttyACM0 LATTICE_SERIAL_DEVICE=/dev/ttyGS0 LATTICE_SERIAL_UNPLUG="usbip detach -p 00" "$test" --ignored --nocapture --test-threads 1
+
+  rust-pack-cases:
+    if: github.event_name != 'schedule'
+    name: Rust (plugin pack cases)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: plugins
+          key: plugin-pack-cases
+          cache-on-failure: true
+
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
+
+      - name: Build every pack and run its cases
+        working-directory: plugins
+        run: cargo pack check
 
   rust-fuzz:
     if: github.event_name != 'schedule'
@@ -402,6 +521,233 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           cargo test --doc --workspace
+
+  windows-desktop:
+    if: github.event_name != 'schedule'
+    name: Windows desktop (live screen, input and windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      # WHY: a runner works as administrator, for whom desktop control refuses every input.
+      - name: Give the test the rights of an ordinary program
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $lines = cargo test -p lattice-desktop-windows --test live --no-run --message-format json
+          $live = ($lines | ConvertFrom-Json | Where-Object { $_.executable -and $_.target.name -eq 'live' }).executable
+          $high = Join-Path (Split-Path $live) 'administrator.exe'
+          Copy-Item $live $high
+          icacls $live /setintegritylevel medium
+          "LIVE=$live" >> $env:GITHUB_ENV
+          "HIGH=$high" >> $env:GITHUB_ENV
+          $user = Add-Type -Name User -Namespace Live -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint flags);'
+          $user::SystemParametersInfo(0x2001, 0, [IntPtr]::Zero, 2)
+
+      - name: Drive the desktop of the runner
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          & $env:LIVE --ignored --test-threads 1 --skip target_window --skip a_window_of_an_administrator
+
+      - name: Refuse the window of an administrator
+        if: ${{ !cancelled() }}
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $window = Start-Process $env:HIGH -ArgumentList '--ignored', '--exact', 'target_window', '--nocapture' -PassThru
+          Start-Sleep -Seconds 5
+          try { & $env:LIVE --ignored --exact a_window_of_an_administrator_is_never_driven --nocapture }
+          finally { Stop-Process -Id $window.Id -Force }
+
+      - name: Photograph every monitor without desktop duplication
+        if: ${{ !cancelled() }}
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test -p lattice-desktop-windows --lib -- --ignored --nocapture
+
+      - name: Build the installer rule and what it is about
+        if: ${{ !cancelled() }}
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build -p lattice-computer --bin lattice-control
+          cargo build -p lattice-egress --bin lattice-egressd
+          cargo test -p lattice-egress --test child_windows --no-run
+          whoami /groups /fo list | Select-String 'S-1-2-0|S-1-5-4$'
+
+      - name: Keep started programs on this machine
+        if: ${{ !cancelled() }}
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./target/debug/lattice-control.exe --block-network
+          $env:LATTICE_NETWORK_RULE = '1'
+          cargo test -p lattice-egress --test child_windows -- --nocapture
+          ./target/debug/lattice-control.exe --check-network
+          ./target/debug/lattice-control.exe --allow-network
+
+      - name: Set and remove the rule with an MSI package
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $wix = Join-Path (Get-ChildItem 'C:\Program Files (x86)\WiX Toolset v3*' | Select-Object -First 1).FullName 'bin'
+          $control = Resolve-Path rust/target/debug/lattice-control.exe
+          & "$wix\candle.exe" -arch x64 "-dControl=$control" -o "$env:RUNNER_TEMP\" src-tauri/windows/network-rule.wxs src-tauri/windows/tests/small-product.wxs
+          & "$wix\light.exe" -o "$env:RUNNER_TEMP\rule.msi" "$env:RUNNER_TEMP\network-rule.wixobj" "$env:RUNNER_TEMP\small-product.wixobj"
+          $PSNativeCommandUseErrorActionPreference = $false
+          function held { & rust/target/debug/lattice-egressd.exe --check-held; $LASTEXITCODE }
+          function msi($task) {
+            $done = Start-Process msiexec.exe -ArgumentList $task, "$env:RUNNER_TEMP\rule.msi", '/qn', '/l*v', "$env:RUNNER_TEMP\rule.log" -Wait -PassThru
+            if ($done.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\rule.log" -Tail 60; throw "msiexec $task ended with $($done.ExitCode)" }
+          }
+          if ((held) -ne 1) { throw 'the rule was there before' }
+          msi '/i'
+          if ((held) -ne 0) { Get-Content "$env:RUNNER_TEMP\rule.log" | Select-String 'BlockNetwork'; throw 'the package set no rule' }
+          msi '/x'
+          if ((held) -ne 1) { throw 'the package left its rule behind' }
+          Write-Host 'the package set the rule and took it away again'
+          exit 0
+
+  linux-desktop:
+    if: github.event_name != 'schedule'
+    name: Linux desktop (${{ matrix.desktop }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [x11, sway, gnome]
+
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: linux-desktop
+
+      - name: Install the desktops
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 xvfb xserver-xephyr openbox x11-utils sway gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
+          printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.lattice\nInterfaces=org.freedesktop.impl.portal.GlobalShortcuts;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/lattice.portal
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build the tests
+        working-directory: rust
+        run: cargo test -p lattice-desktop-linux --no-run --locked
+
+      - name: Read, see and act on the live desktop
+        run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh ${{ matrix.desktop }}
+
+      - name: Show what the desktop said
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/*.log
+
+  editor-and-browser:
+    if: github.event_name != 'schedule'
+    name: JetBrains plugin & Firefox extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Run the extension in Firefox
+        run: npm ci --ignore-scripts && npm run smoke:browser-extension -- --firefox
+
+      - name: Test the JetBrains plugin in a real editor and build it
+        working-directory: jetbrains-plugin
+        run: gradle --no-daemon --console=plain test buildPlugin
+
+  formal-models:
+    if: github.event_name != 'schedule'
+    name: Formal models (TLA+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the TLA+ tools
+        env:
+          TLA_SHA256: 9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "$TLA_SHA256  $RUNNER_TEMP/tla2tools.jar" | sha256sum --check
+
+      - name: Check every state of the models
+        run: node scripts/check_formal_models.mjs "$RUNNER_TEMP/tla2tools.jar"
+
+  formal-proofs:
+    if: github.event_name != 'schedule'
+    name: Formal proofs (Kani, ${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [lattice-control-core, lattice-chat, lattice-agent]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.69.0
+          cargo kani setup
+
+      - name: Prove
+        working-directory: rust/${{ matrix.crate }}
+        run: cargo kani -Z stubbing
 
   tauri-linux-gtk:
     if: github.event_name != 'schedule'

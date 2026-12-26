@@ -1,0 +1,20 @@
+{
+  "action": "pprof",
+  "input": {
+    "metric": 0
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "main": 3
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "main.pb",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

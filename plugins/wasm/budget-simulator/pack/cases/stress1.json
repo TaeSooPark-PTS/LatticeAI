@@ -1,0 +1,28 @@
+{
+  "action": "stress",
+  "input": {
+    "opening": 0,
+    "months": [
+      [
+        12000,
+        0,
+        0,
+        120000,
+        0,
+        10,
+        1000000
+      ]
+    ],
+    "scenarios": [
+      {
+        "rate_bps": 100,
+        "from": 1,
+        "fx_ppm": 100000,
+        "income_loss": 1000
+      }
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

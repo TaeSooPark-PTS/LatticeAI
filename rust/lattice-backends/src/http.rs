@@ -2,6 +2,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
+use lattice_egress::{Client, RequestBuilder, Response, StatusCode};
 use lattice_harness_api::ids::{ModelId, ToolCallId};
 use lattice_harness_api::model::{
     Constraint, GenerationResponse, ModelCapabilityProfile, StopReason, TokenSink, TokenUsage,
@@ -9,7 +11,6 @@ use lattice_harness_api::model::{
 };
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretStore, SecretValue};
 use lattice_harness_api::{HarnessError, HarnessResult};
-use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde_json::{Map, Value};
 
 const ERROR_BODY_CHARS: usize = 300;
@@ -82,14 +83,20 @@ impl HttpCore {
         base_url: &str,
         connect_timeout_ms: u64,
     ) -> HarnessResult<Self> {
-        let client = Client::builder()
-            .connect_timeout(Duration::from_millis(connect_timeout_ms.max(1)))
-            .build()
-            .map_err(|error| HarnessError::internal(format!("http client: {error}")))?;
+        let client = build_client(HttpPurpose::ModelProvider, connect_timeout_ms)?;
         Ok(Self {
             backend,
-            client,
+            client: client.for_origin(base_url),
             base_url: base_url.trim_end_matches('/').to_string(),
+        })
+    }
+
+    /// A core that only reads files, from the hosts its caller checks.
+    pub fn for_downloads(backend: &'static str, connect_timeout_ms: u64) -> HarnessResult<Self> {
+        Ok(Self {
+            backend,
+            client: build_client(HttpPurpose::ModelDownload, connect_timeout_ms)?,
+            base_url: String::new(),
         })
     }
 
@@ -124,17 +131,27 @@ impl HttpCore {
     }
 }
 
+fn build_client(purpose: HttpPurpose, connect_timeout_ms: u64) -> HarnessResult<Client> {
+    HttpClientSpec::new(purpose)
+        .connect_timeout(Duration::from_millis(connect_timeout_ms.max(1)))
+        .build()
+        .map_err(|error| HarnessError::internal(error.to_string()))
+}
+
 pub async fn read_json(backend: &str, response: Response) -> HarnessResult<Value> {
     let bytes = response
         .bytes()
         .await
-        .map_err(|error| transport_error(backend, &error))?;
+        .map_err(|error| transport_error(backend, &error.into()))?;
     serde_json::from_slice(&bytes).map_err(|error| {
         HarnessError::backend(backend, format!("response is not JSON: {error}"), false)
     })
 }
 
-pub fn transport_error(backend: &str, error: &reqwest::Error) -> HarnessError {
+pub fn transport_error(backend: &str, error: &lattice_egress::Error) -> HarnessError {
+    if let Some(denied) = error.denied() {
+        return HarnessError::denied("egress", denied.to_string());
+    }
     if error.is_builder() {
         return HarnessError::invalid(format!("{backend} request: {error}"));
     }
@@ -330,7 +347,7 @@ where
         let chunk = response
             .chunk()
             .await
-            .map_err(|error| transport_error(backend, &error))?;
+            .map_err(|error| transport_error(backend, &error.into()))?;
         let Some(chunk) = chunk else {
             break;
         };

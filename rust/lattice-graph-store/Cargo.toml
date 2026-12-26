@@ -1,0 +1,24 @@
+[package]
+description = "The knowledge graph's tables: the single writer, scoped reads and history"
+name = "lattice-graph-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lattice-base = { workspace = true }
+lattice-vault = { workspace = true }
+lattice-store-api = { workspace = true }
+lattice-text = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+rusqlite = { workspace = true, features = ["functions", "hooks"] }
+
+[dev-dependencies]
+lattice-knowledge = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

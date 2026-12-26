@@ -7,13 +7,13 @@
 > Updated: v9.9.7 — closed **every** remaining `✖` gap in the table.
 > Updated: **v10.4.0 — closed every remaining `◐` (partial) entry.** No `◐` remains in the matrix.
 > Updated: **v15.4.0 — the retired Telegram bot column is replaced by the CLI (`ltcai`) and MCP (`POST /mcp`, `ltcai mcp-stdio`) surfaces that ship today, and taught task skills join MCP.**
-> Updated: **v16.0.0 — Spatial Intelligence Studio**: full 10-screen UI/UX overhaul, Three.js PBR 3D Explorer with 7 Blender 5.3.1 `.glb` assets, 12 `/api/spatial/*` routes with pure-Rust `.glb` and governed OS-sandboxed Blender `.blend` exports, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, live `event: retrieval_edges` SSE, 100% backend-to-frontend parity, and the 28-crate ownership & change-impact map (`docs/CRATE_MAP.md`).
+> Updated: **v16.1.0 — Trusted Local Workspace**: packs, voice, my devices, data lock, decisions and undo are in the [feature status](../FEATURE_STATUS.md). Since 16.0.0: full 10-screen UI/UX overhaul, Three.js PBR 3D Explorer with 7 Blender 5.3.1 `.glb` assets, 12 `/api/spatial/*` routes with pure-Rust `.glb` and governed OS-sandboxed Blender `.blend` exports, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, live `event: retrieval_edges` SSE, 100% backend-to-frontend parity, and the 41-crate ownership & change-impact map (`docs/CRATE_MAP.md`).
 > Purpose: **honestly** record how much of the Brain contract each surface provides.
 > This is the reference contract preventing "a different Lattice per app" without overstating capabilities.
 
-## 16.0.0 implementation boundaries
+## 16.1.0 implementation boundaries
 
-The Rust workspace contains 28 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. Every backend route and SSE event has a live Web Studio consumer, and every frontend request matches an OpenAPI-pinned backend contract. Existing Brain data stays on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. Every backend route and SSE event has a live Web Studio consumer, and every frontend request matches an OpenAPI-pinned backend contract. 16.1.0 moves the Brain store to `KG_DB_FORMAT_VERSION = 5` and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Quote comparison and access boundaries
 
@@ -28,8 +28,9 @@ The Rust workspace contains 28 crates across six enforced layers with explicit o
 | Web `/app` | SPA served by the local host (`static/app`) | Primary surface — baseline for every capability |
 | Desktop | Tauri shell (`src-tauri/`) | Shell wrapping the same SPA — structurally identical to Web |
 | VS Code | `vscode-extension/` (`ltcai.*` commands) | Editor companion surface |
+| JetBrains | `jetbrains-plugin/` | Reports the open file so that desktop control types only into a checked one. No loop moment of its own |
 | Browser | `browser-extension/` | Capture + recall + pending-approval visibility (v9.9.7) |
-| CLI | `ltcai` (`search`, `chat`, `ingest`, `models`, `index`, `backup`, `doctor`, `serve`, `mcp-stdio`) | Terminal surface over the same host API; no Python required off Apple Silicon |
+| CLI | `ltcai` (`search`, `chat`, `ingest`, `models`, `index`, `backup`, `doctor`, `org`, `bundle`, `serve`, `mcp-stdio`, `stop`, `stream`) | Terminal surface over the same host API; no Python required off Apple Silicon |
 | MCP | `POST /mcp` (Streamable HTTP) and `ltcai mcp-stdio` | Read-only tool surface for external agents: knowledge, workspace files, installed and taught task skills |
 
 ## Four Core Loop Moments
@@ -61,6 +62,7 @@ The Rust workspace contains 28 crates across six enforced layers with explicit o
 | Demo corpus First Value Loop | ✅ | ✅ | — (intentional) | — (intentional) | — (intentional) | — (intentional) |
 | Model load / recommendation | ✅ | ✅ | ✅ `loadModel` + hardware-based recommendation & rationale (v10.4.0) | — (intentional) | ✅ `ltcai models list/load/unload` (unloading the last llama.cpp or vLLM model also stops its server process, v15.4.0) | — (intentional) |
 | Backup and verify | ✅ Settings | ✅ | — (intentional) | — (intentional) | ✅ `ltcai backup create` / `verify` (archives carry durable-workflow and harness-memory databases, v15.4.0) | — (intentional) |
+| Data lock, security keys, encrypted backups, workspace erasure, sharing with parts hidden | ✅ Settings (`/api/vault/*`, `/api/knowledge-graph/redacted/*`) | ✅ except security keys, which need a browser at the `localhost` address | — (intentional: keys and erasure are decided in Web) | — (intentional) | — (intentional: `ltcai doctor` and `ltcai backup` open an encrypted folder with the key of the device; the recovery code is never typed in a terminal) | — (intentional: an external agent must never hold keys or erase data) |
 | Code editing assistant (edit/explain/refactor/tests) | — (intentional) | — (intentional) | ✅ | — (intentional) | — (intentional) | — (intentional: MCP exposes read-only `list_dir`, `read_file`, `workspace_tree`, `grep`, `git_status`; edits go through reviewed proposals) |
 
 ## Rules

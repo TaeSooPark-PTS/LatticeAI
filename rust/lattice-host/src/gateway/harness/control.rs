@@ -21,6 +21,7 @@ pub fn kill_switch_json(runtime: &HarnessRuntime) -> Value {
         "engaged": switch.engaged(),
         "reason": switch.reason(),
         "engagements": switch.engagements(),
+        "abort_epoch": switch.engagements(),
     })
 }
 
@@ -52,12 +53,13 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
             json!({
                 "label": lane.label,
                 "model": lane.model,
-                "locality": lane.locality,
+                "locality": lane.locality(),
+                "location": lane.location,
                 "keyed": lane.key.is_some(),
             })
         })
         .collect();
-    let retrieval = runtime.retrieval_models().current().await;
+    let retrieval = runtime.retrieval_models().observed();
     let sandbox = sandbox_report(&runtime.settings().workspace_root.to_string_lossy());
     let memory = runtime.memory_monitor().latest();
     let pressure_notice = runtime.ledger().pressure_notice();
@@ -67,6 +69,7 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         "retrieval_models": retrieval.status_json(),
         "kill_switch": kill_switch_json(&runtime),
         "tcc": lattice_computer::tcc_report(),
+        "desktop_advice": lattice_computer::desktop_advice(),
         "roles": roles,
         "model_lanes": lanes,
         "keychain_available": KeychainSecretStore::available(),

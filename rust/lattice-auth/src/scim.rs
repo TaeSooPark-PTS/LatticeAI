@@ -59,6 +59,7 @@ pub enum ScimPolicyError {
     RoleEscalationDenied(String),
     UserPersistence,
     SessionPersistence,
+    AuditPersistence,
 }
 
 impl std::fmt::Display for ScimPolicyError {
@@ -69,6 +70,9 @@ impl std::fmt::Display for ScimPolicyError {
             }
             ScimPolicyError::SessionPersistence => {
                 write!(formatter, "SCIM session revocation could not be saved")
+            }
+            ScimPolicyError::AuditPersistence => {
+                write!(formatter, "SCIM audit record could not be saved")
             }
             ScimPolicyError::Disabled => write!(formatter, "SCIM provisioning is disabled"),
             ScimPolicyError::Unauthorized => write!(formatter, "invalid SCIM bearer token"),
@@ -207,6 +211,19 @@ pub fn apply_scim_user(
     }
     ensure_user_identity(&email, &mut record);
     users.insert(&email, record);
+    let event = if payload.active {
+        "auth.scim.provisioned"
+    } else {
+        "auth.scim.deprovisioned"
+    };
+    let mut started = Map::new();
+    started.insert("email".into(), json!(email));
+    started.insert("role".into(), json!(role));
+    started.insert("tenant_id".into(), json!(effective_tenant));
+    crate::audit::begin_action(&state.config().data_dir, event, started).map_err(|error| {
+        tracing::error!(target: "lattice_audit", event, %error, "action refused");
+        ScimPolicyError::AuditPersistence
+    })?;
     state.users().try_save(&users).map_err(|err| {
         crate::sessions::log_error("SCIM user persistence", &err);
         ScimPolicyError::UserPersistence
@@ -224,11 +241,6 @@ pub fn apply_scim_user(
         0
     };
 
-    let event = if payload.active {
-        "auth.scim.provisioned"
-    } else {
-        "auth.scim.deprovisioned"
-    };
     state.record_audit(
         event,
         json!({

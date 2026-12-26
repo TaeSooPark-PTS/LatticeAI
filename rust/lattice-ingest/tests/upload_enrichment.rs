@@ -1,3 +1,5 @@
+mod documents;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -8,12 +10,12 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
+use lattice_egress::text_models::{FnEmbedder, TextModelError, TextModels};
+use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalFilesState};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::text_models::{FnEmbedder, TextModelError, TextModels};
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
@@ -85,7 +87,7 @@ impl Default for WorkerSpec {
 }
 
 fn embed_models(embed_ok: bool, log: SeamLog) -> TextModels {
-    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_base::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),
@@ -222,10 +224,12 @@ async fn post_bytes(
     filename: &str,
     content_type: &str,
 ) -> (u16, Value) {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{origin}/upload/document"))
         .header("cookie", format!("session_token={token}"))
@@ -268,6 +272,39 @@ async fn a_utf8_markdown_upload_skips_the_parse_seam() {
         )
         .expect("chunk vectors");
     assert!(supplied >= 1, "chunk rows must carry a supplied vector");
+}
+
+#[tokio::test]
+async fn text_files_in_old_korean_encodings_are_stored_as_readable_text() {
+    const CP949: &[u8] = &[
+        0xC8, 0xB8, 0xC0, 0xC7, 0xB7, 0xCF, 0x20, 0xBF, 0xE4, 0xBE, 0xE0, 0x3A, 0x20, 0xB8, 0xC5,
+        0xC3, 0xE2, 0xC0, 0xBA, 0x20, 0xB9, 0xE9, 0xBE, 0xEF, 0x20, 0xBF, 0xF8, 0xC0, 0xD4, 0xB4,
+        0xCF, 0xB4, 0xD9, 0x2E, 0x0A,
+    ];
+    const JOHAB: &[u8] = &[
+        0xD2, 0x41, 0xB7, 0x81, 0x9D, 0xA2, 0x20, 0xB6, 0x61, 0xB4, 0xA2, 0x3A, 0x20, 0xA0, 0x81,
+        0xC2, 0x89, 0xB7, 0x65, 0x20, 0xA4, 0x82, 0xB4, 0xE2, 0x20, 0xB6, 0xA5, 0xB7, 0xB3, 0x93,
+        0xA1, 0x94, 0x61, 0x2E, 0x0A,
+    ];
+    let data = tempfile::tempdir().expect("data");
+    let log = SeamLog::default();
+    let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
+    for (name, body) in [("cp949.txt", CP949), ("johab.txt", JOHAB)] {
+        let (status, payload) =
+            post_bytes(&origin, &token, body.to_vec(), name, "text/plain").await;
+        assert_eq!(status, 200, "{payload}");
+    }
+    assert!(!log.paths().iter().any(|path| path == "/worker/parse"));
+    let conn = rusqlite::Connection::open(&db).expect("db");
+    let readable: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM chunks WHERE text LIKE '%회의록 요약: 매출은 백억 원입니다.%'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("chunks");
+    assert_eq!(readable, 2);
 }
 
 #[tokio::test]
@@ -401,10 +438,12 @@ async fn multipart_unwraps_the_spa_file_field() {
     let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
     let (origin, token, _) = boot(data.path(), &worker, models).await;
     let body = b"--xyz\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.1\nfixture\n%%EOF\r\n--xyz--\r\n";
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .build()
-        .expect("client");
+    let client = lattice_egress::http_client::HttpClientSpec::new(
+        lattice_egress::http_client::HttpPurpose::LocalService,
+    )
+    .bypass_proxy()
+    .build()
+    .expect("client");
     let response = client
         .post(format!("{origin}/upload/document"))
         .header("cookie", format!("session_token={token}"))
@@ -470,4 +509,29 @@ async fn re_uploading_a_file_supersedes_the_older_version_and_records_its_scope(
         )
         .expect("chunks");
     assert!(kept >= 1);
+}
+
+#[tokio::test]
+async fn an_uploaded_table_is_stored_with_its_merged_cells_in_place() {
+    let data = tempfile::tempdir().expect("data");
+    let (worker, models) = spawn_worker(WorkerSpec::default(), SeamLog::default()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
+    let (status, payload) = post_bytes(
+        &origin,
+        &token,
+        documents::merged_sales_docx("140"),
+        "sales.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    .await;
+    assert_eq!(status, 200, "{payload}");
+    assert_eq!(payload["table_count"], 1, "{payload}");
+    let chunks = documents::stored_table_chunks(&db);
+    assert_eq!(chunks.len(), 1, "{chunks:?}");
+    for row in [
+        "지역=서울; 매출 / 분기=1분기; 매출 / 금액=120",
+        "지역=서울; 매출 / 분기=2분기; 매출 / 금액=140",
+    ] {
+        assert!(chunks[0].contains(row), "{}", chunks[0]);
+    }
 }

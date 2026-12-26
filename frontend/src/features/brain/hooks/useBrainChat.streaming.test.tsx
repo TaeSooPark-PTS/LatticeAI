@@ -234,6 +234,15 @@ describe("useBrainChat streaming", () => {
     expect(stream.calls[1]!.network_mode).toBe("local_only");
   });
 
+  it("says when a message was spoken", async () => {
+    const stream = fakeChatStream({ frames: [{ kind: "chunk", text: "네" }] });
+    vi.spyOn(latticeApi, "streamChat").mockImplementation(stream.streamChat as never);
+    const { result } = setup();
+    await act(async () => result.current.sendText("안녕", true));
+    await act(async () => result.current.sendText("안녕"));
+    expect(stream.calls.map((call) => call.source)).toEqual(["voice", undefined]);
+  });
+
   it("leaves the organism at rest once the answer is done, even after a recall pulse", async () => {
     const stream = fakeChatStream({
       frames: [

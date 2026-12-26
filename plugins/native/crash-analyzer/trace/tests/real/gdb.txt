@@ -1,0 +1,7 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Program received signal SIGSEGV, Segmentation fault.
+0x000055555555531e in main (c=2, v=0x7fffffff7298) at a.c:8
+8	int main(int c, char **v) { if (v[1][0]=='h') return parse_header("주간 보고서"); if (v[1][0]=='u') return use_after(malloc(4)); if (v[1][0]=='o') return overflow(c); if (v[1][0]=='a') assert(c == 9 && "합계"); if (v[1][0]=='s') { int *p = 0; *p = 1; } return 0; }
+#0  0x000055555555531e in main (c=2, v=0x7fffffff7298) at a.c:8

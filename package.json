@@ -76,6 +76,8 @@
     "src-tauri/",
     "!src-tauri/gen/",
     "!src-tauri/target/",
+    "!src-tauri/helpers/",
+    "!src-tauri/packs/",
     "docs/*.md",
     "!docs/assets/",
     "!docs/images/"
@@ -120,7 +122,7 @@
     "check:release-evidence-bound": "node scripts/check_release_evidence_bound.mjs",
     "check:server-i18n": "node scripts/check_server_i18n.mjs",
     "desktop:tauri": "tauri dev",
-    "desktop:tauri:build": "tauri build",
+    "desktop:tauri:build": "node scripts/build_native.mjs desktop",
     "desktop:tauri:check": "cd src-tauri && cargo check",
     "dev": "node bin/ltcai.js serve",
     "docs:check-current": "node scripts/check_current_release_docs.mjs",
@@ -153,7 +155,7 @@
     "rust:test": "node scripts/run_rust_tests.mjs",
     "start": "ltcai",
     "test": "node scripts/run_python.mjs -m pytest tests/ -v",
-    "test:browser-extension": "node --check browser-extension/popup.js && node --check browser-extension/capture-page.js && node --test tests/browser-extension.test.cjs",
+    "test:browser-extension": "node --check browser-extension/popup.js && node --check browser-extension/capture-page.js && node --check browser-extension/describe-page.js && node --check browser-extension/pages.js && node --test tests/browser-extension.test.cjs tests/browser-pages.test.cjs",
     "test:cli": "node --test tests/ltcai-launcher.test.cjs tests/ltcai-search.test.cjs",
     "test:coverage": "node scripts/run_python.mjs -m pytest tests/ -q --cov --cov-report=term:skip-covered",
     "test:e2e:sidecar": "node scripts/run_sidecar_e2e.mjs",
@@ -162,6 +164,8 @@
     "test:frontend:watch": "vitest",
     "test:integration": "node scripts/run_integration_tests.mjs",
     "test:unit": "node scripts/run_python.mjs -m pytest tests/unit/ -v",
+    "smoke:browser-extension": "node scripts/smoke_browser_extension.mjs",
+    "smoke:vscode-extension": "npm --prefix vscode-extension run build && node scripts/smoke_vscode_extension.mjs",
     "test:visual": "playwright test",
     "test:vscode-extension": "cd vscode-extension && npm run build && cd .. && node --test tests/vscode-extension.test.cjs",
     "typecheck": "npm run typecheck:frontend",
@@ -169,5 +173,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "16.0.0"
+  "version": "16.1.0"
 }

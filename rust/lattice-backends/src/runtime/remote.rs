@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use lattice_base::resource::kv::SlotLease;
 use lattice_harness_api::model::SamplingParams;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -23,6 +24,17 @@ pub struct ChatTurn {
     pub temperature: f64,
     pub stop: Vec<String>,
     pub sampling: Option<SamplingParams>,
+    pub grammar: Option<String>,
+}
+
+impl ChatTurn {
+    /// Drops a grammar that `provider` would refuse the whole request for.
+    pub fn for_provider(mut self, provider: &str) -> Self {
+        if provider != "llamacpp" {
+            self.grammar = None;
+        }
+        self
+    }
 }
 
 pub fn chat_body(model: &str, turn: &ChatTurn, stream: bool) -> Value {
@@ -71,8 +83,20 @@ pub fn chat_body(model: &str, turn: &ChatTurn, stream: bool) -> Value {
     if !stops.is_empty() {
         body["stop"] = json!(stops);
     }
+    if let Some(grammar) = &turn.grammar {
+        body["grammar"] = json!(grammar);
+    }
     if stream {
         body["stream"] = json!(true);
+    }
+    body
+}
+
+/// Names the server's slot that was set aside for this request.
+fn on_slot(mut body: Value, lease: Option<&SlotLease>) -> Value {
+    if let Some(slot) = lease.map(SlotLease::granted) {
+        body["id_slot"] = json!(slot.id);
+        body["cache_prompt"] = json!(slot.cache_prompt);
     }
     body
 }
@@ -87,8 +111,14 @@ pub fn error_hint(endpoint: &Endpoint, raw: &str) -> String {
     )
 }
 
-fn request(client: &reqwest::Client, endpoint: &Endpoint, body: &Value) -> reqwest::RequestBuilder {
+fn request(
+    client: &lattice_egress::Client,
+    endpoint: &Endpoint,
+    body: &Value,
+) -> lattice_egress::RequestBuilder {
     let mut request = client
+        .clone()
+        .for_origin(&endpoint.base_url)
         .post(format!(
             "{}/chat/completions",
             endpoint.base_url.trim_end_matches('/')
@@ -102,10 +132,10 @@ fn request(client: &reqwest::Client, endpoint: &Endpoint, body: &Value) -> reqwe
 }
 
 async fn send(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     endpoint: &Endpoint,
     body: &Value,
-) -> Result<reqwest::Response, String> {
+) -> Result<lattice_egress::Response, String> {
     let response = request(client, endpoint, body)
         .send()
         .await
@@ -132,12 +162,40 @@ async fn send(
 }
 
 pub async fn complete(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     endpoint: &Endpoint,
     model: &str,
     turn: &ChatTurn,
+    mut lease: Option<SlotLease>,
 ) -> Result<String, String> {
-    let response = send(client, endpoint, &chat_body(model, turn, false)).await?;
+    let body = on_slot(chat_body(model, turn, false), lease.as_ref());
+    let response = send(client, endpoint, &body).await?;
+    if let Some(lease) = &mut lease {
+        lease.accepted();
+    }
+    answer_of(endpoint, response).await
+}
+
+/// Asks about one picture, given as a data URL.
+pub async fn look(
+    client: &lattice_egress::Client,
+    endpoint: &Endpoint,
+    model: &str,
+    turn: &ChatTurn,
+    picture: &str,
+) -> Result<String, String> {
+    let mut body = chat_body(model, turn, false);
+    body["messages"][1]["content"] = json!([
+        {"type": "image_url", "image_url": {"url": picture}},
+        {"type": "text", "text": turn.message},
+    ]);
+    answer_of(endpoint, send(client, endpoint, &body).await?).await
+}
+
+async fn answer_of(
+    endpoint: &Endpoint,
+    response: lattice_egress::Response,
+) -> Result<String, String> {
     let value: Value = response
         .json()
         .await
@@ -163,13 +221,18 @@ pub fn delta_text(line: &str) -> Option<Option<String>> {
 }
 
 pub async fn stream(
-    client: &reqwest::Client,
+    client: &lattice_egress::Client,
     endpoint: &Endpoint,
     model: &str,
     turn: &ChatTurn,
+    mut lease: Option<SlotLease>,
     mut on_delta: impl FnMut(String) -> bool,
 ) -> Result<(), String> {
-    let mut response = send(client, endpoint, &chat_body(model, turn, true)).await?;
+    let body = on_slot(chat_body(model, turn, true), lease.as_ref());
+    let mut response = send(client, endpoint, &body).await?;
+    if let Some(lease) = &mut lease {
+        lease.accepted();
+    }
     let mut buffer = LineBuffer::new();
     loop {
         let chunk = response
@@ -211,7 +274,18 @@ mod tests {
             temperature: 0.2,
             stop: vec!["</s>".into(), String::new()],
             sampling: None,
+            grammar: None,
         }
+    }
+
+    #[test]
+    fn only_the_server_that_knows_grammars_gets_one() {
+        let mut held = turn();
+        held.grammar = Some("root ::= \"1\"".into());
+        let sent = chat_body("m", &held.clone().for_provider("llamacpp"), false);
+        assert_eq!(sent["grammar"], "root ::= \"1\"");
+        let sent = chat_body("m", &held.for_provider("openai"), false);
+        assert!(sent.get("grammar").is_none());
     }
 
     #[test]
@@ -271,15 +345,19 @@ mod tests {
             api_key: Some("k".into()),
             local_server: true,
         };
-        let client = reqwest::Client::new();
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .expect("client");
         assert_eq!(
-            complete(&client, &endpoint, "m1", &turn())
+            complete(&client, &endpoint, "m1", &turn(), None)
                 .await
                 .expect("complete"),
             "echo:m1"
         );
         let mut text = String::new();
-        stream(&client, &endpoint, "m1", &turn(), |delta| {
+        stream(&client, &endpoint, "m1", &turn(), None, |delta| {
             text.push_str(&delta);
             true
         })
@@ -290,7 +368,7 @@ mod tests {
             base_url: "http://127.0.0.1:9/v1".into(),
             ..endpoint
         };
-        let error = complete(&client, &offline, "m", &turn())
+        let error = complete(&client, &offline, "m", &turn(), None)
             .await
             .expect_err("offline");
         assert!(error.starts_with("LM Studio 연결 실패"));

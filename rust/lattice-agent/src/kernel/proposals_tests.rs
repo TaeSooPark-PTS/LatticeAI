@@ -46,6 +46,7 @@ fn an_ungoverned_tool_and_an_additive_write_never_stage() {
         user_email: None,
         workspace_id: None,
         conversation_id: None,
+        formats: None,
     };
     assert_eq!(
         governor.review("run_command", &Map::new(), &write_policy()),
@@ -76,6 +77,7 @@ fn an_overwrite_stages_the_payload_the_review_center_applies() {
         user_email: Some("owner@example.com"),
         workspace_id: Some("personal"),
         conversation_id: Some("conv-1"),
+        formats: None,
     };
     let verdict = governor.review(
         "write_file",
@@ -124,6 +126,7 @@ fn an_undecidable_edit_falls_through_instead_of_staging_a_guess() {
         user_email: None,
         workspace_id: None,
         conversation_id: None,
+        formats: None,
     };
     for call in [
         json!({"path": "a.md", "new_string": "y"}),
@@ -161,6 +164,7 @@ fn a_store_that_refuses_is_a_failure_not_a_silent_fallthrough() {
         user_email: None,
         workspace_id: None,
         conversation_id: None,
+        formats: None,
     };
     assert_eq!(
         governor.review(
@@ -182,6 +186,7 @@ fn a_path_outside_the_workspace_is_no_file_and_stages_as_a_create() {
         user_email: None,
         workspace_id: None,
         conversation_id: None,
+        formats: None,
     };
     assert_eq!(governor.snapshot("../escape.md"), (false, String::new()));
     assert!(!governor.path_is_file("../escape.md"));

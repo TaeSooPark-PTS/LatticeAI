@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Value};
 
 use crate::temporal::parse_time_intent;
+use lattice_base::zone::Zone;
 
 const PHRASE_CLOCK_SECS: f64 = 1_000_000_000.0;
 pub const MAX_SUB_QUERIES: usize = 2;
@@ -445,7 +446,7 @@ fn strip_leader(message: &str) -> String {
 fn without_time_phrases(message: &str) -> String {
     let mut text = message.to_string();
     loop {
-        let phrases = parse_time_intent(&text, PHRASE_CLOCK_SECS).phrases;
+        let phrases = parse_time_intent(&text, PHRASE_CLOCK_SECS, Zone::UTC).phrases;
         let before = text.len();
         for phrase in phrases.iter().filter(|phrase| !phrase.is_empty()) {
             text = text.replacen(phrase.as_str(), " ", 1);
@@ -700,7 +701,7 @@ mod tests {
             let plan = plan_query("what about its owner?", &history(&[prior]));
             assert!(plan.follow_up, "{prior}");
             assert!(plan.standalone.contains("Phoenix"), "{plan:?}");
-            let intent = parse_time_intent(&plan.standalone, PHRASE_CLOCK_SECS);
+            let intent = parse_time_intent(&plan.standalone, PHRASE_CLOCK_SECS, Zone::UTC);
             assert!(!intent.has_time_signal(), "{plan:?} {intent:?}");
             assert!(!intent.historical, "{plan:?}");
         }
@@ -708,8 +709,10 @@ mod tests {
             "그럼 지난주 담당자는?",
             &history(&["Phoenix budget 알려줘"]),
         );
-        assert!(parse_time_intent(&kept.standalone, PHRASE_CLOCK_SECS)
-            .window
-            .is_some());
+        assert!(
+            parse_time_intent(&kept.standalone, PHRASE_CLOCK_SECS, Zone::UTC)
+                .window
+                .is_some()
+        );
     }
 }

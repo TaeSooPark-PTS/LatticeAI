@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use lattice_base::pytext::{clean_text, recency_score, round4, safe_loads, truncate_chars};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{filter_scoped_nodes, node_row_from, read_tables, NodeRow};
+use lattice_graph_store::read::{filter_scoped_nodes, node_row_from, read_tables, NodeRow};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -315,7 +315,7 @@ fn incident_edges(
         edge.insert("type".into(), json_opt(&row.get("type")?));
         edge.insert(
             "weight".into(),
-            lattice_knowledge::read::column_json(row, "weight")?,
+            lattice_graph_store::read::column_json(row, "weight")?,
         );
         Ok((id, from, to, Value::Object(edge)))
     })?;
