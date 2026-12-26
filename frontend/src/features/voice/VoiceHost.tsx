@@ -3,7 +3,7 @@ import { t, type Language } from "@/i18n";
 import "@/i18n/voice";
 import { scrollPage } from "@/lib/pageScroll";
 import { useConversationSession } from "@/features/brain/conversationSession";
-import { commandIn, type SpokenCommand } from "./commands";
+import { commandIn, mayBeAnswer, type SpokenCommand } from "./commands";
 import { useVoiceSession, type Waiting } from "./session";
 import { useVoice } from "./useVoice";
 import { VoiceCaptions } from "./VoiceCaptions";
@@ -75,6 +75,11 @@ export default function VoiceHost({ language }: { language: Language }) {
     }
   }
 
+  function tell(told: string) {
+    setResult(told);
+    voice.tell(told);
+  }
+
   const voice = useVoice({
     language,
     conversationId: chat?.conversationId ?? null,
@@ -85,13 +90,13 @@ export default function VoiceHost({ language }: { language: Language }) {
     onHeard(text) {
       setResult(null);
       const command = commandIn(text);
-      if (!command) return text;
+      if (!command) {
+        if (!useVoiceSession.getState().waiting.length || !mayBeAnswer(text)) return text;
+        tell(t(language, "voice.did.again"));
+        return null;
+      }
       if (command.do === "summarize") return t(language, chat?.answer ? "voice.ask.summary" : "voice.ask.recent");
-      void follow(command).then((told) => {
-        if (!told) return;
-        setResult(told);
-        voice.tell(told);
-      });
+      void follow(command).then((told) => told && tell(told));
       return null;
     },
   });

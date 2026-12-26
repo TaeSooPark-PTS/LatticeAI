@@ -95,6 +95,16 @@ function nearly(korean: string): SpokenCommand | null {
   return command && !another ? command : null;
 }
 
+const answerWords = ["승인", "승인해", "승인해줘", "허락해줘", "거절", "거절해", "거절해줘", "거부해줘", "approve", "approve it", "decline", "decline it", "reject", "reject it"].map(sounds);
+const places = new RegExp(`^(?:${firsts.join("|")})(?:것|거|걸|건|항목)?(?:을|를|은)?`);
+
+// WHY: what only sounds like an approval may ask the person to say it again, never approve.
+export function mayBeAnswer(text: string): boolean {
+  const heard = sounds(text.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, "").trim());
+  const korean = sounds(text.replace(/[^\p{L}\p{N}]+/gu, "").replace(places, "").replace(/(?:주세요|줘요?)$/, "줘"));
+  return answerWords.some((word) => Math.min(apart(heard, word), apart(korean, word)) <= Math.floor(word.length / 3));
+}
+
 export function commandIn(text: string): SpokenCommand | null {
   const english = text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim().replace(/^please | please$/g, "");
   const korean = english.replace(/ /g, "").replace(/(?:주세요|줘)(?:주세요|줘|세요|요)*$/, "줘").replace(/요+$/, "");

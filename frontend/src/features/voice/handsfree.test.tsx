@@ -8,7 +8,7 @@ import { ReviewInbox } from "@/features/review/ReviewInbox";
 import { useAppStore } from "@/store/appStore";
 import { allModels, FakeNode, FakeSocket, installFakeSound } from "@/test/fakeSound";
 import { fail, ok, renderPage } from "@/test/renderPage";
-import { commandIn } from "./commands";
+import { commandIn, mayBeAnswer } from "./commands";
 import { resetVoiceSession, useSharedVoice, useSpokenChat, useVoiceSession, useWaitingForVoice, type Settled } from "./session";
 import VoiceHost from "./VoiceHost";
 
@@ -70,6 +70,17 @@ describe("what a command is", () => {
   it.each(["응", "yes", "네 그렇게 해 줘", "승인 절차를 설명해 줘", "설정을 어떻게 바꿔?", "I approve of that plan in general", "요약하지 마", "!", "순인해 줘", "두 번째 거 수민해 줘", "새 파일 열어 줘", "창문 열어 줘", "고맙습니다", "기옥 보여 줘"])(
     "leaves %s to the chat", (text) => expect(commandIn(text)).toBeNull(),
   );
+});
+
+describe("what may have been an approval", () => {
+  it.each(["순인해 줘", "수민해 줘.", "두 번째 거 수민해 줘", "성인", "거저래 줘", "거절해 저", "approved", "declined it"])("asks again after %s", (text) => {
+    expect(commandIn(text)).toBeNull();
+    expect(mayBeAnswer(text)).toBe(true);
+  });
+
+  it.each(["승인 절차를 설명해 줘", "고맙습니다", "응", "yes", "오늘 날씨 알려 줘", "거실 불 켜 줘", "요약하지 마", "prove it to me", "!"])("lets %s through", (text) => {
+    expect(mayBeAnswer(text)).toBe(false);
+  });
 });
 
 function Chat({ send, streaming = false, answer = null, ready = true }: { send: (text: string) => void; streaming?: boolean; answer?: string | null; ready?: boolean }) {
@@ -171,6 +182,22 @@ describe("approving by voice", () => {
     second.mockRejectedValueOnce(new Error("lost") as never);
     await hear("approve the second");
     expect(spoken().pop()).toBe("That did not work: Item 2");
+  });
+
+  it("asks again when an approval was not heard clearly, and approves nothing", async () => {
+    const settle = vi.fn(async () => "done" as const);
+    const send = vi.fn();
+    const waiting = render(<><VoiceHost language="ko" /><Chat send={send} /><Item id="1" settle={settle} /></>);
+    await listening();
+    await hear("순인해 줘");
+    expect(spoken().pop()).toContain("다시 말씀하세요");
+    expect(settle).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    await hear("승인해 줘");
+    expect(settle).toHaveBeenCalledWith(true);
+    waiting.rerender(<><VoiceHost language="ko" /><Chat send={send} /></>);
+    await hear("순인해 줘");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("lists what waits when it is asked", async () => {
