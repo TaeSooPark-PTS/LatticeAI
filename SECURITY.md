@@ -297,9 +297,15 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   Where one of these is missing, a program could still connect past the proxy, and
   `programs_confined` in `GET /admin/offline-bundle` is `false`. Services on
   the same machine, other proxies included, stay within reach of programs that
-  may use this machine, and a program that runs as root is not a boundary. On
-  Windows a program could still ignore the proxy settings, and so could `brew`
-  on macOS, which brings its own sandbox. An LM Studio app keeps its own
+  may use this machine, and a program that runs as root is not a boundary.
+  Windows enforces it with a rule that the installer adds once with
+  administrator rights: `lattice-egressd` starts each program without the group
+  of local users (`S-1-2-0`), and Windows lets a program without that group, and
+  everything it starts, connect only to this machine. Such a program still
+  reaches every service on this machine, even one that should reach nothing, and
+  names are still looked up by the DNS service of the system. Without the rule
+  `programs_confined` is `false` and only the proxy settings steer the program.
+  `brew` on macOS brings its own sandbox and could ignore the proxy settings. An LM Studio app keeps its own
   connections.
 - **Connections of packs (unreleased):** A pack that keeps a connection open uses
   the same proxy. `lattice-egressd` encrypts it, checks the certificate against
