@@ -74,7 +74,12 @@ impl Clipboard for lattice_desktop_macos::pasteboard::Pasteboard {
 }
 
 #[cfg(target_os = "linux")]
-impl Clipboard for lattice_desktop_linux::clipboard::Copies {
+use lattice_desktop_linux::clipboard::Copies;
+#[cfg(windows)]
+use lattice_desktop_windows::clipboard::Copies;
+
+#[cfg(any(target_os = "linux", windows))]
+impl Clipboard for Copies {
     fn access(&self) -> ClipboardAccess {
         if self.is_ready() {
             ClipboardAccess::Ready
@@ -100,9 +105,9 @@ impl Clipboard for lattice_desktop_linux::clipboard::Copies {
 pub fn system() -> Box<dyn Clipboard> {
     #[cfg(target_os = "macos")]
     let clipboard = Box::new(lattice_desktop_macos::pasteboard::Pasteboard::general());
-    #[cfg(target_os = "linux")]
-    let clipboard = Box::new(lattice_desktop_linux::clipboard::Copies::default());
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(any(target_os = "linux", windows))]
+    let clipboard = Box::new(Copies::default());
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     let clipboard = Box::new(NoClipboard);
     clipboard
 }

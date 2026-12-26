@@ -3,6 +3,10 @@
     "windows": {
       "nsis": {
         "installerHooks": "windows/control-network.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["windows/network-rule.wxs"],
+        "componentRefs": ["NetworkRule"]
       }
     },
     "targets": [

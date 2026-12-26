@@ -4,6 +4,8 @@ pub mod clock;
 mod events;
 mod facts;
 mod fingerprint;
+#[cfg(windows)]
+pub mod held;
 pub mod parse;
 mod platform;
 mod process;

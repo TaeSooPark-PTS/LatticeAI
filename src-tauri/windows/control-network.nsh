@@ -2,7 +2,11 @@
   IfFileExists "$INSTDIR\helpers\lattice-control.exe" 0 control_blocked
   nsExec::Exec '"$INSTDIR\helpers\lattice-control.exe" --check-network'
   Pop $R0
+  StrCmp $R0 "0" 0 control_block
+  nsExec::Exec '"$INSTDIR\helpers\lattice-egressd.exe" --check-held'
+  Pop $R0
   StrCmp $R0 "0" control_blocked
+  control_block:
   ExecShellWait "runas" "$INSTDIR\helpers\lattice-control.exe" "--block-network" SW_HIDE
   control_blocked:
 !macroend

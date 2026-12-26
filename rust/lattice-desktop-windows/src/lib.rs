@@ -12,6 +12,8 @@ pub mod trust;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
+pub mod clipboard;
+#[cfg(windows)]
 pub mod confine;
 #[cfg(windows)]
 mod d3d;

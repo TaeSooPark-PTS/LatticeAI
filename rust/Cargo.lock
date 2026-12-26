@@ -2619,6 +2619,7 @@ version = "16.0.0"
 dependencies = [
  "lattice-control-core",
  "lattice-harness-api",
+ "lattice-sys",
  "sha2 0.11.3",
  "tokio",
  "windows",

@@ -148,3 +148,32 @@ impl Camera {
         self.gpu.read(&texture, part)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::display::{monitors, PerMonitor};
+
+    #[test]
+    #[ignore = "photographs the live desktop"]
+    fn every_monitor_can_be_photographed_without_the_cheap_way() {
+        let _aware = PerMonitor::enter().expect("pixels");
+        for monitor in monitors().expect("monitors") {
+            let size = (monitor.bounds.width, monitor.bounds.height);
+            let part = PixelRect {
+                x: 8,
+                y: 16,
+                width: size.0 / 2,
+                height: size.1 / 2,
+            };
+            let camera = Camera::open(monitor.id).expect("camera");
+            for _ in 0..3 {
+                let frame = camera.picture(part, size).expect("picture");
+                assert_eq!((frame.width, frame.height), (part.width, part.height));
+                assert!(frame.rgba.iter().any(|part| *part != frame.rgba[0]));
+            }
+            let changed = camera.picture(part, (size.0 + 1, size.1));
+            assert!(changed.is_err(), "a monitor of another size is not read");
+        }
+    }
+}

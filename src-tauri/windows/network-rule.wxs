@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="NetworkRule" Guid="6f0b8a1e-6c0e-4d0e-9a39-5b7f2f0d8c11">
+        <RegistryValue Root="HKLM" Key="Software\LatticeAI" Name="NetworkRule" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <CustomAction Id="BlockNetwork" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]helpers\lattice-control.exe&quot; --block-network" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="AllowNetwork" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]helpers\lattice-control.exe&quot; --allow-network" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="BlockNetwork" After="InstallFiles">NOT (REMOVE="ALL")</Custom>
+      <Custom Action="AllowNetwork" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

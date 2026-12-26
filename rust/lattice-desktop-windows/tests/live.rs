@@ -1,5 +1,7 @@
 #![cfg(windows)]
 
+mod scale;
+
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
@@ -15,6 +17,7 @@ use lattice_control_core::physical::InputOrigin;
 use lattice_control_core::port::{DesktopPort, Holds, Question};
 use lattice_control_core::BootMs;
 use lattice_desktop_windows::capture::ScreenCapture;
+use lattice_desktop_windows::clipboard::Copies;
 use lattice_desktop_windows::geometry::{self, Pixel};
 use lattice_desktop_windows::guard::Hands;
 use lattice_desktop_windows::port::WindowsDesktop;
@@ -23,10 +26,15 @@ use lattice_desktop_windows::uia::UiaInspector;
 use lattice_desktop_windows::{display, process, watch};
 use lattice_harness_api::computer::{InputEvent, LogicalPoint, MouseButton};
 use lattice_harness_api::HarnessResult;
-use windows::core::w;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
@@ -36,6 +44,61 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// How a program copies: a text, and marks with their content.
+fn copy(text: &str, marks: &[(PCWSTR, u32)]) {
+    let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+    // SAFETY: The clipboard is opened first and closed last, and takes over the memory it is given.
+    unsafe {
+        for _ in 0..20 {
+            if OpenClipboard(None).is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        EmptyClipboard().expect("the clipboard is open");
+        let put = |format: u32, content: &[u8]| {
+            let memory = GlobalAlloc(GMEM_MOVEABLE, content.len()).expect("memory");
+            let place = GlobalLock(memory).cast::<u8>();
+            place.copy_from_nonoverlapping(content.as_ptr(), content.len());
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(format, Some(HANDLE(memory.0))).expect("copy");
+        };
+        put(u32::from(CF_UNICODETEXT.0), &bytes);
+        for (name, value) in marks {
+            put(RegisterClipboardFormatW(*name), &value.to_le_bytes());
+        }
+        CloseClipboard().expect("close");
+    }
+}
+
+#[test]
+#[ignore = "copies on the live desktop"]
+fn copies_are_noticed_and_marked_ones_are_never_read() {
+    let _alone = alone();
+    let copies = Copies;
+    assert!(copies.is_ready());
+    let before = copies.change().expect("a number");
+    copy("번역 계약 초안은 금요일까지", &[]);
+    assert!(copies.change().expect("a number") > before);
+    let text = copies.text();
+    assert_eq!(text.as_deref(), Some("번역 계약 초안은 금요일까지"));
+    for (name, value) in [
+        (w!("ExcludeClipboardContentFromMonitorProcessing"), 1),
+        (w!("Clipboard Viewer Ignore"), 1),
+        (w!("CanIncludeInClipboardHistory"), 0),
+        (w!("CanUploadToCloudClipboard"), 0),
+    ] {
+        copy("correct horse battery staple", &[(name, value)]);
+        assert_eq!(copies.text(), None);
+    }
+    copy("그냥 글", &[(w!("CanIncludeInClipboardHistory"), 1)]);
+    assert_eq!(copies.text().as_deref(), Some("그냥 글"));
+    let target = Target::open();
+    let own = process::app_id(target.child.id());
+    assert_eq!(copies.front(), Some(own));
+}
 
 const PLACE: (i32, i32, i32, i32) = (200, 150, 400, 300);
 
@@ -245,6 +308,27 @@ fn a_window_of_an_administrator_is_never_driven() {
 #[ignore = "drives the live desktop"]
 fn clicks_land_on_the_pixel_and_carry_the_marker() {
     let _alone = alone();
+    clicks_land();
+}
+
+#[test]
+#[ignore = "drives the live desktop and changes its scale"]
+fn clicks_land_on_the_pixel_at_every_scale() {
+    let _alone = alone();
+    let scales = scale::Scales::of_first_monitor();
+    let mut tried = Vec::new();
+    for percent in scales.offered() {
+        scales.set(percent);
+        let shown = display::monitors().expect("monitors")[0].dpi * 100 / 96;
+        assert_eq!(shown, percent);
+        clicks_land();
+        tried.push(percent);
+    }
+    println!("clicks were right within a pixel at {tried:?} percent");
+    assert!(tried.len() > 1, "only one scale could be tried: {tried:?}");
+}
+
+fn clicks_land() {
     let target = Target::open();
     let desktop = desktop();
     for (x, y) in [(210, 160), (333, 271), (598, 448)] {

@@ -7,10 +7,12 @@
 use std::ffi::OsStr;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+#[cfg(windows)]
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -66,12 +68,41 @@ pub enum ChildReach<'a> {
 }
 
 /// Whether the system holds a program of [`confine`] to its reach.
-#[cfg(not(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
+#[cfg(not(any(
+    windows,
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    )
 )))]
 pub fn is_enforced() -> bool {
     cfg!(target_os = "macos")
+}
+
+/// Whether the system keeps a program of [`confine`] on this machine.
+///
+/// The installer sets that up once. Services on this machine stay open even to a program that
+/// should reach nothing, because Windows has one rule for all.
+#[cfg(windows)]
+pub fn is_enforced() -> bool {
+    static ENFORCED: OnceLock<bool> = OnceLock::new();
+    *ENFORCED.get_or_init(|| {
+        keeper().is_some_and(|keeper| {
+            Command::new(keeper)
+                .arg(lattice_sys::held::CHECK)
+                .status()
+                .is_ok_and(|ended| ended.success())
+        })
+    })
+}
+
+/// The program that starts others so that Windows keeps them on this machine.
+#[cfg(windows)]
+fn keeper() -> Option<&'static Path> {
+    static KEEPER: OnceLock<Option<PathBuf>> = OnceLock::new();
+    KEEPER
+        .get_or_init(|| lattice_base::helpers::find("lattice-egressd"))
+        .as_deref()
 }
 
 /// Whether the system holds a program of [`confine`] to its reach.
@@ -147,8 +178,41 @@ fn launcher(program: &OsStr, wanted: ChildReach<'_>) -> Command {
     command
 }
 
+#[cfg(windows)]
+fn launcher(program: &OsStr, _: ChildReach<'_>) -> Command {
+    let Some(keeper) = keeper() else {
+        return Command::new(program);
+    };
+    let Some(found) = locate(program) else {
+        // WHY: a program that is missing must fail to start, not end with a code of the launcher.
+        return Command::new(Path::new(r"C:\nonexistent").join(program));
+    };
+    let mut command = Command::new(keeper);
+    command.arg(lattice_sys::held::HOLD).arg(found);
+    command
+}
+
+/// Where Windows would find `program`, for the folders that the search path names.
+#[cfg(windows)]
+fn locate(program: &OsStr) -> Option<PathBuf> {
+    let named = |path: PathBuf| {
+        let mut longer = path.clone().into_os_string();
+        longer.push(".exe");
+        [path, PathBuf::from(longer)]
+            .into_iter()
+            .find(|path| path.extension().is_some() && path.is_file())
+    };
+    let given = Path::new(program);
+    if given.components().count() > 1 {
+        return named(given.to_path_buf());
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find_map(|folder| named(folder.join(given)))
+}
+
 #[cfg(not(any(
     target_os = "macos",
+    windows,
     all(
         target_os = "linux",
         any(target_arch = "x86_64", target_arch = "aarch64")
