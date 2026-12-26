@@ -20,8 +20,16 @@ pub fn tokens(latex: &str) -> Vec<&str> {
     found
 }
 
+/// Functions that are written like the letters of their names.
+const NAMES: [&str; 25] = [
+    "\\sin", "\\cos", "\\tan", "\\cot", "\\sec", "\\csc", "\\log", "\\ln", "\\lim", "\\exp",
+    "\\max", "\\min", "\\arcsin", "\\arccos", "\\arctan", "\\sinh", "\\cosh", "\\tanh", "\\det",
+    "\\dim", "\\sup", "\\inf", "\\gcd", "\\deg", "\\ker",
+];
+
 /// The tokens without what cannot be seen on paper: spaces, stretched brackets, upright letters,
-/// braces around a single sign, and other names of the same sign.
+/// names of functions instead of their letters, braces around a single sign, and other names of
+/// the same sign.
 pub fn seen(latex: &str) -> Vec<&str> {
     let hidden = [
         "\\left",
@@ -42,7 +50,14 @@ pub fn seen(latex: &str) -> Vec<&str> {
         "\\it",
     ];
     let all = tokens(latex).into_iter();
-    let mut found: Vec<&str> = all.filter(|token| !hidden.contains(token)).collect();
+    let mut found: Vec<&str> = all
+        .filter(|token| !hidden.contains(token))
+        .flat_map(|token| match token {
+            "\\ldots" | "\\dots" => vec!["."; 3],
+            name if NAMES.contains(&name) => (1..name.len()).map(|at| &name[at..=at]).collect(),
+            token => vec![token],
+        })
+        .collect();
     for token in &mut found {
         *token = match *token {
             "\\le" => "\\leq",
@@ -197,6 +212,7 @@ mod tests {
             (r"\mathrm { X - X }", "{X-X}"),
             (r"\int \! d t \, \sqrt { a }", r"\int dt\sqrt a"),
             (r"a \le b", r"a \leq b"),
+            (r"\sin x_{1},\ldots", r"sin x_1,..."),
         ];
         for (one, other) in same {
             assert_eq!(seen(one), seen(other));

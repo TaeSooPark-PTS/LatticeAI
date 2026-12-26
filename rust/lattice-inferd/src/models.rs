@@ -99,7 +99,7 @@ pub const KNOWN: &[KnownModel] = &[
     WESPEAKER,
     GTCRN,
     PP_OCR_KOREAN,
-    PIX2TEXT_MFR,
+    TEXTELLER,
 ];
 
 const SILERO: KnownModel = KnownModel {
@@ -316,36 +316,36 @@ const PP_OCR_KOREAN: KnownModel = KnownModel {
     ],
 };
 
-const PIX2TEXT_MFR: KnownModel = KnownModel {
+const TEXTELLER: KnownModel = KnownModel {
     name: FORMULA_MODEL,
-    title: "Pix2Text formula reading (LaTeX)",
+    title: "TexTeller 3 formula reading (LaTeX)",
     kind: SpeechModelKind::Pack,
-    license: "MIT",
-    source: "https://github.com/breezedeus/pix2text",
+    license: "Apache-2.0",
+    source: "https://github.com/OleehyO/TexTeller",
     languages: &[],
     notice: None,
     origin: Origin::HuggingFace {
-        repo: "breezedeus/pix2text-mfr",
-        revision: "bea257edb2653f2ae413b084f2ac0e8299d08df0",
+        repo: "Ji-Ha/TexTeller3-ONNX-dynamic",
+        revision: "1004f7549431b3974bcdf399cdd22e3e6d93ea78",
     },
     pins: &[
         Pin {
             path: FORMULA_ENCODER_FILE,
-            member: "encoder_model.onnx",
-            sha256: "bd8d5c322792e9ec45793af5569e9748f82a3d728a9e00213dbfc56c1486f37d",
-            size: 87_496_990,
+            member: "onnx/encoder_model_int8.onnx",
+            sha256: "f6757c000c4cda7f6286a999193446b6618735e97cf2b46b8e0d62e51cfc71a8",
+            size: 88_254_758,
         },
         Pin {
             path: FORMULA_DECODER_FILE,
-            member: "decoder_model.onnx",
-            sha256: "fd0f92d7a012f3dae41e1ac79421aea0ea888b5a66cb3f9a004e424f82f3daed",
-            size: 30_114_937,
+            member: "onnx/decoder_model_merged_int8.onnx",
+            sha256: "2590040b23aa50e76af8ad6c211edd34c1ed47439e31fd7b4ff935051b2efcac",
+            size: 229_322_140,
         },
         Pin {
             path: TOKENS_FILE,
             member: "tokenizer.json",
-            sha256: "3e2ab757277d22639bec28c9d7972e352d3d1dba223051fa674002dc5ab64df3",
-            size: 39_161,
+            sha256: "ec4ca954798a092faf6fefcfa47fb5f85d76cdf6ab170b624ae1a683d53dae14",
+            size: 1_370_259,
         },
     ],
 };

@@ -169,7 +169,7 @@ task from the card of the pack, and until then the call ends with `unavailable`.
 | `speech-enhancement` | Spectrum of 16 kHz speech | The cleaned spectrum | GTCRN, MIT |
 | `handwriting-recognition` | One line as a picture | `[1, steps, 2]`: symbol and chance | PP-OCRv5 Korean, Apache 2.0 |
 | `handwriting-vocabulary` | Nothing | Its symbols, one to a line | The same |
-| `formula-encoder`, `formula-decoder` | One formula as a picture | States, then `[1, steps, 2]` | Pix2Text MFR, MIT |
+| `formula-encoder`, `formula-decoder` | One formula as a picture, then its states and the tokens so far | States, then `[1, 1, 2]`: the next token and its probability | TexTeller 3, Apache-2.0 |
 | `formula-vocabulary` | Nothing | Its tokens, one to a line | The same |
 
 **Nearby.** `nearby.page` names a folder in `ui` whose page the owner's other devices may open. An

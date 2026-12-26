@@ -212,8 +212,12 @@ impl Picture {
 
     /// Another size of an area, smoothed when it gets smaller.
     pub fn scaled(&self, area: &Area, width: usize, height: usize) -> Self {
-        let across = weights(area.across.len(), width);
-        let down = weights(area.down.len(), height);
+        self.resampled(area, width, height, &LINEAR)
+    }
+
+    fn resampled(&self, area: &Area, width: usize, height: usize, curve: &Curve) -> Self {
+        let across = weights(area.across.len(), width, curve);
+        let down = weights(area.down.len(), height, curve);
         let mut narrow = Vec::with_capacity(width * area.down.len());
         for y in area.down.clone() {
             let row = &self.gray[y * self.width + area.across.start..][..area.across.len()];
@@ -255,6 +259,25 @@ impl Picture {
     }
 }
 
+impl Picture {
+    /// One channel of `side` by `side` for the formula model: as large as it fits, at the top left.
+    pub fn sheet(&self, side: usize) -> Vec<u8> {
+        // WHY: the model was taught with this mean and spread of its pages, and zeros around them.
+        const MEAN: f32 = 0.954_546_7;
+        const SPREAD: f32 = 0.153_944_45;
+        let long = self.width.max(self.height).max(1);
+        let fit = |length: usize| (length * side + long / 2).div_euclid(long).clamp(1, side);
+        let page = self.resampled(&self.whole(), fit(self.width), fit(self.height), &CUBIC);
+        let mut sheet = vec![0.0; side * side];
+        for (row, own) in sheet.chunks_mut(side).zip(page.gray.chunks(page.width)) {
+            for (value, own) in row.iter_mut().zip(own) {
+                *value = (own.clamp(0.0, 1.0) - MEAN) / SPREAD;
+            }
+        }
+        sheet.into_iter().flat_map(f32::to_le_bytes).collect()
+    }
+}
+
 fn runs(marks: &[bool]) -> Vec<Range<usize>> {
     let mut found: Vec<Range<usize>> = Vec::new();
     for (at, _) in marks.iter().enumerate().filter(|(_, mark)| **mark) {
@@ -266,15 +289,37 @@ fn runs(marks: &[bool]) -> Vec<Range<usize>> {
     found
 }
 
+/// How much a pixel counts by its distance, up to a reach.
+struct Curve {
+    reach: f32,
+    share: fn(f32) -> f32,
+}
+
+const LINEAR: Curve = Curve {
+    reach: 1.0,
+    share: |far| (1.0 - far).max(0.0),
+};
+
+/// Keeps thin strokes sharper. The formula model was taught with pictures made this way.
+const CUBIC: Curve = Curve {
+    reach: 2.0,
+    share: |far| match far {
+        far if far < 1.0 => (1.5 * far - 2.5) * far * far + 1.0,
+        far if far < 2.0 => ((-0.5 * far + 2.5) * far - 4.0) * far + 2.0,
+        _ => 0.0,
+    },
+};
+
 /// For every new pixel its first old one and the share of each.
-fn weights(from: usize, to: usize) -> Vec<(usize, Vec<f32>)> {
+fn weights(from: usize, to: usize, curve: &Curve) -> Vec<(usize, Vec<f32>)> {
     let scale = from as f32 / to as f32;
-    let reach = scale.max(1.0);
+    let wide = scale.max(1.0);
+    let reach = curve.reach * wide;
     let weight = |at: usize| {
         let center = (at as f32 + 0.5) * scale - 0.5;
         let start = (center - reach).ceil().max(0.0) as usize;
         let end = ((center + reach).floor() as usize).min(from - 1);
-        let share = |old: usize| (1.0 - (old as f32 - center).abs() / reach).max(0.0);
+        let share = |old: usize| (curve.share)((old as f32 - center).abs() / wide);
         let mut part: Vec<f32> = (start..=end).map(share).collect();
         let sum = part.iter().sum::<f32>().max(1e-6);
         part.iter_mut().for_each(|value| *value /= sum);
@@ -341,6 +386,21 @@ mod tests {
                 .collect::<Vec<_>>(),
             [0..190, 190..400]
         );
+    }
+
+    #[test]
+    fn a_sheet_holds_the_picture_at_its_top_left() {
+        let picture = paper(200, 50, &[(0..200, 0..50)]);
+        let sheet = picture.sheet(40);
+        let sheet: Vec<f32> = sheet
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|value| f32::from_le_bytes(*value))
+            .collect();
+        assert_eq!(sheet.len(), 40 * 40);
+        assert!(sheet[..40 * 10].iter().all(|value| *value < -5.0));
+        assert!(sheet[40 * 10..].iter().all(|value| *value == 0.0));
     }
 
     #[test]

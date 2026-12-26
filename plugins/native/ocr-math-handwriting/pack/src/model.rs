@@ -4,9 +4,9 @@
 //! | --- | --- | --- |
 //! | `handwriting-recognition` | `x` F32 `[1, 3, 48, 320, 640, 960 or 1280]` | F32 `[1, steps, 2]`, the best symbol of every step and its probability. 0 is the blank |
 //! | `handwriting-vocabulary` | nothing | U8, one symbol per line without the blank |
-//! | `formula-encoder` | `pixel_values` F32 `[1, 3, 384, 384]` | F32 `[1, places, size]` |
-//! | `formula-decoder` | `input_ids` I64 `[1, n]`, `encoder_hidden_states` | F32 `[1, n, symbols]`, logits |
-//! | `formula-vocabulary` | nothing | U8, one token per line. `</s>` starts and ends a formula |
+//! | `formula-encoder` | `pixel_values` F32 `[1, 1, 448, 448]` | F32 `[1, places, size]` |
+//! | `formula-decoder` | `input_ids` I64 `[1, n]`, `encoder_hidden_states` | F32 `[1, 1, 2]`, the token that follows and its probability |
+//! | `formula-vocabulary` | nothing | U8, one token per line. `<s>` starts and `</s>` ends a formula |
 
 use lattice_pack_sdk::{
     Bytes, Content, Host, InferenceRequest, PackError, PackResult, Tensor, TensorElement,
@@ -16,11 +16,10 @@ use crate::picture::{Area, Picture};
 
 pub const HEIGHT: usize = 48;
 pub const WIDTHS: [usize; 4] = [320, 640, 960, 1_280];
-const FORMULA_SIDE: usize = 384;
+const FORMULA_SIDE: usize = 448;
 const LONGEST: usize = 256;
-/// Margins in which a formula is shown to the model, which reads all of them together. Its slips
-/// differ from one to the other, so the mean of its answers is right more often than any of them.
-const MARGINS: [usize; 3] = [5, 10, 18];
+/// Empty margin around a formula in hundredths of its height.
+const MARGIN: usize = 2;
 
 fn odd(model: &str) -> PackError {
     PackError::internal(format!("the model `{model}` answered in an unknown way"))
@@ -74,14 +73,6 @@ fn vocabulary(host: &dyn Host, model: &str) -> PackResult<Vec<String>> {
     let text = String::from_utf8(bytes).map_err(|_| odd(model))?;
     let text = text.strip_suffix('\n').unwrap_or(&text);
     Ok(text.split('\n').map(str::to_owned).collect())
-}
-
-fn largest(row: &[f32]) -> (usize, f32) {
-    let start = (0, f32::NEG_INFINITY);
-    row.iter().copied().enumerate().fold(
-        start,
-        |best, next| if next.1 > best.1 { next } else { best },
-    )
 }
 
 /// What a model read, and how sure it was from 0 to 1. For a formula this is the chance that all
@@ -143,17 +134,19 @@ impl Writing {
 /// Reads formulas.
 pub struct Formulas {
     tokens: Vec<String>,
+    start: usize,
     end: usize,
 }
 
 impl Formulas {
     pub fn load(host: &dyn Host) -> PackResult<Self> {
-        let tokens = vocabulary(host, "formula-vocabulary")?;
-        let end = tokens.iter().position(|token| token == "</s>");
-        Ok(Self {
-            end: end.ok_or_else(|| odd("formula-vocabulary"))?,
-            tokens,
-        })
+        let model = "formula-vocabulary";
+        let tokens = vocabulary(host, model)?;
+        let place = |wanted| tokens.iter().position(|token| token == wanted);
+        let (Some(start), Some(end)) = (place("<s>"), place("</s>")) else {
+            return Err(odd(model));
+        };
+        Ok(Self { tokens, start, end })
     }
 
     pub fn read(
@@ -162,46 +155,29 @@ impl Formulas {
         picture: &Picture,
         mut each: impl FnMut() -> PackResult<()>,
     ) -> PackResult<Reading> {
-        let mut views = Vec::with_capacity(MARGINS.len());
-        for margin in MARGINS {
-            each()?;
-            let framed = picture.framed(margin);
-            let bytes = framed
-                .scaled(&framed.whole(), FORMULA_SIDE, FORMULA_SIDE)
-                .channels(FORMULA_SIDE);
-            let shape = [1, 3, FORMULA_SIDE, FORMULA_SIDE];
-            let input = tensor("pixel_values", TensorElement::F32, &shape, bytes);
-            let mut hidden = ask(host, "formula-encoder", vec![input])?;
-            table("formula-encoder", &hidden)?;
-            hidden.name = "encoder_hidden_states".into();
-            views.push(hidden);
-        }
+        let sheet = picture.framed(MARGIN).sheet(FORMULA_SIDE);
+        let shape = [1, 1, FORMULA_SIDE, FORMULA_SIDE];
+        let input = tensor("pixel_values", TensorElement::F32, &shape, sheet);
+        let mut hidden = ask(host, "formula-encoder", vec![input])?;
+        table("formula-encoder", &hidden)?;
+        hidden.name = "encoder_hidden_states".into();
         let model = "formula-decoder";
-        let mut ids = vec![self.end];
-        let (mut sure, mut unfinished) = (0.0, true);
+        let mut ids = vec![self.start];
+        let (mut sure, mut unfinished) = (1.0, true);
         while ids.len() < LONGEST {
+            each()?;
             let bytes = ids
                 .iter()
                 .flat_map(|id| (*id as i64).to_le_bytes())
                 .collect();
             let input = tensor("input_ids", TensorElement::I64, &[1, ids.len()], bytes);
-            let mut mean = vec![0.0; self.tokens.len()];
-            for hidden in &views {
-                each()?;
-                let answer = ask(host, model, vec![input.clone(), hidden.clone()])?;
-                let (values, rows, columns) = table(model, &answer)?;
-                if columns != self.tokens.len() || rows != ids.len() {
-                    return Err(odd(model));
-                }
-                let last = &values[(rows - 1) * columns..];
-                let (_, top) = largest(last);
-                let all = last.iter().map(|value| (value - top).exp()).sum::<f32>();
-                for (mean, value) in mean.iter_mut().zip(last) {
-                    *mean += (value - top - all.ln()) / MARGINS.len() as f32;
-                }
+            let (next, rows, columns) =
+                table(model, &ask(host, model, vec![input, hidden.clone()])?)?;
+            if (rows, columns) != (1, 2) || next[0] < 0.0 || next[0] as usize >= self.tokens.len() {
+                return Err(odd(model));
             }
-            let (token, chance) = largest(&mean);
-            sure += chance;
+            sure *= next[1].clamp(0.0, 1.0);
+            let token = next[0] as usize;
             if token == self.end {
                 unfinished = false;
                 break;
@@ -216,9 +192,11 @@ impl Formulas {
             .filter(special)
             .map(String::as_str)
             .collect();
+        let text = text.trim();
+        let text = text.strip_prefix("\\[").unwrap_or(text);
         Ok(Reading {
-            text: text.trim().into(),
-            confidence: sure.exp(),
+            text: text.strip_suffix("\\]").unwrap_or(text).trim().into(),
+            confidence: sure,
             unfinished,
         })
     }

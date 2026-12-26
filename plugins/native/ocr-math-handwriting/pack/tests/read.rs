@@ -47,20 +47,6 @@ fn tensor(element: TensorElement, shape: &[usize], bytes: Vec<u8>) -> Vec<Tensor
     }]
 }
 
-fn rows(chosen: &[usize], columns: usize, high: f32) -> Vec<Tensor> {
-    let row = |chosen: &usize| {
-        (0..columns)
-            .map(|at| if at == *chosen { high } else { 0.0 })
-            .collect::<Vec<f32>>()
-    };
-    let bytes = chosen
-        .iter()
-        .flat_map(row)
-        .flat_map(f32::to_le_bytes)
-        .collect();
-    tensor(TensorElement::F32, &[1, chosen.len(), columns], bytes)
-}
-
 fn inline(tensor: &Tensor) -> &[u8] {
     match &tensor.data {
         Content::Inline(Bytes(bytes)) => bytes,
@@ -114,8 +100,8 @@ fn models(request: &InferenceRequest, formula: &[usize], sure: f32) -> PackResul
         "formula-vocabulary" => tensor(TensorElement::U8, &[1], FORMULA.join("\n").into_bytes()),
         "handwriting-recognition" => read_bars(&request.inputs[0]),
         "formula-encoder" => {
-            assert_eq!(request.inputs[0].shape, [1, 3, 384, 384]);
-            assert_eq!(inline(&request.inputs[0]).len(), 3 * 384 * 384 * 4);
+            assert_eq!(request.inputs[0].shape, [1, 1, 448, 448]);
+            assert_eq!(inline(&request.inputs[0]).len(), 448 * 448 * 4);
             tensor(TensorElement::F32, &[1, 2, 1], vec![0; 8])
         }
         "formula-decoder" => {
@@ -126,13 +112,10 @@ fn models(request: &InferenceRequest, formula: &[usize], sure: f32) -> PackResul
                 .iter()
                 .map(|id| i64::from_le_bytes(*id))
                 .collect();
-            assert_eq!(ids[0], 2);
-            let next = |at: usize| formula.get(at).copied().unwrap_or(2);
-            rows(
-                &(0..ids.len()).map(next).collect::<Vec<_>>(),
-                FORMULA.len(),
-                sure,
-            )
+            assert_eq!(ids[0], 0);
+            let next = formula.get(ids.len() - 1).copied().unwrap_or(2);
+            let bytes = [next as f32, sure].into_iter().flat_map(f32::to_le_bytes);
+            tensor(TensorElement::F32, &[1, 1, 2], bytes.collect())
         }
         other => return Err(PackError::internal(format!("unknown model {other}"))),
     })
@@ -167,7 +150,7 @@ fn writing_is_read_at_every_width() -> PackResult<()> {
         for board in [false, true] {
             let line: Vec<usize> = (0..length).map(|at| WRITTEN[at % 7]).collect();
             let found = host(&[drawn(&[&line, &WRITTEN], board)?])?
-                .inference(|request| models(request, &[], 9.0))
+                .inference(|request| models(request, &[], 0.99))
                 .run::<Ocr>("read", json!({"regions": [region("writing")]}))?
                 .output;
             assert_eq!(found["blocks"].as_array().map(Vec::len), Some(2));
@@ -194,7 +177,7 @@ fn formulas_and_their_places() -> PackResult<()> {
         drawn(&[&[]], false)?,
     ];
     let found = host(&pictures)?
-        .inference(|request| models(request, &FRACTION, 9.0))
+        .inference(|request| models(request, &FRACTION, 0.99))
         .run::<Ocr>(
             "read",
             json!({"regions": [region("formula"), region("writing"), region("formula")]}),
@@ -230,11 +213,11 @@ fn formulas_and_their_places() -> PackResult<()> {
 fn doubtful_formulas_are_marked() -> PackResult<()> {
     let endless = [6; 300];
     for (formula, sure, problem) in [
-        (&[4, 6][..], 9.0, "never closed"),
-        (&FRACTION[..6], 9.0, "lacks a part"),
-        (&endless[..], 9.0, "too long"),
-        (&FRACTION[..], 1.0, "not sure"),
-        (&[][..], 9.0, "empty"),
+        (&[4, 6][..], 0.99, "never closed"),
+        (&FRACTION[..6], 0.99, "lacks a part"),
+        (&endless[..], 0.99, "too long"),
+        (&FRACTION[..], 0.9, "not sure"),
+        (&[][..], 0.99, "empty"),
     ] {
         let formula = formula.to_vec();
         let found = host(&[drawn(&[&[1, 2]], false)?])?
@@ -266,7 +249,7 @@ fn missing_and_odd_models_are_told() -> PackResult<()> {
             }
             for shape in [vec![], vec![1, u64::MAX, 2], vec![1, 0, 0], vec![1, 1, 1]] {
                 let odd = host(std::slice::from_ref(&picture))?.inference(move |request| {
-                    let mut answer = models(request, &FRACTION, 9.0)?;
+                    let mut answer = models(request, &FRACTION, 0.99)?;
                     if request.model.ends_with(broken) {
                         answer[0].shape = shape.clone();
                         answer[0].data = Content::Inline(Bytes(vec![0xff; 4]));

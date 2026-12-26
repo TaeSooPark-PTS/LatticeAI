@@ -5,7 +5,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use lattice_harness_api::{HarnessError, HarnessResult};
 use ort::session::{Session, SessionInputValue};
-use ort::value::{DynValue, Tensor};
+use ort::value::{DynValue, Tensor, TensorElementType};
 use serde::{Deserialize, Serialize};
 
 use crate::models::{InstalledModel, SILERO_MODEL, VAD_FILE};
@@ -28,6 +28,8 @@ pub enum Form {
     Speech,
     /// The best symbol of every step and its probability, `[1, steps, 2]`.
     Best,
+    /// The token that follows all given ones and its probability, `[1, 1, 2]`.
+    Next,
     /// The symbols of a PaddleOCR description, one per line.
     PaddleSymbols,
     /// The tokens of a `tokenizer.json`, one per line.
@@ -55,7 +57,7 @@ pub const TOKENS_FILE: &str = "tokenizer.json";
 pub const SPEAKER_MODEL: &str = "wespeaker-resnet34";
 pub const ENHANCER_MODEL: &str = "gtcrn-16k";
 pub const READER_MODEL: &str = "pp-ocrv5-korean";
-pub const FORMULA_MODEL: &str = "pix2text-mfr";
+pub const FORMULA_MODEL: &str = "texteller-3";
 
 pub const TASKS: &[Task] = &[
     Task {
@@ -98,7 +100,7 @@ pub const TASKS: &[Task] = &[
         name: "formula-decoder",
         model: FORMULA_MODEL,
         file: FORMULA_DECODER_FILE,
-        form: Form::Network,
+        form: Form::Next,
     },
     Task {
         name: "formula-vocabulary",
@@ -264,13 +266,26 @@ fn tokens(text: &str) -> HarnessResult<String> {
         vocab: std::collections::HashMap<String, usize>,
     }
     #[derive(Deserialize)]
+    struct Added {
+        id: usize,
+        content: String,
+    }
+    #[derive(Deserialize)]
     struct File {
         model: Words,
+        #[serde(default)]
+        added_tokens: Vec<Added>,
     }
     let file: File = serde_json::from_str(text)
         .map_err(|error| wrong(format!("the tokens of the model: {error}")))?;
-    let mut all = vec![None; file.model.vocab.len()];
-    for (word, place) in file.model.vocab {
+    let vocab = file.model.vocab;
+    let added = file.added_tokens.into_iter();
+    let extra: Vec<(String, usize)> = added
+        .filter(|token| !vocab.contains_key(&token.content))
+        .map(|token| (token.content, token.id))
+        .collect();
+    let mut all = vec![None; vocab.len() + extra.len()];
+    for (word, place) in vocab.into_iter().chain(extra) {
         // WHY: byte-level tokenizers write a space as `Ġ` and a line break as `Ċ`.
         let word = word.replace(['\u{120}', '\u{10a}'], " ");
         *all.get_mut(place)
@@ -317,6 +332,7 @@ impl Loaded {
                 match *form {
                     _ if !known => Err(wrong(format!("the model takes {}", wanted.join(", ")))),
                     Form::Moments { axis } => moments(session, inputs, axis),
+                    Form::Next => next(session, inputs),
                     form => whole(session, inputs, form == Form::Best),
                 }
             }
@@ -359,6 +375,68 @@ fn whole(session: &mut Session, inputs: &[Block], best: bool) -> HarnessResult<V
         };
     let found: Vec<f32> = numbers.chunks_exact(symbols.max(1)).flat_map(top).collect();
     Ok(vec![Block::numbers(&name, &[1, steps, 2], &found)])
+}
+
+/// Reads all given tokens at once. The memory for single steps that some files take stays empty.
+fn next(session: &mut Session, inputs: &[Block]) -> HarnessResult<Vec<Block>> {
+    let mut values: Vec<(String, SessionInputValue<'_>)> = Vec::new();
+    for place in session.inputs() {
+        let name = place.name();
+        let value = match inputs.iter().find(|input| input.name == name) {
+            Some(input) => input.value()?,
+            None if place.dtype().tensor_type() == Some(TensorElementType::Bool) => {
+                let no = Tensor::from_array(([1], vec![false])).map_err(engine_error)?;
+                no.into_dyn()
+            }
+            None => {
+                let shape = place.dtype().tensor_shape();
+                let shape = shape.ok_or_else(|| wrong(format!("the model needs {name}")))?;
+                let sides: Vec<i64> = shape
+                    .iter()
+                    .enumerate()
+                    .map(|(at, side)| if *side < 0 { i64::from(at == 0) } else { *side })
+                    .collect();
+                if sides.iter().all(|side| *side > 0) {
+                    return Err(wrong(format!("the model needs {name}")));
+                }
+                let empty = Tensor::<f32>::new(session.allocator(), sides).map_err(engine_error)?;
+                empty.into_dyn()
+            }
+        };
+        values.push((name.to_owned(), value.into()));
+    }
+    let name = session
+        .outputs()
+        .first()
+        .map(|output| output.name().to_owned())
+        .ok_or_else(|| wrong("the model answers nothing"))?;
+    let outputs = session.run(values).map_err(engine_error)?;
+    let (shape, numbers) = outputs[name.as_str()]
+        .try_extract_tensor::<f32>()
+        .map_err(engine_error)?;
+    let &[1, _, symbols] = &shape[..] else {
+        return Err(wrong("the model does not answer with steps and symbols"));
+    };
+    let last = &numbers[numbers.len().saturating_sub(symbols.max(1) as usize)..];
+    Ok(vec![Block::numbers(&name, &[1, 1, 2], &likeliest(last))])
+}
+
+/// The place of the largest value and its share after softmax.
+fn likeliest(values: &[f32]) -> [f32; 2] {
+    let start = (0, f32::NEG_INFINITY);
+    let (place, top) =
+        values.iter().copied().enumerate().fold(
+            start,
+            |top, next| {
+                if next.1 > top.1 {
+                    next
+                } else {
+                    top
+                }
+            },
+        );
+    let all: f32 = values.iter().map(|value| (value - top).exp()).sum();
+    [place as f32, 1.0 / all]
 }
 
 /// Listens to windows that follow each other. Every call starts with an empty memory.
@@ -513,6 +591,16 @@ mod tests {
         let text = r#"{"model": {"vocab": {"</s>": 0, "\\frac": 2, "Ġx": 1}}}"#;
         assert_eq!(tokens(text).expect("tokens"), "</s>\n x\n\\frac");
         assert!(tokens(r#"{"model": {"vocab": {"a": 0, "b": 4}}}"#).is_err());
+        let text = r#"{"model": {"vocab": {"</s>": 0, "x": 1}},
+            "added_tokens": [{"id": 0, "content": "</s>"}, {"id": 2, "content": "가"}]}"#;
+        assert_eq!(tokens(text).expect("tokens"), "</s>\nx\n가");
+    }
+
+    #[test]
+    fn the_likeliest_token_comes_with_its_share() {
+        let [place, share] = likeliest(&[1.0, 3.0, 3.0 - f32::ln(3.0)]);
+        assert_eq!(place, 1.0);
+        assert!((share - 1.0 / (1.0 + 1.0 / 3.0 + (-2.0_f32).exp())).abs() < 1e-6);
     }
 
     #[test]
