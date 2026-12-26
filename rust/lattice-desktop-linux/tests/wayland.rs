@@ -79,7 +79,8 @@ fn ask(name: &str) -> HarnessResult<Arc<Desk>> {
 /// Asks for a window while the person answers with `act`.
 fn answered(person: &mut Target, name: &str, act: &str) -> HarnessResult<Arc<Desk>> {
     thread::scope(|scope| {
-        let asked = scope.spawn(|| ask(name));
+        let asked = scope
+            .spawn(|| ask(name).inspect_err(|error| println!("{name} was not shared: {error}")));
         does(person, act);
         asked.join().expect("thread")
     })

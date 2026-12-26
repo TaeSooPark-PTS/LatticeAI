@@ -60,6 +60,7 @@ public final class DocumentReporterTest extends HeavyPlatformTestCase {
       for (VirtualFile file : editors.getOpenFiles()) {
         editors.closeFile(file);
       }
+      Disposer.dispose(reporter);
     } catch (Throwable error) {
       addSuppressedException(error);
     } finally {

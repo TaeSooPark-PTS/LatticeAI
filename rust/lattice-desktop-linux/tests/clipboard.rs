@@ -23,7 +23,7 @@ use wayland_protocols_wlr::data_control::v1::client::zwlr_data_control_source_v1
 };
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
-    AtomEnum, ConnectionExt, CreateWindowAux, EventMask, InputFocus, PropMode,
+    AtomEnum, ClientMessageEvent, ConnectionExt, CreateWindowAux, EventMask, PropMode,
     SelectionNotifyEvent, WindowClass, SELECTION_NOTIFY_EVENT,
 };
 use x11rb::protocol::Event;
@@ -95,16 +95,18 @@ fn x11_program() -> Sender<Copy> {
         .unwrap();
         x.map_window(window).unwrap();
         x.sync().unwrap();
-        // WHY: a window manager takes the focus back while it puts its frame around the window.
         while !matches!(x.wait_for_event().unwrap(), Event::MapNotify(_)) {}
-        x.set_input_focus(InputFocus::PARENT, window, CURRENT_TIME)
-            .unwrap();
-        x.sync().unwrap();
-        ready.send(()).unwrap();
         let atom = |name: &str| {
             let asked = x.intern_atom(false, name.as_bytes()).unwrap();
             asked.reply().unwrap().atom
         };
+        // WHY: a window manager takes the focus back from a program that does not ask it.
+        let ask =
+            ClientMessageEvent::new(32, window, atom("_NET_ACTIVE_WINDOW"), [2_u32, 0, 0, 0, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        x.send_event(false, root, mask, ask).unwrap();
+        x.sync().unwrap();
+        ready.send(()).unwrap();
         let (clipboard, targets) = (atom("CLIPBOARD"), atom("TARGETS"));
         let mut kinds: Vec<(u32, Vec<u8>)> = Vec::new();
         loop {
@@ -260,8 +262,16 @@ fn copies_on_an_x_server_are_read_and_marked_ones_are_not() {
     let copies = Copies::default();
     assert!(copies.is_ready());
     read_back(&copies, &program, "UTF8_STRING");
-    let front = copies.front().expect("the window with the focus");
-    assert!(front.starts_with("clipboard"), "{front}");
+    let deadline = Instant::now() + SOON;
+    let mut front = copies.front();
+    while !front
+        .as_ref()
+        .is_some_and(|front| front.starts_with("clipboard"))
+    {
+        assert!(Instant::now() < deadline, "{front:?} has the focus");
+        thread::sleep(Duration::from_millis(20));
+        front = copies.front();
+    }
 }
 
 #[test]
