@@ -95,6 +95,17 @@ fn a_started_program_reaches_this_machine_and_nothing_beyond_it() {
         let nested = run("cmd", &["/d", "/c", &format!("curl {line}")]);
         assert_ne!(nested.status.code(), Some(0), "{address}: {nested:?}");
     }
+    // WHY: a datagram that is dropped looks sent, so only the missing answer tells.
+    let ask = ["-timeout=3", "-retry=1", "github.com", "1.1.1.1"];
+    let answered = |output: &Output| {
+        String::from_utf8_lossy(&output.stdout)
+            .to_lowercase()
+            .contains("name:")
+    };
+    let kept = run("nslookup", &ask);
+    assert!(!answered(&kept), "{kept:?}");
+    let free = Command::new("nslookup").args(ask).output().expect("start");
+    assert!(answered(&free), "{free:?}");
     let free = Command::new("curl")
         .args(curl("https://github.com/"))
         .status()

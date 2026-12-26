@@ -8,10 +8,11 @@
 use std::ffi::{c_void, OsStr, OsString};
 use std::io;
 use std::mem::{size_of, zeroed};
-use std::net::{Ipv4Addr, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::windows::ffi::OsStrExt;
 use std::process::{Command, ExitCode};
 use std::ptr::{null, null_mut};
+use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::Security::{
@@ -46,7 +47,10 @@ const CHECK_INSIDE: &str = "--check-inside";
 
 /// An address that no machine has, so that nobody hears from a check.
 const OUTSIDE: (Ipv4Addr, u16) = (Ipv4Addr::new(192, 0, 2, 1), 9);
+const PATIENCE: Duration = Duration::from_millis(500);
 const OPEN: u8 = 1;
+/// What [`CHECK`] ends with when this machine has no network, so that nothing can be told.
+pub const UNKNOWN: u8 = 2;
 const NOT_STARTED: u8 = 126;
 
 /// Does what the arguments of this program ask for, if they are among those above.
@@ -56,7 +60,7 @@ pub fn run() -> Option<ExitCode> {
         HOLD => again(HOLD, INSIDE),
         CHECK => again(CHECK, CHECK_INSIDE),
         INSIDE => start(given.next()?, given),
-        CHECK_INSIDE => Ok(u32::from(if is_cut_off() { 0 } else { OPEN })),
+        CHECK_INSIDE => Ok(u32::from(look_outside())),
         _ => return None,
     };
     Some(match code {
@@ -69,10 +73,21 @@ pub fn run() -> Option<ExitCode> {
     })
 }
 
-fn is_cut_off() -> bool {
-    UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
-        .and_then(|socket| socket.connect(OUTSIDE))
-        .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
+/// Tries to connect. Windows asks its rules for a datagram only when it is sent, and then says
+/// nothing, so this has to be a stream.
+fn look_outside() -> u8 {
+    match TcpStream::connect_timeout(&SocketAddr::from(OUTSIDE), PATIENCE) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => 0,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NetworkUnreachable | io::ErrorKind::HostUnreachable
+            ) =>
+        {
+            UNKNOWN
+        }
+        _ => OPEN,
+    }
 }
 
 fn start(program: OsString, args: impl Iterator<Item = OsString>) -> io::Result<u32> {

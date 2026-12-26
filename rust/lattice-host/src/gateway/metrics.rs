@@ -180,6 +180,10 @@ impl Listener for MeasuredListener {
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         let (socket, addr) = Listener::accept(&mut self.0).await;
+        // WHY: small pieces of speech and text must not wait until the ones before are confirmed.
+        if let Err(error) = socket.set_nodelay(true) {
+            tracing::debug!("a connection gathers small pieces: {error}");
+        }
         (
             MeasuredSocket {
                 socket,

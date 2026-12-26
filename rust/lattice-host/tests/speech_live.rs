@@ -7,7 +7,7 @@ mod turns;
 
 use std::collections::BTreeSet;
 use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -25,6 +25,7 @@ use lattice_inferd::asr::Recognizer;
 use lattice_inferd::daemon::{serve, HeardModel, Limits, SpeechEngines};
 use lattice_inferd::tts::Synthesizer;
 use lattice_inferd::vad::{LevelDetector, SpeechDetector};
+use lattice_ipc_proto::{read_frame, write_frame};
 use lattice_retrieval::search_api::RetrievalApiState;
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
@@ -120,6 +121,38 @@ impl Connector for InThread {
     }
 }
 
+/// A speech process that always has a next piece of sound, until it hears the person.
+struct Chatter;
+
+impl Connector for Chatter {
+    fn connect(&self) -> HarnessResult<Pipes> {
+        let (ours, theirs) = tokio::net::UnixStream::pair().expect("pair");
+        let (mut asked, mut told) = theirs.into_split();
+        let (reader, writer) = ours.into_split();
+        let quiet = Arc::new(AtomicBool::new(false));
+        let heard = Arc::clone(&quiet);
+        tokio::spawn(async move {
+            while let Ok(Some(frame)) = read_frame::<_, Value>(&mut asked).await {
+                heard.fetch_or(frame["method"] == "sound", Ordering::SeqCst);
+            }
+        });
+        tokio::spawn(async move {
+            let sound = json!({"event": "sound", "audio_epoch": 0, "pcm": "AAAA"});
+            while !quiet.load(Ordering::SeqCst) {
+                write_frame(&mut told, &sound).await.expect("a piece");
+            }
+            let started = json!({"event": "speech_started", "audio_epoch": 1, "abort_epoch": 1});
+            write_frame(&mut told, &started).await.expect("a word");
+            std::future::pending::<()>().await;
+        });
+        Ok(Pipes {
+            reader: Box::new(reader),
+            writer: Box::new(writer),
+            child: None,
+        })
+    }
+}
+
 struct Desk {
     router: Router,
     origin: String,
@@ -135,6 +168,12 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 impl Desk {
     async fn new() -> Self {
+        let stubs = Stubs::default();
+        let heard = stubs.0.clone();
+        Self::with(Arc::new(InThread(stubs)), heard).await
+    }
+
+    async fn with(connector: Arc<dyn Connector>, heard: Arc<AtomicU64>) -> Self {
         let folder = tempfile::tempdir().expect("folder");
         let (state, tokens) = product(folder.path(), &[KIM, LEE]);
         let retrieval = Arc::new(
@@ -150,8 +189,6 @@ impl Desk {
             Interruptions::default(),
             AtomicKillSwitch::new(),
         );
-        let stubs = Stubs::default();
-        let heard = stubs.0.clone();
         let speech = SpeechState::new(
             SpeechServices {
                 auth: Arc::clone(&state.auth),
@@ -164,7 +201,7 @@ impl Desk {
             },
             folder.path(),
         )
-        .with_connector(Arc::new(InThread(stubs)));
+        .with_connector(connector);
         let router = router(speech);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -321,6 +358,19 @@ async fn speaking_silences_the_voice_and_stops_the_work() {
     say(&mut socket, json!({"type": "go_on"})).await;
     event(&mut socket, "released").await;
     assert!(!desk.switch.engaged());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_is_heard_over_a_voice_that_never_pauses() {
+    let _turn = turns::take().await;
+    let desk = Desk::with(Arc::new(Chatter), Arc::default()).await;
+    let mut socket = desk.talk(0).await;
+    say(&mut socket, listen("chat")).await;
+    is_sound(&mut socket).await;
+    sound(&mut socket, 0, 9_000, 1).await;
+    let began = Instant::now();
+    event(&mut socket, "speech_started").await;
+    assert!(began.elapsed() < Duration::from_secs(5));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -179,11 +179,8 @@ impl Session {
         look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                // WHY: a voice that is read aloud always has a next frame, and the person must be heard over it.
                 biased;
-                frame = self.engine.frame() => match frame {
-                    Some(frame) => self.heard(frame, socket).await?,
-                    None => self.process_ended(socket).await?,
-                },
                 _ = look.tick() => self.look(socket).await?,
                 message = socket.recv() => match message {
                     None | Some(Ok(Message::Close(_))) => return Ok(()),
@@ -196,6 +193,10 @@ impl Session {
                         }
                     }
                     Some(Ok(_)) => {}
+                },
+                frame = self.engine.frame() => match frame {
+                    Some(frame) => self.heard(frame, socket).await?,
+                    None => self.process_ended(socket).await?,
                 },
             }
         }

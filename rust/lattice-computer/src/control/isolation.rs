@@ -1,7 +1,7 @@
 //! Cutting this process off from every network before it may see the desktop.
 
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use lattice_control_core::protocol::NetworkIsolation;
@@ -11,22 +11,23 @@ const DOCUMENTATION_NET: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 const DISCARD_PORT: u16 = 9;
 
 /// Whether no address can be reached, the machine itself included.
-///
-/// A refused connection counts as reachable, since only an answer from the
-/// other end can refuse.
 pub fn is_cut_off() -> bool {
-    let outside = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
-        .and_then(|socket| socket.connect((DOCUMENTATION_NET, DISCARD_PORT)))
-        .is_err();
-    let own = SocketAddr::from((Ipv4Addr::LOCALHOST, DISCARD_PORT));
-    let local = match TcpStream::connect_timeout(&own, Duration::from_millis(200)) {
+    [DOCUMENTATION_NET, Ipv4Addr::LOCALHOST]
+        .into_iter()
+        .all(is_out_of_reach)
+}
+
+/// A refused connection counts as reachable, since only an answer from the other end can refuse.
+/// Datagrams would tell nothing, because Windows applies its rules to them without a word.
+fn is_out_of_reach(address: Ipv4Addr) -> bool {
+    let address = SocketAddr::from((address, DISCARD_PORT));
+    match TcpStream::connect_timeout(&address, Duration::from_millis(200)) {
         Ok(_) => false,
         Err(error) => !matches!(
             error.kind(),
             ErrorKind::ConnectionRefused | ErrorKind::TimedOut | ErrorKind::WouldBlock
         ),
-    };
-    outside && local
+    }
 }
 
 /// Cuts the process off and proves it by trying to connect.

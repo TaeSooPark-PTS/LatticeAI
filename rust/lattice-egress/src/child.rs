@@ -86,14 +86,18 @@ pub fn is_enforced() -> bool {
 #[cfg(windows)]
 pub fn is_enforced() -> bool {
     static ENFORCED: OnceLock<bool> = OnceLock::new();
-    *ENFORCED.get_or_init(|| {
-        keeper().is_some_and(|keeper| {
-            Command::new(keeper)
-                .arg(lattice_sys::held::CHECK)
-                .status()
-                .is_ok_and(|ended| ended.success())
-        })
-    })
+    if let Some(enforced) = ENFORCED.get() {
+        return *enforced;
+    }
+    let checked = keeper().and_then(|keeper| {
+        let ended = Command::new(keeper).arg(lattice_sys::held::CHECK).status();
+        ended.ok()?.code()
+    });
+    // WHY: without a network nothing can be told, so it is asked again the next time.
+    if checked == Some(i32::from(lattice_sys::held::UNKNOWN)) {
+        return false;
+    }
+    *ENFORCED.get_or_init(|| checked == Some(0))
 }
 
 /// The program that starts others so that Windows keeps them on this machine.
