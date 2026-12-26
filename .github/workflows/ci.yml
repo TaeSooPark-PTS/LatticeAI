@@ -398,7 +398,7 @@ jobs:
       - name: Talk to a USB serial device that the kernel plugs in
         working-directory: plugins
         run: |
-          sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" linux-tools-common || sudo apt-get install -y --no-install-recommends linux-tools-azure linux-tools-common
+          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" linux-tools-common || sudo apt-get install -y --no-install-recommends linux-tools-azure linux-tools-common
           sudo modprobe usbip-vudc num=1
           sudo modprobe g_serial
           sudo modprobe vhci-hcd
