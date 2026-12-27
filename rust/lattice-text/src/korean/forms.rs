@@ -9,7 +9,15 @@ use icu_normalizer::ComposingNormalizerBorrowed;
 use super::syllable::is_hangul;
 
 /// Korean words and the short form that people write in their place.
-const SHORT_FORMS: [(&str, &str); 32] = [
+const SHORT_FORMS: [(&str, &str); 40] = [
+    ("검색증강생성", "rag"),
+    ("대규모언어모델", "llm"),
+    ("거대언어모델", "llm"),
+    ("광학문자인식", "ocr"),
+    ("애플리케이션프로그래밍인터페이스", "api"),
+    ("음성인식", "asr"),
+    ("음성합성", "tts"),
+    ("단일로그인", "sso"),
     ("인공지능", "ai"),
     ("기계학습", "ml"),
     ("머신러닝", "ml"),

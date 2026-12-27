@@ -6,6 +6,10 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## Unreleased
+
+- Korean search now handles stacked particles, polite requests and mixed identifiers. BM25F and FTS5 share the same local analyzer. Searching for RAG, LLM, OCR or API also matches the Korean full name. The host refreshes older word indexes in batches. No model download or document reimport is needed.
+
 ## [16.1.1] - 2026-12-27
 
 - **Separate accounts**: when several people sign in on one computer, one account could read what another one kept in the personal workspace: workflows, agent runs, snapshots, the timeline, presence, and the text of memories through the graph and search. It could also change or run a workflow, and open, approve or dismiss a review item or a proposed file change, by its id. All of this now belongs to the account that made it. A test reads every parameterless route as a second account.

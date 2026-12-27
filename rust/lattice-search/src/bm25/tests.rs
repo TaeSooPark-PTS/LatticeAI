@@ -592,3 +592,27 @@ fn capped_journal_promotes_and_refills_at_the_priority_boundary() {
     assert!(index.get_doc("n099").is_some());
     assert_eq!(index.doc_count(), 100);
 }
+
+#[test]
+fn mixed_tokenizer_keeps_real_korean_words_and_discards_attached_particles() {
+    let tokens = tokenize_bm25_cjk("ＲＡＧ에서는 LLM으로부터 API서버의 형태소분석기를 검토해주시겠어요 GraphRagEngine GraphRagEngine");
+    for token in [
+        "rag",
+        "검색증강생성",
+        "llm",
+        "대규모언어모델",
+        "api",
+        "서버",
+        "형태소",
+        "분석기",
+        "검토",
+        "검토해주시겠어요",
+    ] {
+        assert!(tokens.iter().any(|t| t == token), "{token}: {tokens:?}");
+    }
+    assert!(!tokens
+        .iter()
+        .any(|t| matches!(t.as_str(), "에서" | "에서는" | "으로" | "으로부터")));
+    assert_eq!(tokens.iter().filter(|t| *t == "engine").count(), 1);
+    assert_eq!(tokens.iter().filter(|t| *t == "graphragengine").count(), 2);
+}

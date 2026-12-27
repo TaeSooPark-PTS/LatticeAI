@@ -31,7 +31,10 @@ impl After {
 }
 
 /// Particles that may stand before another particle, as `에서` does in `문서에서는`.
-const INNER: [(&str, After); 22] = [
+const INNER: [(&str, After); 25] = [
+    ("께서", After::Any),
+    ("한테서", After::Any),
+    ("께", After::Any),
     ("에게서", After::Any),
     ("으로부터", After::HardConsonant),
     ("로부터", After::VowelOrL),
@@ -57,7 +60,10 @@ const INNER: [(&str, After); 22] = [
 ];
 
 /// Particles and forms of `이다` that end a word.
-const OUTER: [(&str, After); 57] = [
+const OUTER: [(&str, After); 60] = [
+    ("뿐만아니라", After::Any),
+    ("뿐만", After::Any),
+    ("뿐", After::Any),
     ("이었습니다", After::Consonant),
     ("이라면서", After::Consonant),
     ("입니까", After::Any),
@@ -130,7 +136,9 @@ const ENDING_LIST: &str = "다 다고 다는 다면 다며 다가 는 는데 는
     지요 자 자고 자는 자마자 려면 려고 려는 도록 거나 게 게끔 네 네요 니 니까 니다 나 나요 므로 데 가 가요 \
     까 까요 까지 수록 게요 들 으로 으로써 으로서 은 이 을 음 음을 음은 에 에서 에도 에는 과 의 도 만 으며 으면 \
     으나 으니 으므로 습니다 습니까 어 서 서는 서도 야 야만 야지 요 줘 줘요 주세요 주는 준 줄 주기 봐 \
-    봐요 보기 보면 보자 본 라 라고 라는 세요 십시오 시오 시면 신 실 시는 셨다 셨습니다 두고 둔 놓은 냈다 온 왔다";
+    봐요 보기 보면 보자 본 라 라고 라는 세요 십시오 시오 시면 신 실 시는 셨다 셨습니다 셨나요 셨는지 셨어요 셨던 \
+    시겠어요 시겠습니까 주시겠어요 주시겠습니까 주실래요 주실까요 주시고 주시면 주셨습니다 주셨나요 주십시오 줄래요 줄까요 \
+    었나요 었어요 였나요 였어요 겠어요 겠습니다 겠습니까 두고 둔 놓은 냈다 온 왔다";
 
 static ENDINGS: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| ENDING_LIST.split_whitespace().collect());
@@ -169,8 +177,13 @@ const VERB_ENDINGS: [&str; 27] = [
 /// The part of the word that names something. Never shorter than two syllables unless the rest
 /// is a known short noun.
 pub(super) fn stem(word: &str) -> &str {
-    if count(word) < 2 || is_known(word) || ends_in_noun(word) {
+    if count(word) < 2 || is_known(word) {
         return word;
+    }
+    if ends_in_noun(word) {
+        return before_particles(word)
+            .filter(|base| word.len() - base.len() >= 2 * WIDTH && is_known(base))
+            .unwrap_or(word);
     }
     before_light_verb(word)
         .or_else(|| before_particles(word))
@@ -178,7 +191,26 @@ pub(super) fn stem(word: &str) -> &str {
 }
 
 /// Syllables of the longest light verb and the longest ending together.
-const MAX_LIGHT_TAIL: usize = 6;
+const MAX_LIGHT_TAIL: usize = 8;
+const MAX_INNER: usize = 3;
+
+/// A particle sequence written directly after a foreign identifier, whose coda is unknown.
+pub fn is_attached_particle(run: &str) -> bool {
+    if run.is_empty() || is_noun(run) {
+        return false;
+    }
+    let mut rest = OUTER
+        .iter()
+        .find_map(|(tail, _)| run.strip_suffix(tail))
+        .unwrap_or(run);
+    for _ in 0..MAX_INNER {
+        let Some(before) = INNER.iter().find_map(|(tail, _)| rest.strip_suffix(tail)) else {
+            break;
+        };
+        rest = before;
+    }
+    rest.is_empty()
+}
 
 fn before_light_verb(word: &str) -> Option<&str> {
     let length = count(word);
@@ -196,6 +228,9 @@ fn is_light_verb(rest: &str) -> bool {
 }
 
 fn strip_back<'a>(word: &'a str, back: &str, after: After) -> Option<&'a str> {
+    if back == "로" && word.ends_with("으로") {
+        return None;
+    }
     let stem = word.strip_suffix(back)?;
     let before = stem.chars().next_back()?;
     (after.allows(before) && (count(stem) >= 2 || is_noun(stem))).then_some(stem)
@@ -207,7 +242,7 @@ fn before_particles(word: &str) -> Option<&str> {
         (!matches!(particle, "인" | "요") || is_known(stem)).then_some(stem)
     });
     let mut stem = outer.unwrap_or(word);
-    for _ in 0..2 {
+    for _ in 0..MAX_INNER {
         if is_known(stem) {
             break;
         }
