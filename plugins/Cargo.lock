@@ -5294,7 +5294,7 @@ name = "smt-z3-pack"
 version = "1.0.0"
 dependencies = [
  "lattice-pack-sdk",
- "num-bigint 0.4.8",
+ "num-bigint 0.5.1",
  "num-rational",
  "num-traits",
  "serde",
