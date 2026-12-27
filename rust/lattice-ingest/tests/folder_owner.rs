@@ -237,3 +237,39 @@ async fn interrupted_folder_jobs_resume_from_their_page_cursor() {
     assert_eq!(status, 200, "{legacy}");
     assert_eq!(legacy["status"], "not_resumable");
 }
+
+#[tokio::test]
+async fn concurrent_folders_get_distinct_durable_job_numbers() {
+    let data = tempfile::tempdir().unwrap();
+    let install = Arc::new(Install::start(data.path()).await);
+    let folder = data.path().join("notes").display().to_string();
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..12 {
+        let install = Arc::clone(&install);
+        let folder = folder.clone();
+        tasks.spawn(async move {
+            approved_folder(&install, &folder).await["job_id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        });
+    }
+    let ids: std::collections::BTreeSet<_> = tasks.join_all().await.into_iter().collect();
+    assert_eq!(ids.len(), 12);
+    let conn = rusqlite::Connection::open(&install.db).unwrap();
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM ingestion_jobs", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        12
+    );
+    conn.execute(
+        "DELETE FROM ingestion_jobs WHERE job_id='bg_ingest_0004'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        approved_folder(&install, &folder).await["job_id"],
+        "bg_ingest_0013"
+    );
+}

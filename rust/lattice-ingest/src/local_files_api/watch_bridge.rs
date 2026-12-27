@@ -81,7 +81,7 @@ pub(super) fn workspace(entry: &Value) -> &str {
 }
 
 pub(super) fn authorized(entry: &Value, user: &str, scope: &str) -> bool {
-    !user.is_empty() && workspace(entry) == scope && entry["owner"].as_str() == Some(user)
+    workspace(entry) == scope && entry["owner"].as_str().unwrap_or_default() == user
 }
 
 pub(super) fn desired(entry: &Value) -> bool {
@@ -183,16 +183,17 @@ fn merged_watch(entry: &Value, state: &Map<String, Value>) -> Value {
     serde_json::to_value(merged).unwrap_or(Value::Null)
 }
 
-pub(super) fn read_watch_file(data_dir: &Path) -> Value {
+pub(super) fn read_watch_file(data_dir: &Path, user: &str, scope: &str) -> Value {
     let state = read_watch_state(data_dir);
     let watches: Vec<Value> = stored_watches(data_dir)
         .iter()
+        .filter(|entry| authorized(entry, user, scope))
         .map(|entry| merged_watch(entry, &state))
         .collect();
     let enabled = watches.iter().filter(|watch| desired(watch)).count();
     json!({
         "enabled_count": enabled,
-        "polling": polling_now(data_dir),
+        "polling": enabled > 0 && polling_now(data_dir),
         "interval_seconds": interval_from_env().as_secs_f64(),
         "watches": watches,
         "kinds": ["folder", "vault"],
@@ -321,7 +322,12 @@ fn watch_config(recursive: bool) -> WatchConfig {
     }
 }
 
-pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Option<Value> {
+pub(super) fn disable_watch(
+    data_dir: &Path,
+    watch_id: &str,
+    path: &str,
+    caller: Option<(&str, &str)>,
+) -> Option<Value> {
     let _guard = catalog_lock();
     let mut stored = load_watch_catalog(data_dir).ok()?;
     let runtime = read_watch_state(data_dir);
@@ -330,7 +336,8 @@ pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Opti
         let id_hit =
             !watch_id.is_empty() && watch.get("id").and_then(Value::as_str) == Some(watch_id);
         let path_hit = !path.is_empty() && watch.get("path").and_then(Value::as_str) == Some(path);
-        id_hit || path_hit
+        (id_hit || (watch_id.is_empty() && path_hit))
+            && caller.is_none_or(|(user, scope)| authorized(watch, user, scope))
     };
     let removed = watches.iter().find(|watch| hit(watch)).cloned()?;
     watches.retain(|watch| !hit(watch));
@@ -356,7 +363,7 @@ pub fn forget_watches(data_dir: &Path, workspace_id: &str) -> Result<(), String>
         .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
         .collect();
     for id in gone {
-        disable_watch(data_dir, &id, "").ok_or("a watched folder could not be forgotten")?;
+        disable_watch(data_dir, &id, "", None).ok_or("a watched folder could not be forgotten")?;
     }
     Ok(())
 }
@@ -595,7 +602,7 @@ async fn scan_one_watch(
     let pruned = if diff.removed.is_empty() || !allow_prune {
         json!({"status": "ok", "files": [], "removed": {"nodes": 0}})
     } else {
-        let scope = super::prune::PruneScope::Watch {
+        let scope = super::prune::PruneScope {
             owner: owner.filter(|value| !value.is_empty()),
             workspace_id: workspace_id.filter(|value| !value.is_empty()),
         };

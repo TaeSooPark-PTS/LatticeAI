@@ -69,8 +69,9 @@ export function useFolderIntake(language: Language) {
 
   const connect = useMutation({
     mutationFn: (targetPath: string) => latticeApi.connectFolder(targetPath.trim()),
-    onSuccess: () => {
+    onSuccess: (result) => {
       setFolderPickError(null);
+      if (!result.ok) return;
       void qc.invalidateQueries({ queryKey: ["localSources"] });
       void qc.invalidateQueries({ queryKey: ["graphStats"] });
       void qc.invalidateQueries({ queryKey: ["memoryManager"] });

@@ -9,6 +9,8 @@ Current release: **16.1.1 — Trusted Local Workspace**.
 
 ## 16.1.1 implementation boundaries
 
+Folder connections require explicit approval. Watch lists, folder health, cleanup and ingestion jobs respect account and workspace boundaries. Only administrators can inspect jobs with no recoverable owner when sign-in is required.
+
 The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Supported Versions

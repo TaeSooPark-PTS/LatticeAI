@@ -12,8 +12,7 @@ use super::http::{
     detail, http_error, http_error_with, language, ok, optional, required, FieldSpec, Kind, Model,
     Query,
 };
-use super::jobs_store::{bridge_status, list_jobs, load_job, remaining_of};
-pub(super) use super::jobs_store::{next_job_id, now_stamp, write_job};
+use super::jobs_store::{bridge_status, list_jobs, load_job, remaining_of, JobScope};
 use super::watch_bridge::{
     disable_watch, enable_watch, ensure_poller, read_watch_file, vault_watch_on,
 };
@@ -30,6 +29,7 @@ const FOLDER_REQUEST: &[FieldSpec] = &[
 
 const FOLDER_PRUNE_REQUEST: &[FieldSpec] = &[
     required("path", Kind::Str(0)),
+    optional("workspace_id", Kind::OptStr),
     optional("confirm", Kind::Bool),
     optional("include_missing_root", Kind::Bool),
 ];
@@ -66,9 +66,10 @@ pub(super) async fn jobs(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let scope = match JobScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let lang = language(&headers);
     if let Err(refusal) = state.require_graph(lang) {
         return refusal;
@@ -78,7 +79,7 @@ pub(super) async fn jobs(
         Err(refusal) => return refusal,
     };
     let store = state.store.clone().expect("require_graph");
-    match store.read(move |conn| list_jobs(conn, limit)).await {
+    match store.read(move |conn| list_jobs(conn, limit, &scope)).await {
         Ok(jobs) => {
             let mut payload = OrderedMap::new();
             payload.insert("jobs", Value::Array(jobs));
@@ -97,15 +98,19 @@ pub(super) async fn job_detail(
     headers: HeaderMap,
     AxumPath(job_id): AxumPath<String>,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let scope = match JobScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let lang = language(&headers);
     let store = match state.require_graph(lang) {
         Ok(store) => store.clone(),
         Err(refusal) => return refusal,
     };
-    match store.read(move |conn| load_job(conn, &job_id)).await {
+    match store
+        .read(move |conn| load_job(conn, &job_id, &scope))
+        .await
+    {
         Ok(Some(job)) => ok(&job),
         Ok(None) => http_error(404, "ingestion.job_not_found", lang),
         Err(_) => http_error(404, "ingestion.job_not_found", lang),
@@ -126,10 +131,14 @@ pub(super) async fn job_resume(
         Ok(store) => store.clone(),
         Err(refusal) => return refusal,
     };
+    let scope = match JobScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let id = job_id.clone();
     let loaded = store
         .read(move |conn| {
-            let job = load_job(conn, &id)?;
+            let job = load_job(conn, &id, &scope)?;
             let checkpoint = match job {
                 Some(_) => super::jobs_checkpoint::load_checkpoint(conn, &id).unwrap_or(None),
                 None => None,
@@ -223,11 +232,14 @@ pub(super) async fn folder(
     };
     let recursive = model.bool("recursive", true);
     let background = model.bool("background", false);
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     match super::folder::ingest_folder_native(
         &state,
@@ -270,10 +282,17 @@ pub(super) async fn folder_prune(
         return http_error(503, "capture.ingestion_disabled", lang);
     };
     let confirm = model.bool("confirm", false);
-    let scope = if user.is_empty() {
-        super::prune::PruneScope::Everything
-    } else {
-        super::prune::PruneScope::User(&user)
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
+    let scope = super::prune::PruneScope {
+        owner: (!user.is_empty()).then_some(user.as_str()),
+        workspace_id: workspace_id.as_deref(),
     };
     match super::prune::prune_with_options(
         &graph,
@@ -321,11 +340,14 @@ pub(super) async fn obsidian(
         return refusal;
     }
     let dry_run = model.bool("dry_run", false);
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
@@ -398,11 +420,14 @@ pub(super) async fn interop_ingest(
         return refusal;
     }
     let dry_run = model.bool("dry_run", false);
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
@@ -427,14 +452,20 @@ pub(super) async fn watch_status(
     State(state): State<Arc<LocalFilesState>>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
+    let workspace = match state.watch_workspace(&headers, None, &user) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
+    let scope = workspace.as_deref().unwrap_or("personal");
     let lang = language(&headers);
     if let Err(refusal) = state.require_graph(lang) {
         return refusal;
     }
-    ok(&read_watch_file(state.config.data_dir()))
+    ok(&read_watch_file(state.config.data_dir(), &user, scope))
 }
 
 pub(super) async fn watch_enable(
@@ -505,9 +536,15 @@ pub(super) async fn watch_disable(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
+    let workspace = match state.watch_workspace(&headers, None, &user) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
+    let scope = workspace.as_deref().unwrap_or("personal");
     let lang = language(&headers);
     if let Err(refusal) = state.require_graph(lang) {
         return refusal;
@@ -518,7 +555,12 @@ pub(super) async fn watch_disable(
     if watch_id.is_empty() && path.is_empty() {
         return http_error(400, "ingestion.watch_selector_required", lang);
     }
-    match disable_watch(state.config.data_dir(), &watch_id, &path) {
+    match disable_watch(
+        state.config.data_dir(),
+        &watch_id,
+        &path,
+        Some((&user, scope)),
+    ) {
         Some(result) => ok(&result),
         None => http_error(404, "ingestion.watch_not_found", lang),
     }

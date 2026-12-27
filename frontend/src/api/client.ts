@@ -1,5 +1,6 @@
 import type { components, operations } from "./openapi";
 import { chronicleApi } from "./chronicle";
+import { connectFolder } from "./folder";
 import { importsApi } from "./imports";
 import { harnessApi } from "./harness";
 import {
@@ -549,7 +550,7 @@ export const latticeApi = {
     { status: "", dry_run: !confirm, files: [], would_remove: {}, removed: {} },
   ),
   localAgent: () => get("/api/local-agent/status", { agent: { online: false }, sources: [] }),
-  connectFolder: (path: string) => post("/knowledge-graph/local/index", { path, approved: true, watch_enabled: true, consent: { approved: true, source: "desktop-spa" } }, {}),
+  connectFolder,
   localWatchStop: (source_id: string) => post("/knowledge-graph/local/watch/stop", { source_id }, {}),
   models: () => get("/models", { catalog: [], loaded: [], recommended: [] }),
   setupScan: () => get("/setup/scan", { environment: {}, recommendations: {}, zero_config: {} }),

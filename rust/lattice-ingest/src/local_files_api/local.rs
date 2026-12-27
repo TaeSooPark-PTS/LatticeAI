@@ -576,7 +576,7 @@ pub fn set_indexing_watch(
 }
 
 pub fn indexing_sources(state: &LocalFilesState, user: &str, scope: &str) -> Value {
-    use super::watch_bridge::{authorized, desired, read_watch_file};
+    use super::watch_bridge::{desired, read_watch_file};
 
     let registered = state
         .store
@@ -598,14 +598,13 @@ pub fn indexing_sources(state: &LocalFilesState, user: &str, scope: &str) -> Val
                 .ok()
         })
         .unwrap_or_default();
-    let watch = read_watch_file(state.config.data_dir());
+    let watch = read_watch_file(state.config.data_dir(), user, scope);
     let available = state.graph().is_some() && watch["polling"].as_bool() == Some(true);
     let mut active = serde_json::Map::new();
     let sources: Vec<_> = watch["watches"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|entry| authorized(entry, user, scope))
         .map(|entry| {
             let source_id = registered
                 .iter()

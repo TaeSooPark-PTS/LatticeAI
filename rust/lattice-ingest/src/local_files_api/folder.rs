@@ -5,8 +5,8 @@ use std::sync::Arc;
 use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
-use super::ingest::{next_job_id, now_stamp, write_job};
 use super::jobs_checkpoint::{self, ActiveJob, Checkpoint, Cursor, JobPlan};
+use super::jobs_store::{create_job, now_stamp, write_job};
 use super::{enrich, LocalFilesState};
 use crate::worker::{NoteIngestor, NoteSubmission};
 use lattice_ingest_pipeline::fingerprint;
@@ -42,31 +42,20 @@ pub(super) async fn ingest_folder_native(
         .store
         .clone()
         .ok_or_else(|| "the Brain is not wired".to_string())?;
-    let job_id = next_job_id(&store).await?;
     let now = now_stamp(state);
-    write_job(
-        &store,
-        &job_id,
-        "running",
-        files.len() as i64,
-        0,
-        0,
-        &json!([]),
-        &folder_report(files.len(), 0, 0, &[]),
-        &now,
-        &now,
-    )
-    .await?;
     let plan = JobPlan {
         root: path.to_string(),
         recursive,
         owner: owner.map(str::to_string),
         workspace_id: workspace_id.map(str::to_string),
     };
-    let plan_job = job_id.clone();
-    with_store(&store, move |conn| {
-        jobs_checkpoint::save_plan(conn, &plan_job, &plan)
-    })
+    let job_id = create_job(
+        &store,
+        plan,
+        files.len() as i64,
+        folder_report(files.len(), 0, 0, &[]),
+        now,
+    )
     .await?;
     let claim = state.active_jobs().claim(&job_id);
 
@@ -267,7 +256,7 @@ async fn run_folder_items(
         "failed"
     };
     let now = now_stamp(state);
-    let _ = write_job(
+    write_job(
         &store,
         job_id,
         status,
@@ -277,9 +266,8 @@ async fn run_folder_items(
         &Value::Array(errors.clone()),
         &folder_report(files.len(), skipped_unchanged, ingested, &deleted),
         &now,
-        &now,
     )
-    .await;
+    .await?;
     Ok(FolderOutcome {
         ingested,
         duplicate,

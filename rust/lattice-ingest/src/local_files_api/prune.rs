@@ -31,8 +31,22 @@ impl PrunePlan {
     }
 }
 
-pub fn deleted_files(store: &Store, root: &Path) -> Vec<String> {
-    try_deleted_files(store, root, false).unwrap_or_default()
+pub(super) fn scoped_deleted_files(
+    store: &Store,
+    root: &Path,
+    include_missing_root: bool,
+    scope: PruneScope<'_>,
+) -> Result<Vec<String>, String> {
+    let mut files = try_deleted_files(store, root, include_missing_root)?;
+    store
+        .with_read_conn(|conn| {
+            files.retain(|file| {
+                !scoped_node_ids(conn, std::slice::from_ref(file), scope).is_empty()
+            });
+            Ok(())
+        })
+        .map_err(|error| error.to_string())?;
+    Ok(files)
 }
 
 fn try_deleted_files(
@@ -60,37 +74,24 @@ fn try_deleted_files(
 }
 
 #[derive(Debug, Clone, Copy)]
-pub enum PruneScope<'a> {
-    Everything,
-    User(&'a str),
-    Watch {
-        owner: Option<&'a str>,
-        workspace_id: Option<&'a str>,
-    },
+pub struct PruneScope<'a> {
+    pub owner: Option<&'a str>,
+    pub workspace_id: Option<&'a str>,
 }
 
 impl PruneScope<'_> {
     fn covers(&self, conn: &Connection, node_id: &str) -> bool {
-        if matches!(self, PruneScope::Everything) {
-            return true;
-        }
         let Ok((owner, workspace)) = conn.query_row(
             "SELECT COALESCE(json_extract(metadata_json, '$.owner'), ''), \
-                    COALESCE(json_extract(metadata_json, '$.workspace_id'), '') \
+                    COALESCE(NULLIF(json_extract(metadata_json, '$.workspace_id'), ''), 'personal') \
              FROM nodes WHERE id = ?1",
             [node_id],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         ) else {
             return false;
         };
-        match self {
-            PruneScope::Everything => true,
-            PruneScope::User(user) => owner == *user,
-            PruneScope::Watch {
-                owner: held,
-                workspace_id,
-            } => owner == held.unwrap_or_default() && workspace == workspace_id.unwrap_or_default(),
-        }
+        owner == self.owner.unwrap_or_default()
+            && workspace == self.workspace_id.unwrap_or("personal")
     }
 }
 
@@ -224,17 +225,7 @@ pub(super) fn prune_with_options(
     include_missing_root: bool,
 ) -> Result<Value, String> {
     let store = graph.store();
-    let mut files = try_deleted_files(store, root, include_missing_root)?;
-    if !matches!(scope, PruneScope::Everything) {
-        store
-            .with_read_conn(|conn| {
-                files.retain(|file| {
-                    !scoped_node_ids(conn, std::slice::from_ref(file), scope).is_empty()
-                });
-                Ok(())
-            })
-            .map_err(|error| error.to_string())?;
-    }
+    let files = scoped_deleted_files(store, root, include_missing_root, scope)?;
     if files.is_empty() {
         return Ok(json!({
             "status": "ok",
@@ -378,12 +369,15 @@ mod scope_tests {
                 })
                 .collect()
         };
-        let stranger = PruneScope::User("c@x");
+        let stranger = PruneScope {
+            owner: Some("c@x"),
+            workspace_id: None,
+        };
         let report = prune_deleted(&graph, &root, true, stranger).expect("stranger");
         assert_eq!(report["files"], json!([]));
         assert_eq!(alive(), vec![true, true, true]);
 
-        let watch = PruneScope::Watch {
+        let watch = PruneScope {
             owner: Some("a@x"),
             workspace_id: None,
         };

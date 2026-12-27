@@ -31,6 +31,8 @@ const HOST_ONLY: &[&str] = &["/cu/screenshot", "/setup/auto", "/setup/scan"];
 
 struct House {
     gateway: TestGateway,
+    store: Arc<lattice_base::store::Store>,
+    approvals: Arc<lattice_ingest::local_files_api::LocalApprovals>,
     owner: String,
     stranger: String,
     team: String,
@@ -39,8 +41,19 @@ struct House {
 
 impl House {
     async fn open() -> Self {
+        Self::with_owner(false).await
+    }
+
+    async fn with_owner(admin: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (mut product, tokens) = product_controls::product(dir.path(), &[OWNER, STRANGER]);
+        if admin {
+            let mut users = product.auth.users().load();
+            let mut record = users.get(OWNER).unwrap().clone();
+            record.insert("role".into(), json!("admin"));
+            users.insert(OWNER, record);
+            product.auth.users().save(&users);
+        }
         product.brain_dir = dir.path().join("brain");
         let organization = product
             .resolver
@@ -50,6 +63,8 @@ impl House {
         let db = dir.path().join("knowledge_graph.sqlite");
         questions(&db, None, PERSONAL);
         questions(&db, Some(&team), TEAM);
+        let store = Arc::clone(&product.store);
+        let approvals = Arc::clone(&product.local_approvals);
         let state = GatewayState::new(Arc::new(FixedProvider::new("http://127.0.0.1:1".into(), 1)))
             .unwrap()
             .with_db_path(db)
@@ -59,6 +74,8 @@ impl House {
             .with_product(Arc::new(product));
         Self {
             gateway: TestGateway::start_with_state(state).await,
+            store,
+            approvals,
             owner: tokens[0].clone(),
             stranger: tokens[1].clone(),
             team,
@@ -427,5 +444,205 @@ async fn a_member_reaches_the_brain_of_their_own_workspace() {
             let (status, text) = house.send(Method::GET, path, token, team, None).await;
             assert_eq!(status, if member { 200 } else { 403 }, "{path}: {text}");
         }
+    }
+}
+
+impl House {
+    async fn import_notes(&self, endpoint: &str, workspace: Option<&str>) -> Value {
+        let folder = self._dir.path().join("notes");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("quartz.md"), "folder scope content").unwrap();
+        let probe = self
+            .keep(endpoint, workspace, json!({"path":folder,"approved":false}))
+            .await;
+        let token = probe["approval_token"].as_str().unwrap();
+        assert!(self.approvals.approve(token));
+        self.keep(
+            endpoint,
+            workspace,
+            json!({"path":folder,"approved":true,"approval_token":token,"watch_enabled":true}),
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+async fn folder_watches_are_visible_and_removable_only_in_their_own_scope() {
+    let house = House::open().await;
+    let result = house
+        .import_notes("/knowledge-graph/local/index", None)
+        .await;
+    let id = result["source_id"].as_str().unwrap();
+    for (token, workspace) in [
+        (&house.stranger, None),
+        (&house.owner, Some(house.team.as_str())),
+    ] {
+        let (status, body) = house
+            .send(Method::GET, "/api/ingestion/watch", token, workspace, None)
+            .await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap()["enabled_count"],
+            0,
+            "{body}"
+        );
+        assert!(!body.contains(id));
+        assert_eq!(
+            house
+                .send(
+                    Method::DELETE,
+                    &format!("/api/ingestion/watch?watch_id={id}"),
+                    token,
+                    workspace,
+                    None
+                )
+                .await
+                .0,
+            404
+        );
+    }
+    assert_eq!(
+        house
+            .send(
+                Method::DELETE,
+                &format!("/api/ingestion/watch?watch_id={id}"),
+                &house.owner,
+                None,
+                None
+            )
+            .await
+            .0,
+        200
+    );
+}
+
+#[tokio::test]
+async fn folder_jobs_hide_other_accounts_even_before_resume_checks() {
+    let house = House::open().await;
+    let result = house.import_notes("/api/ingestion/folder", None).await;
+    let id = result["job_id"].as_str().unwrap();
+    let jobs = "/api/ingestion/jobs";
+    for (token, visible) in [(&house.stranger, false), (&house.owner, true)] {
+        let (status, body) = house.send(Method::GET, jobs, token, None, None).await;
+        assert_eq!(status, 200);
+        assert_eq!(body.contains(id), visible, "{body}");
+        for (method, tail) in [(Method::GET, ""), (Method::POST, "/resume")] {
+            assert_eq!(
+                house
+                    .send(method, &format!("{jobs}/{id}{tail}"), token, None, None)
+                    .await
+                    .0,
+                if visible { 200 } else { 404 }
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn folder_header_controls_storage_and_prune_scope() {
+    let house = House::open().await;
+    house
+        .import_notes("/api/ingestion/folder", Some(&house.team))
+        .await;
+    let conn =
+        lattice_base::store::open_read_only(&house._dir.path().join("knowledge_graph.sqlite"))
+            .unwrap();
+    let count = || {
+        conn.query_row("SELECT COUNT(*) FROM nodes_v2 WHERE workspace_id=?1 AND summary LIKE '%folder scope content%'",[&house.team],|r|r.get::<_,i64>(0)).unwrap()
+    };
+    assert!(count() > 0);
+    let folder = house._dir.path().join("notes");
+    std::fs::remove_file(folder.join("quartz.md")).unwrap();
+    let prune = "/api/ingestion/folder/prune";
+    let body = json!({"path":folder,"confirm":true});
+    assert_eq!(
+        house.keep(prune, None, body.clone()).await["files"],
+        json!([])
+    );
+    assert!(count() > 0);
+    let report = house.keep(prune, Some(&house.team), body).await;
+    assert_eq!(report["files"].as_array().unwrap().len(), 1, "{report}");
+    assert_eq!(count(), 0);
+}
+
+#[tokio::test]
+async fn folder_sources_and_health_do_not_disclose_foreign_paths() {
+    let house = House::open().await;
+    house.store.with_write_txn(|conn| Ok(conn.execute("INSERT INTO knowledge_sources(id,root_path,os_type,status,consent_json,created_at,updated_at)
+         VALUES('sample','/secret-project','mac','ready',?1,'today','today')",[json!({"owner":OWNER}).to_string()])?)).unwrap();
+    for endpoint in [
+        "/knowledge-graph/local/sources",
+        "/knowledge-graph/local/health",
+    ] {
+        for (token, workspace, visible) in [
+            (&house.owner, None, true),
+            (&house.stranger, None, false),
+            (&house.owner, Some(house.team.as_str()), false),
+        ] {
+            let (status, body) = house
+                .send(Method::GET, endpoint, token, workspace, None)
+                .await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(body.contains("/secret-project"), visible, "{body}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn desktop_folder_connection_requires_explicit_approval_and_keeps_legacy_job_ownership() {
+    let house = House::with_owner(true).await;
+    let folder = house._dir.path().join("desktop");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = "/knowledge-graph/local/index";
+    let probe = house
+        .keep(path, None, json!({"path":folder,"approved":false}))
+        .await;
+    let token = probe["approval_token"].as_str().unwrap();
+    let approve = format!("/permissions/approve/{token}");
+    assert_eq!(
+        house
+            .send(
+                Method::POST,
+                &approve,
+                &house.stranger,
+                None,
+                Some(&json!({}))
+            )
+            .await
+            .0,
+        403
+    );
+    assert_eq!(house.keep(&approve, None, json!({})).await["ok"], true);
+    let body = json!({"path":folder,"approved":true,"approval_token":token,"watch_enabled":true,"consent":{"approved":true,"source":"desktop-spa"}});
+    let result = house.keep(path, None, body).await;
+    let id = result["source_id"].as_str().unwrap();
+    let (_, watch) = house
+        .send(
+            Method::GET,
+            "/api/ingestion/watch",
+            &house.owner,
+            None,
+            None,
+        )
+        .await;
+    assert!(watch.contains(id));
+    let job = result["job_id"].as_str().unwrap();
+    let endpoint = format!("/api/ingestion/jobs/{job}");
+    for clear_plan in [false, true] {
+        house.store.with_write_txn(|conn| Ok(conn.execute("UPDATE ingestion_jobs SET owner_email='',plan_json=CASE WHEN ?1 THEN NULL ELSE plan_json END WHERE job_id=?2",rusqlite::params![clear_plan,job])?)).unwrap();
+        assert_eq!(
+            house
+                .send(Method::GET, &endpoint, &house.stranger, None, None)
+                .await
+                .0,
+            404
+        );
+        assert_eq!(
+            house
+                .send(Method::GET, &endpoint, &house.owner, None, None)
+                .await
+                .0,
+            200
+        );
     }
 }

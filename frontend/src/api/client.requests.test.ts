@@ -332,7 +332,7 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "pruneFolderDeleted", invoke: () => api.pruneFolderDeleted("/tmp/notes", false), method: "POST", path: "/api/ingestion/folder/prune", body: { path: "/tmp/notes", confirm: false } },
   { name: "pruneFolderDeleted", invoke: () => api.pruneFolderDeleted("/tmp/notes", true), method: "POST", path: "/api/ingestion/folder/prune", body: { path: "/tmp/notes", confirm: true } },
   { name: "localAgent", invoke: () => api.localAgent(), method: "GET", path: "/api/local-agent/status" },
-  { name: "connectFolder", invoke: () => api.connectFolder("/Users/me/Notes"), method: "POST", path: "/knowledge-graph/local/index", body: { path: "/Users/me/Notes", approved: true, watch_enabled: true, consent: { approved: true, source: "desktop-spa" } } },
+  { name: "connectFolder", invoke: () => api.connectFolder("/Users/me/Notes"), method: "POST", path: "/knowledge-graph/local/index", body: { path: "/Users/me/Notes", approved: false } },
   { name: "localWatchStop", invoke: () => api.localWatchStop("src1"), method: "POST", path: "/knowledge-graph/local/watch/stop", body: { source_id: "src1" } },
   { name: "models", invoke: () => api.models(), method: "GET", path: "/models" },
   { name: "setupScan", invoke: () => api.setupScan(), method: "GET", path: "/setup/scan" },
@@ -755,5 +755,38 @@ describe("the chronicle reads", () => {
       mode: "graphrag",
       limit: 6,
     });
+  });
+});
+
+describe("folder consent", () => {
+  it("probes, asks and redeems exactly the approved token", async () => {
+    const confirm = vi.fn().mockReturnValue(true);
+    vi.stubGlobal("confirm", confirm);
+    const calls = recordFetch(url => url.pathname.startsWith("/permissions/")
+      ? jsonResponse({ ok: true })
+      : jsonResponse(dispatcherCalls.length === 1 ? { approval_token: "tok/1" } : { source_id: "watch" }));
+    const result = await latticeApi.connectFolder("/vault");
+    expect(result.ok).toBe(true);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("/vault"));
+    expect(calls.map(c => c.url.pathname)).toEqual(["/knowledge-graph/local/index", "/permissions/approve/tok%2F1", "/knowledge-graph/local/index"]);
+    expect(calls[0]?.body).toEqual({ path: "/vault", approved: false });
+    expect(calls[2]?.body).toMatchObject({ path: "/vault", approved: true, approval_token: "tok/1", watch_enabled: true });
+  });
+
+  it.each(["declined", "missing", "admin", "failed", "switched"])("stops at %s", async (reason) => {
+    vi.stubGlobal("confirm", vi.fn().mockReturnValue(reason !== "declined"));
+    const calls = recordFetch(url => {
+      if (url.pathname.startsWith("/permissions/")) {
+        if (reason === "switched") useAppStore.setState({ workspaceId: "changed" });
+        return reason === "switched" ? jsonResponse({ ok: true }) : jsonResponse({ detail: "refused" }, reason === "admin" ? 403 : 500);
+      }
+      return jsonResponse(reason === "missing" ? {} : { approval_token: "token" });
+    });
+    const previous = useAppStore.getState().workspaceId;
+    const result = await latticeApi.connectFolder("/vault");
+    useAppStore.setState({ workspaceId: previous });
+    expect(result.ok).toBe(false);
+    expect(result.error).toBeTruthy();
+    expect(calls.length).toBe(reason === "missing" || reason === "declined" ? 1 : 2);
   });
 });
