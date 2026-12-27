@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::providers::Endpoint;
-use crate::http::{sse_data, LineBuffer};
+use lattice_egress::llm_http::LlmStream;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
@@ -207,19 +207,6 @@ async fn answer_of(
         .to_string())
 }
 
-pub fn delta_text(line: &str) -> Option<Option<String>> {
-    let data = sse_data(line)?;
-    if data == "[DONE]" {
-        return Some(None);
-    }
-    let value: Value = serde_json::from_str(data).ok()?;
-    let delta = value
-        .pointer("/choices/0/delta/content")
-        .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())?;
-    Some(Some(delta.to_string()))
-}
-
 pub async fn stream(
     client: &lattice_egress::Client,
     endpoint: &Endpoint,
@@ -229,33 +216,19 @@ pub async fn stream(
     mut on_delta: impl FnMut(String) -> bool,
 ) -> Result<(), String> {
     let body = on_slot(chat_body(model, turn, true), lease.as_ref());
-    let mut response = send(client, endpoint, &body).await?;
+    let response = send(client, endpoint, &body).await?;
     if let Some(lease) = &mut lease {
         lease.accepted();
     }
-    let mut buffer = LineBuffer::new();
-    loop {
-        let chunk = response
-            .chunk()
-            .await
-            .map_err(|error| error_hint(endpoint, &error.to_string()))?;
-        let Some(chunk) = chunk else {
+    let mut stream = LlmStream::openai(response, Duration::from_secs(600));
+    while let Some(delta) = stream
+        .next_text()
+        .await
+        .map_err(|error| error_hint(endpoint, &error.to_string()))?
+    {
+        if !on_delta(delta) {
             break;
-        };
-        for line in buffer.push(&chunk) {
-            match delta_text(&line) {
-                Some(None) => return Ok(()),
-                Some(Some(text)) => {
-                    if !on_delta(text) {
-                        return Ok(());
-                    }
-                }
-                None => {}
-            }
         }
-    }
-    if let Some(Some(text)) = buffer.finish().as_deref().and_then(delta_text) {
-        on_delta(text);
     }
     Ok(())
 }
@@ -302,15 +275,56 @@ mod tests {
         assert!(body.get("stop").is_none());
     }
 
-    #[test]
-    fn stream_lines_parse_deltas_and_done() {
-        assert_eq!(
-            delta_text(r#"data: {"choices":[{"delta":{"content":"he"}}]}"#),
-            Some(Some("he".into()))
+    async fn provider_stream(tail: &'static str) -> Result<(), String> {
+        let app = axum::Router::new().route(
+            "/v1/chat/completions",
+            axum::routing::post(move || async move {
+                format!("data: {{\"choices\":[{{\"delta\":{{\"content\":\"first\"}}}}]}}\n\n{tail}")
+            }),
         );
-        assert_eq!(delta_text("data: [DONE]"), Some(None));
-        assert_eq!(delta_text(r#"data: {"choices":[]}"#), None);
-        assert_eq!(delta_text(": keepalive"), None);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let endpoint = Endpoint {
+            provider: "lmstudio".into(),
+            base_url: format!("http://{addr}/v1"),
+            api_key: None,
+            local_server: true,
+        };
+        let client = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .unwrap();
+        let mut text = String::new();
+        let result = stream(&client, &endpoint, "m", &turn(), None, |delta| {
+            text.push_str(&delta);
+            true
+        })
+        .await;
+        server.abort();
+        assert_eq!(text, "first");
+        result
+    }
+
+    #[tokio::test]
+    async fn remote_completion_rejects_an_error_before_done() {
+        assert!(
+            provider_stream("data: {\"error\":{\"message\":\"cut\"}}\n\ndata: [DONE]\n\n")
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn remote_completion_rejects_unmarked_eof() {
+        assert!(provider_stream("").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn remote_completion_accepts_a_finish_reason_or_done() {
+        provider_stream(": keepalive\n\ndata: {\"choices\":[]}\n\ndata: {\"choices\":[{\"finish_reason\":\"stop\"}]}").await.unwrap();
+        provider_stream("data: [DONE]\n\n").await.unwrap();
     }
 
     #[tokio::test]

@@ -126,6 +126,7 @@ pub(crate) async fn retrieve(
     state: &ChatState,
     request: &ContextRequest,
     evidence_only: bool,
+    export: Option<&crate::boundary::HybridPolicy>,
 ) -> Option<Retrieved> {
     let (mut payload, plan) = state.read_conn().and_then(|conn| {
         lattice_search::context::knowledge_search_ranked(
@@ -159,6 +160,19 @@ pub(crate) async fn retrieve(
     }
     let mut diversity = Value::Null;
     if let Some(matches) = payload.get_mut("matches").and_then(Value::as_array_mut) {
+        if let Some(policy) = export {
+            let conn = state.read_conn()?;
+            *matches =
+                crate::cloud::exportable_matches(&conn, std::mem::take(matches), Some(policy));
+            for item in matches.iter_mut() {
+                if let Some(meta) = item.get_mut("metadata").and_then(Value::as_object_mut) {
+                    meta.remove(lattice_graph_store::graph_write::chunk_parents::PARENT_ID_FIELD);
+                }
+                if let Some(node) = item.as_object_mut() {
+                    node.remove("graph_context");
+                }
+            }
+        }
         let (selected, report) = diversify(
             std::mem::take(matches),
             request.knowledge_limit.clamp(1, 32) as usize,
@@ -243,6 +257,7 @@ pub(crate) async fn retrieve_gated(
     plan: &QueryPlan,
     request: &ContextRequest,
     required: bool,
+    export: Option<&crate::boundary::HybridPolicy>,
 ) -> Gated {
     let evidence = required.then(|| evidence_only(request));
     let request = evidence.as_ref().unwrap_or(request);
@@ -252,7 +267,7 @@ pub(crate) async fn retrieve_gated(
         report: json!({"required": required, "attempts":1,"retried": false}),
         expanded: None,
     };
-    let first = retrieve(state, request, required).await;
+    let first = retrieve(state, request, required, export).await;
     if !required {
         return ungated(first);
     }
@@ -280,7 +295,7 @@ pub(crate) async fn retrieve_gated(
     };
     let first = verdict.as_json();
     let mut selected = "first";
-    let (found, verdict) = match retrieve(state, &expanded, true).await {
+    let (found, verdict) = match retrieve(state, &expanded, true, export).await {
         Some(retried) => {
             let candidate = sufficiency(state, plan, &expanded, &retried);
             if candidate.improves_on(&verdict) {

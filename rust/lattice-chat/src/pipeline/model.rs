@@ -55,8 +55,31 @@ pub(crate) async fn run_model_turn(
         effective_email.as_deref(),
         workspace_id.as_deref(),
     );
-    let noticed = noticed::find(&state, &req.message, &model_id, effective_email.as_deref()).await;
-    let fence = reuse::begin(&state).filter(|_| noticed.is_empty());
+    let profile = state.model_profile(&model_id);
+    let export = if profile.off_device {
+        if mode == NetworkMode::LocalOnly {
+            return super::external_refusal();
+        }
+        let Some(policy) = crate::boundary::export_policy(
+            &state.config.data_dir,
+            effective_email.as_deref(),
+            workspace_id.as_deref(),
+        ) else {
+            return super::external_refusal();
+        };
+        if req.image_data.is_some() && !policy.allow_multimodal {
+            return super::external_refusal();
+        }
+        Some(policy)
+    } else {
+        None
+    };
+    let noticed = if profile.off_device {
+        Vec::new()
+    } else {
+        noticed::find(&state, &req.message, &model_id, effective_email.as_deref()).await
+    };
+    let fence = reuse::begin(&state).filter(|_| !profile.off_device && noticed.is_empty());
     let language = detect_language(&req.message);
     let mut prompt_context = format!(
         "[LANGUAGE: {}]\n{}",
@@ -106,7 +129,7 @@ pub(crate) async fn run_model_turn(
     let mut context_trace = None;
     let mut knowledge = String::new();
     let turn_layout = !lattice_base::chat_layout::legacy_layout_from_env();
-    let mut history = turn_layout.then(|| {
+    let mut history = (turn_layout && !profile.off_device).then(|| {
         recent_messages(
             &state,
             "",
@@ -116,7 +139,7 @@ pub(crate) async fn run_model_turn(
             req.image_data.is_none() || req.stream,
         )
     });
-    let recent = if turn_layout {
+    let recent = if turn_layout || profile.off_device {
         String::new()
     } else {
         recent_context(
@@ -134,9 +157,8 @@ pub(crate) async fn run_model_turn(
             req.image_data.is_none() || req.stream,
         )
     };
-    let profile = (state.model_context)(&model_id);
     let told = noticed::part(&noticed);
-    let context_budget = super::allocation::plan(
+    let Some(context_budget) = super::allocation::plan(
         &profile,
         req.max_tokens,
         &[
@@ -146,7 +168,18 @@ pub(crate) async fn run_model_turn(
             told.as_ref().map_or("", |(part, _)| part.as_str()),
         ],
         history.as_mut(),
-    );
+    ) else {
+        return json_body(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            &json!({
+                "code":"context_window_exceeded",
+                "detail":"The input is too long for this model. Shorten it to leave room for an answer."
+            }),
+        );
+    };
+    if req.max_tokens > 0 {
+        req.max_tokens = context_budget.reply_tokens as i64;
+    }
     let multiple = !query_plan.sub_queries.is_empty()
         || lattice_search::route::asks_for_links(&query_plan.standalone);
     let mut conflicts = false;
@@ -172,7 +205,14 @@ pub(crate) async fn run_model_turn(
         }),
         ..Default::default()
     };
-    let mut gated = retrieve_gated(&state, &query_plan, &context_request, graph_has_to_know).await;
+    let mut gated = retrieve_gated(
+        &state,
+        &query_plan,
+        &context_request,
+        graph_has_to_know,
+        export.as_ref(),
+    )
+    .await;
     let cloud_plan = gated.plan_for(&query_plan);
     let historical = gated.found.as_ref().is_some_and(|found| found.historical);
     let mut diversity = Value::Null;
@@ -196,6 +236,9 @@ pub(crate) async fn run_model_turn(
             .and_then(Value::as_array)
             .map_or(0, |matches| matches.len() as i64);
         context_request.knowledge_payload = Some(found.payload);
+    }
+    if profile.off_device && context_request.knowledge_payload.is_none() {
+        context_request.knowledge = false;
     }
     if let Some(conn) = state.read_conn() {
         let request = context_request;
@@ -243,18 +286,16 @@ pub(crate) async fn run_model_turn(
             trace["self_rag"] = gated.report.clone();
         }
     }
-    let prepared = if let Some(conn) = state.read_conn() {
-        documents::prepare_for(
-            Some(&conn),
-            &req.message,
-            &prompt_context,
-            workspace_id.as_deref(),
-            viewer.as_deref(),
-            now_secs(),
-        )
+    let prepared = if profile.off_device {
+        documents::DocumentPreparation {
+            is_document: documents::detect_document_intent(&req.message),
+            context: prompt_context,
+            retrieval: Some(json!({"context_markdown": knowledge})),
+            off_device: true,
+        }
     } else {
         documents::prepare_for(
-            None,
+            state.read_conn().as_ref(),
             &req.message,
             &prompt_context,
             workspace_id.as_deref(),
@@ -410,7 +451,7 @@ pub(crate) async fn run_model_turn(
         .await;
     }
 
-    if mode == NetworkMode::CloudAllowed {
+    if !profile.off_device && mode == NetworkMode::CloudAllowed {
         let policy = crate::boundary::resolve_hybrid_policy(
             &state.config.data_dir,
             effective_email.as_deref(),
@@ -480,11 +521,6 @@ pub(crate) async fn run_model_turn(
         format!("{recent}\n{prompt_context}")
     };
 
-    if req.max_tokens > 0 {
-        req.max_tokens = req
-            .max_tokens
-            .min(context_budget.reply_tokens.max(1) as i64);
-    }
     let reuse = Reuse::new(
         &state,
         fence.filter(|_| req.image_data.is_none() && !conflicts && !knowledge.is_empty()),

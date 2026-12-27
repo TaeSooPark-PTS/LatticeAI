@@ -18,6 +18,11 @@ pub struct LlmStream {
 }
 
 impl LlmStream {
+    /// Reads an OpenAI-compatible response with the same checks as the native transport.
+    pub fn openai(response: Response, idle: Duration) -> Self {
+        Self::new(response, Provider::OpenAi, idle)
+    }
+
     pub(super) fn new(response: Response, provider: Provider, idle: Duration) -> Self {
         Self {
             response,
@@ -45,11 +50,19 @@ impl LlmStream {
                     return Ok(None);
                 }
                 let piece = text(self.provider, &value, true)?;
+                if self.provider == Provider::OpenAi {
+                    self.done = value["choices"][0]["finish_reason"]
+                        .as_str()
+                        .is_some_and(|reason| !reason.trim().is_empty());
+                }
                 if !piece.is_empty() {
                     return Ok(Some(piece));
                 }
             } else {
                 self.done = true;
+                if self.provider == Provider::OpenAi {
+                    return Err(TransportError::InvalidResponse);
+                }
             }
         }
         Ok(None)

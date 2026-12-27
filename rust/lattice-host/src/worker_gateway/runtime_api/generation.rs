@@ -215,8 +215,9 @@ pub(super) async fn worker_llm_stream(
                     serde_json::to_string(&json!({"error": error.message()}))
                         .unwrap_or_else(|_| "{}".into())
                 ));
+            } else {
+                tail.push("data: [DONE]\n\n".to_string());
             }
-            tail.push("data: [DONE]\n\n".to_string());
             queue.finish(tail).await;
         },
     );

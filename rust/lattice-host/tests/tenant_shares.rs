@@ -16,6 +16,8 @@ use axum::http::Method;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use lattice_auth::org::{OrgKey, OrgPolicy, SignedPolicy};
+use lattice_backends::runtime::providers::Endpoint;
+use lattice_backends::runtime::registry::LoadedModel;
 use lattice_base::resource::tenants;
 use lattice_base::runtime::org_limits;
 use lattice_base::store::Store;
@@ -136,6 +138,19 @@ async fn company(folder: &Path, shares: Value) -> Company {
     let (origin, seen) = model(Arc::clone(&pace)).await;
     let people = [ADMIN, RED, RED_TEAM[1], RED_TEAM[2], BLUE, GREEN];
     let (product, tokens) = product_with_worker(folder, &people, &origin);
+    product.native_runtime.models.registry().insert(
+        "demo",
+        LoadedModel::Remote {
+            provider: "llamacpp".into(),
+            model: "demo".into(),
+            endpoint: Endpoint {
+                provider: "llamacpp".into(),
+                base_url: format!("{origin}/v1"),
+                api_key: None,
+                local_server: true,
+            },
+        },
+    );
     let auth = Arc::clone(&product.auth);
     let mut users = auth.users().load();
     let reds = RED_TEAM.map(|person| (person, "red"));

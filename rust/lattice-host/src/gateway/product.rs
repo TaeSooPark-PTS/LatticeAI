@@ -530,7 +530,11 @@ fn knowledge_router_with_files(
         let models = Arc::clone(&state.native_runtime.models);
         Arc::new(move |model| {
             let (window, digest) = models.chat_context(model);
-            lattice_chat::state::ModelContext { window, digest }
+            lattice_chat::state::ModelContext {
+                window,
+                digest,
+                off_device: !model.is_empty() && !models.is_on_this_device(model),
+            }
         })
     })
     .with_text_models(state.text_models.clone())

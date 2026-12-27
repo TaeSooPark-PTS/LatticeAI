@@ -104,6 +104,7 @@ impl ChatConfig {
 /// Per-load limits and identity supplied by the running model registry.
 #[derive(Clone, Default)]
 pub struct ModelContext {
+    pub off_device: bool,
     pub window: Option<usize>,
     pub digest: Option<String>,
 }
@@ -210,7 +211,23 @@ impl ChatState {
 
     pub fn within_request(mut self, request: Option<ExecContext>) -> Self {
         self.request = request;
+        if let Some(worker) = &mut self.worker {
+            worker.pin_local_endpoint();
+        }
         self
+    }
+
+    pub(crate) fn model_profile(&self, id: &str) -> ModelContext {
+        let mut profile = (self.model_context)(id);
+        if profile.off_device
+            && self
+                .worker
+                .as_ref()
+                .is_some_and(ChatWorker::has_local_endpoint)
+        {
+            profile.off_device = false;
+        }
+        profile
     }
 
     pub fn caller(&self, email: Option<&str>, workspace_id: Option<&str>) -> ChatCaller {

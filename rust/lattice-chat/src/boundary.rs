@@ -351,16 +351,54 @@ pub fn resolve_hybrid_policy(
     workspace_id: Option<&str>,
 ) -> HybridPolicy {
     let data = read_store(&data_dir.join(HYBRID_POLICY_FILE));
+    policy_for(&data, user_email, workspace_id)
+}
+
+pub(crate) fn export_policy(
+    data_dir: &Path,
+    user_email: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Option<HybridPolicy> {
+    let data =
+        lattice_auth::atomic::read_object_for_update(&data_dir.join(HYBRID_POLICY_FILE)).ok()?;
+    if ["users", "workspaces"]
+        .iter()
+        .any(|key| data.get(*key).is_some_and(|v| !v.is_object()))
+    {
+        return None;
+    }
+    for layer in [
+        data.get("default"),
+        scoped(&data, "users", user_email, true),
+        scoped(&data, "workspaces", workspace_id, false),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let object = layer.as_object()?;
+        for key in ["blocked_node_types", "blocked_metadata_flags"] {
+            if let Some(values) = object.get(key) {
+                if !values.as_array()?.iter().all(Value::is_string) {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(policy_for(&data, user_email, workspace_id))
+}
+
+fn policy_for(
+    data: &Map<String, Value>,
+    user_email: Option<&str>,
+    workspace_id: Option<&str>,
+) -> HybridPolicy {
     let mut policy: Map<String, Value> = data
         .get("default")
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    merge_policy(&mut policy, scoped(&data, "users", user_email, true));
-    merge_policy(
-        &mut policy,
-        scoped(&data, "workspaces", workspace_id, false),
-    );
+    merge_policy(&mut policy, scoped(data, "users", user_email, true));
+    merge_policy(&mut policy, scoped(data, "workspaces", workspace_id, false));
     HybridPolicy {
         blocked_node_types: string_set(policy.get("blocked_node_types"), &HARD_BLOCK_NODE_TYPES),
         blocked_metadata_flags: string_set(

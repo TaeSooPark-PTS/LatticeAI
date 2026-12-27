@@ -311,6 +311,7 @@ impl DocumentSessions {
 
 #[derive(Debug, Clone, Default)]
 pub struct DocumentPreparation {
+    pub off_device: bool,
     pub is_document: bool,
     pub context: String,
     pub retrieval: Option<Value>,
@@ -368,6 +369,7 @@ pub fn prepare_for(
 ) -> DocumentPreparation {
     let is_document = detect_document_intent(message);
     let mut prepared = DocumentPreparation {
+        off_device: false,
         is_document,
         context: context.to_string(),
         retrieval: None,

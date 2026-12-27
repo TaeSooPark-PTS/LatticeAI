@@ -13,7 +13,7 @@ use lattice_base::pyjson::OrderedMap;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
 use lattice_graph_store::graph_write::GraphWriter;
 use lattice_retrieval::answer_cache::AnswerCache;
-use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
+use lattice_store_api::graph::{ChunkParentPiece, ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 
 const ANN: &str = "ann@fixture.local";
@@ -40,6 +40,7 @@ struct Rig {
     origin: String,
     tokens: HashMap<&'static str, String>,
     asked: Arc<Mutex<usize>>,
+    requests: Arc<Mutex<Vec<Value>>>,
     profile: Arc<Mutex<lattice_chat::state::ModelContext>>,
     reply: Arc<Mutex<Reply>>,
     graph: GraphWriter,
@@ -48,6 +49,10 @@ struct Rig {
 
 impl Rig {
     async fn start() -> Self {
+        Self::with_endpoint(None).await
+    }
+
+    async fn with_endpoint(endpoint: Option<String>) -> Self {
         let data = tempfile::tempdir().unwrap();
         let mut users = OrderedMap::new();
         for email in [ANN, BOB] {
@@ -79,10 +84,13 @@ impl Rig {
             ends: true,
         }));
         let (count, says) = (Arc::clone(&asked), Arc::clone(&reply));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let captured = requests.clone();
         let worker = Router::new()
             .route(
                 "/worker/llm/stream",
-                post(move |Json(_): Json<Value>| {
+                post(move |Json(payload): Json<Value>| {
+                    captured.lock().unwrap().push(payload);
                     *count.lock().unwrap() += 1;
                     let reply = *says.lock().unwrap();
                     let end = if reply.ends { "data: [DONE]\n\n" } else { "" };
@@ -92,7 +100,7 @@ impl Rig {
             )
             .route(
                 "/models",
-                get(|| async { Json(json!({"loaded": ["demo"], "current": "demo"})) }),
+                get(|| async { Json(json!({"loaded": ["demo", EXTERNAL], "current": "demo"})) }),
             );
 
         let graph_db = data.path().join("knowledge_graph.sqlite");
@@ -102,6 +110,18 @@ impl Rig {
         let answers = AnswerCache::open(store, &data.path().join("cag.sqlite")).unwrap();
         let profile = Arc::new(Mutex::new(lattice_chat::state::ModelContext::default()));
         let limits = Arc::clone(&profile);
+        let mut worker = ChatWorker::new(listen(worker).await).unwrap();
+        if let Some(url) = endpoint {
+            worker = worker.with_local_endpoint(Arc::new(move || {
+                Some(lattice_chat::LocalEndpoint {
+                    provider: "llamacpp".into(),
+                    base_url: url.clone(),
+                    api_key: String::new(),
+                    model: Some("demo".into()),
+                    slots: None,
+                })
+            }));
+        }
         let state = ChatState::new(
             auth,
             ChatConfig {
@@ -111,14 +131,19 @@ impl Rig {
                 ..ChatConfig::default()
             },
         )
-        .with_model_context(Arc::new(move |_| limits.lock().unwrap().clone()))
-        .with_worker(ChatWorker::new(listen(worker).await).unwrap())
+        .with_model_context(Arc::new(move |model| {
+            let mut profile = limits.lock().unwrap().clone();
+            profile.off_device |= model == EXTERNAL;
+            profile
+        }))
+        .with_worker(worker)
         .with_graph(graph.clone())
         .with_answers(Arc::new(answers));
         Self {
             origin: listen(router(state)).await,
             tokens,
             asked,
+            requests,
             profile,
             reply,
             graph,
@@ -164,6 +189,14 @@ impl Rig {
     }
 
     async fn send(&self, method: &str, path: &str, who: &str, body: Value) -> String {
+        let incomplete =
+            path == "/chat" && body["stream"] == false && !self.reply.lock().unwrap().ends;
+        let (status, text) = self.exchange(method, path, who, body).await;
+        assert_eq!(status, if incomplete { 502 } else { 200 }, "{text}");
+        text
+    }
+
+    async fn exchange(&self, method: &str, path: &str, who: &str, body: Value) -> (u16, String) {
         let spec = lattice_egress::http_client::HttpClientSpec::new(
             lattice_egress::http_client::HttpPurpose::LocalService,
         );
@@ -178,10 +211,7 @@ impl Rig {
             .send()
             .await
             .unwrap();
-        let incomplete =
-            path == "/chat" && body["stream"] == false && !self.reply.lock().unwrap().ends;
-        assert_eq!(response.status(), if incomplete { 502 } else { 200 });
-        response.text().await.unwrap()
+        (response.status().as_u16(), response.text().await.unwrap())
     }
 
     /// Asks in a new conversation. Returns the answer and whether it was given before.
@@ -388,6 +418,7 @@ async fn hybrid_answer_reuse_is_bound_to_runtime_window_and_revision() {
         *rig.profile.lock().unwrap() = lattice_chat::state::ModelContext {
             window: Some(window),
             digest: Some(digest.into()),
+            off_device: false,
         };
         assert!(!rig.ask(ANN, QUESTION).await.1, "{window}/{digest}");
         assert!(rig.stream(ANN, QUESTION).await.1);
@@ -419,4 +450,202 @@ async fn hybrid_conflicting_graph_evidence_cannot_reuse_an_answer() {
         assert_ne!(reply["answer_cache"]["reused"], true);
     }
     assert_eq!(rig.asked(), 2);
+}
+
+const EXTERNAL: &str = "openai:gpt-4o-mini::global";
+
+fn long_question(stream: bool) -> Value {
+    json!({
+        "model": "demo",
+        "message": "Summarize this",
+        "context": "가".repeat(7300),
+        "stream": stream,
+        "max_tokens": 2048
+    })
+}
+
+#[tokio::test]
+async fn round_one_unknown_window_does_not_clip_requested_reply() {
+    let rig = Rig::start().await;
+    for stream in [false, true] {
+        rig.send("POST", "/chat", ANN, long_question(stream)).await;
+        assert_eq!(
+            rig.requests.lock().unwrap().last().unwrap()["max_tokens"],
+            2048
+        );
+    }
+}
+
+#[tokio::test]
+async fn round_one_known_window_rejects_long_input_before_stream_or_json() {
+    let rig = Rig::start().await;
+    rig.profile.lock().unwrap().window = Some(8192);
+    for stream in [true, false] {
+        let (status, _) = rig
+            .exchange("POST", "/chat", ANN, long_question(stream))
+            .await;
+        assert_eq!(status, 413);
+        assert_eq!(rig.asked(), 0);
+    }
+}
+
+#[tokio::test]
+async fn round_one_external_model_never_runs_in_local_only() {
+    let rig = Rig::start().await;
+    for stream in [false, true] {
+        let body = json!({
+            "model": EXTERNAL, "message": "hello world", "network_mode": "local_only", "stream": stream
+        });
+        let (status, _) = rig.exchange("POST", "/chat", ANN, body).await;
+        assert_eq!(status, 403);
+        assert_eq!(rig.asked(), 0);
+    }
+}
+
+#[tokio::test]
+async fn round_one_only_shareable_sources_reach_the_external_model() {
+    let rig = Rig::start().await;
+    for (marker, flag) in [
+        ("PUBLICVERMILION", json!({})),
+        ("PRIVATEORCHID", json!({"visibility":"private"})),
+        ("LOCALTANAGER", json!({"local_only":true})),
+        ("POLICYBERRY", json!({"special_flag":true})),
+    ] {
+        let text = format!("Aurora shipping schedule {marker}");
+        rig.graph
+            .ingest_content(&IngestContentRequest {
+                source_type: "note".into(),
+                title: text.clone(),
+                text: text.clone(),
+                chunks: vec![ChunkPiece {
+                    text,
+                    fields: Map::new(),
+                    embedding: None,
+                }],
+                metadata: flag.as_object().unwrap().clone(),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    std::fs::write(
+        rig._data.path().join("hybrid_policy.json"),
+        json!({"default":{"blocked_metadata_flags":["special_flag"]}}).to_string(),
+    )
+    .unwrap();
+    for (model, message) in [
+        ("demo", "Aurora shipping schedule"),
+        (EXTERNAL, "Aurora shipping schedule"),
+        (EXTERNAL, "write a summary of Aurora shipping schedule"),
+    ] {
+        let before = rig.asked();
+        let body = json!({
+            "model": model,
+            "message": message,
+            "network_mode": "cloud_allowed",
+            "stream": false,
+            "conversation_id": format!("t{}", uniq())
+        });
+        rig.send("POST", "/chat", ANN, body).await;
+        assert_eq!(rig.asked(), before + 1);
+        let sent = rig.requests.lock().unwrap().last().unwrap().to_string();
+        assert!(sent.contains("PUBLICVERMILION"), "{sent}");
+        for blocked in ["PRIVATEORCHID", "LOCALTANAGER", "POLICYBERRY"] {
+            assert_eq!(
+                sent.contains(blocked),
+                model == "demo",
+                "{model} {blocked} {sent}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn external_stream_excludes_unverified_parents_and_rejects_invalid_policy() {
+    let rig = Rig::start().await;
+    let text = "Aurora shipping schedule PUBLICVERMILION";
+    rig.graph
+        .ingest_content(&IngestContentRequest {
+            source_type: "note".into(),
+            title: "Aurora".into(),
+            text: text.into(),
+            chunks: vec![ChunkPiece {
+                text: text.into(),
+                fields: Map::from_iter([("parent_index".into(), json!(0))]),
+                embedding: None,
+            }],
+            parents: vec![ChunkParentPiece {
+                text: format!("{text} UNCHECKEDPARENT"),
+                fields: Map::new(),
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+    let body = json!({
+        "model": EXTERNAL,
+        "message": "Aurora shipping schedule",
+        "network_mode": "cloud_allowed",
+        "stream": true
+    });
+    rig.send("POST", "/chat", ANN, body.clone()).await;
+    let sent = rig.requests.lock().unwrap().last().unwrap().to_string();
+    assert!(sent.contains("PUBLICVERMILION"), "{sent}");
+    assert!(!sent.contains("UNCHECKEDPARENT"), "{sent}");
+    let path = rig._data.path().join("hybrid_policy.json");
+    for broken in ["{", r#"{"default":{"blocked_metadata_flags":null}}"#] {
+        std::fs::write(&path, broken).unwrap();
+        let (status, _) = rig.exchange("POST", "/chat", ANN, body.clone()).await;
+        assert_eq!(status, 403);
+        assert_eq!(rig.asked(), 1);
+    }
+}
+
+#[tokio::test]
+async fn incomplete_upstream_cannot_finish_a_chat_or_populate_the_cache() {
+    for (tail, expected) in [
+        ("", 502),
+        (
+            "data: {\"error\":{\"message\":\"broken\"}}\n\ndata: [DONE]\n\n",
+            502,
+        ),
+        (
+            "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n",
+            200,
+        ),
+        ("data: [DONE]\n\n", 200),
+    ] {
+        let calls = Arc::new(Mutex::new(0));
+        let served = calls.clone();
+        let app = Router::new()
+            .route("/v1/models", get(|| async {Json(json!({"data":[{"id":"demo"}]}))}))
+            .route("/v1/chat/completions", post(move || {
+                *served.lock().unwrap()+=1;
+                async move {
+                    let frame=json!({"choices":[{"delta":{"content":"알파 프로젝트 예산은 1,200만 원입니다."}}]});
+                    ([("content-type","text/event-stream")],format!("data: {frame}\n\n{tail}"))
+                }
+            }));
+        let rig = Rig::with_endpoint(Some(format!("{}/v1", listen(app).await))).await;
+        rig.profile.lock().unwrap().off_device = true;
+        rig.seed("알파 프로젝트 계획", "알파 프로젝트 예산은 1,200만 원이다.");
+        for _ in 0..2 {
+            let body = json!({
+                "model": "demo", "message": QUESTION, "stream": false,
+                "conversation_id": format!("c{}", uniq())
+            });
+            let (status, text) = rig.exchange("POST", "/chat", ANN, body).await;
+            assert_eq!(status, expected, "{tail} {text}");
+        }
+        if expected == 502 {
+            assert_eq!(*calls.lock().unwrap(), 2);
+            let (_, frames) = rig
+                .exchange(
+                    "POST",
+                    "/chat",
+                    ANN,
+                    json!({"model":"demo","message":QUESTION,"stream":true}),
+                )
+                .await;
+            assert!(frames.contains("\"error\""), "{frames}");
+        }
+    }
 }

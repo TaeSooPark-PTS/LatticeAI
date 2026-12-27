@@ -24,6 +24,7 @@ pub use provider::{
     CLI_TIMEOUT, CLOUD_PROVIDER_FILE, GROK_DEFAULT_MODEL,
 };
 
+pub(crate) use context::exportable_matches;
 pub use context::{
     build_chat_minimal_context, build_minimal_context, build_minimal_context_with_policy,
     build_minimal_context_with_policy_and_query, extract_keywords, rough_token_estimate,

@@ -8,14 +8,13 @@ use lattice_search::context_budget::{
 
 use crate::state::ModelContext;
 
-fn window(model: &ModelContext, configured: Option<usize>) -> usize {
+fn window(model: &ModelContext, configured: Option<usize>) -> Option<usize> {
     model
         .window
         .into_iter()
         .chain(configured)
         .filter(|n| *n > 0)
         .min()
-        .unwrap_or(DEFAULT_CONTEXT_WINDOW)
 }
 
 fn keep_recent(history: &mut Vec<HistoryMessage>, limit: usize) -> usize {
@@ -43,23 +42,30 @@ pub(super) fn plan(
     reply: i64,
     inputs: &[&str],
     history: Option<&mut Vec<HistoryMessage>>,
-) -> ContextBudget {
+) -> Option<ContextBudget> {
     let configured = std::env::var(CONTEXT_WINDOW_ENV)
         .ok()
         .and_then(|raw| raw.trim().parse::<usize>().ok());
-    let size = window(model, configured);
+    let known = window(model, configured);
+    let size = known.unwrap_or(DEFAULT_CONTEXT_WINDOW);
     let input = inputs
         .iter()
         .map(|text| estimate_tokens(text))
         .sum::<usize>();
-    let reply = reply.max(0) as usize;
+    let reply = if reply > 0 { reply as usize } else { 2048 };
     let reserve = PROMPT_RESERVE_TOKENS.min(size / 4);
     let spare = size
         .saturating_sub(reserve)
         .saturating_sub(input)
         .saturating_sub(reply.min(size / 2));
     let recent = history.map_or(0, |messages| keep_recent(messages, spare / 2));
-    ContextBudget::for_turn(size, reply, input + recent)
+    let mut budget = ContextBudget::for_turn(size, reply, input + recent);
+    if known.is_none() {
+        budget.reply_tokens = reply;
+    } else if budget.reply_tokens < reply.min(256) {
+        return None;
+    }
+    Some(budget)
 }
 
 #[cfg(test)]
@@ -70,16 +76,29 @@ mod tests {
         let profile = ModelContext {
             window: Some(32768),
             digest: None,
+            off_device: false,
         };
-        assert_eq!(window(&profile, None), 32768);
-        assert_eq!(window(&profile, Some(4096)), 4096);
-        assert_eq!(window(&profile, Some(131072)), 32768);
-        assert_eq!(
-            window(&ModelContext::default(), None),
-            DEFAULT_CONTEXT_WINDOW
-        );
+        assert_eq!(window(&profile, None), Some(32768));
+        assert_eq!(window(&profile, Some(4096)), Some(4096));
+        assert_eq!(window(&profile, Some(131072)), Some(32768));
+        assert_eq!(window(&ModelContext::default(), None), None);
         assert_eq!(ContextBudget::for_turn(2048, 1024, 600).budget_tokens, 0);
         assert!(ContextBudget::for_turn(32768, 2048, 1000).knowledge_limit(true) > 5);
+    }
+
+    #[test]
+    fn exactly_the_minimum_answer_fits() {
+        let model = ModelContext {
+            window: Some(8192),
+            ..Default::default()
+        };
+        for reply in [64, 256, 2048] {
+            let minimum = reply.min(256);
+            let available = |tokens| plan(&model, reply, &[&"가".repeat(tokens)], None);
+            let boundary = 8192 - 1024 - minimum as usize;
+            assert_eq!(available(boundary).unwrap().reply_tokens, minimum as usize);
+            assert!(available(boundary + 1).is_none());
+        }
     }
 
     #[test]

@@ -93,12 +93,16 @@ pub(crate) async fn document_response(
     trace_seed: &Value,
 ) -> Response {
     let graph_markdown = prepared.graph_markdown();
-    let system = state.document_sessions.system_prompt(
-        effective_email,
-        workspace_id,
-        req.conversation_id.as_deref(),
-        &graph_markdown,
-    );
+    let system = if prepared.off_device {
+        crate::documents::document_system_prompt(&graph_markdown)
+    } else {
+        state.document_sessions.system_prompt(
+            effective_email,
+            workspace_id,
+            req.conversation_id.as_deref(),
+            &graph_markdown,
+        )
+    };
     let footnote = lattice_search::format_sources_footnote(&prepared.sources());
     let mut seed = trace_seed.clone();
     if let Some(object) = seed.as_object_mut() {
