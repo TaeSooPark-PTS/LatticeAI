@@ -2,9 +2,11 @@
 
 # Lattice AI subsystem overview
 
+The Capture and Brain screens request a folder token first. The app shows the selected path and explains that it will watch for future changes. Only the Allow and connect button redeems the token. Cancelling or switching workspaces discards the request.
+
 Folder imports use the selected workspace header and the authenticated owner. An unchanged file is skipped only within the same scope. The Git source on POST /api/ingestion/interop accepts max_commits between 1 and 1,000 inclusive, with a default of 100. Uploads use a private temporary file until the writer finishes. Forced process termination can leave a temporary file in the operating system’s temporary directory.
 
-A failed non-streaming POST /chat returns HTTP 502. Read error and detail for the cause, response for any partial text and trace_id for the record. For streamed chat, an error frame or the absence of [DONE] means the answer is incomplete. Model preparation requires a done or complete event.
+A failed non-streaming POST /chat returns HTTP 502. Read error and detail for the cause, response for any partial text and trace_id for the record. For streamed chat, an error frame or the absence of [DONE] means the answer is incomplete. Model preparation requires a done or complete event. If preparation fails without a message from the model, the app shows a recovery prompt and the transport error when available.
 
 Current release: **16.1.1 — Trusted Local Workspace**.
 

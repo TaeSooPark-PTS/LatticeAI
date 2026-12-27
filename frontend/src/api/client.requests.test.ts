@@ -494,6 +494,7 @@ const SPECIAL_CASES = new Set([
   "exportBrainVault",
   "exportDiagnostics",
   "uploadDocument",
+  "approveFolder",
   "resolveApprovedLocalServeUrl",
   "harnessRun",
 ]);
@@ -759,22 +760,33 @@ describe("the chronicle reads", () => {
 });
 
 describe("folder consent", () => {
-  it("probes, asks and redeems exactly the approved token", async () => {
-    const confirm = vi.fn().mockReturnValue(true);
+  it.each(["declined", "unavailable"])("never approves via async desktop confirm (%s)", async outcome => {
+    const rejected = Promise.reject(new Error("permission denied"));
+    void rejected.catch(() => undefined);
+    const confirm = vi.fn().mockReturnValue(outcome === "declined" ? Promise.resolve(false) : rejected);
     vi.stubGlobal("confirm", confirm);
+    const calls = recordFetch(() => jsonResponse({ approval_token: "token", ok: true }));
+    await latticeApi.connectFolder("/vault");
+    expect(calls.map(call => call.url.pathname)).toEqual(["/knowledge-graph/local/index"]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+
+  it("probes, asks and redeems exactly the approved token", async () => {
     const calls = recordFetch(url => url.pathname.startsWith("/permissions/")
       ? jsonResponse({ ok: true })
       : jsonResponse(dispatcherCalls.length === 1 ? { approval_token: "tok/1" } : { source_id: "watch" }));
-    const result = await latticeApi.connectFolder("/vault");
+    const probe = await latticeApi.connectFolder("/vault");
+    expect(probe.data.approval_token).toBe("tok/1");
+    expect(calls).toHaveLength(1);
+    const result = await latticeApi.approveFolder({ path: "/vault", token: String(probe.data.approval_token), workspaceId: useAppStore.getState().workspaceId });
     expect(result.ok).toBe(true);
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("/vault"));
     expect(calls.map(c => c.url.pathname)).toEqual(["/knowledge-graph/local/index", "/permissions/approve/tok%2F1", "/knowledge-graph/local/index"]);
     expect(calls[0]?.body).toEqual({ path: "/vault", approved: false });
     expect(calls[2]?.body).toMatchObject({ path: "/vault", approved: true, approval_token: "tok/1", watch_enabled: true });
   });
 
   it.each(["declined", "missing", "admin", "failed", "switched"])("stops at %s", async (reason) => {
-    vi.stubGlobal("confirm", vi.fn().mockReturnValue(reason !== "declined"));
     const calls = recordFetch(url => {
       if (url.pathname.startsWith("/permissions/")) {
         if (reason === "switched") useAppStore.setState({ workspaceId: "changed" });
@@ -783,7 +795,9 @@ describe("folder consent", () => {
       return jsonResponse(reason === "missing" ? {} : { approval_token: "token" });
     });
     const previous = useAppStore.getState().workspaceId;
-    const result = await latticeApi.connectFolder("/vault");
+    const probe = await latticeApi.connectFolder("/vault");
+    if (reason === "declined") useAppStore.setState({ workspaceId: "another" });
+    const result = probe.ok ? await latticeApi.approveFolder({ path: "/vault", token: String(probe.data.approval_token), workspaceId: previous }) : probe;
     useAppStore.setState({ workspaceId: previous });
     expect(result.ok).toBe(false);
     expect(result.error).toBeTruthy();

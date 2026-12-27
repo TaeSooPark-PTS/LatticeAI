@@ -1,3 +1,4 @@
+import { FolderConsent } from "@/components/FolderConsent";
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, ClipboardPaste, FolderOpen, FolderPlus, Globe2, Loader2, RotateCcw, ScanLine, Upload } from "lucide-react";
 import { OperationResult } from "@/components/primitives";
@@ -103,6 +104,7 @@ function DocumentUploadQueue({ queue, onRetry }: { queue: UploadQueueItem[]; onR
 export function FolderIntake() {
   const language = useAppStore((state) => state.language);
   const {
+    consent,
     folderInputRef,
     path,
     setPath,
@@ -161,6 +163,7 @@ export function FolderIntake() {
           {t(language, "capture.local.connect")}
         </Button>
       </form>
+      <FolderConsent consent={consent} />
       {folderPickError ? (
         <OperationResult
           result={{ ok: false, status: 0, data: {}, source: "unavailable", error: folderPickError }}

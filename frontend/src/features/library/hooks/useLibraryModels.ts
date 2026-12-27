@@ -96,7 +96,7 @@ export function useLibraryModels(language: Language) {
         },
       );
       if (!current()) return;
-      if (!result.ok && !reported) setLastError({ user_message: result.error, ...result.data });
+      if (!result.ok && !reported) setLastError({ ...result.data, transport_error: result.error });
       await qc.invalidateQueries({ queryKey: ["models"] });
       await qc.invalidateQueries({ queryKey: ["modelRecommendations", "local_mlx"] });
     } catch (error) {

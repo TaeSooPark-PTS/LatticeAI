@@ -3,6 +3,7 @@ import type { NamespaceCopy } from "./types";
 
 const shellCopy: NamespaceCopy = {
   ko: {
+    "shell.folder.approve": "허용하고 연결",
     "shell.folder.allow": "이 폴더의 파일을 읽고 이후 변경 사항도 자동으로 가져오도록 허용할까요?\n{path}",
     "shell.folder.cancelled": "폴더 연결을 취소했습니다.",
     "shell.folder.invalid": "폴더 읽기 권한을 확인하지 못했습니다. 다시 시도하세요.",
@@ -284,6 +285,7 @@ const shellCopy: NamespaceCopy = {
     "proposals.conflict.failed": "다시 적용을 준비하지 못했어요: {reason}",
   },
   en: {
+    "shell.folder.approve": "Allow and connect",
     "shell.folder.allow": "Allow Lattice to read this folder and automatically import future changes?\n{path}",
     "shell.folder.cancelled": "Folder connection cancelled.",
     "shell.folder.invalid": "Could not verify permission to read the folder. Try again.",

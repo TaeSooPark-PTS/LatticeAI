@@ -464,6 +464,9 @@ function ModelRecovery({ error }: { error: Record<string, unknown> }) {
   return (
     <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm" data-testid="model-recovery">
       <div className="font-medium">{message}</div>
+      {!actionable && !error.user_message && typeof error.transport_error === "string" && error.transport_error !== message ? (
+        <p className="mt-1 text-muted-foreground">{error.transport_error}</p>
+      ) : null}
       {alternatives.length ? (
         <div className="mt-2 text-muted-foreground">
           <div>{t(language, "library.model.fitAlternatives")}</div>

@@ -318,7 +318,7 @@ describe("CapturePage folder intake", () => {
 
   function renderFolder(overrides = {}, options = {}) {
     return renderPage(<CapturePage initialTab="local" />, {
-      api: { localSources: ok({ sources: [] }), ...overrides },
+      api: { localSources: ok({ sources: [] }), connectFolder: ok({ approval_token: "probe" }), ...overrides },
       ...options,
     });
   }
@@ -338,8 +338,38 @@ describe("CapturePage folder intake", () => {
     await userEvent.click(submit);
     await waitFor(() => expect(connectFolder).toHaveBeenCalledWith("/vault/docs"));
     expect(submit.hasAttribute("disabled")).toBe(true);
-    await act(async () => { pending.resolve(ok({ scanned: true })); });
+    await act(async () => { pending.resolve(ok({ approval_token: "typed" })); });
+    expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "허용하고 연결" }));
+    expect(latticeApi.approveFolder).toHaveBeenCalledWith(expect.objectContaining({ token: "typed", path: "/vault/docs" }));
     await screen.findByText("폴더 스캔 요청됨");
+  });
+
+  it("discards the token if the folder prompt is cancelled", async () => {
+    renderFolder();
+    await chooseButton();
+    await userEvent.type(pathInput(), "/vault/docs");
+    fireEvent.submit(pathInput().closest("form")!);
+    await screen.findByRole("dialog", { name: /vault/ });
+    await userEvent.click(screen.getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+  });
+
+  it("withdraws a pending folder grant when the workspace changes", async () => {
+    const workspaceId = useAppStore.getState().workspaceId;
+    renderFolder();
+    await chooseButton();
+    await userEvent.type(pathInput(), "/vault/docs");
+    fireEvent.submit(pathInput().closest("form")!);
+    await screen.findByRole("dialog", { name: /vault/ });
+    try {
+      act(() => useAppStore.setState({ workspaceId: "changed-scope" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+    } finally {
+      act(() => useAppStore.setState({ workspaceId }));
+    }
   });
 
   it("ignores a submitted empty path", async () => {
@@ -399,6 +429,8 @@ describe("CapturePage folder intake", () => {
     await userEvent.click(await chooseButton());
     await waitFor(() => expect(latticeApi.connectFolder).toHaveBeenCalledWith("/picked/dir"));
     expect(pathInput().value).toBe("/picked/dir");
+    expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "허용하고 연결" }));
     await screen.findByText("폴더 스캔 요청됨");
   });
 
