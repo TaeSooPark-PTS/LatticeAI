@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use lattice_base::resource::kv::SlotKeeper;
 use lattice_egress::child::{confine, ChildGateway, ChildReach};
+use lattice_egress::llm_http::ollama;
 use serde_json::{json, Value};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -304,20 +305,13 @@ impl ServerManager {
     }
 
     pub async fn ollama_pulled(&self, env: EnvLookup<'_>) -> Vec<String> {
-        let base = endpoint("ollama", env, None)
-            .map(|endpoint| endpoint.base_url)
-            .unwrap_or_else(|| "http://localhost:11434/v1".into());
-        let root = base
-            .trim_end_matches('/')
-            .trim_end_matches("/v1")
-            .to_string();
-        self.get_json(&format!("{root}/api/tags"), None, Duration::from_secs(5))
-            .await
-            .and_then(|payload| payload.get("models").and_then(Value::as_array).cloned())
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|item| item.get("name").and_then(Value::as_str).map(str::to_string))
-            .collect()
+        let tags = self.ollama_tags(env).await.unwrap_or_default();
+        ollama::names(&tags).map(str::to_owned).collect()
+    }
+
+    pub(super) async fn ollama_tags(&self, env: EnvLookup<'_>) -> Option<Value> {
+        let base = endpoint("ollama", env, None)?.base_url;
+        ollama::tags(&self.client, &base).await
     }
 
     pub(crate) async fn spawn(
@@ -404,18 +398,17 @@ impl ServerManager {
         &self,
         binaries: &Binaries<'_>,
         context_tokens: u32,
-    ) -> Result<(), ServerError> {
+    ) -> Result<Value, ServerError> {
         let binary = binaries
             .ollama()
             .ok_or_else(|| ServerError::new(400, "Ollama가 설치되지 않았습니다."))?;
-        if self.ollama_alive(binaries.env).await {
-            return Ok(());
+        if let Some(tags) = self.ollama_tags(binaries.env).await {
+            return Ok(tags);
         }
-        let envs: Vec<(&str, String)> = if (binaries.env)("OLLAMA_CONTEXT_LENGTH").is_some() {
-            Vec::new()
-        } else {
-            vec![("OLLAMA_CONTEXT_LENGTH", context_tokens.to_string())]
-        };
+        let mut envs = vec![("OLLAMA_NO_CLOUD", "1".to_owned())];
+        if (binaries.env)("OLLAMA_CONTEXT_LENGTH").is_none() {
+            envs.push(("OLLAMA_CONTEXT_LENGTH", context_tokens.to_string()));
+        }
         let gateway = ChildGateway::open(OLLAMA_HOSTS)
             .await
             .map_err(|error| ServerError::new(500, format!("ollama 서버 시작 실패: {error}")))?;
@@ -424,8 +417,8 @@ impl ServerManager {
         *self.ollama_gateway.lock().await = Some(gateway);
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
-            if self.ollama_alive(binaries.env).await {
-                return Ok(());
+            if let Some(tags) = self.ollama_tags(binaries.env).await {
+                return Ok(tags);
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
@@ -433,19 +426,6 @@ impl ServerManager {
             500,
             "Ollama 서버를 자동으로 시작하지 못했습니다.",
         ))
-    }
-
-    async fn ollama_alive(&self, env: EnvLookup<'_>) -> bool {
-        let base = endpoint("ollama", env, None)
-            .map(|endpoint| endpoint.base_url)
-            .unwrap_or_else(|| "http://localhost:11434/v1".into());
-        let root = base
-            .trim_end_matches('/')
-            .trim_end_matches("/v1")
-            .to_string();
-        self.get_json(&format!("{root}/api/tags"), None, Duration::from_secs(3))
-            .await
-            .is_some()
     }
 
     pub async fn ensure_lmstudio(&self, binaries: &Binaries<'_>) -> Result<(), ServerError> {

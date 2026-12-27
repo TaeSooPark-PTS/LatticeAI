@@ -55,6 +55,7 @@ pub struct ChatWorker {
     caller: ChatCaller,
     coverage: Arc<GatewayCoverage>,
     local_endpoint: Option<LocalEndpointResolver>,
+    confirmed_ollama: Option<String>,
 }
 
 impl std::fmt::Debug for ChatWorker {
@@ -212,6 +213,7 @@ impl ChatWorker {
             caller: ChatCaller::local(),
             coverage: Arc::default(),
             local_endpoint: None,
+            confirmed_ollama: None,
         })
     }
 
@@ -222,6 +224,7 @@ impl ChatWorker {
             caller: ChatCaller::local(),
             coverage: Arc::default(),
             local_endpoint: None,
+            confirmed_ollama: None,
         }
     }
 
@@ -237,6 +240,7 @@ impl ChatWorker {
     }
 
     pub(crate) fn pin_local_endpoint(&mut self) {
+        self.confirmed_ollama = None;
         let endpoint = self.endpoint();
         self.local_endpoint = Some(Arc::new(move || endpoint.clone()));
     }
@@ -260,7 +264,33 @@ impl ChatWorker {
 
     /// Whether answers come from a server of this device that the chat calls itself.
     pub fn has_local_endpoint(&self) -> bool {
-        self.resolve_local().is_ok_and(|local| local.is_some())
+        self.direct_locality("").unwrap_or(false)
+    }
+
+    pub(crate) async fn confirm_ollama(&mut self, model: &str) {
+        if !self
+            .endpoint()
+            .is_some_and(|ep| ep.provider.eq_ignore_ascii_case("ollama"))
+        {
+            return;
+        }
+        self.confirmed_ollama = None;
+        if let Ok(Some(local)) = self.resolve_local() {
+            if local.transport.ollama_answers_here(model).await {
+                self.confirmed_ollama = Some(model.to_owned());
+            }
+        }
+    }
+
+    pub(crate) fn direct_locality(&self, model: &str) -> Option<bool> {
+        match self.resolve_local() {
+            Ok(Some(local)) if local.provider.eq_ignore_ascii_case("ollama") => {
+                Some(self.confirmed_ollama.as_deref() == Some(model))
+            }
+            Ok(Some(_)) => Some(true),
+            Ok(None) => None,
+            Err(_) => Some(false),
+        }
     }
 
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
@@ -479,8 +509,15 @@ impl ChatWorker {
         model: Option<&str>,
         prompt: NativePrompt<'_>,
     ) -> Result<ChatUpstream, WorkerSeamError> {
+        let model = model.ok_or_else(|| native_error(TransportError::Model))?;
+        if local.provider.eq_ignore_ascii_case("ollama")
+            && self.confirmed_ollama.as_deref() == Some(model)
+            && !local.transport.ollama_answers_here(model).await
+        {
+            return Err(native_error(TransportError::Model));
+        }
         let completion = Completion {
-            model: model.ok_or_else(|| native_error(TransportError::Model))?,
+            model,
             user: prompt.user,
             system: prompt.system,
             history: prompt.history,

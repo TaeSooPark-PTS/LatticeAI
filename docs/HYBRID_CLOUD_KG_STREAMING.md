@@ -107,7 +107,7 @@ export LATTICEAI_CLOUD_MAX_TOKENS_PER_SESSION=50000
 
 ## Directly loaded external models
 
-The host checks where a loaded model runs. In local-only mode, chat refuses an external model with HTTP 403 before generation. A cloud-enabled turn checks the workspace policy, every selected record and its source chain. An unreadable policy blocks the request. With no policy file, the built-in restrictions apply.
+The host checks where a loaded model runs. For Ollama, [the on-device check](TRUST_MODEL.md) uses the model name and `/api/tags` for both a loaded model and a direct chat connection. A loopback address alone cannot establish where Ollama runs the model. In local-only mode, chat refuses an external model with HTTP 403 before generation. A cloud-enabled turn checks the workspace policy, every selected record and its source chain. An unreadable policy blocks the request. With no policy file, the built-in restrictions apply.
 
 External turns use the approved excerpts for both chat and document generation. They omit expanded parent text, prior conversation turns, previous document drafts and local observations. Relationship evidence is limited to links between selected records. Direct external turns bypass local answer reuse. The question and context supplied explicitly in the request still go to the selected model.
 

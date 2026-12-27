@@ -214,7 +214,7 @@ impl LlmCompleter for ModelCompleter {
             request.cite_sources = false;
             request.document = true;
             self.0
-                .generate(&request)
+                .generate_checked(&request, None, true)
                 .await
                 .map_err(|error| error.message())
         })

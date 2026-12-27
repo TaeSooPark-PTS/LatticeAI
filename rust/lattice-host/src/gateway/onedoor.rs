@@ -303,7 +303,7 @@ impl OneDoorState {
         ));
         kept_prompts.serve(&native_runtime);
         let loop_config = loop_config.with_completion(
-            super::agent_inference::RuntimeCompletion::shared(&native_runtime.models),
+            super::agent_inference::RuntimeCompletion::shared(&native_runtime.models, &data_dir),
         );
 
         Ok(Self {
@@ -346,6 +346,7 @@ impl OneDoorState {
             self.loop_config
                 .with_completion(super::agent_inference::RuntimeCompletion::shared(
                     &runtime.models,
+                    &self.data_dir,
                 ));
         self.kept_prompts.serve(&runtime);
         self.native_runtime = runtime;

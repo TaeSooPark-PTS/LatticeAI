@@ -532,11 +532,16 @@ async fn round_one_only_shareable_sources_reach_the_external_model() {
         json!({"default":{"blocked_metadata_flags":["special_flag"]}}).to_string(),
     )
     .unwrap();
-    for (model, message) in [
-        ("demo", "Aurora shipping schedule"),
-        (EXTERNAL, "Aurora shipping schedule"),
-        (EXTERNAL, "write a summary of Aurora shipping schedule"),
+    let question = "Aurora shipping schedule";
+    let summary = "write a summary of Aurora shipping schedule";
+    for (model, message, window) in [
+        ("demo", question, Some(16_384)),
+        (EXTERNAL, question, None),
+        (EXTERNAL, summary, None),
+        (EXTERNAL, question, Some(16_384)),
+        (EXTERNAL, summary, Some(16_384)),
     ] {
+        rig.profile.lock().unwrap().window = window;
         let before = rig.asked();
         let body = json!({
             "model": model,

@@ -460,7 +460,7 @@ impl Services for AppServices {
         generation.document = true;
         let text = self
             .runtime()?
-            .block_on(self.models.generate(&generation))
+            .block_on(self.models.generate_checked(&generation, None, true))
             .map_err(|error| unavailable(error.message()))?;
         let text = if request.schema.is_none() {
             lattice_text::units::check_answer(&text).0

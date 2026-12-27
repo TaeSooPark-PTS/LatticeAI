@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use lattice_egress::llm_http::ollama;
 use serde_json::{json, Value};
 
 use super::catalog;
@@ -98,6 +99,7 @@ struct Prepared {
     model: String,
     model_id: String,
     download: Value,
+    ollama_local: bool,
     local_path: Option<PathBuf>,
     /// Where a model server started by this host reads the model from.
     served_from: Option<PathBuf>,
@@ -330,6 +332,7 @@ impl ModelRuntime {
             model: model.to_string(),
             model_id: model_id.to_string(),
             download: Value::Null,
+            ollama_local: false,
             local_path: None,
             served_from: None,
         };
@@ -385,20 +388,16 @@ impl ModelRuntime {
                     "Ollama 서버를 확인하는 중입니다.",
                     at(12.0, true),
                 );
-                self.servers
+                let tags = self
+                    .servers
                     .ensure_ollama(
                         &binaries,
                         planned_context("ollama", self.host().ram_gb, self.env()),
                     )
                     .await
                     .map_err(|error| RuntimeError::new(error.status, error.detail))?;
-                if self
-                    .servers
-                    .ollama_pulled(self.env())
-                    .await
-                    .iter()
-                    .any(|name| name == model)
-                {
+                if let Some(local) = ollama::locality(&tags, model) {
+                    prepared.ollama_local = local;
                     emit(
                         progress,
                         "download",
@@ -411,7 +410,16 @@ impl ModelRuntime {
                     if !self.downloads_allowed(consent) {
                         return Err(download_block("ollama", model));
                     }
+                    if ollama::cloud_name(model) {
+                        super::cloud_allowed_by_organization(model)?;
+                    }
                     prepared.download = self.pull_ollama(model, progress).await?;
+                    prepared.ollama_local = self
+                        .servers
+                        .ollama_tags(self.env())
+                        .await
+                        .and_then(|tags| ollama::locality(&tags, model))
+                        == Some(true);
                 }
             }
             "omlx" => {
@@ -668,13 +676,16 @@ impl ModelRuntime {
                     .as_ref()
                     .and_then(|keys| keys(owner, &parsed.provider))
             });
-            let target =
-                endpoint(&parsed.provider, self.env(), user_key.as_deref()).ok_or_else(|| {
+            let mut target = endpoint(&parsed.provider, self.env(), user_key.as_deref())
+                .ok_or_else(|| {
                     RuntimeError::new(
                         400,
                         format!("Unsupported cloud provider: {}", parsed.provider),
                     )
                 })?;
+            if parsed.provider == "ollama" {
+                target.local_server = prepared.ollama_local;
+            }
             if !target.is_on_this_machine() {
                 super::cloud_allowed_by_organization(&parsed.model)?;
             }

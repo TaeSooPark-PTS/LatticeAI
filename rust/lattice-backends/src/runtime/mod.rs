@@ -39,6 +39,9 @@ use registry::{LoadedModel, ModelRegistry};
 use remote::{ChatTurn, WireMessage};
 use servers::{HostFacts, ServerManager};
 
+pub const EXTERNAL_MODEL_BLOCKED: &str =
+    "The network policy does not permit this request to an external model.";
+
 pub type SharedEnv = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 pub type UserKeys = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 pub type ReadyProbe = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -646,6 +649,24 @@ impl ModelRuntime {
         Ok(found)
     }
 
+    async fn resolve_generation(
+        &self,
+        request: &Generation,
+        local_only: bool,
+    ) -> Result<Option<(String, LoadedModel)>, RuntimeError> {
+        self.heal(request.model_id.as_deref()).await?;
+        let resolved = self.resolve(request.model_id.as_deref())?;
+        if let Some((key, model)) = &resolved {
+            if !model.answers_here() {
+                if local_only {
+                    return Err(RuntimeError::new(403, EXTERNAL_MODEL_BLOCKED));
+                }
+                cloud_allowed_by_organization(key)?;
+            }
+        }
+        Ok(resolved)
+    }
+
     fn mlx_prompt(model_id: &str, request: &Generation, image_path: Option<String>) -> MlxPrompt {
         MlxPrompt {
             model_id: model_id.to_string(),
@@ -702,8 +723,16 @@ impl ModelRuntime {
         request: &Generation,
         scope: Option<&lattice_harness_api::exec::ExecContext>,
     ) -> Result<String, RuntimeError> {
-        self.heal(request.model_id.as_deref()).await?;
-        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
+        self.generate_checked(request, scope, false).await
+    }
+
+    pub async fn generate_checked(
+        &self,
+        request: &Generation,
+        scope: Option<&lattice_harness_api::exec::ExecContext>,
+        local_only: bool,
+    ) -> Result<String, RuntimeError> {
+        let Some((key, model)) = self.resolve_generation(request, local_only).await? else {
             return Ok(if request.document {
                 "No model loaded."
             } else {
@@ -782,10 +811,18 @@ impl ModelRuntime {
     pub async fn stream(
         &self,
         request: &Generation,
+        on_text: impl FnMut(String) -> bool,
+    ) -> Result<(), RuntimeError> {
+        self.stream_checked(request, false, on_text).await
+    }
+
+    pub async fn stream_checked(
+        &self,
+        request: &Generation,
+        local_only: bool,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
-        self.heal(request.model_id.as_deref()).await?;
-        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
+        let Some((key, model)) = self.resolve_generation(request, local_only).await? else {
             on_text(
                 if request.document {
                     "No model loaded."

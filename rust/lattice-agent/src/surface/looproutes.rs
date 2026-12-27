@@ -292,20 +292,44 @@ impl LoopState {
         })
     }
 
+    async fn worker_for(
+        &self,
+        body: &RunBody,
+        exec: ExecContext,
+    ) -> Result<WorkerClient, Box<Response>> {
+        let models = [
+            body.planning_model.as_deref(),
+            body.executing_model.as_deref(),
+            body.reviewing_model.as_deref(),
+        ];
+        let blocked = |error: crate::seam::worker::WorkerError| {
+            let body = json!({"code":"external_model_blocked","detail":error.0});
+            Box::new((StatusCode::FORBIDDEN, Json(body)).into_response())
+        };
+        let Some(transport) = self.config.completion.as_ref() else {
+            return Ok(self.config.worker_within(exec));
+        };
+        let scoped = transport
+            .for_run(&exec, &models, body.network_mode.as_deref())
+            .map_err(blocked)?;
+        let mut worker = self.config.worker_within(exec);
+        if let Some(transport) = scoped {
+            worker = worker.with_direct_completion(transport);
+        }
+        worker.check_fallback(&models).await.map_err(blocked)?;
+        Ok(worker)
+    }
+
     fn deps_for(&self, body: &RunBody) -> crate::kernel::agentloop::LoopDeps {
-        self.deps_with_workspace(body, self.workspace.clone(), None)
+        self.deps_with_workspace(body, self.workspace.clone(), self.config.worker())
     }
 
     fn deps_with_workspace(
         &self,
         body: &RunBody,
         workspace: Workspace,
-        exec: Option<ExecContext>,
+        worker: WorkerClient,
     ) -> crate::kernel::agentloop::LoopDeps {
-        let worker = match exec {
-            Some(exec) => self.config.worker_within(exec),
-            None => self.config.worker(),
-        };
         let journal = self.config.journals.as_ref().map(|book| {
             book.open(crate::tools::journal::RunIdentity {
                 user_email: body.user_email.clone(),
@@ -377,14 +401,14 @@ async fn drive(
     state: &Arc<LoopState>,
     body: &RunBody,
     request: &RunRequest,
-    exec: ExecContext,
+    worker: WorkerClient,
     stream: Option<(mpsc::Sender<String>, Arc<std::sync::atomic::AtomicU64>)>,
 ) -> Outcome {
     let workspace = match state.resolve_workspace_for(body) {
         Ok(ws) => ws,
         Err((status, detail)) => return Outcome::Denied(status, detail),
     };
-    let deps = state.deps_with_workspace(body, workspace.clone(), Some(exec));
+    let deps = state.deps_with_workspace(body, workspace.clone(), worker);
     let mut runtime = Runtime::new(deps);
     if let Some((sender, dropped)) = &stream {
         let steps = sender.clone();
@@ -503,8 +527,12 @@ async fn run(
     }
     let request = body.to_request();
     let exec = run_exec(exec.map(|Extension(exec)| exec), &body);
+    let worker = match state.worker_for(&body, exec).await {
+        Ok(worker) => worker,
+        Err(response) => return *response,
+    };
     if !body.stream {
-        return match drive(&state, &body, &request, exec, None).await {
+        return match drive(&state, &body, &request, worker, None).await {
             Outcome::Finished(ctx, audit, workspace) => Json(finish_payload(
                 &ctx,
                 &body,
@@ -529,7 +557,7 @@ async fn run(
                 &state,
                 &body,
                 &request,
-                exec,
+                worker,
                 Some((sender.clone(), dropped)),
             )
             .await
@@ -670,9 +698,8 @@ async fn resume(
             );
         }
     }
-    state.store.delete(&run_id);
-
     if !body.is_approved() {
+        state.store.delete(&run_id);
         return Json(json!({
             "status": "cancelled",
             "run_id": run_id,
@@ -687,7 +714,12 @@ async fn resume(
     };
     let request = stored_request.to_request();
     let exec = run_exec(exec.map(|Extension(exec)| exec), &stored_request);
-    let deps = state.deps_with_workspace(&stored_request, workspace.clone(), Some(exec));
+    let worker = match state.worker_for(&stored_request, exec).await {
+        Ok(worker) => worker,
+        Err(response) => return *response,
+    };
+    state.store.delete(&run_id);
+    let deps = state.deps_with_workspace(&stored_request, workspace.clone(), worker);
     let file_create_actions = deps.file_create_actions.clone();
     let mut runtime = Runtime::new(deps);
     let mut ctx = AgentRunContext::restore(&record["ctx"]);

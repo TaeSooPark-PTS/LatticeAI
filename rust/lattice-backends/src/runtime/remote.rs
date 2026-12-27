@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::providers::Endpoint;
-use lattice_egress::llm_http::LlmStream;
+use lattice_egress::llm_http::{ollama, LlmStream};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
@@ -136,6 +136,17 @@ async fn send(
     endpoint: &Endpoint,
     body: &Value,
 ) -> Result<lattice_egress::Response, String> {
+    if endpoint.provider == "ollama" && endpoint.local_server {
+        let model = body["model"].as_str().unwrap_or_default();
+        let local = ollama::tags(client, &endpoint.base_url)
+            .await
+            .and_then(|tags| ollama::locality(&tags, model));
+        if local != Some(true) {
+            return Err(
+                "Ollama model locality changed or could not be verified. Reload the model.".into(),
+            );
+        }
+    }
     let response = request(client, endpoint, body)
         .send()
         .await

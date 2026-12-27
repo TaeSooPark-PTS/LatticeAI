@@ -219,13 +219,12 @@ impl ChatState {
 
     pub(crate) fn model_profile(&self, id: &str) -> ModelContext {
         let mut profile = (self.model_context)(id);
-        if profile.off_device
-            && self
-                .worker
-                .as_ref()
-                .is_some_and(ChatWorker::has_local_endpoint)
+        if let Some(local) = self
+            .worker
+            .as_ref()
+            .and_then(|worker| worker.direct_locality(id))
         {
-            profile.off_device = false;
+            profile.off_device = !local;
         }
         profile
     }

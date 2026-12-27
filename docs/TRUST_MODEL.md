@@ -62,8 +62,27 @@ The host checks each retrieved record and its sources against the export
 policy. A missing policy file uses the defaults. An unreadable or malformed
 policy blocks the request.
 
-Concept and relationship extraction uses an on-device model when one is
-available and the extraction worker is connected. The worker checks the
+An Ollama server on localhost can delegate a request to the cloud.
+LatticeAI checks the selected model in `/api/tags`. Cloud tags such as
+`gemma4:cloud` and names ending in `-cloud`, remote hosts or models,
+and uncertain results count as external. A previously local model must
+still pass the check before generation. Reload it if its entry changes.
+LatticeAI sets `OLLAMA_NO_CLOUD=1` when starting its own Ollama server.
+It leaves independently started servers alone.
+
+In `local_only` mode the agent refuses an external planning, execution
+or review model with HTTP 403 before a run starts or resumes. An omitted
+model uses the current selection. The host resolves the policy for the
+verified user and workspace, then checks the model again at generation.
+With a separate worker, the host first checks `external_models` in the
+worker's `GET /models` response. The worker also enforces `local_only`
+when it receives the generation request.
+A request can require local execution but cannot enable cloud access
+against the saved policy. If you allow cloud models, the selected model
+can receive the task and tool outputs, including document text.
+
+Concept and relationship extraction uses the current model when it runs
+on this device and the extraction worker is connected. The worker checks the
 current model again before each generation and passes its ID explicitly.
 Without a local model or worker, ingestion uses built-in rules. This also
 applies when cloud chat is enabled. Packs that request text generation need

@@ -67,12 +67,20 @@ pub struct Endpoint {
 impl Endpoint {
     /// Whether the model answers on this machine.
     pub fn is_on_this_machine(&self) -> bool {
-        self.local_server
-            || lattice_egress::Url::parse(&self.base_url)
-                .ok()
-                .and_then(|url| url.host_str().map(crate::download::is_loopback))
-                .unwrap_or(false)
+        self.local_server && is_on_this_device(&self.base_url)
     }
+}
+
+fn is_on_this_device(url: &str) -> bool {
+    let Ok(url) = lattice_egress::Url::parse(url) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare == "localhost"
+        || bare
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 fn config_str<'a>(config: &'a Value, key: &str) -> Option<&'a str> {
@@ -108,7 +116,8 @@ pub fn endpoint(provider: &str, env: EnvLookup<'_>, user_key: Option<&str>) -> O
         provider: provider.to_string(),
         base_url: base_url.trim_end_matches('/').to_string(),
         api_key,
-        local_server: LOCAL_SERVER_PROVIDERS.contains(&provider) || provider == "omlx",
+        local_server: (LOCAL_SERVER_PROVIDERS.contains(&provider) && provider != "ollama")
+            || provider == "omlx",
     })
 }
 
@@ -208,7 +217,7 @@ mod tests {
         let ollama = endpoint("ollama", &env, None).expect("ollama");
         assert_eq!(ollama.base_url, "http://127.0.0.1:9999/v1");
         assert_eq!(ollama.api_key.as_deref(), Some("ollama"));
-        assert!(ollama.local_server);
+        assert!(!ollama.is_on_this_machine());
         assert!(endpoint("nope", &env, None).is_none());
     }
 

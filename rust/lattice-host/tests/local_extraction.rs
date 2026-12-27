@@ -1,5 +1,9 @@
+#[path = "common/ollama.rs"]
+mod ollama;
 #[path = "common/product_controls.rs"]
 mod product_controls;
+use lattice_backends::runtime::load::LoadRequest;
+use lattice_host::gateway::agent_bind::{bind_agent_run, AgentBindState};
 
 use std::sync::{Arc, Mutex};
 
@@ -33,38 +37,61 @@ struct Rig {
     worker: String,
     requests: Arc<Mutex<Vec<String>>>,
     base_url: String,
+    tags: Arc<Mutex<Value>>,
 }
 
 impl Rig {
     async fn start(local: bool) -> Self {
+        let rig = Self::fixture(json!([])).await;
+        rig.select(local);
+        rig
+    }
+
+    async fn fixture(tags: Value) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&requests);
-        let provider = Router::new().route(
-            "/v1/chat/completions",
-            post(move |Json(body): Json<Value>| {
-                let prompt = body.to_string();
-                seen.lock().unwrap().push(prompt.clone());
-                async move {
-                    let output = if prompt.contains("Extract relationship triples") {
-                        json!([])
-                    } else if prompt.contains("profile facts") {
-                        json!([{"kind":"habit", "text":"weekly Aurora review"}])
-                    } else {
-                        json!([{"concept":"Aurora","importance":0.95}])
+        let tags = Arc::new(Mutex::new(tags));
+        let listing = Arc::clone(&tags);
+        let provider = Router::new()
+            .route(
+                "/v1/models",
+                axum::routing::get(|| async {
+                    Json(json!({"data":[{"id":"alias"},{"id":"ordinary"}]}))
+                }),
+            )
+            .route(
+                "/api/tags",
+                axum::routing::get(move || {
+                    let tags = listing.lock().unwrap().clone();
+                    async move { Json(json!({"models":tags})) }
+                }),
+            )
+            .route(
+                "/v1/chat/completions",
+                post(move |Json(body): Json<Value>| {
+                    let prompt = body.to_string();
+                    seen.lock().unwrap().push(prompt.clone());
+                    async move {
+                        let output = if prompt.contains("Extract relationship triples") {
+                            json!([])
+                        } else if prompt.contains("profile facts") {
+                            json!([{"kind":"habit", "text":"weekly Aurora review"}])
+                        } else {
+                            json!([{"concept":"Aurora","importance":0.95}])
+                        }
+                        .to_string();
+                        if body["stream"] == true {
+                            let delta = json!({"choices":[{"delta":{"content":output}}]});
+                            format!("data: {delta}\n\ndata: [DONE]\n\n")
+                        } else {
+                            json!({"choices":[{"message":{"content":output}}]}).to_string()
+                        }
                     }
-                    .to_string();
-                    if body["stream"] == true {
-                        let delta = json!({"choices":[{"delta":{"content":output}}]});
-                        format!("data: {delta}\n\ndata: [DONE]\n\n")
-                    } else {
-                        json!({"choices":[{"message":{"content":output}}]}).to_string()
-                    }
-                }
-            }),
-        );
+                }),
+            );
         let base_url = format!("{}/v1", listen(provider).await);
-        let runtime = Arc::new(NativeRuntime::new(
+        let mut runtime = NativeRuntime::new(
             AuthState::new(AuthConfig {
                 data_dir: dir.path().to_path_buf(),
                 require_auth: false,
@@ -77,17 +104,52 @@ impl Rig {
                 .unwrap(),
             Arc::new(|| None),
             Arc::new(|| false),
-        ));
+        );
+        runtime.models = Arc::new(ollama::runtime(dir.path(), &base_url));
+        let runtime = Arc::new(runtime);
         let worker = listen(router(Arc::clone(&runtime))).await;
-        let rig = Self {
+        Self {
             dir,
             runtime,
             worker,
             requests,
             base_url,
+            tags,
+        }
+    }
+
+    async fn load(&self, name: &str) {
+        let load = LoadRequest {
+            model_id: format!("ollama:{name}"),
+            ..Default::default()
         };
-        rig.select(local);
-        rig
+        self.runtime
+            .models
+            .prepare_and_load(&load, None)
+            .await
+            .unwrap();
+        self.requests.lock().unwrap().clear();
+    }
+
+    async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        let (state, tokens) = product_controls::product_with_worker(
+            self.dir.path(),
+            &["owner@fixture.local"],
+            &self.worker,
+        );
+        let state = state.with_native_runtime(Arc::clone(&self.runtime));
+        let bind = AgentBindState::from_product(&state);
+        let app = product_router(&state)
+            .layer(axum::middleware::from_fn_with_state(bind, bind_agent_run));
+        let req = Request::post(path)
+            .header("authorization", format!("Bearer {}", tokens[0]))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.oneshot(req).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
     }
 
     fn select(&self, local: bool) {
@@ -273,5 +335,319 @@ async fn stale_refinement_target_is_refused_before_generation() {
         )
         .await;
     assert_eq!(result.unwrap_err().status(), Some(503));
+    assert!(rig.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn ollama_remote_alias_never_receives_private_uploads() {
+    let rig = Rig::fixture(json!([{"name":"alias","remote_host":"https://cloud.invalid"}])).await;
+    rig.load("alias").await;
+    let meta = rig.upload(true).await;
+    assert!(rig.requests.lock().unwrap().is_empty());
+    assert_eq!(meta["extracted"]["extractor"], "rules-native");
+}
+
+#[tokio::test]
+async fn ollama_remote_alias_is_blocked_by_local_only_chat() {
+    let rig = Rig::fixture(json!([{"name":"alias","remote_model":"gemma4"}])).await;
+    rig.load("alias").await;
+    let (status, body) = rig
+        .post(
+            "/chat",
+            json!({"message":PRIVATE,"network_mode":"local_only","stream":false}),
+        )
+        .await;
+    assert_eq!(
+        (status, rig.requests.lock().unwrap().len()),
+        (StatusCode::FORBIDDEN, 0),
+        "{body}"
+    );
+    assert_eq!(body["code"], "external_model_blocked");
+}
+
+#[tokio::test]
+async fn ollama_cloud_suffixes_and_ambiguous_tags_are_external() {
+    let rig = Rig::fixture(json!([
+        {"name":"gemma4:cloud"},{"name":"gemma4:12b-cloud"},{"name":"alias-cloud:latest"},
+        {"name":"mixed"},{"name":"mixed","remote_model":"remote"},
+        {"name":"unreadable","remote_host":false},
+        {"name":"ordinary:latest","model":"ordinary:latest"}
+    ]))
+    .await;
+    for name in [
+        "gemma4:cloud",
+        "gemma4:12b-cloud",
+        "alias-cloud:latest",
+        "mixed",
+        "unreadable",
+    ] {
+        rig.load(name).await;
+        assert_eq!(rig.runtime.models.model_on_this_device(), None, "{name}");
+    }
+    rig.load("ordinary").await;
+    assert!(rig.runtime.models.model_on_this_device().is_some());
+    let meta = rig.upload(true).await;
+    assert_eq!(meta["extracted"]["extractor"], "llm-worker");
+}
+
+fn agent_request() -> Value {
+    json!({"message":format!("Read confidential.txt and summarize it. {PRIVATE}"),
+        "max_steps":1,"probe_profile":false,"agent_profile":"standard","stream":false})
+}
+
+#[tokio::test]
+async fn local_only_agent_blocks_the_current_external_model_before_any_call() {
+    let rig = Rig::start(false).await;
+    std::fs::write(
+        rig.dir.path().join("network_boundary.json"),
+        r#"{"default":"cloud_allowed","users":{"owner@fixture.local":"local_only"}}"#,
+    )
+    .unwrap();
+    let (status, body) = rig.post("/agent", agent_request()).await;
+    assert_eq!(
+        (status, rig.requests.lock().unwrap().len()),
+        (StatusCode::FORBIDDEN, 0),
+        "{body}"
+    );
+    assert_eq!(body["code"], "external_model_blocked");
+}
+
+#[tokio::test]
+async fn local_only_agent_checks_each_explicit_model_even_with_a_local_default() {
+    let rig = Rig::start(false).await;
+    rig.select(true);
+    for field in ["planning_model", "executing_model", "reviewing_model"] {
+        let mut request = agent_request();
+        request[field] = json!("openai:demo");
+        let (status, body) = rig.post("/agent", request).await;
+        assert_eq!(
+            (status, rig.requests.lock().unwrap().len()),
+            (StatusCode::FORBIDDEN, 0),
+            "{field}: {body}"
+        );
+        assert_eq!(body["code"], "external_model_blocked");
+    }
+}
+
+#[tokio::test]
+async fn direct_ollama_chat_needs_positive_local_tags_for_the_selected_model() {
+    use lattice_chat::{ChatConfig, ChatState, ChatWorker, LocalEndpoint};
+    let rig =
+        Rig::fixture(json!([{"name":"alias","remote_model":"other"},{"name":"ordinary"}])).await;
+    let (state, tokens) = product_controls::product(rig.dir.path(), &["owner@fixture.local"]);
+    let base = rig.base_url.clone();
+    let worker = ChatWorker::new(&rig.worker)
+        .unwrap()
+        .with_local_endpoint(Arc::new(move || {
+            Some(LocalEndpoint {
+                provider: "ollama".into(),
+                base_url: base.clone(),
+                api_key: String::new(),
+                model: Some("missing".into()),
+                slots: None,
+            })
+        }));
+    let app = lattice_chat::router(
+        ChatState::new(
+            state.auth,
+            ChatConfig::from_data_dir(rig.dir.path(), &state.agent_root),
+        )
+        .with_worker(worker),
+    );
+    for model in ["alias", "missing", "ordinary"] {
+        let (status, _, body) = product_controls::request(
+            &app,
+            axum::http::Method::POST,
+            "/chat",
+            &tokens[0],
+            None,
+            json!({"model":model,"message":PRIVATE,"network_mode":"local_only","stream":false}),
+        )
+        .await;
+        if model == "ordinary" {
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert!(!rig.requests.lock().unwrap().is_empty());
+        } else {
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert!(rig.requests.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[tokio::test]
+async fn agent_completion_rechecks_policy_after_model_switch() {
+    use lattice_agent::seam::worker::Completion;
+    let rig = Rig::start(true).await;
+    let (state, _) = product_controls::product(rig.dir.path(), &["owner@fixture.local"]);
+    let state = state.with_native_runtime(Arc::clone(&rig.runtime));
+    let transport = state.loop_config.completion.as_ref().unwrap();
+    let turn = Completion {
+        message: PRIVATE,
+        context: "",
+        model_id: None,
+        history: &[],
+        max_tokens: 32,
+        temperature: 0.0,
+        stop: &[],
+        prefix: "",
+    };
+    rig.select(false);
+    let result = transport.constrained(None, turn, "root ::= \"done\"").await;
+    assert!(result.is_err(), "{result:?}");
+    assert!(rig.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn agent_worker_cannot_fall_back_to_an_external_model_under_local_only() {
+    let rig = Rig::start(false).await;
+    let seam = WorkerSeamClient::new(&rig.worker).unwrap();
+    let result = seam
+        .post_json("/agent/llm", &json!({"message":PRIVATE}))
+        .await;
+    assert_eq!(result.unwrap_err().status(), Some(403));
+    assert!(rig.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn agent_request_can_tighten_but_cannot_relax_the_network_boundary() {
+    let rig = Rig::start(false).await;
+    let file = rig.dir.path().join("network_boundary.json");
+    for (saved, asked) in [
+        ("cloud_allowed", "local_only"),
+        ("local_only", "cloud_allowed"),
+    ] {
+        std::fs::write(
+            &file,
+            json!({"default":"cloud_allowed","workspaces":{"personal":saved}}).to_string(),
+        )
+        .unwrap();
+        let mut request = agent_request();
+        request["network_mode"] = json!(asked);
+        request["stream"] = json!(true);
+        let (status, body) = rig.post("/agent", request).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert!(rig.requests.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn agent_keeps_local_and_permitted_cloud_calls_available() {
+    let rig = Rig::start(true).await;
+    let file = rig.dir.path().join("network_boundary.json");
+    std::fs::write(&file, r#"{"default":"local_only"}"#).unwrap();
+    let (status, _) = rig.post("/agent", agent_request()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!rig.requests.lock().unwrap().is_empty());
+    rig.requests.lock().unwrap().clear();
+    rig.select(false);
+    std::fs::write(
+        &file,
+        r#"{"default":"local_only","users":{"owner@fixture.local":"cloud_allowed"}}"#,
+    )
+    .unwrap();
+    let (status, _) = rig.post("/agent", agent_request()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!rig.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn local_only_rechecks_the_model_before_resuming_an_approved_run() {
+    let rig = Rig::start(true).await;
+    let mut request = agent_request();
+    request["human_in_loop"] = json!(true);
+    let (status, paused) = rig.post("/agent", request).await;
+    assert_eq!(status, StatusCode::OK);
+    let token = paused["approval"]["token"].as_str().unwrap();
+    let approve = json!({"run_id":paused["run_id"],"approval_token":token,"approved":true});
+    rig.select(false);
+    rig.requests.lock().unwrap().clear();
+    let (status, _) = rig.post("/agent/resume", approve.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(rig.requests.lock().unwrap().is_empty());
+    rig.select(true);
+    let (status, _) = rig.post("/agent/resume", approve).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn ollama_alias_that_turns_remote_cannot_receive_the_next_document() {
+    let rig = Rig::fixture(json!([{"name":"alias"}])).await;
+    rig.load("alias").await;
+    assert!(rig.runtime.models.model_on_this_device().is_some());
+    *rig.tags.lock().unwrap() = json!([{"name":"alias","remote_host":"https://cloud.invalid"}]);
+    let meta = rig.upload(true).await;
+    assert!(rig.requests.lock().unwrap().is_empty());
+    assert_eq!(meta["extracted"]["extractor"], "rules-native");
+}
+
+#[tokio::test]
+async fn a_scoped_agent_restriction_survives_fallback_to_a_separate_worker() {
+    let rig = Rig::start(false).await;
+    std::fs::write(
+        rig.dir.path().join("network_boundary.json"),
+        r#"{"default":"cloud_allowed","users":{"owner@fixture.local":"local_only"}}"#,
+    )
+    .unwrap();
+    let (state, tokens) = product_controls::product_with_worker(
+        rig.dir.path(),
+        &["owner@fixture.local"],
+        &rig.worker,
+    );
+    let bind = AgentBindState::from_product(&state);
+    let app =
+        product_router(&state).layer(axum::middleware::from_fn_with_state(bind, bind_agent_run));
+    let (status, _, _) = product_controls::request(
+        &app,
+        axum::http::Method::POST,
+        "/agent",
+        &tokens[0],
+        None,
+        agent_request(),
+    )
+    .await;
+    assert!(rig.requests.lock().unwrap().is_empty(), "{status}");
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    rig.select(true);
+    let (status, _, _) = product_controls::request(
+        &app,
+        axum::http::Method::POST,
+        "/agent",
+        &tokens[0],
+        None,
+        agent_request(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!rig.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_model_reloaded_under_the_same_id_cannot_receive_a_pending_private_request() {
+    use lattice_backends::runtime::Generation;
+    let rig = Rig::fixture(json!([{"name":"alias"}])).await;
+    rig.load("alias").await;
+    let mut request = Generation::chat(PRIVATE);
+    request.model_id = rig.runtime.models.model_on_this_device();
+    assert!(request.model_id.is_some());
+    *rig.tags.lock().unwrap() = json!([{"name":"alias","remote_model":"cloud-model"}]);
+    rig.load("alias").await;
+    assert_eq!(request.model_id, rig.runtime.models.current_model());
+    let runtime = &rig.runtime.models;
+    assert_eq!(
+        runtime
+            .generate_checked(&request, None, true)
+            .await
+            .unwrap_err()
+            .status,
+        403
+    );
+    assert_eq!(
+        runtime
+            .stream_checked(&request, true, |_| true)
+            .await
+            .unwrap_err()
+            .status,
+        403
+    );
     assert!(rig.requests.lock().unwrap().is_empty());
 }

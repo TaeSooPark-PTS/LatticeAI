@@ -2,6 +2,8 @@
 
 #[path = "common/mod.rs"]
 mod common;
+#[path = "common/ollama.rs"]
+mod ollama;
 #[path = "common/product_controls.rs"]
 mod product_controls;
 
@@ -617,4 +619,34 @@ async fn audit_events_reach_the_collector_once_and_old_ones_go() {
     assert!(verify_audit_chain(folder.path())
         .expect("chain")
         .is_intact());
+}
+
+#[tokio::test]
+async fn cloud_ban_rejects_ollama_remote_aliases_before_the_smoke_test() {
+    use lattice_backends::runtime::load::LoadRequest;
+    let folder = tempfile::tempdir().unwrap();
+    let company = company(folder.path()).await;
+    let policy = signed(1, 1, json!({"cloud_models":false}));
+    assert_eq!(company.enforce(&company.admin, policy).await.0, 200);
+    let tags = json!({"models":[{"name":"alias","remote_host":"https://cloud.invalid"},{"name":"ordinary"}]});
+    let app = Router::new().route(
+        "/api/tags",
+        axum::routing::get(move || async move { Json(tags) }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let runtime = ollama::runtime(folder.path(), &base);
+    let load = |model: &str| LoadRequest {
+        model_id: format!("ollama:{model}"),
+        ..Default::default()
+    };
+    let result = runtime.prepare_and_load(&load("alias"), None).await;
+    assert_eq!(result.unwrap_err().status, 403);
+    assert!(runtime.registry().current().is_none());
+    runtime
+        .prepare_and_load(&load("ordinary"), None)
+        .await
+        .unwrap();
+    assert!(runtime.model_on_this_device().is_some());
 }

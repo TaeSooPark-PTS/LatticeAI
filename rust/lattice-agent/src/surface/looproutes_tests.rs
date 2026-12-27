@@ -57,7 +57,10 @@ async fn a_full_step_queue_is_counted_on_the_approval_checkpoint() {
         &state,
         &body,
         &body.to_request(),
-        run_exec(None, &body),
+        state
+            .worker_for(&body, run_exec(None, &body))
+            .await
+            .unwrap(),
         Some((sender, dropped.clone())),
     )
     .await;
@@ -107,7 +110,10 @@ async fn closing_the_stream_cancels_a_planning_wait() {
             &state,
             &body,
             &body.to_request(),
-            run_exec(None, &body),
+            state
+                .worker_for(&body, run_exec(None, &body))
+                .await
+                .unwrap(),
             Some((sender, Arc::new(AtomicU64::new(0)))),
         )
         .await
@@ -195,7 +201,10 @@ async fn a_disconnect_lets_an_in_flight_mutation_finish_and_stops_later_steps() 
             &state,
             &body,
             &body.to_request(),
-            run_exec(None, &body),
+            state
+                .worker_for(&body, run_exec(None, &body))
+                .await
+                .unwrap(),
             Some((sender, Arc::new(AtomicU64::new(0)))),
         )
         .await

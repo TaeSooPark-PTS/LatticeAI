@@ -74,7 +74,7 @@ pub async fn chat(
 }
 
 async fn respond(
-    state: ChatState,
+    mut state: ChatState,
     headers: HeaderMap,
     query: Option<String>,
     req: crate::contracts::ChatRequest,
@@ -144,6 +144,9 @@ async fn respond(
             return error_body(404, "chat.model_not_loaded", &headers, &[("model", &model)]);
         }
     };
+    if let (Some(worker), Some(model)) = (&mut state.worker, selected.as_deref()) {
+        worker.confirm_ollama(model).await;
+    }
     let file_intent = is_file_action_request(&req.message);
     if file_intent {
         if selected

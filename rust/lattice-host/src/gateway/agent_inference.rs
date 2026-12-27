@@ -1,14 +1,19 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lattice_agent::seam::worker::{Completion, CompletionFuture, CompletionTransport, WorkerError};
 use lattice_backends::runtime::remote::WireMessage;
-use lattice_backends::runtime::{Generation, ModelRuntime};
+use lattice_backends::runtime::{Generation, ModelRuntime, EXTERNAL_MODEL_BLOCKED};
+use lattice_chat::boundary::{normalize_network_mode, request_network_mode, NetworkMode};
 use lattice_harness_api::exec::ExecContext;
 
 pub const RUNTIME_COMPLETION_LABEL: &str = "runtime:/agent/llm";
 
 pub struct RuntimeCompletion {
     models: Arc<ModelRuntime>,
+    data_dir: PathBuf,
+    local_only: bool,
+    bound: bool,
 }
 
 impl std::fmt::Debug for RuntimeCompletion {
@@ -21,12 +26,17 @@ impl std::fmt::Debug for RuntimeCompletion {
 }
 
 impl RuntimeCompletion {
-    pub fn new(models: Arc<ModelRuntime>) -> Self {
-        Self { models }
+    pub fn new(models: Arc<ModelRuntime>, data_dir: &Path) -> Self {
+        Self {
+            models,
+            data_dir: data_dir.to_owned(),
+            local_only: false,
+            bound: false,
+        }
     }
 
-    pub fn shared(models: &Arc<ModelRuntime>) -> Arc<dyn CompletionTransport> {
-        Arc::new(Self::new(Arc::clone(models)))
+    pub fn shared(models: &Arc<ModelRuntime>, data_dir: &Path) -> Arc<dyn CompletionTransport> {
+        Arc::new(Self::new(Arc::clone(models), data_dir))
     }
 
     fn answer<'a>(
@@ -36,7 +46,7 @@ impl RuntimeCompletion {
     ) -> CompletionFuture<'a> {
         Box::pin(async move {
             self.models
-                .generate_within(&generation, scope)
+                .generate_checked(&generation, scope, self.local_only(scope))
                 .await
                 .map_err(|error| {
                     WorkerError(format!(
@@ -97,8 +107,44 @@ impl CompletionTransport for RuntimeCompletion {
         self.answer(scope, generation)
     }
 
+    fn local_only(&self, scope: Option<&ExecContext>) -> bool {
+        self.local_only
+            || request_network_mode(
+                None,
+                &self.data_dir,
+                scope.map(|ctx| ctx.principal().subject.as_str()),
+                scope.map(|ctx| ctx.workspace().workspace_id.as_str()),
+            ) == NetworkMode::LocalOnly
+    }
+
+    fn for_run(
+        &self,
+        scope: &ExecContext,
+        models: &[Option<&str>],
+        network_mode: Option<&str>,
+    ) -> Result<Option<Arc<dyn CompletionTransport>>, WorkerError> {
+        let local_only = self.local_only(Some(scope))
+            || network_mode
+                .is_some_and(|mode| normalize_network_mode(mode) == NetworkMode::LocalOnly);
+        if local_only {
+            for requested in models {
+                if let Ok(Some((_, model))) = self.models.registry().resolve(*requested) {
+                    if !model.answers_here() {
+                        return Err(WorkerError(EXTERNAL_MODEL_BLOCKED.into()));
+                    }
+                }
+            }
+        }
+        Ok(Some(Arc::new(Self {
+            models: Arc::clone(&self.models),
+            data_dir: self.data_dir.clone(),
+            local_only,
+            bound: self.models.llm_ready(),
+        })))
+    }
+
     fn available(&self, _model_id: Option<&str>) -> bool {
-        self.models.llm_ready()
+        self.bound || self.models.llm_ready()
     }
 }
 

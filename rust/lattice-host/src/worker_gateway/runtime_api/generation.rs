@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Deserialize)]
 pub(super) struct AgentLlmBody {
+    #[serde(default)]
+    local_only: bool,
     message: String,
     #[serde(default)]
     model_id: Option<String>,
@@ -65,7 +67,14 @@ pub(super) async fn agent_llm(
         grammar: None,
     }
     .with_turns(body.history);
-    let answer = state.models.generate(&request);
+    let local_only = body.local_only
+        || lattice_chat::boundary::request_network_mode(
+            None,
+            &state.auth.config().data_dir,
+            person_of(&identity),
+            Some("personal"),
+        ) == lattice_chat::boundary::NetworkMode::LocalOnly;
+    let answer = state.models.generate_checked(&request, None, local_only);
     match tenants::on_behalf_of(person_of(&identity), answer).await {
         Ok(text) => Json(json!({
             "text": text,
@@ -194,7 +203,8 @@ pub(super) async fn worker_llm_stream(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
-    if body.local_only {
+    let local_only = body.local_only;
+    if local_only {
         let local = state.models.model_on_this_device();
         if local.is_none() || local != body.model_id {
             return (
@@ -213,7 +223,7 @@ pub(super) async fn worker_llm_stream(
         lattice_base::resource::WorkClass::Interactive,
         async move {
             let mut queue = FrameQueue::new(tx);
-            let answer = models.stream(&request, |chunk| {
+            let answer = models.stream_checked(&request, local_only, |chunk| {
                 queue.push(format!(
                     "data: {}\n\n",
                     serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())

@@ -1,5 +1,6 @@
 mod anthropic;
 mod gemini;
+pub mod ollama;
 mod openai;
 mod stream;
 #[cfg(test)]
