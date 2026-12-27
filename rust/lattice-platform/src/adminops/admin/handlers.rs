@@ -514,6 +514,14 @@ pub(crate) async fn vpc_status(
     Ok(json_ok(&load_vpc_config(&state.data_dir)))
 }
 
+fn settings_failure(error: &std::io::Error) -> Response {
+    tracing::error!(%error,"administrative settings storage failed");
+    super::http::detail_status(
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        "Could not save administrative settings.",
+    )
+}
+
 pub(crate) async fn admin_update_vpc(
     State(state): State<AdminState>,
     headers: HeaderMap,
@@ -521,7 +529,8 @@ pub(crate) async fn admin_update_vpc(
 ) -> Result<Response, Response> {
     require_admin(&state, &headers)?;
     let parsed = parse_object_body(&body)?;
-    let mut cfg = load_vpc_config(&state.data_dir);
+    let mut cfg =
+        super::config::vpc_for_update(&state.data_dir).map_err(|error| settings_failure(&error))?;
     for (key, value) in parsed {
         if key == "private_subnets" {
             if let Some(list) = value.as_array() {
@@ -538,7 +547,7 @@ pub(crate) async fn admin_update_vpc(
         }
         cfg.insert(key, value);
     }
-    save_vpc_config(&state.data_dir, cfg.clone());
+    save_vpc_config(&state.data_dir, cfg).map_err(|error| settings_failure(&error))?;
     Ok(json_ok(&load_vpc_config(&state.data_dir)))
 }
 
@@ -700,7 +709,8 @@ pub(crate) async fn admin_update_sso(
 ) -> Result<Response, Response> {
     let (admin, _) = require_admin(&state, &headers)?;
     let update = parse_object_body(&body)?;
-    let saved = save_sso_config(&state.data_dir, state.default_port, update);
+    let saved = save_sso_config(&state.data_dir, state.default_port, update)
+        .map_err(|error| settings_failure(&error))?;
     let mut payload = Map::new();
     payload.insert("user_email".into(), json!(admin.email));
     payload.insert(

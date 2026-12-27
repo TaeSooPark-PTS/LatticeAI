@@ -15,6 +15,9 @@ existed at that release.
 - Cancelling an MLX load prevents registration and unloads the new model if loading already finished. Cloud chat counts the reserved prompt and any answer received after dispatch, including interrupted replies. Vector writes look up supplied embeddings by ID and reuse their buffers.
 - The release script skips PyPI uploads only when both expected files exist. It stops if the lookup fails.
 - Network and organization policy changes now report storage failures. A failed read or invalid JSON leaves the existing policy file intact.
+- The Capture and Brain screens ask for folder access inside the app. Losing access to a setting or paired-device list now returns an error on update. After a failed unpair, treat the device as still connected.
+- MLX can replace a loaded model with its draft-assisted variant and retry a previously unloaded mirror. Long prompts keep their requested reply limit on models with an unknown window. When a known window lacks room for an answer, chat returns HTTP 413.
+- Directly loaded external models respect local-only mode and graph export restrictions. OpenAI-compatible responses must end with a finish reason or a completion marker. Provider errors and interrupted responses cannot populate the answer cache.
 
 ## [16.1.1] - 2026-12-27
 

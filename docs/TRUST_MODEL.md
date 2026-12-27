@@ -55,6 +55,19 @@ External communication requires configuration plus a user/admin action:
 
 Token presence alone must not start external communication.
 
+For a [directly loaded external model](HYBRID_CLOUD_KG_STREAMING.md), local-only
+mode blocks chat before generation. If cloud access is enabled, the request
+can include the user's question, supplied context and approved evidence.
+The host checks each retrieved record and its sources against the export
+policy. A missing policy file uses the defaults. An unreadable or malformed
+policy blocks the request.
+
+Changes to paired devices, permission mode, feature switches, VPC and SSO
+settings return HTTP 500 when the store cannot be read or saved. After a
+failed `DELETE /network/peers/{peer_id}`, treat the device as paired.
+Restore access to the store, check `GET /network/peers` and retry removal
+if the device is still listed.
+
 Authenticated history, Knowledge Graph reads, and Tool API calls must also stay
 inside the caller's user/workspace scope. Direct HTTP/MCP tool routes check
 the tool policy before hooks or handlers execute.

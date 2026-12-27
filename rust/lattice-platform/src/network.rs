@@ -88,7 +88,11 @@ async fn network_peers(State(state): State<NetworkState>, headers: HeaderMap) ->
         return refusal;
     }
     let mut map = OrderedMap::new();
-    map.insert("peers", json!(state.peers.list()));
+    let peers = match state.peers.list() {
+        Ok(peers) => peers,
+        Err(error) => return peer_storage_error(&error),
+    };
+    map.insert("peers", json!(peers));
     json_ok(map)
 }
 
@@ -130,7 +134,8 @@ async fn network_pair(
             map.insert("peer", json!(peer));
             json_ok(map)
         }
-        Err(message) => detail(StatusCode::BAD_REQUEST, &message),
+        Err(PairError::Invalid(message)) => detail(StatusCode::BAD_REQUEST, &message),
+        Err(PairError::Storage(error)) => peer_storage_error(&error),
     }
 }
 
@@ -143,8 +148,15 @@ async fn network_unpair(
         return refusal;
     }
     match state.peers.remove_peer(&peer_id) {
-        Some(result) => json_ok(result),
-        None => detail(StatusCode::NOT_FOUND, &format!("Unknown peer: {peer_id}")),
+        Ok(Some(result)) => json_ok(result),
+        Ok(None) => detail(StatusCode::NOT_FOUND, &format!("Unknown peer: {peer_id}")),
+        Err(error) => {
+            tracing::error!(%error,"peer removal failed");
+            detail(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not confirm removal. Treat the device as still paired.",
+            )
+        }
     }
 }
 
@@ -166,8 +178,10 @@ async fn network_push(
                 .map(str::to_string)
         })
     };
-    if state.peers.get(&peer_id).is_none() {
-        return detail(StatusCode::NOT_FOUND, &format!("Unknown peer: {peer_id}"));
+    match state.peers.get(&peer_id) {
+        Ok(Some(_)) => {}
+        Ok(None) => return detail(StatusCode::NOT_FOUND, &format!("Unknown peer: {peer_id}")),
+        Err(error) => return peer_storage_error(&error),
     }
     detail(
         StatusCode::BAD_GATEWAY,
@@ -239,7 +253,23 @@ async fn network_receive(
 
 pub const PEERS_FILE: &str = "brain_peers.json";
 
+fn peer_storage_error(error: &std::io::Error) -> Response {
+    tracing::error!(%error, "peer registry storage failed");
+    detail(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Could not access the paired device list.",
+    )
+}
+
+#[derive(Debug)]
+pub enum PairError {
+    Invalid(String),
+    Storage(std::io::Error),
+}
+
 pub struct PeerRegistry {
+    changes: Mutex<()>,
+    write: fn(&std::path::Path, &str) -> std::io::Result<()>,
     path: PathBuf,
     seen_nonces: Mutex<HashMap<(String, String), u64>>,
 }
@@ -249,33 +279,39 @@ impl PeerRegistry {
         Self {
             path,
             seen_nonces: Mutex::new(HashMap::new()),
+            changes: Mutex::new(()),
+            write: lattice_auth::atomic::try_write_text,
         }
     }
 
-    fn load(&self) -> Vec<OrderedMap> {
-        let Ok(text) = lattice_vault::files::read_to_string(&self.path) else {
-            return Vec::new();
-        };
-        serde_json::from_str::<Vec<OrderedMap>>(&text).unwrap_or_default()
-    }
-
-    fn save(&self, peers: &[OrderedMap]) {
-        if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(peers) {
-            lattice_auth::atomic::write_text(&self.path, &text);
+    pub fn list(&self) -> std::io::Result<Vec<OrderedMap>> {
+        match lattice_vault::files::read_to_string(&self.path) {
+            Ok(text) => Ok(serde_json::from_str(&text)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(error),
         }
     }
 
-    pub fn list(&self) -> Vec<OrderedMap> {
-        self.load()
+    fn save(&self, peers: &[OrderedMap]) -> std::io::Result<()> {
+        (self.write)(&self.path, &serde_json::to_string_pretty(peers)?)
     }
 
-    pub fn get(&self, peer_id: &str) -> Option<OrderedMap> {
-        self.load()
+    pub(crate) fn has_public_key(&self, key: &str) -> bool {
+        self.list().is_ok_and(|peers| {
+            peers.iter().any(|peer| {
+                peer.get("public_key")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    == Some(key)
+            })
+        })
+    }
+
+    pub fn get(&self, peer_id: &str) -> std::io::Result<Option<OrderedMap>> {
+        Ok(self
+            .list()?
             .into_iter()
-            .find(|p| p.get("id").and_then(Value::as_str) == Some(peer_id))
+            .find(|p| p.get("id").and_then(Value::as_str) == Some(peer_id)))
     }
 
     pub fn add_peer(
@@ -283,23 +319,29 @@ impl PeerRegistry {
         name: &str,
         base_url: &str,
         public_key: &str,
-    ) -> Result<OrderedMap, String> {
+    ) -> Result<OrderedMap, PairError> {
         let name = name.trim();
         let base_url = base_url.trim().trim_end_matches('/');
         let public_key = public_key.trim();
         if name.is_empty() || base_url.is_empty() || public_key.is_empty() {
-            return Err("pairing requires name, base_url, and the peer's public key".into());
+            return Err(PairError::Invalid(
+                "pairing requires name, base_url, and the peer's public key".into(),
+            ));
         }
         if !(base_url.starts_with("http://") || base_url.starts_with("https://")) {
-            return Err("base_url must be an http(s) URL".into());
+            return Err(PairError::Invalid("base_url must be an http(s) URL".into()));
         }
-        let fingerprint = fingerprint_of(public_key)?;
-        let mut peers = self.load();
+        let fingerprint = fingerprint_of(public_key).map_err(PairError::Invalid)?;
+        let _guard = self
+            .changes
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let mut peers = self.list().map_err(PairError::Storage)?;
         if peers
             .iter()
             .any(|p| p.get("public_key").and_then(Value::as_str) == Some(public_key))
         {
-            return Err("this device is already paired".into());
+            return Err(PairError::Invalid("this device is already paired".into()));
         }
         let mut peer = OrderedMap::new();
         peer.insert("id", json!(format!("peer-{}", hex_id(6))));
@@ -309,25 +351,26 @@ impl PeerRegistry {
         peer.insert("fingerprint", json!(fingerprint));
         peer.insert("added_at", json!(now_iso_utc()));
         peers.push(peer.clone());
-        self.save(&peers);
+        self.save(&peers).map_err(PairError::Storage)?;
         Ok(peer)
     }
 
-    pub fn remove_peer(&self, peer_id: &str) -> Option<OrderedMap> {
-        let peers = self.load();
-        let kept: Vec<OrderedMap> = peers
-            .into_iter()
-            .filter(|p| p.get("id").and_then(Value::as_str) != Some(peer_id))
-            .collect();
-        let original = self.load();
-        if kept.len() == original.len() {
-            return None;
+    pub fn remove_peer(&self, peer_id: &str) -> std::io::Result<Option<OrderedMap>> {
+        let _guard = self
+            .changes
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let mut peers = self.list()?;
+        let before = peers.len();
+        peers.retain(|p| p.get("id").and_then(Value::as_str) != Some(peer_id));
+        if peers.len() == before {
+            return Ok(None);
         }
-        self.save(&kept);
+        self.save(&peers)?;
         let mut map = OrderedMap::new();
         map.insert("status", json!("removed"));
         map.insert("peer_id", json!(peer_id));
-        Some(map)
+        Ok(Some(map))
     }
 
     pub fn verify_peer_request(
@@ -359,7 +402,8 @@ impl PeerRegistry {
             return Err("peer nonce exceeds the size limit".into());
         }
         let peer = self
-            .load()
+            .list()
+            .map_err(|_| "Could not read paired devices".to_string())?
             .into_iter()
             .find(|p| p.get("public_key").and_then(Value::as_str) == Some(device))
             .ok_or_else(|| "device is not a paired peer".to_string())?;

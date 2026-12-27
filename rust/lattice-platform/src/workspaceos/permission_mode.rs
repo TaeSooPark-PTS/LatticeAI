@@ -7,11 +7,10 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
-use lattice_base::pyjson::{dumps_indent2, OrderedMap};
+use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::tables::state_files;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -245,13 +244,6 @@ impl ModeStore {
         data
     }
 
-    fn write(&self, data: &OrderedMap) {
-        let Ok(text) = dumps_indent2(data) else {
-            return;
-        };
-        atomic::write_state(&self.path, &text);
-    }
-
     fn resolve_from(
         &self,
         data: &OrderedMap,
@@ -287,7 +279,7 @@ impl ModeStore {
     }
 
     fn get(&self, user_email: Option<&str>, workspace_id: Option<&str>) -> OrderedMap {
-        let _guard = self.lock.lock().expect("permission_mode lock");
+        let _guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());
         let data = self.read();
         drop(_guard);
         let mode = self.resolve_from(&data, user_email, workspace_id);
@@ -299,15 +291,24 @@ impl ModeStore {
         mode: &str,
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-        acknowledge_risk: bool,
-    ) -> Result<OrderedMap, String> {
+    ) -> std::io::Result<OrderedMap> {
         let mode = normalize_mode(mode);
-        if mode == "bypass" && !acknowledge_risk {
-            return Err(BYPASS_ACK.to_string());
+        let guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());
+        let mut data = crate::settings::read_for_update(&self.path)?;
+        for (key, default) in self.empty().iter() {
+            if let Some(value) = data.get(key) {
+                if default.is_object() != value.is_object()
+                    || default.is_string() != value.is_string()
+                {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "Invalid permission mode settings",
+                    ));
+                }
+            } else {
+                data.insert(key, default.clone());
+            }
         }
-        let _guard = self.lock.lock().expect("permission_mode lock");
-        let mut data = self.read();
-        let _previous = self.resolve_from(&data, user_email, workspace_id);
         if let Some(workspace_id) = workspace_id.filter(|value| !value.is_empty()) {
             let mut workspaces = data
                 .get("workspaces")
@@ -327,9 +328,13 @@ impl ModeStore {
         } else {
             data.insert("default", json!(mode));
         }
-        self.write(&data);
-        drop(_guard);
-        Ok(self.get(user_email, workspace_id))
+        crate::settings::save(&self.path, &data)?;
+        drop(guard);
+        Ok(mode_contract(
+            &self.resolve_from(&data, user_email, workspace_id),
+            user_email,
+            workspace_id,
+        ))
     }
 }
 
@@ -404,14 +409,21 @@ async fn set_mode(
     } else {
         Some(user.email.as_str())
     };
-    match state.store.set_mode(
-        &parsed.mode,
-        user_email,
-        scope.as_deref(),
-        parsed.acknowledge_risk,
-    ) {
+    if normalize_mode(&parsed.mode) == "bypass" && !parsed.acknowledge_risk {
+        return Err(detail_error(StatusCode::BAD_REQUEST, BYPASS_ACK));
+    }
+    match state
+        .store
+        .set_mode(&parsed.mode, user_email, scope.as_deref())
+    {
         Ok(contract) => Ok(ok(&contract)),
-        Err(detail) => Err(detail_error(StatusCode::BAD_REQUEST, &detail)),
+        Err(error) => {
+            tracing::error!(%error, "permission mode storage failed");
+            Err(detail_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not save permission mode.",
+            ))
+        }
     }
 }
 

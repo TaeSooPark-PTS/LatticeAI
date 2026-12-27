@@ -98,14 +98,7 @@ fn sender_is_paired_peer(state: &PortabilityState, bundle: &Value) -> bool {
         return false;
     };
     crate::network::PeerRegistry::open(state.config.data_dir().join(crate::network::PEERS_FILE))
-        .list()
-        .iter()
-        .any(|peer| {
-            peer.get("public_key")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                == Some(signer)
-        })
+        .has_public_key(signer)
 }
 
 fn share_viewer(state: &PortabilityState, email: &str) -> ShareViewer {

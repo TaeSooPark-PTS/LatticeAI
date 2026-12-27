@@ -69,3 +69,99 @@ fn governance_requires_a_successful_save() {
     assert_eq!(save().unwrap().organization_id, "team");
     assert!(path.is_file());
 }
+
+async fn reject_broken_setting(file: &str, method: Method, route: &str, body: Value) {
+    for damaged in [None, Some("{"), Some("null")] {
+        let dir = tempfile::tempdir().unwrap();
+        let email = "admin@policy.test";
+        let (state, tokens) = product(dir.path(), &[email]);
+        let mut users = state.auth.users().load();
+        let mut admin = users.get(email).unwrap().clone();
+        admin.insert("role".into(), json!("admin"));
+        users.insert(email, admin);
+        state.auth.users().save(&users);
+        let router = product_router(&state);
+        let path = dir.path().join(file);
+        match damaged {
+            Some(data) => std::fs::write(&path, data).unwrap(),
+            None => std::fs::create_dir(&path).unwrap(),
+        }
+        let (status, _, reply) = request(
+            &router,
+            method.clone(),
+            route,
+            &tokens[0],
+            None,
+            body.clone(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{route} {damaged:?} {reply}"
+        );
+        if method == Method::DELETE {
+            assert_ne!(reply["status"], "removed");
+        }
+        if let Some(data) = damaged {
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), data);
+        } else {
+            assert!(path.is_dir());
+        }
+    }
+}
+
+#[tokio::test]
+async fn broken_peer_registry_does_not_report_missing_or_removed() {
+    reject_broken_setting(
+        "brain_peers.json",
+        Method::DELETE,
+        "/network/peers/peer-x",
+        json!({}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn broken_permission_store_rejects_changes() {
+    reject_broken_setting(
+        "permission_mode.json",
+        Method::POST,
+        "/api/permission-mode",
+        json!({"mode":"strict"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn broken_feature_store_rejects_changes() {
+    reject_broken_setting(
+        "feature_toggles.json",
+        Method::POST,
+        "/api/features/vault_watch",
+        json!({"value":true}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn broken_vpc_store_rejects_changes() {
+    reject_broken_setting(
+        "vpc_config.json",
+        Method::PATCH,
+        "/admin/vpc",
+        json!({"enabled":true}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn broken_sso_store_rejects_changes() {
+    reject_broken_setting(
+        "sso_config.json",
+        Method::PATCH,
+        "/admin/sso",
+        json!({"provider_name":"Demo"}),
+    )
+    .await;
+}

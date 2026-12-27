@@ -125,3 +125,29 @@ fn full_replay_caches_fail_closed_until_expiry() {
         .is_ok());
     assert_eq!(registry.seen_nonces.lock().unwrap().len(), 2);
 }
+
+#[test]
+fn failed_unpair_keeps_the_device_and_unreadable_registries_cannot_be_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("peers.json");
+    let mut registry = PeerRegistry::open(path.clone());
+    let first = pair(&registry, dir.path(), "one");
+    let original = std::fs::read(&path).unwrap();
+    let id = registry.list().unwrap()[0]
+        .get("id")
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_string();
+    registry.write = |_, _| Err(std::io::ErrorKind::PermissionDenied.into());
+    assert!(registry.remove_peer(&id).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert!(registry.get(&id).unwrap().is_some());
+    registry.write = lattice_auth::atomic::try_write_text;
+    std::fs::write(&path, "[").unwrap();
+    assert!(matches!(
+        registry.add_peer("one", "https://one.test", &first.public_key_b64()),
+        Err(PairError::Storage(_))
+    ));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "[");
+}

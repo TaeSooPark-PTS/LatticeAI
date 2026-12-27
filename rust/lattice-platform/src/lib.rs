@@ -10,6 +10,7 @@ pub mod network_boundary;
 pub(crate) mod network_boundary_guard;
 pub mod portability;
 pub mod review_queue;
+mod settings;
 pub mod shell;
 pub mod storage_status;
 pub mod voice;
