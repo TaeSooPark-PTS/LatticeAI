@@ -284,7 +284,8 @@ export function useBrainChat({
       flushPendingChunk();
       if (scope.aborted) return;
       if (result.error) {
-        setMessages((items) => replaceTrailingAssistant(items, `${t(language, "brain.unavailable")}: ${result.error}`));
+        const notice = [t(language, "brain.unavailable"), result.error].join(" ");
+        setMessages((items) => replaceTrailingAssistant(items, [result.text, notice].filter(Boolean).join("\n\n")));
         failIngestion("chat", String(result.error));
       } else {
         const contextQuality = parseContextQuality("contextQuality" in result ? result.contextQuality : null)

@@ -35,6 +35,8 @@ use super::retrieval::{prior_user_messages, retrieve_gated, without_echoes, IMAG
 use super::reuse::{self, Reader, Reuse};
 use super::{file_path_count, now_secs, recent_context, recent_messages};
 
+const INCOMPLETE: &str = "The model stream ended before the answer was complete.";
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_model_turn(
     state: ChatState,
@@ -619,10 +621,14 @@ pub(crate) async fn run_model_turn(
     if let Some(earlier) = earlier.as_ref() {
         body.insert("answer_cache", reuse::notice(earlier));
     }
-    json_body(
-        StatusCode::OK,
-        &serde_json::to_value(body).unwrap_or(Value::Null),
-    )
+    let status = if let Some(error) = stream_error {
+        body.insert("error", json!(error));
+        body.insert("detail", json!(error));
+        StatusCode::BAD_GATEWAY
+    } else {
+        StatusCode::OK
+    };
+    json_body(status, &serde_json::to_value(body).unwrap_or(Value::Null))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -734,9 +740,17 @@ pub(crate) fn stream_model_turn(
                             }
                         }
                         if stopped.is_none() {
-                            if let Some(LlmFrame::Text(text)) = reader.finish() {
-                                answer.text.push_str(&text);
-                                stopped = publisher.push(&text).await.err();
+                            match reader.finish() {
+                                Some(LlmFrame::Text(text)) => {
+                                    answer.text.push_str(&text);
+                                    stopped = publisher.push(&text).await.err();
+                                }
+                                Some(LlmFrame::Error(error)) => stream_error = Some(error),
+                                Some(LlmFrame::Done) => answer.complete = true,
+                                None => {}
+                            }
+                            if !answer.complete && stream_error.is_none() {
+                                stream_error = Some(INCOMPLETE.into());
                             }
                         }
                         if stopped.is_none() {
@@ -932,8 +946,14 @@ pub(crate) async fn collect_completion(
             }
         }
     }
-    if let Some(LlmFrame::Text(text)) = reader.finish() {
-        full.text.push_str(&text);
+    match reader.finish() {
+        Some(LlmFrame::Text(text)) => full.text.push_str(&text),
+        Some(LlmFrame::Error(error)) => full.error = Some(error),
+        Some(LlmFrame::Done) => full.complete = true,
+        None => {}
+    }
+    if !full.complete && full.error.is_none() {
+        full.error = Some(INCOMPLETE.into());
     }
     full
 }

@@ -361,3 +361,27 @@ describe("streamModelPrepare error and edge paths", () => {
     expect(result.data).toEqual({ status: "ready" });
   });
 });
+
+describe("incomplete streams", () => {
+  it.each(['data: {"error":"broken"}\n\n', 'event: error\ndata: {"detail":"broken"}\n\n', ''])("retains partial text and reports interruption %s", async (frame) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['data: {"text":"first"}\n\n',frame,frame ? 'data: [DONE]\n\n' : ''])));
+    const result = await latticeApi.streamChat({message: "test"});
+    expect(result.text).toBe("first");
+    expect(result.error).toBeTruthy();
+    if (frame) expect(result.error).toContain("broken");
+  });
+  it("allows an explicit stop", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['data: {"text":"first"}\n\n'])));
+    const result = await latticeApi.streamChat({message:"hi"}, {signal:controller.signal,onChunk:()=>controller.abort()});
+    expect(result.text).toBe("first");
+    expect(result.error).toBeUndefined();
+  });
+  it("requires a terminal event from model preparation",async () => {
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValue(sseResponse(['event: progress\ndata: {"percent":25}\n\n'])));
+    const onError=vi.fn();
+    const result=await latticeApi.streamModelPrepare({model:"demo"},{onError});
+    expect(result.ok).toBe(false);
+    expect(onError).toHaveBeenCalledOnce();
+  });
+});

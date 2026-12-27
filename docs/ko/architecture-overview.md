@@ -2,6 +2,8 @@
 
 # Lattice AI 하위 시스템
 
+POST /chat의 비스트리밍 생성이 실패하면 HTTP 502를 반환합니다. 오류 사유는 error와 detail, 부분 답변은 response, 기록 번호는 trace_id에 있습니다. 스트리밍 채팅에서 오류 프레임을 받거나 [DONE] 없이 종료되면 미완성 답변입니다. 모델 준비가 끝나면 done 또는 complete 이벤트가 옵니다.
+
 현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.

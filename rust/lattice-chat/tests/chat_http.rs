@@ -872,3 +872,35 @@ fn crate_exports_the_router_factory() {
         .iter()
         .any(|(m, p)| *m == "POST" && *p == "/chat"));
 }
+
+#[tokio::test]
+async fn failed_completions_include_partial_text_and_trace_in_a_bad_gateway_response() {
+    for text in ["", "partial"] {
+        let frames = vec![
+            format!("data: {}\n\n", json!({"text":text})),
+            "data: {\"error\":\"generation failed\"}\n\n".into(),
+            "data: [DONE]\n\n".into(),
+        ];
+        let app = Install::start(vec!["demo".into()], Some("demo".into()), frames).await;
+        let response = lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .bypass_proxy()
+        .build()
+        .unwrap()
+        .post(format!("{}/chat", app.origin))
+        .bearer_auth(&app.token)
+        .header("content-type", "application/json")
+        .body(json!({"message":"Hello","model":"demo","stream":false}).to_string())
+        .send()
+        .await
+        .unwrap();
+        let code = response.status().as_u16();
+        let reply: Value = serde_json::from_str(&response.text().await.unwrap()).unwrap();
+        assert_eq!(code, 502, "{reply}");
+        assert_eq!(reply["response"], text);
+        assert_eq!(reply["error"], "generation failed");
+        assert_eq!(reply["detail"], reply["error"]);
+        assert!(reply["trace_id"].is_string());
+    }
+}

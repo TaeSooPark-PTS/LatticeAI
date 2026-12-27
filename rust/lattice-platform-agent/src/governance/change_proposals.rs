@@ -473,9 +473,24 @@ pub fn apply_staged_change(
                 "Invalid staged size. Recreate the proposal.".into(),
             ));
         }
-        atomic_write(&target, content);
-    } else if kind == "file_delete" && target.is_file() {
-        let _ = std::fs::remove_file(&target);
+        lattice_auth::atomic::try_edit_text(&target, content).map_err(|error| {
+            ProposalConflict::Unavailable(format!("Cannot write {path}. {error}"))
+        })?;
+    } else if kind == "file_delete" {
+        std::fs::remove_file(&target).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                ProposalConflict::Conflict(conflict_body(
+                    "file_missing",
+                    path,
+                    kind,
+                    "",
+                    "",
+                    REBASE_HINT,
+                ))
+            } else {
+                ProposalConflict::Unavailable(format!("Cannot delete {path}. {error}"))
+            }
+        })?;
     }
     Ok(None)
 }
@@ -601,8 +616,18 @@ fn apply_reorganization(workspace: &Workspace, payload: &Value) -> Result<Value,
             skipped.push(json!({"source": source_rel, "reason": "incomplete_move"}));
             continue;
         }
-        let source = resolve(workspace, &join(&source_rel))?;
-        let target = resolve(workspace, &join(&target_rel))?;
+        let (source, target) = match (
+            resolve(workspace, &join(&source_rel)),
+            resolve(workspace, &join(&target_rel)),
+        ) {
+            (Ok(source), Ok(target)) => (source, target),
+            (Err(ProposalConflict::BadRequest(detail)), _)
+            | (_, Err(ProposalConflict::BadRequest(detail))) => {
+                skipped.push(json!({"source":source_rel,"target":target_rel,"reason":"move_failed","detail":detail}));
+                continue;
+            }
+            (Err(error), _) | (_, Err(error)) => return Err(error),
+        };
         if !source.is_file() {
             skipped.push(json!({"source": source_rel, "reason": "source_missing"}));
             continue;
@@ -611,11 +636,21 @@ fn apply_reorganization(workspace: &Workspace, payload: &Value) -> Result<Value,
             skipped.push(json!({"source": source_rel, "reason": "target_exists"}));
             continue;
         }
-        if let Some(parent) = target.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let moved = target
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::rename(&source, &target));
+        if let Err(error) = moved {
+            skipped.push(json!({"source":source_rel,"target":target_rel,"reason":"move_failed","detail":error.to_string()}));
+            continue;
         }
-        let _ = std::fs::rename(&source, &target);
         applied.push(json!({"source": source_rel, "target": target_rel}));
+    }
+    if applied.is_empty() {
+        return Err(ProposalConflict::Conflict(json!({
+            "error":"change_proposal_conflict","conflict":true,"reason":"no_moves_applied",
+            "applied":[],"applied_count":0,"skipped":skipped,"skipped_count":skipped.len()
+        })));
     }
     Ok(json!({
         "applied": applied,
@@ -646,11 +681,4 @@ fn snapshot(workspace: &Workspace, path: &str) -> Result<(bool, String), Proposa
     String::from_utf8(bytes)
         .map(|text| (true, text))
         .map_err(|_| ProposalConflict::BadRequest(format!("{path} is not UTF-8")))
-}
-
-fn atomic_write(target: &std::path::Path, content: &str) {
-    if let Some(parent) = target.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    lattice_auth::atomic::write_text(target, content);
 }

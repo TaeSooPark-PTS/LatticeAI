@@ -5,6 +5,16 @@ pub fn write_text(path: &Path, text: &str) {
     let _ = try_write_text(path, text);
 }
 
+/// Preserve an edited file's permissions and the data directory's sealing policy.
+pub fn try_edit_text(path: &Path, text: &str) -> std::io::Result<()> {
+    if path.try_exists()? {
+        let stored = lattice_vault::files::to_store(path, text.as_bytes())?;
+        replace_bytes(path, &stored)
+    } else {
+        try_write_text(path, text)
+    }
+}
+
 /// Writes a text file in one step, sealed where its data folder is protected.
 pub fn try_write_text(path: &Path, text: &str) -> std::io::Result<()> {
     let parent = path

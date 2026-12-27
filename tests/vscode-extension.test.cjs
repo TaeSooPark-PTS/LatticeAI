@@ -697,3 +697,19 @@ test("the open file is reported only after the owner switches it on, with its pl
     reporter.dispose();
   }
 });
+
+test("chat rejects an HTTP stream cut before its completion marker", async () => {
+  const server = http.createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    response.end('data: {"chunk":"partial"}\n\n');
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const client = new LatticeAIClient("http://127.0.0.1:" + server.address().port);
+    const stream = client.streamGenerate("hello");
+    assert.equal((await stream.next()).value, "partial");
+    await assert.rejects(stream.next(), /before completion/);
+  } finally {
+    server.close();
+  }
+});

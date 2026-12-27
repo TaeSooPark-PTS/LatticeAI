@@ -567,7 +567,13 @@ export class LatticeAIClient {
           done = true;
           wake();
         });
-        res.on("end", () => { done = true; wake(); });
+        res.on("end", () => {
+          if (!done && path === "/chat" && !signal?.aborted) {
+            failure = failure ?? new Error("Chat stream ended before completion");
+          }
+          done = true;
+          wake();
+        });
       }
     );
 

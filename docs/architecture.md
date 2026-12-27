@@ -2,6 +2,8 @@
 
 # Lattice AI subsystem overview
 
+A failed non-streaming POST /chat returns HTTP 502. Read error and detail for the cause, response for any partial text and trace_id for the record. For streamed chat, an error frame or the absence of [DONE] means the answer is incomplete. Model preparation requires a done or complete event.
+
 Current release: **16.1.1 — Trusted Local Workspace**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.

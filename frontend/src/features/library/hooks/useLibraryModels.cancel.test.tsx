@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n/workspace";
+import { useLibraryModels } from "./useLibraryModels";
 import { ModelsPanel } from "../ModelsPanel";
 import { ok, renderPage } from "@/test/renderPage";
 
@@ -74,4 +75,32 @@ describe("ModelsPanel download byte metrics and cooperative cancel", () => {
     expect(unloadModel).toHaveBeenCalledWith("mlx-community/qwen-test");
     expect(screen.getByTestId("library-download-cancelled").textContent).toContain("Model preparation cancelled.");
   });
+});
+
+it("ignores late callbacks after cancellation and recovers from a rejected preparation", async () => {
+  function Probe() {
+    const model = useLibraryModels("en");
+    return <>
+      <button onClick={() => void model.prepareModel("demo", "test", false)}>begin</button>
+      <button onClick={model.cancelPrepare}>stop</button>
+      <output>{model.busy ? "busy" : "idle"} {String(model.lastError?.user_message || "")}</output>
+    </>;
+  }
+  const pending: { reject: (error: Error) => void; stale: () => void }[] = [];
+  const streamModelPrepare = vi.fn((_body, handlers) => new Promise((_resolve, reject) => {
+    pending.push({ reject, stale: () => handlers.onError({ user_message: "stale" }) });
+  }));
+  renderPage(<Probe />, { api: {
+    models: ok({}), modelRecommendations: ok({}), embeddingsStatus: ok({}), unloadModel: ok({}), streamModelPrepare,
+  } });
+  fireEvent.click(screen.getByText("begin"));
+  fireEvent.click(screen.getByText("stop"));
+  fireEvent.click(screen.getByText("begin"));
+  await act(async () => {
+    pending[0]!.stale();
+    pending[0]!.reject(new Error("cancelled"));
+  });
+  expect(screen.getByRole("status").textContent?.trim()).toBe("busy");
+  await act(async () => pending[1]!.reject(new Error("lost connection")));
+  expect(screen.getByRole("status").textContent).toContain("idle lost connection");
 });

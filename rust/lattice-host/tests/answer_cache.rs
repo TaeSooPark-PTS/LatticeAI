@@ -178,7 +178,9 @@ impl Rig {
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), 200);
+        let incomplete =
+            path == "/chat" && body["stream"] == false && !self.reply.lock().unwrap().ends;
+        assert_eq!(response.status(), if incomplete { 502 } else { 200 });
         response.text().await.unwrap()
     }
 
@@ -330,7 +332,9 @@ async fn a_cut_answer_and_a_cleared_history_leave_nothing_to_reuse() {
         text: "알파 프로젝트 예산은",
         ends: false,
     };
-    rig.ask(ANN, QUESTION).await;
+    let (partial, reused) = rig.ask(ANN, QUESTION).await;
+    assert_eq!(partial, "알파 프로젝트 예산은");
+    assert!(!reused);
     rig.stream(ANN, QUESTION).await;
     *rig.reply.lock().unwrap() = whole;
     assert!(!rig.stream(ANN, QUESTION).await.1);

@@ -151,7 +151,7 @@ export function workspaceHeaders(): Record<string, string> {
   };
 }
 
-function uiLanguage(): Language {
+export function uiLanguage(): Language {
   try {
     return useAppStore.getState().language;
   } catch {
