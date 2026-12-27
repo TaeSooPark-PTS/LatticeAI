@@ -10,7 +10,7 @@ members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "la
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
 # guarded by tests/unit/test_version_consistency.py.
-version = "16.1.0"
+version = "16.1.1"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -72,7 +72,7 @@ axum = "0.8"
 reqwest = { version = "=0.13.5", default-features = false, features = ["stream", "query", "json", "rustls"] }
 libc = "0.2"
 # Phase 2-4 additions: file watching for lattice-ingest.
-notify = "=9.0.0"
+notify = "=9.0.1"
 # Agent loop (v11.5.1): Python-compatible regex (lookbehind), approval-token
 # hashing/encoding, and the SSE stream wrapper for the live step timeline.
 fancy-regex = "0.20"
@@ -82,9 +82,9 @@ sha2 = "=0.11.3"
 base64 = "0.23"
 getrandom = "0.4"
 futures-core = "0.3"
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 pdf-writer = "0.15"
-ttf-parser = "0.25"
+skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
 flate2 = "=1.1.11"
 encoding_rs = "0.8"
 lopdf = { version = "0.47", default-features = false, features = ["rayon"] }
@@ -100,7 +100,7 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 # Test-only conveniences.
 tempfile = "3"
 loom = "=0.7.3"
-fs4 = { version = "=1.1.0", default-features = false, features = ["sync"] }
+fs4 = { version = "=1.1.1", default-features = false, features = ["sync"] }
 
 [profile.release]
 lto = "thin"

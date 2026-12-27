@@ -175,4 +175,36 @@ mod tests {
         assert!(!is_key("00") && !is_key(&"0".repeat(64)));
         Ok(())
     }
+
+    /// Written by ed25519-dalek 2.2, the version of all releases up to 16.1.0.
+    const EARLIER: &str = "d94ea4dbbda72ea1564e12269d0945934e498e82e2fab8d6064eb7b4d617aaeaea781211fe3c808bb83c54dface2b76a6ee698a38f827b343429ee245b4c2f09";
+
+    #[test]
+    fn a_file_of_an_earlier_release_is_still_read() -> Result<(), String> {
+        let (ours, theirs) = (
+            SigningKey::from_bytes(&[1; 32]),
+            SigningKey::from_bytes(&[2; 32]),
+        );
+        let question = Question {
+            to: public(&theirs),
+            id: "q".into(),
+            total: "t".into(),
+            cost: 100,
+            at_ms: 1,
+        };
+        let sealed: Sealed =
+            serde_json::from_slice(&seal(&question, &ours)?).map_err(|error| error.to_string())?;
+        assert_eq!(sealed.signature, EARLIER);
+        let earlier = format!(
+            "{{\"format\":\"{}\",\"from\":\"{}\",\"body\":{:?},\"signature\":\"{EARLIER}\"}}",
+            Question::FORMAT,
+            public(&ours),
+            sealed.body
+        );
+        assert_eq!(
+            open::<Question>(earlier.as_bytes(), &public(&theirs))?,
+            (public(&ours), question)
+        );
+        Ok(())
+    }
 }

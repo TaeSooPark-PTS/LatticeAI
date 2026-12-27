@@ -142,7 +142,15 @@ Set `LATTICEAI_RATE_LIMIT=0` to disable the chat limit (for local development on
   same workspace scope.
 - **Fail-closed KG scope**: If workspace projection lookup fails or a v2 node's
   scope cannot be determined, the node is withheld. Legacy-global data is read
-  only on compatibility paths that explicitly pass `include_legacy_global=True`.
+  only on compatibility paths that ask for it with `include_legacy_global`.
+- **Accounts and membership**: The personal workspace is shared by every account of the
+  computer. Workflows, agent runs, snapshots, timeline events, presence, review items and
+  the graph nodes made from them are shown there only to the account that made them.
+  Documents, uploads and notes are shared inside a workspace unless they were marked
+  `visibility: "private"` when added; then only the account that added them sees them.
+  Garden notes cannot be marked and are always shared. A request that
+  names an organization workspace in the header, the query or a JSON body needs
+  membership; otherwise the answer is 403 `workspace_access_denied`.
 - **Restore integrity**: Backup archives are verified against the SHA-256
   digests in `manifest.json` before restore and rejected on any mismatch.
 
@@ -169,23 +177,18 @@ Automatically skips `node_modules`, `.git`, `venv`, `dist`, and `__pycache__`.
 ## Audit Logging
 
 - Logs admin session handoff events
-- Logs plaintext password migration events: `password_migrated_from_plaintext`
+- Logs plaintext password migration events: `auth.password.migrated_from_plaintext`
 - Records all requests in `server.log`
 - Records what a signed organization policy refused: `org_policy_denied`
 - A signed organization policy sets how long records stay. Removing old ones keeps the
   hash chain verifiable from the point where it was cut
 
-## Telegram and Permission Notifications
+## Permission Requests
 
-- Telegram processes messages and callback queries only from chats listed in
-  `LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS`, and never registers a chat before
-  allowlist validation.
-- Local API calls from the bot require a dedicated
-  `LATTICEAI_SERVER_SESSION_TOKEN` bearer token; the bot never scans
-  `sessions.json`.
-- Permission request notifications include only an 8-character hint instead of
-  the full approval token. Optional `LATTICEAI_PERMISSION_UI_URL` links to the
-  human review page without embedding the token in the URL.
+- A request for a local file waits in a queue until an administrator approves or
+  denies it in the app. No message about it leaves the machine.
+- Lists of waiting requests show an 8-character hint instead of the full
+  approval token.
 - The permission queue uses atomic writes and POSIX `0600` permissions.
 
 ## Telemetry
@@ -207,7 +210,5 @@ have audit events sent to its own collector, and `ltcai org status` shows where.
 - [ ] Persistent `/data` volume mount
 - [ ] `LATTICEAI_ALLOW_LOCAL_MODELS=false`
 - [ ] Block direct public access to port 4825 via firewall (reverse proxy only)
-- [ ] If enabling Telegram, set `LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS` and
-      `LATTICEAI_SERVER_SESSION_TOKEN`
 
 See [public-deploy.md](public-deploy.md) for details.

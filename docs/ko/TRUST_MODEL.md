@@ -2,7 +2,7 @@
 
 # Lattice AI 신뢰 모델
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 Lattice AI는 로컬 우선(local-first)으로 동작하며, 외부 통신을 명시적으로 다루고, 기능을 사용할 수 없을 때는 정직하게 그 상태를 알립니다.
 
@@ -35,7 +35,7 @@ Lattice AI는 로컬 우선(local-first)으로 동작하며, 외부 통신을 �
 
 토큰이 존재한다는 이유만으로 외부 통신이 시작되어서는 안 됩니다.
 
-인증된 대화 기록, Knowledge Graph 읽기, Tool API 호출 역시 호출자의 사용자/워크스페이스 범위 안에 머물러야 합니다. 직접 호출되는 HTTP/MCP 도구 라우트는 훅이나 핸들러가 실행되기 전에 ToolRegistry 정책을 먼저 적용합니다.
+인증된 대화 기록, Knowledge Graph 읽기, Tool API 호출 역시 호출자의 사용자/워크스페이스 범위 안에 머물러야 합니다. 직접 호출되는 HTTP/MCP 도구 라우트는 훅이나 핸들러가 실행되기 전에 도구 정책을 먼저 확인합니다.
 
 ## 동의 및 정직성 게이트
 

@@ -4,7 +4,12 @@ use std::io::Write;
 use flate2::{write::ZlibEncoder, Compression};
 use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
-use ttf_parser::Face;
+use skrifa::instance::{LocationRef, Size};
+use skrifa::metrics::Metrics;
+use skrifa::raw::tables::cmap::PlatformId;
+use skrifa::raw::TableProvider;
+use skrifa::string::StringId;
+use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::Result;
 
@@ -35,7 +40,7 @@ fn font_bytes() -> Option<Vec<u8>> {
                 .then(|| std::fs::read(path).ok())
                 .flatten()
         })
-        .find(|bytes| bytes.starts_with(&[0, 1, 0, 0]) && Face::parse(bytes, 0).is_ok())
+        .find(|bytes| bytes.starts_with(&[0, 1, 0, 0]) && FontRef::new(bytes).is_ok())
 }
 
 fn compressed(bytes: &[u8]) -> Result<Vec<u8>> {
@@ -44,33 +49,58 @@ fn compressed(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(encoder.finish()?)
 }
 
+/// The glyph of a character. Some fonts spread their letters over several tables, so every table
+/// of Unicode characters is asked, not only the best one.
+fn glyph_of(font: &FontRef<'_>, c: char) -> Option<u16> {
+    let letters = font.cmap().ok()?;
+    (0..)
+        .zip(letters.encoding_records())
+        .filter(|(_, table)| {
+            matches!(
+                (table.platform_id(), table.encoding_id()),
+                (PlatformId::Unicode, _) | (PlatformId::Windows, 1 | 10)
+            )
+        })
+        .filter_map(|(index, _)| letters.subtable(index).ok())
+        .find_map(|table| table.map_codepoint(c).filter(|id| *id != GlyphId::NOTDEF))
+        .and_then(|id| u16::try_from(id.to_u32()).ok())
+}
+
+/// The first PostScript name of a font that is stored as Unicode text.
+fn unicode_name(font: &FontRef<'_>) -> Option<String> {
+    let names = font.name().ok()?;
+    names
+        .name_record()
+        .iter()
+        .filter(|name| name.name_id() == StringId::POSTSCRIPT_NAME && name.is_unicode())
+        .find_map(|name| name.string(names.string_data()).ok())
+        .map(|name| name.to_string())
+}
+
 struct EmbeddedFont<'a> {
-    face: Face<'a>,
+    face: FontRef<'a>,
+    metrics: Metrics,
     chars: BTreeMap<char, u16>,
 }
 
 impl EmbeddedFont<'_> {
-    fn glyph(&self, c: char) -> ttf_parser::GlyphId {
-        self.face.glyph_index(c).unwrap_or(ttf_parser::GlyphId(0))
+    fn glyph(&self, c: char) -> u16 {
+        glyph_of(&self.face, c).unwrap_or(0)
     }
 
-    fn measure(&self, units: i16) -> f32 {
-        f32::from(units) * 1000.0 / f32::from(self.face.units_per_em())
+    fn measure(&self, units: f32) -> f32 {
+        units * 1000.0 / f32::from(self.metrics.units_per_em)
     }
 
     fn width(&self, c: char) -> f32 {
-        f32::from(self.face.glyph_hor_advance(self.glyph(c)).unwrap_or(0)) * 1000.0
-            / f32::from(self.face.units_per_em())
+        let widths = self
+            .face
+            .glyph_metrics(Size::unscaled(), LocationRef::default());
+        self.measure(widths.advance_width(self.glyph(c).into()).unwrap_or(0.0))
     }
 
     fn write(&self, pdf: &mut Pdf, bytes: &[u8]) -> Result<()> {
-        let name = self
-            .face
-            .names()
-            .into_iter()
-            .filter(|entry| entry.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
-            .find_map(|entry| entry.to_string())
-            .unwrap_or_else(|| "LatticeUnicode".into());
+        let name = unicode_name(&self.face).unwrap_or_else(|| "LatticeUnicode".into());
         let name = Name(name.as_bytes());
         let descendant = Ref::new(4);
         let descriptor = Ref::new(5);
@@ -96,7 +126,7 @@ impl EmbeddedFont<'_> {
         cid.widths()
             .consecutive(1, self.chars.keys().map(|&c| self.width(c)));
         cid.finish();
-        let bb = self.face.global_bounding_box();
+        let bb = self.metrics.bounds.unwrap_or_default();
         pdf.font_descriptor(descriptor)
             .name(name)
             .flags(FontFlags::SYMBOLIC)
@@ -106,10 +136,10 @@ impl EmbeddedFont<'_> {
                 self.measure(bb.x_max),
                 self.measure(bb.y_max),
             ))
-            .italic_angle(self.face.italic_angle())
-            .ascent(self.measure(self.face.ascender()))
-            .descent(self.measure(self.face.descender()))
-            .cap_height(self.measure(self.face.capital_height().unwrap_or(self.face.ascender())))
+            .italic_angle(self.metrics.italic_angle)
+            .ascent(self.measure(self.metrics.ascent))
+            .descent(self.measure(self.metrics.descent))
+            .cap_height(self.measure(self.metrics.cap_height.unwrap_or(self.metrics.ascent)))
             .stem_v(80.0)
             .font_file2(program);
         let data = compressed(bytes)?;
@@ -121,7 +151,7 @@ impl EmbeddedFont<'_> {
         let mut map = vec![0, 0];
         for (&c, &id) in &self.chars {
             cmap.pair(id, c);
-            map.extend(self.glyph(c).0.to_be_bytes());
+            map.extend(self.glyph(c).to_be_bytes());
         }
         pdf.stream(unicode, cmap.finish().as_slice());
         pdf.stream(glyph_map, &map);
@@ -180,7 +210,7 @@ pub fn render_pdf(title: &str, body: &str) -> Result<Vec<u8>> {
 
 fn render(title: &str, body: &str, font_bytes: Option<&[u8]>) -> Result<Vec<u8>> {
     let font = font_bytes
-        .and_then(|bytes| Face::parse(bytes, 0).ok())
+        .and_then(|bytes| FontRef::new(bytes).ok())
         .map(|face| {
             let chars = title
                 .chars()
@@ -193,7 +223,12 @@ fn render(title: &str, body: &str, font_bytes: Option<&[u8]>) -> Result<Vec<u8>>
                 .enumerate()
                 .map(|(index, c)| (c, (index + 1) as u16))
                 .collect();
-            EmbeddedFont { face, chars }
+            let metrics = face.metrics(Size::unscaled(), LocationRef::default());
+            EmbeddedFont {
+                face,
+                metrics,
+                chars,
+            }
         });
     let width = |c| {
         font.as_ref()

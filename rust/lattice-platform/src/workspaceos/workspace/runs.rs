@@ -18,9 +18,14 @@ pub const TERMINAL_STATUSES: [&str; 8] = [
 
 const RUN_WINDOW: usize = 100;
 
-pub fn list_agents(store: &WorkspaceOsStore, workspace_id: Option<&str>) -> Value {
+pub fn list_agents(
+    store: &WorkspaceOsStore,
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Value {
     let state = store.load_state();
     let mut runs = WorkspaceOsStore::scoped(listify(state.get("agent_runs")), workspace_id);
+    runs.retain(|run| WorkspaceOsStore::visible_to(run, viewer));
     if runs.len() > RUN_WINDOW {
         runs = runs.split_off(runs.len() - RUN_WINDOW);
     }
@@ -292,9 +297,15 @@ pub fn commit_workflow(
     Ok(workflow)
 }
 
-pub fn list_workflows(store: &WorkspaceOsStore, query: &str, workspace_id: Option<&str>) -> Value {
+pub fn list_workflows(
+    store: &WorkspaceOsStore,
+    query: &str,
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Value {
     let state = store.load_state();
     let mut workflows = WorkspaceOsStore::scoped(listify(state.get("workflows")), workspace_id);
+    workflows.retain(|workflow| WorkspaceOsStore::visible_to(workflow, viewer));
     workflows.reverse();
     let needle = query.trim().to_lowercase();
     if !needle.is_empty() {
@@ -347,6 +358,13 @@ pub fn record_workflow_event(
         None,
     );
     Ok(workflow)
+}
+
+pub fn get_workflow(store: &WorkspaceOsStore, workflow_id: &str) -> Result<Value, StoreError> {
+    listify(store.load_state().get("workflows"))
+        .into_iter()
+        .find(|item| item.get("id").and_then(Value::as_str) == Some(workflow_id))
+        .ok_or_else(|| StoreError::NotFound(workflow_id.to_string()))
 }
 
 pub fn vscode_steps(
@@ -403,7 +421,7 @@ mod tests {
     #[test]
     fn a_fresh_install_lists_five_agents_and_no_runs() {
         let (_dir, store) = store();
-        let listing = list_agents(&store, None);
+        let listing = list_agents(&store, None, None);
         assert_eq!(listing["agents"].as_array().unwrap().len(), 5);
         assert_eq!(listing["agents"][0]["id"], json!("agent:planner"));
         assert!(listing["runs"].as_array().unwrap().is_empty());
@@ -442,7 +460,7 @@ mod tests {
         assert_eq!(contract["artifacts"][0]["workspace_id"], json!("personal"));
         assert_eq!(contract["id"], run["id"]);
 
-        let listing = list_agents(&store, None);
+        let listing = list_agents(&store, None, None);
         assert_eq!(listing["runs"][0]["contract"]["id"], run["id"]);
     }
 
@@ -531,12 +549,12 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-        let listing = list_agents(&store, Some("personal"));
+        let listing = list_agents(&store, Some("personal"), None);
         let runs = listing["runs"].as_array().unwrap();
         assert_eq!(runs.len(), RUN_WINDOW);
         assert_eq!(runs[0]["id"], json!("r119"));
         assert_eq!(runs[99]["id"], json!("r20"));
-        assert!(list_agents(&store, Some("org-x"))["runs"]
+        assert!(list_agents(&store, Some("org-x"), None)["runs"]
             .as_array()
             .unwrap()
             .is_empty());
@@ -564,7 +582,7 @@ mod tests {
         assert_eq!(workflow["events"][0]["type"], json!("created"));
         assert_eq!(workflow["metadata"], json!({"origin": "fixture"}));
         assert_eq!(
-            list_workflows(&store, "", None)["workflows"]
+            list_workflows(&store, "", None, None)["workflows"]
                 .as_array()
                 .unwrap()
                 .len(),
@@ -596,17 +614,17 @@ mod tests {
             );
             commit_workflow(&store, planned, None).unwrap();
         }
-        let by_name = list_workflows(&store, "alpha", None);
+        let by_name = list_workflows(&store, "alpha", None, None);
         assert_eq!(by_name["workflows"].as_array().unwrap().len(), 1);
-        let by_step = list_workflows(&store, "SECOND", None);
+        let by_step = list_workflows(&store, "SECOND", None, None);
         assert_eq!(by_step["workflows"].as_array().unwrap().len(), 1);
         assert_eq!(by_step["workflows"][0]["name"], json!("Beta"));
-        assert!(list_workflows(&store, "없음", None)["workflows"]
+        assert!(list_workflows(&store, "없음", None, None)["workflows"]
             .as_array()
             .unwrap()
             .is_empty());
         assert_eq!(
-            list_workflows(&store, "", None)["workflows"][0]["name"],
+            list_workflows(&store, "", None, None)["workflows"][0]["name"],
             json!("Beta")
         );
     }

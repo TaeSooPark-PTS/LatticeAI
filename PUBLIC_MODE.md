@@ -2,7 +2,7 @@
 
 # Lattice AI Local / Public Mode
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 The `ltcai` launcher starts the Rust host (`lattice-host`) and configures a loopback-only Python MLX worker on Apple Silicon when required. Choose the runtime mode before starting the host.
 
@@ -19,7 +19,6 @@ ltcai
 
 Defaults:
 
-- Telegram bridge: off
 - Local MLX-VLM models: on
 - Default model: `mlx-community/gemma-4-12B-it-4bit`
 - Port: `4825`
@@ -33,7 +32,6 @@ Public mode does not try to load Apple Silicon MLX models. It expects an OpenAI-
 ```bash
 LATTICEAI_MODE=public \
 LATTICEAI_REQUIRE_AUTH=true \
-LATTICEAI_ENABLE_TELEGRAM=false \
 LATTICEAI_ALLOW_LOCAL_MODELS=false \
 LATTICEAI_DATA_DIR=/data \
 LATTICEAI_BRAIN_DIR=/data/brain \
@@ -88,32 +86,6 @@ mounted volume. Invitation cookies are signed and expiring; a literal
 `authorized=true` cookie is not accepted. A valid signed claim authorizes only
 that registration request; direct unsigned registration stays closed.
 
-## Optional Telegram Bridge
-
-Keep Telegram disabled on public servers unless it is required. Enabling it
-requires all of the following:
-
-```bash
-LATTICEAI_ENABLE_TELEGRAM=true
-LATTICEAI_TELEGRAM_BOT_TOKEN=...
-LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS=123456789,987654321
-LATTICEAI_SERVER_SESSION_TOKEN=...
-```
-
-The chat-ID list applies to messages and callback queries before any chat is
-registered. Missing or empty values deny all access. The server session token
-is a dedicated authenticated Lattice AI session bearer; it must not be the
-hashed value stored in `sessions.json`.
-
-Permission notifications may link to an operator-owned review page:
-
-```bash
-LATTICEAI_PERMISSION_UI_URL=https://your-server.example/admin/permissions
-```
-
-This setting is optional. Notifications include only a short token hint and do
-not put an approval token in the URL or message.
-
 ## Public Server Checklist
 
 - Set `LATTICEAI_MODE=public`.
@@ -123,7 +95,4 @@ not put an approval token in the URL or message.
   private random value, or retain the generated
   per-install secret on persistent storage.
 - Mount a persistent volume to `/data`.
-- Keep `LATTICEAI_ENABLE_TELEGRAM=false` unless you intentionally run the bot;
-  if enabled, configure both `LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS` and
-  `LATTICEAI_SERVER_SESSION_TOKEN`.
 - Put the server behind HTTPS with your hosting provider or a reverse proxy.

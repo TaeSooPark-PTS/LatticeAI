@@ -20,21 +20,20 @@ the boundary stays predictable for contributors and users.
 ## Principles
 
 1. **Community is never crippled.** No existing Community feature is removed,
-   throttled, or gated to push Enterprise. The capability seam only answers "is
-   this *Enterprise* capability available?" — `False` in the open build — and
-   never disables a Community code path.
-2. **Open-core boundary is a runtime seam, not a fork.** The seam lives in
-   Rust (`rust/lattice-platform/src/adminops/admin/enterprise.rs`) via
-   `capability_registry.register_provider(...)`. The Community repository contains no
-   Enterprise implementation and imports no Enterprise code.
-3. **Capabilities are declared, not hidden.** `EnterpriseCapability` enumerates
-   reserved capabilities so the contract is visible and stable, even though
-   Community implements none of them.
+   throttled, or gated to push Enterprise. The API reports whether an *Enterprise*
+   capability is available, and in the open build the answer is `false`. No Community
+   code path depends on that answer.
+2. **One repository, no fork.** The Community repository contains no Enterprise
+   implementation and imports no Enterprise code. The code with which a separate plugin
+   could attach itself is not written yet.
+3. **Capabilities are declared, not hidden.** `GET /workspace/editions` lists the reserved
+   capabilities. A signed organization policy covers part of some of them; see
+   [ENTERPRISE.md](ENTERPRISE.md).
 4. **Local-first stays the default.** Enterprise adds options (tenant isolation,
    air-gapped deployment, SIEM export); it does not move the default experience
    off the user's machine.
-5. **Graceful by default.** A misbehaving or absent provider must never break a
-   Community request; the registry falls back to the Community provider.
+5. **Graceful by default.** When plugins can attach, one that is missing or misbehaves
+   must not break a Community request.
 
 ## What lives where
 
@@ -43,16 +42,16 @@ the boundary stays predictable for contributors and users.
 | Personal & Organization workspaces | ✅ | — |
 | Base roles (owner/admin/member/viewer) | ✅ | — |
 | Snapshots / durable context / AI pipelines / multi-agent workflows / skills | ✅ | — |
-| Plugin SDK (manifest, lifecycle, permission boundary) | ✅ | RBAC/ABAC over plugin permissions |
-| Workflow Designer (build/run/run-history) | ✅ | Org approval gates, scheduled triggers |
+| Plugin manifests, and packs that run in a sandbox | ✅ | RBAC/ABAC over plugin permissions |
+| Workflow Designer (build, run, history, scheduled drafts) | ✅ | Org approval gates |
 | Multi-Agent Runtime 2.0 (roles/handoff/retry) | ✅ | Policy-bounded autonomous runs |
-| Realtime Collaboration (presence + activity feed) | ✅ | Cross-tenant fan-out, retention |
+| Realtime Collaboration (presence) | ✅ | Cross-tenant fan-out, retention |
 | Audit timeline (local) | ✅ | — |
-| Capability seam & enum | ✅ (declares) | ✅ (implements) |
-| SSO/SCIM/IdP provisioning | seam only | ✅ |
-| Tenant isolation, compliance retention, eDiscovery | seam only | ✅ |
-| SIEM export, DLP, admin policy packs | seam only | ✅ |
-| Private VPC / air-gapped deployment | seam only | ✅ |
+| List of reserved capabilities | ✅ (declares) | ✅ (implements) |
+| SSO/SCIM/IdP provisioning | name only | ✅ |
+| Tenant isolation, compliance retention, eDiscovery | part, by signed policy; no eDiscovery | ✅ |
+| SIEM export, DLP, admin policy packs | part, by signed policy; no DLP | ✅ |
+| Private VPC / air-gapped deployment | offline bundles; no VPC controls | ✅ |
 
 ## Detecting edition at runtime
 
@@ -62,7 +61,6 @@ the boundary stays predictable for contributors and users.
   organization settings, and capability status UI.
 - `GET /admin/enterprise` and `GET /admin/enterprise/siem-export` → descriptive
   Community-safe Enterprise surfaces for integrations.
-- `GET /workspace/editions` and `rust/lattice-platform/src/adminops/admin/enterprise.rs` for edition checks.
 
-In the Community build all of the above report `community` with every Enterprise
-capability `false`.
+In the Community build all of the above report `community`. Every capability is `false`,
+except that the `/admin/enterprise` routes report what a signed policy uses.

@@ -13,8 +13,9 @@ use lattice_auth::audit as admin;
 use lattice_base::runtime::sha256_text;
 use lattice_platform::review_queue;
 use lattice_platform::review_queue::{
-    create_review_item, gate_read, gate_write, http_detail, json_ok, load_review_item,
-    parse_object_optional, require_user, review_item_raw_view, GovernanceState, ReviewError,
+    create_review_item, gate_read, gate_write, http_detail, json_ok, load_own_review_item,
+    load_review_item, parse_object_optional, require_user, review_item_raw_view, GovernanceState,
+    ReviewError,
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -96,9 +97,9 @@ async fn get_proposal(
     headers: HeaderMap,
     AxumPath(item_id): AxumPath<String>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    match load_proposal(&state, &item_id, scope.as_deref()) {
+    match load_proposal(&state, &item_id, scope.as_deref(), &user.email) {
         Ok(item) => Ok(json_ok(&review_item_raw_view(&item))),
         Err(ProposalConflict::NotFound(msg)) => Err(http_detail(StatusCode::NOT_FOUND, &msg)),
         Err(ProposalConflict::BadRequest(msg)) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
@@ -158,8 +159,7 @@ async fn reject_proposal(
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
-    let _ = user;
-    load_proposal(&state, &item_id, scope.as_deref()).map_err(|err| match err {
+    load_proposal(&state, &item_id, scope.as_deref(), &user.email).map_err(|err| match err {
         ProposalConflict::NotFound(msg) => http_detail(StatusCode::NOT_FOUND, &msg),
         ProposalConflict::BadRequest(msg) => http_detail(StatusCode::BAD_REQUEST, &msg),
         other => http_detail(StatusCode::BAD_REQUEST, &format!("{other:?}")),
@@ -221,8 +221,9 @@ fn load_proposal(
     state: &GovernanceState,
     item_id: &str,
     scope: Option<&str>,
+    email: &str,
 ) -> Result<Value, ProposalConflict> {
-    match load_review_item(state, item_id, scope) {
+    match load_own_review_item(state, item_id, scope, email) {
         Ok(item) => {
             if item.get("source").and_then(Value::as_str) != Some("change_proposal") {
                 return Err(ProposalConflict::NotFound(format!(
@@ -242,7 +243,7 @@ pub async fn apply_proposal(
     user: &Identity,
     scope: Option<&str>,
 ) -> Result<Value, ProposalConflict> {
-    let item = load_proposal(state, item_id, scope)?;
+    let item = load_proposal(state, item_id, scope, &user.email)?;
     let payload = item.get("payload").cloned().unwrap_or_else(|| json!({}));
     let kind = item
         .get("kind")

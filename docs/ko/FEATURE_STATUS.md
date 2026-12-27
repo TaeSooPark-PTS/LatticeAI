@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](FEATURE_STATUS.md)
 
-# Lattice AI 기능 현황 (v16.1.0)
+# Lattice AI 기능 현황 (v16.1.1)
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 | 기능 | 현재 가능한 일 |
 | --- | --- |
@@ -31,6 +31,6 @@
 
 구현은 [아키텍처](ARCHITECTURE.md)와 [41개 크레이트 역할 및 변경 영향도 가이드](CRATE_MAP.md), 하드웨어와 엔진 요구 사항은 [모델 가이드](MODEL_POLICY.md), 개발 계획은 [로드맵](ROADMAP.md)을 참고하세요.
 
-## 16.1.0 구현 경계
+## 16.1.1 구현 경계
 
-Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 외부 의존성 없는 바이너리 glTF 내보내기, `lattice-host::gateway::spatial`은 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 웹 스튜디오는 10개 전면 개편 화면과 백엔드-프런트엔드 100% 패리티를 제공합니다. 16.1.0 작업에서 Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 올라가며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 외부 의존성 없는 바이너리 glTF 내보내기, `lattice-host::gateway::spatial`은 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 웹 스튜디오는 10개 전면 개편 화면과 백엔드-프런트엔드 100% 패리티를 제공합니다. 16.1.1 작업에서 Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 올라가며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.

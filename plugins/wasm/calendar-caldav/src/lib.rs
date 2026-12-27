@@ -1,4 +1,7 @@
 mod repeat;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::ZonedDateTime;
 use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Event {
@@ -70,19 +73,26 @@ pub fn parse_ics(data: &str) -> Report {
     }
     report
 }
-fn date(k: &str, v: &str) -> Option<chrono::DateTime<chrono_tz::Tz>> {
+fn date(k: &str, v: &str) -> Option<ZonedDateTime> {
     let zone = match k.split(';').find_map(|p| p.strip_prefix("TZID=")) {
-        Some(z) => z.parse::<chrono_tz::Tz>().ok()?,
-        None => chrono_tz::Tz::UTC,
+        Some(z) => TimeZone::get(z)
+            .ok()
+            .filter(|zone| zone.iana_name() == Some(z))?,
+        None => TimeZone::UTC,
     };
     let local = if v.len() == 8 {
-        chrono::NaiveDate::parse_from_str(v, "%Y%m%d")
-            .ok()?
-            .and_hms_opt(0, 0, 0)?
+        Date::strptime("%Y%m%d", v).ok()?.at(0, 0, 0, 0)
     } else {
-        chrono::NaiveDateTime::parse_from_str(v.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?
+        DateTime::strptime("%Y%m%dT%H%M%S", v.trim_end_matches('Z')).ok()?
     };
-    local.and_local_timezone(zone).single()
+    only(local, zone)
+}
+/// The time at which a clock in the zone shows `local`, if it shows that exactly once.
+fn only(local: DateTime, zone: TimeZone) -> Option<ZonedDateTime> {
+    zone.into_ambiguous_zoned_datetime(local).unambiguous().ok()
+}
+fn unix(at: &ZonedDateTime) -> i64 {
+    at.timestamp().as_second()
 }
 fn seconds(v: &str) -> Option<i64> {
     let mut rest = v.strip_prefix('P')?;
@@ -125,14 +135,14 @@ fn expand(block: &str) -> Option<(Vec<Event>, Option<i64>, bool)> {
                 start = Some(date(k, v)?);
                 event.all_day = v.len() == 8;
             }
-            "DTEND" => end = Some(date(k, v)?.timestamp()),
+            "DTEND" => end = Some(unix(&date(k, v)?)),
             "DURATION" => duration = Some(seconds(v)?),
-            "RECURRENCE-ID" => original = Some(date(k, v)?.timestamp()),
+            "RECURRENCE-ID" => original = Some(unix(&date(k, v)?)),
             "STATUS" => cancelled = v == "CANCELLED",
             "RRULE" => rules.push(v),
             "RDATE" | "EXDATE" => {
                 for raw in v.split(',') {
-                    let t = date(k, raw)?.timestamp();
+                    let t = unix(&date(k, raw)?);
                     if k.starts_with('R') {
                         extra.insert(t);
                     } else {
@@ -150,7 +160,7 @@ fn expand(block: &str) -> Option<(Vec<Event>, Option<i64>, bool)> {
         return Some((vec![], original, false));
     }
     let start = start?;
-    let first = start.timestamp();
+    let first = unix(&start);
     let span = match (end, duration) {
         (Some(t), None) if t > first => t - first,
         (None, Some(t)) => t,
@@ -166,7 +176,7 @@ fn expand(block: &str) -> Option<(Vec<Event>, Option<i64>, bool)> {
     let mut limited = false;
     extra.insert(first);
     for rule in rules {
-        limited |= repeat::append(rule, start, &mut extra)?;
+        limited |= repeat::append(rule, &start, &mut extra)?;
     }
     extra.retain(|t| !excluded.contains(t));
     limited |= extra.len() > 1000;
@@ -252,4 +262,64 @@ fn overrides() {
         assert_eq!(report.events["x"].summary, "changed");
         assert!(report.events.values().any(|e| e.ends - e.starts == 3600));
     }
+}
+/// The old values come from version 1.0.0 of this pack before 16.1.1, which used chrono.
+#[test]
+fn times_are_those_that_chrono_gave() {
+    let zones = [
+        ("America/New_York", 0xb80a_b6ff_d114_40c5),
+        ("America/St_Johns", 0x2e83_a5c1_9b1c_c2f5),
+        ("Asia/Kathmandu", 0xc389_162b_73c7_3295),
+        ("Asia/Seoul", 0xc257_0211_dd3f_27b7),
+        ("Australia/Lord_Howe", 0x86bb_a5e9_2d9a_8c4a),
+        ("Europe/Berlin", 0xe355_3c36_60c0_39e4),
+        ("Europe/London", 0xdc2c_ba8f_cc36_7ecd),
+    ];
+    let rules = [
+        "FREQ=DAILY;COUNT=400",
+        "FREQ=DAILY;INTERVAL=3;UNTIL=20280401T120000Z",
+        "FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,WE;WKST=SU;COUNT=90",
+        "FREQ=MONTHLY;BYDAY=-1SU,2SU;COUNT=60",
+        "FREQ=MONTHLY;BYMONTHDAY=-1,31;COUNT=60",
+        "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=40",
+        "FREQ=YEARLY;BYMONTH=3,10;BYDAY=-1SU;UNTIL=20400101",
+        "FREQ=YEARLY;BYDAY=20MO,-53SU,53MO;COUNT=12",
+        "FREQ=YEARLY;COUNT=5",
+    ];
+    for (zone, expected) in zones {
+        let mut seen = 0xcbf2_9ce4_8422_2325u64;
+        let mut note = |value: i64| {
+            for byte in value.to_be_bytes() {
+                seen = (seen ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        for start in [
+            "19991231T233000",
+            "20240229T013000",
+            "20270314T023000",
+            "20311026T020060",
+        ] {
+            for rule in rules {
+                let report = parse_ics(&format!("BEGIN:VEVENT\nUID:u\nDTSTART;TZID={zone}:{start}\nDURATION:PT45M\nRRULE:{rule}\nEXDATE;TZID={zone}:20270315T023000\nRDATE;TZID={zone}:20300101T120000\nEND:VEVENT"));
+                note(report.warnings.len() as i64);
+                let mut times: Vec<_> =
+                    report.events.values().map(|e| (e.starts, e.ends)).collect();
+                times.sort_unstable();
+                for (starts, ends) in times {
+                    note(starts);
+                    note(ends);
+                }
+            }
+        }
+        assert_eq!(seen, expected, "{zone}: {seen:#x}");
+    }
+}
+#[test]
+fn a_time_that_the_clock_skips_never_becomes_an_event() {
+    let count = |rule: &str| {
+        let report = parse_ics(&format!("BEGIN:VEVENT\nUID:u\nDTSTART;TZID=Europe/Berlin:20270314T023000\nRRULE:{rule}\nEND:VEVENT"));
+        report.events.len()
+    };
+    assert_eq!(count("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;COUNT=20"), 1);
+    assert_eq!(count("FREQ=YEARLY;BYMONTH=3;BYDAY=-53SU;COUNT=20"), 1);
 }

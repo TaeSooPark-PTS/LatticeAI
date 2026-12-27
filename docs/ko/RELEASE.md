@@ -25,7 +25,23 @@
 
 먼저 번들 없이 앱을 빌드해 서명하고, 해당 실행 파일로 설치 파일 두 개를 만든 뒤 각각 서명합니다. SignTool과 Authenticode로 신뢰 체인, 타임스탬프, 게시자를 검증한 후 해시를 계산합니다. 종료 시 임시 PFX와 가져온 키를 정리합니다. 승격 전 깨끗한 가상 머신에서 두 형식을 각각 설치·업그레이드·제거하고 시험용 사용자 데이터가 보존되는지 대조합니다.
 
-Dependency Audit에서 Python과 npm 외에 Cargo 잠금 파일 두 개와 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
+Dependency Audit에서 Python과 npm 외에 호스트, 데스크톱 앱, 팩의 Cargo 잠금 파일과 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
+
+## v16.1.1 — Trusted Local Workspace (2026-12-27)
+
+Lattice AI 16.1.1은 **Trusted Local Workspace** 계열의 보안 릴리스입니다. 서명, JSON, 글꼴 라이브러리를 알려진 취약점이 없는 버전으로 올립니다. 한 컴퓨터에서 여러 계정을 쓸 때 각 계정의 기록도 서로 분리합니다. 기기 키, 서명, 저장된 데이터는 그대로 쓸 수 있고 Brain 저장소도 `KG_DB_FORMAT_VERSION = 5` 그대로입니다. 16.1.0의 기능은 모두 그대로 있습니다. [16.1.0 릴리스 노트](releases/RELEASE_NOTES_v16.1.0.md)를 보세요. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+
+```text
+dist/ltcai-16.1.1-py3-none-any.whl
+dist/ltcai-16.1.1.tar.gz
+dist/ltcai-16.1.1.vsix
+ltcai-16.1.1.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.1_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.1_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.1_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.1.1.md).
 
 ## v16.1.0 — Trusted Local Workspace (2026-12-27)
 

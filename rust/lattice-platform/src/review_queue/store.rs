@@ -96,14 +96,7 @@ pub fn list_review_items(
         let mut items: Vec<Value> = rows
             .into_iter()
             .filter(|item| scoped(item, workspace_id))
-            .filter(|item| match user_email {
-                None => true,
-                Some(email) => match item.get("user_email") {
-                    None | Some(Value::Null) => true,
-                    Some(Value::String(stored)) => stored == email,
-                    _ => false,
-                },
-            })
+            .filter(|item| user_email.is_none_or(|email| belongs_to(item, email)))
             .filter(|item| match source {
                 None => true,
                 Some(wanted) => item.get("source").and_then(Value::as_str) == Some(wanted),
@@ -115,6 +108,30 @@ pub fn list_review_items(
             .map(|item| review_item_view(&item, None))
             .collect()
     })
+}
+
+/// An item without an owner is open to everyone who reads its workspace.
+fn belongs_to(item: &Value, email: &str) -> bool {
+    match item.get("user_email") {
+        None | Some(Value::Null) => true,
+        Some(Value::String(stored)) => stored == email,
+        _ => false,
+    }
+}
+
+/// The item if the list of this account shows it. Without sign-in the account has no email and
+/// every item is its own.
+pub fn load_own_review_item(
+    state: &GovernanceState,
+    item_id: &str,
+    workspace_id: Option<&str>,
+    email: &str,
+) -> Result<Value, ReviewError> {
+    let item = load_review_item(state, item_id, workspace_id)?;
+    if email.is_empty() || belongs_to(&item, email) {
+        return Ok(item);
+    }
+    Err(ReviewError::NotFound)
 }
 
 pub fn load_review_item(

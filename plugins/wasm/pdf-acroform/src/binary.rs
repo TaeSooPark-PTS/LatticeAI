@@ -3,6 +3,9 @@ use lopdf::{
     content::{Content, Operation},
     dictionary, Document, Object, ObjectId, Stream,
 };
+use skrifa::raw::tables::cmap::PlatformId;
+use skrifa::raw::TableProvider;
+use skrifa::{FontRef, GlyphId};
 type ResultPdf<T> = Result<T, Box<dyn std::error::Error>>;
 pub struct Entry {
     pub name: String,
@@ -88,21 +91,47 @@ fn entries(doc: &Document) -> ResultPdf<Vec<Entry>> {
     }
     Ok(fields)
 }
-fn embedded(doc: &mut Document, bytes: &[u8], label: &str) -> ResultPdf<(Object, Object)> {
-    let face = ttf_parser::Face::parse(bytes, 0).map_err(|_| "invalid TrueType font")?;
-    if face.tables().glyf.is_none() {
+/// The glyph of a character. Some fonts spread their letters over several tables, so every table
+/// of Unicode characters is asked, not only the best one.
+fn glyph_of(font: &FontRef<'_>, c: char) -> Option<u16> {
+    let letters = font.cmap().ok()?;
+    (0..)
+        .zip(letters.encoding_records())
+        .filter(|(_, table)| {
+            matches!(
+                (table.platform_id(), table.encoding_id()),
+                (PlatformId::Unicode, _) | (PlatformId::Windows, 1 | 10)
+            )
+        })
+        .filter_map(|(index, _)| letters.subtable(index).ok())
+        .find_map(|table| table.map_codepoint(c).filter(|id| *id != GlyphId::NOTDEF))
+        .and_then(|id| u16::try_from(id.to_u32()).ok())
+}
+/// The glyph of every character, two bytes each, and the box around all glyphs of a font.
+fn outlines(bytes: &[u8], label: &str) -> ResultPdf<(Vec<u8>, [i16; 4])> {
+    let font = FontRef::from_index(bytes, 0).map_err(|_| "invalid TrueType font")?;
+    let (Ok(head), Ok(_), Ok(_)) = (font.head(), font.hhea(), font.maxp()) else {
+        return Err("invalid TrueType font".into());
+    };
+    if font.glyf().is_err() {
         return Err("TrueType outlines required".into());
     }
     let mut codes = vec![];
     for c in label.chars() {
-        codes.extend(face.glyph_index(c).ok_or("missing glyph")?.0.to_be_bytes())
+        codes.extend(glyph_of(&font, c).ok_or("missing glyph")?.to_be_bytes())
     }
+    Ok((
+        codes,
+        [head.x_min(), head.y_min(), head.x_max(), head.y_max()],
+    ))
+}
+fn embedded(doc: &mut Document, bytes: &[u8], label: &str) -> ResultPdf<(Object, Object)> {
+    let (codes, bounds) = outlines(bytes, label)?;
     let file = doc.add_object(Stream::new(
         dictionary! {"Length1"=>bytes.len() as i64},
         bytes.to_vec(),
     ));
-    let rect = face.global_bounding_box();
-    let bbox: Vec<Object> = [rect.x_min, rect.y_min, rect.x_max, rect.y_max]
+    let bbox: Vec<Object> = bounds
         .into_iter()
         .map(|x| Object::Integer(i64::from(x)))
         .collect();

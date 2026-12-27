@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 federated-query = { path = ".." }
 getrandom = "0.4"
 lattice-pack-sdk = { workspace = true }

@@ -16,27 +16,24 @@ Lattice AI follows an **open-core** model:
   Designer, Multi-Agent Runtime, Realtime Collaboration).
 - **Enterprise** is a separately-distributed plugin that attaches advanced,
   organization-scale governance and deployment capabilities through a stable
-  runtime seam. It is never bundled into the Community build.
+  seam. It is never bundled into the Community build and does not exist yet.
 
 See [EDITION_STRATEGY.md](EDITION_STRATEGY.md) for the principles that keep this
 boundary honest (Community is never crippled to upsell Enterprise).
 
 ## The extension seam
 
-The seam moved to Rust with the product server in 11.6.0 and now lives in
-[`rust/lattice-platform/src/adminops/admin/enterprise.rs`](../rust/lattice-platform/src/adminops/admin/enterprise.rs):
+The Community build has a list of reserved capabilities and reports each as off. There is
+no code yet with which a separate plugin could register itself or turn one on. The names
+below are what such a plugin would have to use.
 
-- `Edition` — `community` (default) or `enterprise`.
-- `EnterpriseCapability` — the enum of reserved capabilities (below).
-- `CapabilityProvider` — the protocol an Enterprise plugin implements.
-- `capability_registry` — a process-wide registry. An Enterprise plugin calls
-  `capability_registry.register_provider(...)` at startup. Until then, the
-  default `CommunityCapabilityProvider` answers every capability query with
-  "Community / disabled".
+- [`enterprise.rs`](../rust/lattice-platform/src/adminops/admin/enterprise.rs) builds the
+  admin views: `poc_overview`, the SIEM preview `siem_export_stub` and `build_siem_export`.
+- [`deps.rs`](../rust/lattice-platform/src/workspaceos/workspace/deps.rs) builds the edition
+  that the workspace reports.
 
-Community code consults the seam at extension points via
-`is_capability_enabled(EnterpriseCapability.X)`. In the Community build this is
-always `False`, so the Community code path is taken and nothing is gated off.
+No Community feature looks at this list, so nothing is held back because a capability is
+off.
 
 The live edition + capability matrix is exposed at `GET /workspace/editions`,
 surfaced in the workspace summary (`GET /workspace/os` → `edition`), and
@@ -72,46 +69,23 @@ as its single authoritative runtime store:
 
 ## Enterprise capability roadmap
 
-These are declared in `EnterpriseCapability` so the seam is stable and
-discoverable. "Signed policy" marks what a signed organization policy already covers in
+The API reports these names. "Signed policy" marks what a signed organization policy already covers in
 Community, and how far.
 
-| Capability | Enum | Summary | Signed policy |
+| Capability | Name | Summary | Signed policy |
 |-----------|------|---------|---------|
-| Advanced SSO | `SSO_ADVANCED` | Enforced SSO, session policy, SAML/OIDC federation | — |
-| IdP provisioning | `IDP_PROVISIONING` | Entra ID / Okta user & group provisioning | — |
-| SCIM | `SCIM` | SCIM 2.0 user/group lifecycle sync | — |
-| Advanced RBAC/ABAC | `RBAC_ABAC_ADVANCED` | Custom roles, attribute-based policy beyond the 4 base roles | Rules on API paths; no custom roles |
-| Tenant isolation | `TENANT_ISOLATION` | Hard multi-tenant data isolation | Model shares and answer cache per tenant; no separate stores |
-| Compliance retention | `COMPLIANCE_RETENTION` | Legal-hold, retention windows, immutable audit | Retention of audit records; no legal hold |
-| SIEM export | `SIEM_EXPORT` | Streaming audit/event export to Splunk/Sentinel/etc. | Events sent as JSON to one collector |
-| Private VPC | `PRIVATE_VPC` | Private-network / customer-VPC deployment controls | — |
-| Air-gapped deployment | `AIR_GAPPED_DEPLOYMENT` | Fully offline install & update channel | Sovereign profile and offline bundles; installing the application stays manual |
-| DLP policy | `DLP_POLICY` | Data-loss-prevention scanning & enforcement | — |
-| eDiscovery | `EDISCOVERY` | Search, hold, and export for legal discovery | — |
-| Admin policy packs | `ADMIN_POLICY_PACKS` | Centrally-managed org policy bundles | One policy per organization |
+| Advanced SSO | `sso_advanced` | Enforced SSO, session policy, SAML/OIDC federation | — |
+| IdP provisioning | `idp_provisioning` | Entra ID / Okta user & group provisioning | — |
+| SCIM | `scim` | SCIM 2.0 user/group lifecycle sync | — |
+| Advanced RBAC/ABAC | `rbac_abac_advanced` | Custom roles, attribute-based policy beyond the 4 base roles | Rules on API paths; no custom roles |
+| Tenant isolation | `tenant_isolation` | Hard multi-tenant data isolation | Model shares and answer cache per tenant; no separate stores |
+| Compliance retention | `compliance_retention` | Legal-hold, retention windows, immutable audit | Retention of audit records; no legal hold |
+| SIEM export | `siem_export` | Streaming audit/event export to Splunk/Sentinel/etc. | Events sent as JSON to one collector |
+| Private VPC | `private_vpc` | Private-network / customer-VPC deployment controls | — |
+| Air-gapped deployment | `air_gapped_deployment` | Fully offline install & update channel | Sovereign profile and offline bundles; installing the application stays manual |
+| DLP policy | `dlp_policy` | Data-loss-prevention scanning & enforcement | — |
+| eDiscovery | `ediscovery` | Search, hold, and export for legal discovery | — |
+| Admin policy packs | `admin_policy_packs` | Centrally-managed org policy bundles | One policy per organization |
+| Graph promotion review | `graph_promotion_review` | Organization-wide review before knowledge is promoted | — |
 
-## How an Enterprise plugin attaches (illustrative)
-
-```python
-from latticeai.core.enterprise import (
-    Edition,
-    EnterpriseCapability,
-    capability_registry,
-)
-
-
-class EnterpriseProvider:
-    def edition(self) -> Edition:
-        return Edition.ENTERPRISE
-
-    def is_enabled(self, capability: EnterpriseCapability) -> bool:
-        return capability in MY_LICENSED_CAPABILITIES
-
-
-# Enterprise package startup:
-capability_registry.register_provider(EnterpriseProvider())
-```
-
-No code or credentials of a separate Enterprise plugin live in this repository; the
-Community build imports none of the above.
+No code or credentials of a separate Enterprise plugin are in this repository.

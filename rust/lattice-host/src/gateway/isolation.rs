@@ -2,12 +2,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Router;
+use futures_util::StreamExt;
 use lattice_agent::tools::sandbox::{
     is_shared_workspace_id, resolve_isolated_agent_root, sanitize_identity_segment,
     IsolatedRootSpec, Workspace,
@@ -470,6 +471,7 @@ fn classify_surface(path: &str) -> Option<SurfaceKind> {
         || path == "/api/collections"
         || path.starts_with("/api/collections/")
         || path == "/upload/document"
+        || path == "/knowledge-graph/ingest"
         || path.starts_with("/api/review-queue")
         || path.starts_with("/api/proposals")
         || path.starts_with("/api/hooks")
@@ -511,6 +513,155 @@ fn write_intent_for(method: &Method, path: &str) -> bool {
     true
 }
 
+/// The longest JSON body that any route here accepts.
+const LONGEST_JSON: usize = 64 * 1024 * 1024;
+
+/// Routes whose body is a file of any size. A file that is JSON says nothing about the caller.
+const FILE_BODIES: &[&str] = &["/api/packs/files", "/api/packs/bundles"];
+
+struct ReadRequest {
+    request: Request,
+    json: Option<Value>,
+    complete: bool,
+}
+
+/// The request with its JSON body read up to `limit`, so that the workspace it names can be
+/// checked first. Routes parse JSON whatever the content type says, so the first character
+/// decides and not the header.
+async fn with_json_body(request: Request, limit: usize) -> Result<ReadRequest, Box<Response>> {
+    if !matches!(
+        *request.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    ) {
+        return Ok(ReadRequest {
+            request,
+            json: None,
+            complete: true,
+        });
+    }
+    let (parts, body) = request.into_parts();
+    let mut rest = body.into_data_stream();
+    let mut read = Vec::new();
+    let mut complete = false;
+    loop {
+        let first = read.iter().find(|byte: &&u8| !byte.is_ascii_whitespace());
+        if first.is_some_and(|byte| *byte != b'{') || read.len() > limit {
+            break;
+        }
+        match rest.next().await {
+            Some(Ok(chunk)) => read.extend_from_slice(&chunk),
+            Some(Err(error)) => return Err(unreadable_body(&error.to_string())),
+            None => {
+                complete = true;
+                break;
+            }
+        }
+    }
+    let json = complete
+        .then(|| serde_json::from_slice::<Value>(&read).ok())
+        .flatten();
+    let is_object = read.iter().find(|byte| !byte.is_ascii_whitespace()) == Some(&b'{');
+    let body = if complete {
+        Body::from(read)
+    } else {
+        Body::from_stream(futures_util::stream::iter([Ok(Bytes::from(read))]).chain(rest))
+    };
+    Ok(ReadRequest {
+        request: Request::from_parts(parts, body),
+        json,
+        complete: complete || !is_object,
+    })
+}
+
+fn unreadable_body(error: &str) -> Box<Response> {
+    Box::new(
+        (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({
+                "error": "invalid_request",
+                "detail": format!("could not read request body: {error}"),
+            })),
+        )
+            .into_response(),
+    )
+}
+
+/// Refuses a signed-in caller who names a shared workspace that they do not belong to, on every
+/// route that has no surface of its own above.
+async fn require_named_workspace(
+    product: &OneDoorState,
+    request: Request,
+) -> Result<Request, Box<Response>> {
+    let ReadRequest {
+        request,
+        json: body,
+        complete,
+    } = if FILE_BODIES.contains(&request.uri().path()) {
+        ReadRequest {
+            request,
+            json: None,
+            complete: true,
+        }
+    } else {
+        with_json_body(request, LONGEST_JSON).await?
+    };
+    if !complete {
+        return Err(unreadable_body("length limit exceeded"));
+    }
+    let header = request
+        .headers()
+        .get("x-workspace-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(non_empty);
+    let named: Vec<String> = header
+        .into_iter()
+        .chain(query_param(request.uri(), "workspace_id"))
+        .chain(
+            body.as_ref()
+                .and_then(|body| body.get("workspace_id"))
+                .and_then(Value::as_str)
+                .and_then(non_empty),
+        )
+        .filter(|workspace| is_shared_workspace_id(Some(workspace)))
+        .collect();
+    if named.is_empty() {
+        return Ok(request);
+    }
+    let Ok(identity) = product.auth.require_user(request.headers()) else {
+        return Ok(request);
+    };
+    let Some(user) = non_empty(&identity.email) else {
+        return Ok(request);
+    };
+    for workspace in named {
+        if let Err(detail) = product
+            .resolver
+            .resolve_read_scope(Some(&workspace), Some(&user))
+        {
+            product.auth.record_audit(
+                "agent.workspace.denied",
+                json!({
+                    "email": user,
+                    "workspace_id": workspace,
+                    "write_intent": false,
+                    "reason": detail,
+                }),
+            );
+            return Err(Box::new(
+                (
+                    StatusCode::FORBIDDEN,
+                    axum::Json(json!({
+                        "error": "workspace_access_denied",
+                        "detail": detail,
+                    })),
+                )
+                    .into_response(),
+            ));
+        }
+    }
+    Ok(request)
+}
+
 pub async fn enforce_agent_isolation(
     State(iso): State<IsolationState>,
     request: Request,
@@ -518,38 +669,25 @@ pub async fn enforce_agent_isolation(
 ) -> Response {
     let path = request.uri().path().to_string();
     let Some(surface) = classify_surface(&path) else {
-        return next.run(request).await;
+        return match require_named_workspace(&iso.product, request).await {
+            Ok(request) => next.run(request).await,
+            Err(refusal) => *refusal,
+        };
     };
 
     let method = request.method().clone();
-    let (mut parts, body) = request.into_parts();
-    let is_json = parts
-        .headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|ct| ct.to_ascii_lowercase().contains("application/json"));
-
-    let (parts_ref_body, parsed_json) =
-        if is_json && matches!(method, Method::POST | Method::PUT | Method::PATCH) {
-            match axum::body::to_bytes(body, MAX_REWRITTEN_BODY).await {
-                Ok(bytes) => {
-                    let parsed = serde_json::from_slice::<Value>(&bytes).ok();
-                    (Body::from(bytes), parsed)
-                }
-                Err(err) => {
-                    return (
-                        StatusCode::BAD_REQUEST,
-                        axum::Json(json!({
-                            "error": "invalid_request",
-                            "detail": format!("could not read request body: {err}"),
-                        })),
-                    )
-                        .into_response();
-                }
-            }
-        } else {
-            (body, None)
-        };
+    let ReadRequest {
+        request,
+        json: parsed_json,
+        complete,
+    } = match with_json_body(request, MAX_REWRITTEN_BODY).await {
+        Ok(read) => read,
+        Err(refusal) => return *refusal,
+    };
+    if !complete {
+        return *unreadable_body("length limit exceeded");
+    }
+    let (mut parts, parts_ref_body) = request.into_parts();
 
     let requested_ws =
         match extract_requested_workspace(&parts.headers, &parts.uri, parsed_json.as_ref()) {

@@ -4,15 +4,20 @@ use super::clock::{json_hash, now_iso};
 use super::os::scoped;
 use super::store::ReviewError;
 use super::{GovernanceState, DEFAULT_WORKSPACE_ID};
+use crate::workspace::store::WorkspaceOsStore;
 
-pub fn list_workflows(state: &GovernanceState, workspace_id: Option<&str>) -> Vec<Value> {
+pub fn list_workflows(
+    state: &GovernanceState,
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Vec<Value> {
     state.with_state(|doc| {
         let mut rows = doc
             .get("workflows")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        rows.retain(|row| scoped(row, workspace_id));
+        rows.retain(|row| scoped(row, workspace_id) && WorkspaceOsStore::visible_to(row, viewer));
         rows.reverse();
         rows
     })
@@ -22,6 +27,7 @@ pub fn get_workflow(
     state: &GovernanceState,
     workflow_id: &str,
     workspace_id: Option<&str>,
+    viewer: Option<&str>,
 ) -> Result<Value, ReviewError> {
     state.with_state(|doc| {
         let rows = doc.get("workflows").and_then(Value::as_array);
@@ -32,7 +38,9 @@ pub fn get_workflow(
                     .cloned()
             })
             .ok_or(ReviewError::NotFound)?;
-        if workspace_id.is_some() && !scoped(&item, workspace_id) {
+        if workspace_id.is_some() && !scoped(&item, workspace_id)
+            || !WorkspaceOsStore::visible_to(&item, viewer)
+        {
             return Err(ReviewError::NotFound);
         }
         Ok(item)
@@ -113,14 +121,18 @@ pub fn update_workflow_metadata(
     })
 }
 
-pub fn list_agent_runs(state: &GovernanceState, workspace_id: Option<&str>) -> Vec<Value> {
+pub fn list_agent_runs(
+    state: &GovernanceState,
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Vec<Value> {
     state.with_state(|doc| {
         doc.get("agent_runs")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default()
             .into_iter()
-            .filter(|row| scoped(row, workspace_id))
+            .filter(|row| scoped(row, workspace_id) && WorkspaceOsStore::visible_to(row, viewer))
             .collect()
     })
 }

@@ -317,6 +317,7 @@ pub async fn traces(
         query_str(&pairs, "conversation_id"),
         query_i64(&pairs, "limit", 50),
         Some(&scope),
+        email_of(&identity),
     ))
 }
 

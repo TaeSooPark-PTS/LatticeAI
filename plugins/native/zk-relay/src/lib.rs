@@ -194,3 +194,25 @@ fn authenticated_bridge() {
     drop(b);
     let _ = handle.join().unwrap();
 }
+/// The signature of a peer that still runs release 16.1.0, made by ed25519-dalek 2.2.
+#[test]
+fn a_peer_of_an_earlier_release_joins() {
+    let earlier = "43bba4d3c06ba376fe2d514de87daa41a029aba642c2d225242ac42f7cb774fd4717b7e95ae0108841b7a4357b5eef84bfccee2b70693bada95a664905a7a406";
+    let peers = [1, 2].map(|n| {
+        ed25519_dalek::SigningKey::from_bytes(&[n; 32])
+            .verifying_key()
+            .to_bytes()
+    });
+    let proof: Vec<u8> = (0..earlier.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&earlier[at..at + 2], 16).unwrap())
+        .collect();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut room = Room::new([3; 32], peers, [[4; 32], [5; 32]]).unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    client
+        .write_all(&[[3; 32], peers[0], peers[1], [4; 32]].concat())
+        .unwrap();
+    client.write_all(&proof).unwrap();
+    assert!(room.join(listener.accept().unwrap().0).unwrap().is_none());
+}

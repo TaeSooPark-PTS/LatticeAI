@@ -2,7 +2,7 @@
 
 # Knowledge Graph 스키마
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
 구현: `rust/lattice-graph-store/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
@@ -24,7 +24,7 @@
 
 ```
 Node {
-  id          string          // ULID, 영속, 전역 유일 ("node:01HX…")
+  id          string          // 영속, 유일. 종류와 해시 ("document:9f2c…")
   type        NodeType        // 아래 10가지 중 하나
   label       string          // 사람이 읽는 짧은 이름 (≤240자)
   attrs       object          // 타입별 구조화 메타데이터
@@ -86,21 +86,19 @@ Edge {
 | `VERSION_OF`    | `FILE → FILE` | 버전 히스토리 |
 | `GRANTS_ACCESS` | `PERSON → FILE`·`CONVERSATION`·`PROJECT` | 접근 권한 부여 |
 
-**엔드포인트 룰은 권고 사항이다 (스키마 문서 기준).** 코드에는 엔드포인트 페어
-검증기가 존재하지 않는다 — `validate_endpoints` 는 구현된 적이 없으며, 쓰기
-경로는 타입 페어를 거부하지 않는다. 현재 쓰기 정규화는 *타입 어휘* 를
-강제한다: `_upsert_edge` 가 모든 엣지 타입을 canonical `EdgeType` 값으로
-정규화하므로 자유 문자열 타입은 더 이상 생성되지 않는다.
+**엔드포인트 룰은 권고 사항이다.** 엣지를 쓸 때 검사하지 않는다. 강제하는 것은 어휘다.
+`edge_type_from_legacy`가 모든 엣지 타입을 `taxonomy.rs`의 `EDGE_TYPES` 중 하나로
+바꾸며, 모르는 타입은 `MENTIONS`가 된다. 원래 받은 말은 `legacy_type`에 남는다.
 
 ---
 
 ## 현재 Knowledge Graph First 엔티티/관계
 
 8.4.0 은 "모든 데이터 소스가 Knowledge Graph 로 수렴한다"는 원칙을 1급 스키마로
-승격한다. 아래 타입은 **추가형(additive)**이다 — 기존 enum/legacy 매핑을 깨지 않고
-`from_legacy` 가 무손실로 정규화하며, 알 수 없는 타입은 여전히 `CONCEPT`/`MENTIONS` 로
-폴백한다. 스키마는 **확장 가능**하게 유지한다: 새 도메인 엔티티는 enum 멤버 1개 +
-`_LEGACY_NODE_MAP`/`_LEGACY_EDGE_MAP` 별칭만 추가하면 된다.
+승격한다. 아래 타입은 **추가형(additive)**이다. 기존 매핑을 깨지 않으며, 알 수 없는
+타입은 여전히 `CONCEPT`/`MENTIONS`로 폴백한다. 새 도메인 엔티티에는 `NODE_TYPES`나
+`EDGE_TYPES` 항목 하나와 `LEGACY_NODE_MAP`/`LEGACY_EDGE_MAP` 별칭이 필요하다. 이 문서의
+표는 중요한 타입을 설명한다. 노드 타입 49개와 엣지 타입 39개는 모두 `taxonomy.rs`에 있다.
 
 ### 추가 노드 타입
 
@@ -180,7 +178,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
   같은 콘텐츠를 다시 수집하면 새 노드를 만들지 않고 갱신/링크한다.
 - 모든 콘텐츠 노드는 `SOURCE` 노드로 `INDEXED_FROM` 엣지를 가져 **출처를 항상 설명 가능**하다.
 - provenance 는 노드 `metadata.provenance` 에 임베드되며, 동시에 감사 가능한
-  `ingestion_provenance` 테이블에 기록된다 (`KnowledgeGraphStore.get_provenance(node_id)`).
+  `ingestion_provenance` 테이블에 기록된다.
 - 로컬 폴더 수집은 Computer/Drive/Folder/File/Chunk/Concept/semantic 노드 전체에
   동일한 `workspace_id`를 투영하고 신규 ID도 워크스페이스별로 분리한다. 기존
   범위 없는 로컬 폴더는 개인 Brain으로 재투영하되 기존 노드 ID는 보존하며,
@@ -225,9 +223,9 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 ## 마이그레이션 (legacy → v2)
 
 v2 이전 릴리스가 만든 `nodes` / `edges` 테이블은 자유 문자열 타입을 사용해 왔다.
-`rust/lattice-graph-store/src/graph_write/taxonomy.rs`의 `LEGACY_EDGE_MAP`·`LEGACY_NODE_MAP`이 이를 정식 enum으로 변환한다.
+`rust/lattice-graph-store/src/graph_write/taxonomy.rs`의 `LEGACY_EDGE_MAP`·`LEGACY_NODE_MAP`이 이를 정식 타입으로 변환한다.
 
-| legacy 타입 (한글 동사) | → v2 `EdgeType` |
+| legacy 타입 (한글 동사) | → v2 엣지 타입 |
 |------------------------|------------------|
 | `언급함`, `설명함`, `관련됨` | `MENTIONS` |
 | `포함함` | `CONTAINS` |
@@ -237,15 +235,18 @@ v2 이전 릴리스가 만든 `nodes` / `edges` 테이블은 자유 문자열 �
 | `사용함`, `지원함` | `USES` |
 | `확장함` | `DERIVED_FROM` |
 | `생성함` | `AUTHORED_BY` |
+| `작성함`, `업로드함` | `WROTE`, `UPLOADED_BY` |
 | `대체함` | `VERSION_OF` |
 
-| legacy 타입 (노드, 자유 문자열) | → v2 `NodeType` |
+| legacy 타입 (노드, 자유 문자열) | → v2 노드 타입 |
 |-------------------------------|------------------|
 | `Code` | `CODE_SYMBOL` |
-| `Concept`, `Feature`, `Error`, `Tag` | `CONCEPT` |
+| `Concept`, `Tag` | `CONCEPT` |
+| `Feature`, `Error` | `FEATURE`, `ERROR` |
 | `Person`, `User` | `PERSON` |
-| `File`, `Document`, `Page`, `Sheet`, `Slide` | `FILE` / `CHUNK` |
-| `Message`, `AIResponse` | `MESSAGE` |
+| `File`, `Page`, `Sheet`, `Slide` | `FILE`, `PAGE`, `SHEET`, `SLIDE` |
+| `Document`, `Report`, `Plan`, `Proposal` | `DOCUMENT` |
+| `Message`, `AIResponse` | `MESSAGE`, `AI_RESPONSE` |
 | `Model` | `MODEL` |
 | `Tool`, `MCP` | `TOOL` |
 | `Project`, `Workspace` | `PROJECT` |
@@ -256,12 +257,12 @@ v2 이전 릴리스가 만든 `nodes` / `edges` 테이블은 자유 문자열 �
 `GraphWriter::bootstrap`이 실행되면 `graph_write::schema::bootstrap`이 v2 스키마를
 생성/치유하고(추가 컬럼은 `ALTER`로 in-place 치유, edges_v2 식별자 변경은
 create→copy→swap으로 재구축, 오래된 투영 버전은 legacy 테이블에서 재투영),
-legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는다. v4 에서는
+legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는다. 포맷 4부터는
 `nodes_v2` / `edges_v2` 가 쓰기 마스터이며, legacy 테이블은 이전 import/API
 소비자를 위한 compatibility projection 으로 같은 트랜잭션에서 갱신된다.
-기존 그래프 데이터가 있는 DB는 전환 전 `backups/*.pre-v2-write-master.*.sqlite`
-스냅샷을 한 번 생성하고, `PRAGMA user_version=4` 와 `kg_meta.db_format_version=4`
-를 기록한다. 더 높은 포맷의 DB는 fail-closed 로 열리지 않는다.
+이전 포맷의 DB를 바꾸기 전에 호스트는 검증한 사본을 `backups/pre-upgrade/`에 저장한다.
+현재 포맷은 5이며 `PRAGMA user_version`과 `kg_meta`의 `db_format_version`에 기록한다.
+더 높은 포맷의 DB는 열지 않는다.
 
 ---
 
@@ -303,9 +304,8 @@ legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 �
 ## 사용 (Rust)
 
 모든 그래프 쓰기는 단일 작성자 `GraphWriter`(`lattice_knowledge::graph_write`)를
-거친다. 수집·대화·큐레이션·가져오기는 타입이 있는 메서드(`upsert_nodes`,
-`upsert_edges`, `upsert_graph_overlay`)를 호출하며, 엣지 타입은 정식
-`EdgeType`으로 정규화되고 자유 문자열은 거부된다. 읽기는 `lattice_knowledge::read`와
+거친다. 수집·대화·큐레이션·가져오기는 `upsert_nodes`, `upsert_edges` 같은 타입이 있는
+메서드를 호출하며, 모든 타입은 `taxonomy.rs`의 타입 중 하나로 바뀐다. 읽기는 `lattice_knowledge::read`와
 검색 크레이트가 담당한다. 셸에서는 호스트를 통해 같은 경로를 쓸 수 있다:
 
 ```bash
@@ -360,7 +360,7 @@ lattice-host search --port 14825 --mode keyword Aurora
 
 - `nodes_v2.workspace_id` — `NULL` = legacy-global (스코프 도입 이전 데이터).
   9.1.0부터 일반 workspace 읽기에는 자동 포함하지 않으며
-  `include_legacy_global=True`를 명시한 호환 읽기에서만 포함
+  `include_legacy_global`로 요청한 호환 읽기에서만 포함
 - `nodes_v2.visibility` — 신규 스코프 쓰기는 `workspace`/`private`,
   스코프 없는 쓰기는 `legacy` (기존 공유 데이터를 몰래 private 으로
   만들지 않는다)

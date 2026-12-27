@@ -31,7 +31,7 @@ impl RunAccessPolicy {
         Self { resolver }
     }
 
-    fn member(&self, identity: &Identity, workspace_id: &str, write: bool) -> bool {
+    pub(super) fn member(&self, identity: &Identity, workspace_id: &str, write: bool) -> bool {
         let Some(resolver) = self.resolver.as_ref() else {
             return false;
         };

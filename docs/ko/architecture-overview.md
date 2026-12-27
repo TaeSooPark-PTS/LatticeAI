@@ -2,7 +2,7 @@
 
 # Lattice AI 하위 시스템
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.
 

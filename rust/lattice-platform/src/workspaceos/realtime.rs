@@ -66,11 +66,33 @@ pub fn router(state: RealtimeState) -> Router {
         .with_state(state)
 }
 
+/// The workspaces a caller may follow. In the personal workspace, which every account shares,
+/// `viewer` limits presence to the caller's own.
+#[derive(Debug, Clone)]
+pub struct RealtimeScope {
+    pub workspaces: HashSet<String>,
+    pub viewer: Option<String>,
+}
+
+impl RealtimeScope {
+    fn admits(&self, workspace_id: Option<&str>, user: Option<&str>) -> bool {
+        let workspace = workspace_id
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("personal");
+        self.workspaces.contains(workspace)
+            && (workspace != "personal"
+                || self.viewer.is_none()
+                || user.is_none()
+                || user == self.viewer.as_deref())
+    }
+}
+
 pub(crate) fn allowed_scopes(
     identity: &lattice_auth::Identity,
     headers: &HeaderMap,
     requested_ws: Option<&str>,
-) -> Option<HashSet<String>> {
+) -> Option<RealtimeScope> {
     let explicit = requested_ws
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -82,14 +104,20 @@ pub(crate) fn allowed_scopes(
                 .filter(|s| !s.is_empty())
         });
     if identity.email.is_empty() {
-        explicit.map(|ws| HashSet::from([ws.to_string()]))
+        explicit.map(|ws| RealtimeScope {
+            workspaces: HashSet::from([ws.to_string()]),
+            viewer: None,
+        })
     } else {
         let mut set = HashSet::new();
         set.insert("personal".into());
         if let Some(ws) = explicit {
             set.insert(ws.to_string());
         }
-        Some(set)
+        Some(RealtimeScope {
+            workspaces: set,
+            viewer: Some(identity.email.clone()),
+        })
     }
 }
 
@@ -116,14 +144,16 @@ impl Drop for SubscriberGuard {
     }
 }
 
-pub(crate) fn event_matches_scope(event: &OrderedMap, scope: Option<&HashSet<String>>) -> bool {
-    match scope {
-        None => true,
-        Some(set) => match event.get("workspace_id").and_then(Value::as_str) {
-            Some(w) if !w.trim().is_empty() => set.contains(w),
-            _ => set.contains("personal"),
-        },
-    }
+pub(crate) fn event_matches_scope(event: &OrderedMap, scope: Option<&RealtimeScope>) -> bool {
+    scope.is_none_or(|scope| {
+        scope.admits(
+            event.get("workspace_id").and_then(Value::as_str),
+            event
+                .get("payload")
+                .and_then(|payload| payload.get("user"))
+                .and_then(Value::as_str),
+        )
+    })
 }
 
 async fn realtime_stream(
@@ -295,21 +325,21 @@ async fn realtime_join(
         .map(str::to_string);
     if let Some(scope) = scope.as_ref() {
         if workspace_id.is_none() {
-            if scope.is_empty() {
+            if scope.workspaces.is_empty() {
                 return detail(
                     StatusCode::FORBIDDEN,
                     "No accessible workspace for presence.",
                 );
             }
-            workspace_id = Some(if scope.contains("personal") {
+            workspace_id = Some(if scope.workspaces.contains("personal") {
                 "personal".into()
             } else {
-                let mut ids: Vec<_> = scope.iter().cloned().collect();
+                let mut ids: Vec<_> = scope.workspaces.iter().cloned().collect();
                 ids.sort();
                 ids.into_iter().next().unwrap_or_default()
             });
         } else if let Some(ws) = workspace_id.as_deref() {
-            if !scope.contains(ws) {
+            if !scope.workspaces.contains(ws) {
                 return detail(StatusCode::FORBIDDEN, "Workspace presence access denied.");
             }
         }
@@ -434,18 +464,11 @@ impl RealtimeBus {
         enriched
     }
 
-    pub fn recent(&self, limit: usize, scope: Option<&HashSet<String>>) -> Vec<OrderedMap> {
+    pub fn recent(&self, limit: usize, scope: Option<&RealtimeScope>) -> Vec<OrderedMap> {
         let feed = self.feed.lock().expect("feed");
         let mut events: Vec<OrderedMap> = feed
             .iter()
-            .filter(|e| match scope {
-                None => true,
-                Some(set) => e
-                    .get("workspace_id")
-                    .and_then(Value::as_str)
-                    .map(|w| set.contains(w))
-                    .unwrap_or(false),
-            })
+            .filter(|event| event_matches_scope(event, scope))
             .cloned()
             .collect();
         let keep = limit.clamp(1, FEED_LIMIT);
@@ -456,7 +479,7 @@ impl RealtimeBus {
         events
     }
 
-    pub fn since_seq(&self, after_seq: u64, scope: Option<&HashSet<String>>) -> Vec<OrderedMap> {
+    pub fn since_seq(&self, after_seq: u64, scope: Option<&RealtimeScope>) -> Vec<OrderedMap> {
         let feed = self.feed.lock().expect("feed");
         feed.iter()
             .filter(|e| {
@@ -519,23 +542,24 @@ impl RealtimeBus {
                 "workspace_id",
                 record.get("workspace_id").cloned().unwrap_or(Value::Null),
             );
-            event.insert("payload", json!({"client_id": client_id}));
+            let user = record.get("user").cloned().unwrap_or(Value::Null);
+            event.insert("payload", json!({"user": user, "client_id": client_id}));
             self.publish(event);
         }
         Ok(())
     }
 
-    pub fn presence(&self, scope: Option<&HashSet<String>>) -> Vec<OrderedMap> {
+    pub fn presence(&self, scope: Option<&RealtimeScope>) -> Vec<OrderedMap> {
         let presence = self.presence.lock().expect("presence");
         presence
             .values()
-            .filter(|r| match scope {
-                None => true,
-                Some(set) => r
-                    .get("workspace_id")
-                    .and_then(Value::as_str)
-                    .map(|w| set.contains(w))
-                    .unwrap_or(false),
+            .filter(|record| {
+                scope.is_none_or(|scope| {
+                    scope.admits(
+                        record.get("workspace_id").and_then(Value::as_str),
+                        record.get("user").and_then(Value::as_str),
+                    )
+                })
             })
             .cloned()
             .collect()
@@ -668,5 +692,31 @@ mod tests {
             !text.contains("\"other-ws-note\""),
             "cross-workspace event leaked into personal SSE stream: {text}"
         );
+    }
+
+    #[test]
+    fn presence_in_the_shared_personal_workspace_is_only_the_viewers_own() {
+        let bus = RealtimeBus::new();
+        let scope = |viewer: &str, workspaces: &[&str]| RealtimeScope {
+            workspaces: workspaces.iter().map(|id| id.to_string()).collect(),
+            viewer: Some(viewer.to_string()),
+        };
+        bus.join("a", Some("alpha@one.test"), None).unwrap();
+        bus.join("b", Some("alpha@one.test"), Some("org-team"))
+            .unwrap();
+        bus.leave("a", Some("alpha@one.test")).unwrap();
+        bus.join("c", Some("alpha@one.test"), Some("personal"))
+            .unwrap();
+
+        let owner = scope("alpha@one.test", &["personal"]);
+        assert_eq!(bus.recent(10, Some(&owner)).len(), 3);
+        assert_eq!(bus.presence(Some(&owner)).len(), 1);
+        let stranger = scope("bravo@two.test", &["personal"]);
+        assert!(bus.recent(10, Some(&stranger)).is_empty());
+        assert!(bus.since_seq(0, Some(&stranger)).is_empty());
+        assert!(bus.presence(Some(&stranger)).is_empty());
+        let member = scope("bravo@two.test", &["personal", "org-team"]);
+        assert_eq!(bus.recent(10, Some(&member)).len(), 1);
+        assert_eq!(bus.presence(Some(&member)).len(), 1);
     }
 }

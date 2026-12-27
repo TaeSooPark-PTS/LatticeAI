@@ -116,7 +116,11 @@ pub async fn agents_list(
         Ok(scope) => scope,
         Err(refusal) => return refusal,
     };
-    ok(&runs::list_agents(&state.store, Some(&scope)))
+    ok(&runs::list_agents(
+        &state.store,
+        Some(&scope),
+        email_of(&identity),
+    ))
 }
 
 pub async fn agents_run(
@@ -226,9 +230,10 @@ pub async fn computer_activity(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = user(&state.auth, &headers) {
-        return refusal;
-    }
+    let identity = match user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
     let parsed = match reqbody::parse(&body, ACTIVITY) {
         Ok(parsed) => parsed,
         Err(refusal) => return refusal,
@@ -239,7 +244,7 @@ pub async fn computer_activity(
         let event = IngestEvent {
             event_type: "ComputerActivity".into(),
             title: computer::activity_title(&activity),
-            user_email: None,
+            user_email: email_of(&identity).map(str::to_string),
             source: "workspace_os".into(),
             workspace_id: None,
             metadata: activity,
@@ -272,6 +277,7 @@ pub async fn workflows_list(
         &state.store,
         query_str(&pairs, "q").unwrap_or(""),
         Some(&scope),
+        email_of(&identity),
     ))
 }
 
@@ -326,13 +332,22 @@ pub async fn workflows_event(
     Path(workflow_id): Path<String>,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = user(&state.auth, &headers) {
-        return refusal;
-    }
+    let identity = match user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
     let parsed = match reqbody::parse(&body, WORKFLOW_EVENT) {
         Ok(parsed) => parsed,
         Err(refusal) => return refusal,
     };
+    let allowed = runs::get_workflow(&state.store, &workflow_id).and_then(|workflow| {
+        state
+            .resolver()
+            .authorize_record_write(&workflow, email_of(&identity))
+    });
+    if let Err(error) = allowed {
+        return map_store(error, "Workflow not found");
+    }
     match runs::record_workflow_event(
         &state.store,
         &workflow_id,

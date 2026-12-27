@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -10,7 +10,7 @@ use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
-use super::realtime::{allowed_scopes, event_matches_scope, RealtimeState};
+use super::realtime::{allowed_scopes, event_matches_scope, RealtimeScope, RealtimeState};
 
 pub(crate) async fn realtime_ws(
     State(state): State<RealtimeState>,
@@ -51,7 +51,7 @@ fn parse_last_event_id(raw: Option<&str>) -> Option<u64> {
 async fn handle_socket(
     mut socket: WebSocket,
     state: RealtimeState,
-    scope: Option<HashSet<String>>,
+    scope: Option<RealtimeScope>,
     last_event_id: Option<u64>,
 ) {
     let mut rx = state.bus.subscribe();

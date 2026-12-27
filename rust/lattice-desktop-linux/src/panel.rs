@@ -8,8 +8,7 @@ use lattice_control_core::panel::{self, PanelText};
 use lattice_control_core::physical::InputOrigin;
 use lattice_control_core::port::{PanelAnswer, Question};
 use lattice_harness_api::{HarnessError, HarnessResult};
-use zbus::zvariant::Value;
-use zbus::Connection;
+use zbus::{Connection, Variant};
 
 use crate::bus::{self, failed};
 
@@ -47,8 +46,8 @@ fn escaped(text: &str) -> String {
 
 async fn call<B, T>(bus: &Connection, method: &str, body: &B) -> HarnessResult<T>
 where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
-    T: serde::de::DeserializeOwned + zbus::zvariant::Type,
+    B: serde::Serialize + zbus::DynamicType,
+    T: serde::de::DeserializeOwned + zbus::Type,
 {
     bus.call_method(Some(NAME), PATH, Some(NAME), method, body)
         .await
@@ -82,9 +81,9 @@ async fn show(text: &PanelText, by_hand: &(dyn Fn() -> bool + Sync)) -> HarnessR
     } else {
         text.body.clone()
     };
-    let hints: HashMap<&str, Value<'_>> = HashMap::from([
-        ("urgency", Value::from(CRITICAL)),
-        ("transient", Value::from(true)),
+    let hints: HashMap<&str, Variant<'_>> = HashMap::from([
+        ("urgency", Variant::from(CRITICAL)),
+        ("transient", Variant::from(true)),
     ]);
     let actions = [REFUSE, text.refuse, ALLOW, text.allow];
     let shown: u32 = call(

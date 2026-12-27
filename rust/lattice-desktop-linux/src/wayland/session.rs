@@ -9,8 +9,7 @@ use std::time::Duration;
 
 use lattice_harness_api::{HarnessError, HarnessResult};
 use tokio::sync::oneshot;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
-use zbus::MessageStream;
+use zbus::{MessageStream, OwnedObjectPath, OwnedVariant};
 
 use super::portal::{Granted, Portal, HOLD, REMOTE_DESKTOP, SCREEN_CAST, SESSION, SHORTCUTS, STOP};
 use super::tokens::TokenStore;
@@ -152,7 +151,7 @@ type Press = (
     OwnedObjectPath,
     String,
     u64,
-    std::collections::HashMap<String, OwnedValue>,
+    std::collections::HashMap<String, OwnedVariant>,
 );
 
 async fn press(presses: &mut Option<MessageStream>) -> Option<zbus::Message> {

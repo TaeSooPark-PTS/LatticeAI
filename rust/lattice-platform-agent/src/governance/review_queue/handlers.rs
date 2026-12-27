@@ -15,7 +15,7 @@ use super::http::{
     require_field, require_user, string_field, string_field_or, ListQuery,
 };
 use super::store::{
-    create_review_item, effective_status, guard, list_review_items, load_review_item,
+    create_review_item, effective_status, guard, list_review_items, load_own_review_item,
     review_item_view, transition, transition_approve, transition_dismiss, transition_snooze,
     ReviewError,
 };
@@ -143,9 +143,9 @@ pub(crate) async fn get_item(
     headers: HeaderMap,
     AxumPath(item_id): AxumPath<String>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let item = load_review_item(&state, &item_id, scope.as_deref())
+    let item = load_own_review_item(&state, &item_id, scope.as_deref(), &user.email)
         .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
     Ok(json_ok(&review_item_view(&item, None)))
 }
@@ -175,7 +175,7 @@ pub(crate) async fn approve_item(
     let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
     if spoken.by_voice {
-        let item = load_review_item(&state, &item_id, scope.as_deref())
+        let item = load_own_review_item(&state, &item_id, scope.as_deref(), &user.email)
             .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
         if !voice_may_approve(&item) {
             let detail = json!({"detail": {"error": "needs_press", "reason": "needs_press"}});
@@ -192,8 +192,10 @@ pub(crate) async fn dismiss_item(
     AxumPath(item_id): AxumPath<String>,
     body: axum::body::Bytes,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
+    load_own_review_item(&state, &item_id, scope.as_deref(), &user.email)
+        .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
     let reason = if body.is_empty() {
         None
     } else {
@@ -225,8 +227,10 @@ pub(crate) async fn snooze_item(
     AxumPath(item_id): AxumPath<String>,
     body: axum::body::Bytes,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
+    load_own_review_item(&state, &item_id, scope.as_deref(), &user.email)
+        .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
     let parsed = parse_object(&body)?;
     require_field(&parsed, "until")?;
     let until = string_field(&parsed, "until");
@@ -244,8 +248,10 @@ pub(crate) async fn unsnooze_item(
     headers: HeaderMap,
     AxumPath(item_id): AxumPath<String>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
+    load_own_review_item(&state, &item_id, scope.as_deref(), &user.email)
+        .map_err(|_| not_found_localized(&headers, "review.item_not_found"))?;
     match transition(&state, &item_id, "unsnooze", scope.as_deref(), |item| {
         item["status"] = json!("pending");
         item["snoozed_until"] = Value::Null;
@@ -265,7 +271,7 @@ pub(crate) async fn run_now_item(
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_write(&headers);
-    let stored = match load_review_item(&state, &item_id, scope.as_deref()) {
+    let stored = match load_own_review_item(&state, &item_id, scope.as_deref(), &user.email) {
         Ok(item) => item,
         Err(_) => return Err(not_found_localized(&headers, "review.item_not_found")),
     };
@@ -292,6 +298,7 @@ pub(crate) async fn run_now_item(
         &state,
         &workflow_id,
         scope.as_deref(),
+        Some(&user.email),
     ) {
         Ok(workflow) => workflow,
         Err(_) => {
@@ -424,7 +431,9 @@ pub(crate) async fn bulk_one(
     scope: Option<&str>,
     reason: &str,
 ) -> OrderedMap {
-    let result = if action == "dismiss" {
+    let result = if let Err(error) = load_own_review_item(state, item_id, scope, &user.email) {
+        Err(error)
+    } else if action == "dismiss" {
         transition_dismiss(
             state,
             item_id,
@@ -505,7 +514,7 @@ pub(crate) async fn approve_one_result(
     user: &Identity,
     scope: Option<&str>,
 ) -> Result<Value, ReviewError> {
-    let stored = load_review_item(state, item_id, scope)?;
+    let stored = load_own_review_item(state, item_id, scope, &user.email)?;
     if stored.get("source").and_then(Value::as_str) == Some("change_proposal") {
         let effective = effective_status(&stored);
         if effective != "pending" && effective != "snoozed" {

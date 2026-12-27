@@ -74,16 +74,43 @@ pub(crate) struct LimitQuery {
     workspace_id: Option<String>,
 }
 
+fn require_write(
+    state: &WorkflowDesignerState,
+    headers: &HeaderMap,
+    user: &lattice_auth::Identity,
+    scope: &str,
+) -> Result<(), Response> {
+    let user_id = state
+        .auth
+        .users()
+        .load()
+        .user_id_for_email(Some(&user.email));
+    if lattice_platform::workspace::orgs::has_permission(
+        &state.store.os,
+        scope,
+        user_id.as_deref(),
+        "write",
+    ) {
+        return Ok(());
+    }
+    Err(lattice_auth::messages::http_error(
+        StatusCode::NOT_FOUND,
+        "workflow.run_not_found",
+        lattice_auth::messages::resolve_language(headers),
+    ))
+}
+
 pub(crate) async fn list_definitions(
     State(state): State<WorkflowDesignerState>,
     headers: HeaderMap,
     Query(query): Query<ListQuery>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, query.workspace_id.as_deref());
-    let workflows = state
-        .store
-        .list_workflows(query.q.as_deref().unwrap_or(""), &scope);
+    let workflows =
+        state
+            .store
+            .list_workflows(query.q.as_deref().unwrap_or(""), &scope, &user.email);
     let mut body = OrderedMap::new();
     body.insert("workflows", json!(workflows));
     Ok(ok(&body))
@@ -116,6 +143,7 @@ pub(crate) async fn create_definition(
     };
     let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
+    require_write(&state, &headers, &user, &scope)?;
     let nodes = object
         .get("nodes")
         .and_then(Value::as_array)
@@ -167,9 +195,9 @@ pub(crate) async fn get_definition(
     headers: HeaderMap,
     AxumPath(workflow_id): AxumPath<String>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
-    match state.store.get_workflow(&workflow_id, &scope) {
+    match state.store.get_workflow(&workflow_id, &scope, &user.email) {
         Ok(workflow) => {
             let mut body = OrderedMap::new();
             body.insert("workflow", workflow);
@@ -189,8 +217,9 @@ pub(crate) async fn update_definition(
     body: Bytes,
 ) -> Result<Response, Response> {
     let object = parse_object(&body)?;
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
+    require_write(&state, &headers, &user, &scope)?;
     let name = object.get("name").and_then(Value::as_str);
     let nodes = object.get("nodes").and_then(Value::as_array).cloned();
     if let Some(nodes) = nodes.as_ref() {
@@ -207,6 +236,15 @@ pub(crate) async fn update_definition(
             ));
         }
     }
+    state
+        .store
+        .get_workflow(&workflow_id, &scope, &user.email)
+        .map_err(|()| {
+            detail_error(
+                StatusCode::NOT_FOUND,
+                &format!("Workflow not found: {workflow_id}"),
+            )
+        })?;
     match state.store.update_workflow_definition(
         &workflow_id,
         &scope,
@@ -265,30 +303,14 @@ pub(crate) async fn run_definition(
     let scope = scope_from_request(&headers, None);
     let workflow = state
         .store
-        .get_workflow(&workflow_id, &scope)
+        .get_workflow(&workflow_id, &scope, &user.email)
         .map_err(|_| {
             detail_error(
                 StatusCode::NOT_FOUND,
                 &format!("Workflow not found: {workflow_id}"),
             )
         })?;
-    let user_id = state
-        .auth
-        .users()
-        .load()
-        .user_id_for_email(Some(&user.email));
-    if !lattice_platform::workspace::orgs::has_permission(
-        &state.store.os,
-        &scope,
-        user_id.as_deref(),
-        "write",
-    ) {
-        return Err(lattice_auth::messages::http_error(
-            StatusCode::NOT_FOUND,
-            "workflow.run_not_found",
-            lattice_auth::messages::resolve_language(&headers),
-        ));
-    }
+    require_write(&state, &headers, &user, &scope)?;
     let inputs = object.get("inputs").cloned().unwrap_or_else(|| json!({}));
     let lang = lattice_auth::messages::resolve_language(&headers);
     let response_run = tokio::task::spawn_blocking(move || {
@@ -402,9 +424,9 @@ pub(crate) async fn trigger_status(
     State(state): State<WorkflowDesignerState>,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
-    let armed = state.triggers.armed_rows(Some(&scope));
+    let armed = state.triggers.armed_rows(Some(&scope), Some(&user.email));
     let mut body = OrderedMap::new();
     body.insert("running", json!(state.triggers.is_running()));
     body.insert("tick_seconds", json!(state.trigger_tick_seconds));
@@ -452,13 +474,14 @@ pub(crate) async fn install_recipe(
         .unwrap_or(false);
     let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
+    require_write(&state, &headers, &user, &scope)?;
     let Some(recipe) = RECIPES.iter().find(|item| item.id == recipe_id) else {
         return Err(detail_error(
             StatusCode::NOT_FOUND,
             &format!("Automation recipe not found: {recipe_id}"),
         ));
     };
-    let existing = state.store.list_workflows("", &scope);
+    let existing = state.store.list_workflows("", &scope, &user.email);
     if let Some(found) = find_installed_recipe(&existing, &recipe_id) {
         let metadata = found.get("metadata").cloned().unwrap_or_else(|| json!({}));
         let already_enabled =
@@ -630,11 +653,11 @@ pub(crate) async fn export_definition(
     headers: HeaderMap,
     AxumPath(workflow_id): AxumPath<String>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
     let workflow = state
         .store
-        .get_workflow(&workflow_id, &scope)
+        .get_workflow(&workflow_id, &scope, &user.email)
         .map_err(|_| {
             detail_error(
                 StatusCode::NOT_FOUND,
@@ -652,6 +675,7 @@ pub(crate) async fn import_definition(
     let object = parse_object(&body)?;
     let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
+    require_write(&state, &headers, &user, &scope)?;
     let data = object.get("data").cloned().unwrap_or_else(|| json!({}));
     let definition =
         import_workflow(&data).map_err(|detail| detail_error(StatusCode::BAD_REQUEST, &detail))?;

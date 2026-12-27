@@ -31,7 +31,6 @@ pub(crate) async fn session() -> HarnessResult<Connection> {
 /// The session bus, for programs that may take `limit` for one answer.
 pub(crate) async fn session_within(limit: Duration) -> HarnessResult<Connection> {
     connection::Builder::session()
-        .map_err(failed("find the session bus"))?
         .method_timeout(limit)
         .build()
         .await
@@ -71,9 +70,9 @@ pub(crate) async fn signals(
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(sender)
-        .and_then(|rule| rule.interface(interface))
-        .map_err(failed("listen to signals"))?
-        .build();
+        .interface(interface)
+        .build()
+        .map_err(failed("listen to signals"))?;
     MessageStream::for_match_rule(rule, bus, None)
         .await
         .map_err(failed("listen to signals"))

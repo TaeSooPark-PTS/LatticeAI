@@ -2,9 +2,9 @@
 
 # Lattice AI 41개 크레이트 역할 및 변경 영향도 가이드
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
-Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아래 **41개 워크스페이스 크레이트**와 별도 데스크톱 셸 크레이트([`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml))로 구성됩니다. 이 문서는 **각 크레이트가 어떤 역할을 소유하는지**, **어떤 크레이트가 이를 의존하는지**, 그리고 **특정 크레이트를 수정했을 때 어떤 영역이 영향을 받고 무엇을 재검증해야 하는지**를 한눈에 확인할 수 있도록 정리한 16.1.0 기준 지도입니다.
+Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아래 **41개 워크스페이스 크레이트**와 별도 데스크톱 셸 크레이트([`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml))로 구성됩니다. 이 문서는 **각 크레이트가 어떤 역할을 소유하는지**, **어떤 크레이트가 이를 의존하는지**, 그리고 **특정 크레이트를 수정했을 때 어떤 영역이 영향을 받고 무엇을 재검증해야 하는지**를 한눈에 확인할 수 있도록 정리한 16.1.1 기준 지도입니다.
 
 의존성 방향은 [`rust/lattice-xtask/layers.json`](../../rust/lattice-xtask/layers.json)과 `cargo xtask layers`로 강제됩니다(하위 계층은 상위 계층에 의존할 수 없으며, `lattice_harness_api::API_VERSION` 및 `lattice_harness_api as api`를 제외한 크레이트 간 `pub use lattice_*` 재내보내기가 금지됩니다). 런타임·샌드박스·HTTP·태스크 경계는 `cargo xtask harness-boundary`로 검증합니다.
 
@@ -105,7 +105,7 @@ flowchart TB
 ### L0 계층 — 기반 모듈 및 공용 계약
 
 #### `lattice-harness-api`
-- **역할**: 외부 워크스페이스 의존성이 없는 최하위 계약 크레이트. `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `ComputerPort`, 메모리 검토 계약, `API_VERSION`을 정의합니다.
+- **역할**: 외부 워크스페이스 의존성이 없는 최하위 계약 크레이트. `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `UiInspector`, `ScreenCapturer`, 메모리 검토 계약, `API_VERSION`을 정의합니다.
 - **직접 의존**: 없음.
 - **직접 참조자 (24개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
 - **전이 파급 반경 (33개 크레이트)**: 직접 참조자와 `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-knowledge`, `lattice-packs`, `lattice-retrieval`, `lattice-search`, `lattice-sync`, `lattice-text`.
@@ -457,7 +457,7 @@ flowchart TB
 
 ---
 
-## 16.1.0 기능별 수정 영향도 빠른 조회표
+## 16.1.1 기능별 수정 영향도 빠른 조회표
 
 특정 기능을 변경할 때 함께 점검해야 하는 Rust 크레이트, 계약 파일, 프런트엔드/클라이언트 표면입니다.
 

@@ -2,7 +2,7 @@
 
 # Lattice AI documentation
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 New to the app? Start with [Getting started](ONBOARDING.md). New to the code? Start with [your first 30 minutes](MINIMAL_MENTAL_MODEL.md).
 
@@ -14,7 +14,7 @@ New to the app? Start with [Getting started](ONBOARDING.md). New to the code? St
 | See what works on my system | [Feature status](../FEATURE_STATUS.md) · [Desktop, web and CLI compared](SURFACE_PARITY.md) |
 | Choose and install a model | [Models](MODEL_POLICY.md) |
 | Automate work and use agents | [Workflows](WORKFLOW_DESIGNER.md) · [Agent runtime](MULTI_AGENT_RUNTIME.md) · [Permission modes](PERMISSION_MODE.md) |
-| Use it from an editor, a browser or a chat app | [VS Code](../vscode-extension/README.md) · [JetBrains](../jetbrains-plugin/README.md) · [Browser](../browser-extension/README.md) · [Telegram](CLOUD_BOTS.md) · [MCP tools](mcp-tools.md) |
+| Use it from an editor or a browser | [VS Code](../vscode-extension/README.md) · [JetBrains](../jetbrains-plugin/README.md) · [Browser](../browser-extension/README.md) · [MCP tools](mcp-tools.md) |
 
 ## Build on it
 
@@ -47,6 +47,6 @@ New to the app? Start with [Getting started](ONBOARDING.md). New to the code? St
 
 ## Versions and plans
 
-[What is new in 16.1.0](releases/RELEASE_NOTES_v16.1.0.md) · [Changelog](CHANGELOG.md) · [All release notes](releases/README.md) · [Roadmap](ROADMAP.md) · [Development plan](plan.md) · [Why Lattice](WHY_LATTICE.md) · [Principles](PROJECT_PRINCIPLES.md) · [AI philosophy](AI_PHILOSOPHY.md)
+[What is new in 16.1.1](releases/RELEASE_NOTES_v16.1.1.md) · [Changelog](CHANGELOG.md) · [All release notes](releases/README.md) · [Roadmap](ROADMAP.md) · [Development plan](plan.md) · [Why Lattice](WHY_LATTICE.md) · [Principles](PROJECT_PRINCIPLES.md) · [AI philosophy](AI_PHILOSOPHY.md)
 
 Kept as history: [16.0.0 plan](V16_0_0_PLAN.md) · [15.9.0 source cleanup](SOURCE_CLEANUP_15.9.0.md) · [Hybrid cloud streaming, removed](HYBRID_CLOUD_KG_STREAMING.md)

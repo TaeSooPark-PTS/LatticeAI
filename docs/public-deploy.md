@@ -22,13 +22,11 @@ LATTICEAI_PUBLIC_MODEL=openai:gpt-4o-mini     # Default public model
 
 # Security
 LATTICEAI_ALLOW_LOCAL_MODELS=false            # Disable MLX (unnecessary on servers)
-LATTICEAI_ENABLE_TELEGRAM=false               # Disable Telegram bot
 
 # Optional
 LATTICEAI_ENABLE_GRAPH=false                  # Disable Data Graph
 LATTICEAI_DATA_DIR=/data                      # Persistent data directory
 LATTICEAI_ADMIN_EMAILS=you@example.com        # Pin admin email(s)
-LATTICEAI_PERMISSION_UI_URL=https://example.com/admin/permissions  # Optional
 ```
 
 Public / non-loopback mode enforces authentication and closes open signup.
@@ -41,21 +39,6 @@ that file lives on a persistent volume. Static cookies such as `authorized=true`
 are never trusted. A signed invite claim authorizes only that registration
 request; calling `/register` directly without a claim cannot bypass closed
 public signup.
-
-Configure all four values below only when intentionally enabling Telegram:
-
-```bash
-LATTICEAI_ENABLE_TELEGRAM=true
-LATTICEAI_TELEGRAM_BOT_TOKEN=...
-LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS=123456789,987654321
-LATTICEAI_SERVER_SESSION_TOKEN=...
-```
-
-The allowlist is enforced before registration for both messages and callback
-queries. If it is empty, all chats are rejected. `LATTICEAI_SERVER_SESSION_TOKEN`
-is the bearer token of a dedicated bot session—never copy a hashed value from
-`sessions.json`. `LATTICEAI_PERMISSION_UI_URL` is only an optional link to the
-human review page; notifications never contain full approval tokens.
 
 ## Docker
 
@@ -156,8 +139,6 @@ yourdomain.com {
 - [ ] Set `LATTICEAI_ALLOW_LOCAL_MODELS=false`
 - [ ] Configure at least one cloud API key
 - [ ] Verify the admin account after initial signup (`http://yourdomain.com/admin`)
-- [ ] If enabling Telegram, set both the chat ID allowlist and a dedicated
-      server session token
 
 ## Supported Cloud Model Prefixes
 

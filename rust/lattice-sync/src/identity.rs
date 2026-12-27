@@ -64,3 +64,33 @@ impl HardwareKey for DeviceKey {
         Ok(self.signing.sign(message))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Written by ed25519-dalek 2.2, the version of all releases up to 16.1.0.
+    const EARLIER: [&str; 3] = ["ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c", "bcde570770fcc86288e261fb9e9d725c439f413b9a40b8d0d06866654095aa67e8cfe40fe7ee57a0b6e26339ddc507bbb5aee53f9e4f481ec5d236a007e9280e", "dc358deb96863d2c4cfa5f80d4e1fc1b2aee4d96d3935b18a0fe37bfe43add2f"];
+
+    #[test]
+    fn a_key_of_an_earlier_release_stays_the_same_device() -> Result<()> {
+        let hex = |bytes: &[u8]| {
+            bytes
+                .iter()
+                .fold(String::new(), |text, byte| text + &format!("{byte:02x}"))
+        };
+        let key = DeviceKey::from_secret(&[7; 32]);
+        let signature = key.sign(b"lattice")?;
+        assert_eq!(
+            [
+                hex(&key.public()),
+                hex(&signature.to_bytes()),
+                hex(&key.wrapping_key())
+            ],
+            EARLIER
+        );
+        crate::verify(key.public(), b"lattice", &signature)?;
+        assert!(crate::verify(key.public(), b"Lattice", &signature).is_err());
+        key.certificate().map(drop)
+    }
+}

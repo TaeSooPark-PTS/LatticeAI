@@ -68,7 +68,7 @@ jobs:
           fetch-depth: 2
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -137,7 +137,7 @@ jobs:
 
       - name: Set up Node (OpenAPI drift check leg only)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -244,7 +244,7 @@ jobs:
           key: rust-core
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest
 
@@ -266,6 +266,16 @@ jobs:
 
       - name: Check Linux workspace test coverage
         run: node scripts/check_rust_ci.mjs
+
+      - name: Compare PDF text and tables with the real engine
+        env:
+          LATTICEAI_PDFIUM_LIBRARY: ${{ runner.temp }}/pdfium/lib/libpdfium.so
+        run: |
+          mkdir -p "$RUNNER_TEMP/pdfium"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/pdfium.tgz" https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8193/pdfium-linux-x64.tgz
+          echo "36c4e0662cd8189e43a67632dc39ed895ff80d68d51213058f17cc2d186845d3  $RUNNER_TEMP/pdfium.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/pdfium.tgz" -C "$RUNNER_TEMP/pdfium"
+          cd rust && cargo test -p lattice-backends --test pdf_parity
 
       - name: Test core crates (nextest + doctests)
         working-directory: rust
@@ -298,7 +308,7 @@ jobs:
           key: rust-runtime
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest
 
@@ -313,7 +323,7 @@ jobs:
           cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -357,7 +367,7 @@ jobs:
           key: rust-macos
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest
 
@@ -520,7 +530,7 @@ jobs:
           toolchain: nightly-2026-12-04
 
       - name: Install cargo-fuzz (verified release action)
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-fuzz
 
@@ -565,7 +575,7 @@ jobs:
           key: rust-windows
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest
 
@@ -710,14 +720,20 @@ jobs:
       - name: Install the desktops
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 xvfb xserver-xephyr openbox x11-utils sway gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
+          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 xvfb xserver-xephyr openbox x11-utils sway gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring libsecret-tools pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
           printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.lattice\nInterfaces=org.freedesktop.impl.portal.GlobalShortcuts;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/lattice.portal
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Build the tests
         id: desktop-tests
         working-directory: rust
-        run: cargo test -p lattice-desktop-linux --no-run --locked
+        run: |
+          cargo test -p lattice-desktop-linux --no-run --locked
+          cargo test -p lattice-vault --lib --no-run --locked
+
+      - name: Keep and read back a key in a real keyring
+        if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}
+        run: dbus-run-session -- scripts/linux_desktops.sh keyring
 
       - name: Read, see and act on the live desktop (x11)
         if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}
@@ -751,7 +767,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -896,7 +912,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node 22
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm

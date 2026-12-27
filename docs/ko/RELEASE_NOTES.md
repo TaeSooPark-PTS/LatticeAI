@@ -1,5 +1,11 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v16.1.1 - Trusted Local Workspace] (2026-12-27)
+
+Lattice AI 16.1.1은 **Trusted Local Workspace** 계열의 보안 릴리스입니다. 서명, JSON, 글꼴 라이브러리를 알려진 취약점이 없는 버전으로 올립니다. 한 컴퓨터에서 여러 계정을 쓸 때 각 계정의 기록도 서로 분리합니다. 기기 키, 서명, 저장된 데이터는 그대로 쓸 수 있고 Brain 저장소도 `KG_DB_FORMAT_VERSION = 5` 그대로입니다. 16.1.0의 기능은 모두 그대로 있습니다. [16.1.0 릴리스 노트](releases/RELEASE_NOTES_v16.1.0.md)를 보세요.
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.1.1.md).
+
 # [v16.1.0 - Trusted Local Workspace] (2026-12-27)
 
 Lattice AI 16.1.0 **Trusted Local Workspace**는 앱이 저장하고 실행하고 내보내는 것을 더 쉽게 확인하게 합니다. 에이전트 실행을 되돌릴 수 있고, 무언가를 바꾸는 단계는 모두 감사 기록에 증거가 남습니다. 라이브러리의 서명된 팩 47개는 macOS와 Linux에서 샌드박스로 실행됩니다. 음성 대화와 회의 기록은 컴퓨터 안에서 처리합니다. 결정 장부, 과거 날짜에 묻기, 만약에 분기는 근거를 그때 모습 그대로 보관합니다. 데이터 폴더를 암호화하고 내 컴퓨터 두 대를 연결할 수 있습니다. Brain 저장소는 `KG_DB_FORMAT_VERSION = 5`로 바뀝니다. 이전 저장소는 사본을 만들고 검증한 뒤 업그레이드하며, 업그레이드한 저장소는 16.0.0에서 열 수 없습니다.
@@ -322,10 +328,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 16.1.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `16.x`, `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 16.1.1까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `16.x`, `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v16.1.1 - Trusted Local Workspace](./releases/RELEASE_NOTES_v16.1.1.md)
 - [v16.1.0 - Trusted Local Workspace](./releases/RELEASE_NOTES_v16.1.0.md)
 - [v16.0.0 - Spatial Intelligence Studio](./releases/RELEASE_NOTES_v16.0.0.md)
 - [v15.9.0 - Lean 28-Crate Core & Native Engine](./releases/RELEASE_NOTES_v15.9.0.md)

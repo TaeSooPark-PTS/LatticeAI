@@ -10,6 +10,13 @@ use super::store::{StoreError, WorkspaceOsStore};
 
 pub const SNAPSHOT_GRAPH_LIMIT: usize = 2_000;
 
+/// Where a snapshot is kept and whose it is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SnapshotOwner<'a> {
+    pub workspace_id: Option<&'a str>,
+    pub user_email: Option<&'a str>,
+}
+
 pub fn create_snapshot(
     store: &WorkspaceOsStore,
     name: &str,
@@ -17,9 +24,9 @@ pub fn create_snapshot(
     history: &[Value],
     settings: &Value,
     models: &Value,
-    workspace_id: Option<&str>,
+    owner: SnapshotOwner<'_>,
 ) -> Result<Value, StoreError> {
-    let scope = WorkspaceOsStore::resolve_scope(workspace_id, &store.load_state());
+    let scope = WorkspaceOsStore::resolve_scope(owner.workspace_id, &store.load_state());
     let mut graph_payload = json!({"nodes": [], "edges": []});
     let mut graph_stats = json!({});
     let mut local_sources = json!({"sources": []});
@@ -50,6 +57,7 @@ pub fn create_snapshot(
         "created_at": now_iso(),
         "workspace": scope,
         "workspace_id": scope,
+        "user_email": owner.user_email,
         "graph": graph_payload,
         "graph_stats": graph_stats,
         "chat": history,
@@ -74,6 +82,7 @@ pub fn create_snapshot(
         "name": resolved_name,
         "created_at": body["created_at"],
         "workspace_id": scope,
+        "user_email": owner.user_email,
         "path": path.to_string_lossy(),
         "node_count": listify(body["graph"].get("nodes")).len(),
         "edge_count": listify(body["graph"].get("edges")).len(),
@@ -101,9 +110,14 @@ fn compact_stamp() -> String {
     now_iso().chars().filter(char::is_ascii_digit).collect()
 }
 
-pub fn list_snapshots(store: &WorkspaceOsStore, workspace_id: Option<&str>) -> Value {
+pub fn list_snapshots(
+    store: &WorkspaceOsStore,
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Value {
     let state = store.load_state();
     let mut snapshots = WorkspaceOsStore::scoped(listify(state.get("snapshots")), workspace_id);
+    snapshots.retain(|snapshot| WorkspaceOsStore::visible_to(snapshot, viewer));
     snapshots.reverse();
     json!({"snapshots": snapshots})
 }
@@ -402,7 +416,7 @@ mod tests {
             &[json!({"role": "user", "content": "hi"})],
             &json!({"mode": "local"}),
             &json!({"loaded_models": []}),
-            None,
+            SnapshotOwner::default(),
         )
         .unwrap();
         answer["snapshot"]["id"].as_str().unwrap().to_string()
@@ -418,7 +432,7 @@ mod tests {
             &[json!({"role": "user"}), json!({"role": "assistant"})],
             &json!({"mode": "local"}),
             &json!({"loaded_models": ["m1"]}),
-            None,
+            SnapshotOwner::default(),
         )
         .unwrap();
         let meta = &answer["snapshot"];
@@ -461,11 +475,11 @@ mod tests {
         create(&store, "A", None);
         std::thread::sleep(std::time::Duration::from_millis(5));
         create(&store, "B", None);
-        let listing = list_snapshots(&store, None);
+        let listing = list_snapshots(&store, None, None);
         let snapshots = listing["snapshots"].as_array().unwrap();
         assert_eq!(snapshots.len(), 2);
         assert_eq!(snapshots[0]["name"], json!("B"));
-        assert!(list_snapshots(&store, Some("org-x"))["snapshots"]
+        assert!(list_snapshots(&store, Some("org-x"), None)["snapshots"]
             .as_array()
             .unwrap()
             .is_empty());
@@ -556,8 +570,16 @@ mod tests {
     #[test]
     fn a_diff_reports_added_removed_changed_and_decisions() {
         let (_dir, store) = store();
-        let before = create_snapshot(&store, "before", None, &[], &json!({}), &json!({}), None)
-            .unwrap()["snapshot"]["id"]
+        let before = create_snapshot(
+            &store,
+            "before",
+            None,
+            &[],
+            &json!({}),
+            &json!({}),
+            SnapshotOwner::default(),
+        )
+        .unwrap()["snapshot"]["id"]
             .as_str()
             .unwrap()
             .to_string();
@@ -577,8 +599,16 @@ mod tests {
             }),
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
-        let after = create_snapshot(&store, "after", None, &[], &json!({}), &json!({}), None)
-            .unwrap()["snapshot"]["id"]
+        let after = create_snapshot(
+            &store,
+            "after",
+            None,
+            &[],
+            &json!({}),
+            &json!({}),
+            SnapshotOwner::default(),
+        )
+        .unwrap()["snapshot"]["id"]
             .as_str()
             .unwrap()
             .to_string();

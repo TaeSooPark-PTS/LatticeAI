@@ -8,11 +8,12 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
-use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent::tools::sandbox::{is_shared_workspace_id, Workspace};
 use lattice_auth::response::json_response;
-use lattice_auth::{AuthState, WorkspaceResolver};
+use lattice_auth::{AuthState, Identity, WorkspaceResolver};
 use lattice_base::pyjson::OrderedMap;
 use lattice_egress::worker::WorkerSeamClient;
+use lattice_platform::workspace::store::WorkspaceOsStore;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{
@@ -136,6 +137,60 @@ impl AgentsState {
     pub fn with_skills_root(mut self, root: impl Into<PathBuf>) -> Self {
         self.skills_root = root.into();
         self
+    }
+
+    fn visible(&self, identity: &Identity, record: &Value) -> bool {
+        if identity.email.trim().is_empty() {
+            return true;
+        }
+        let workspace = record.get("workspace_id").and_then(Value::as_str);
+        if is_shared_workspace_id(workspace) {
+            return self.multi_agent_access.member(
+                identity,
+                workspace.unwrap_or_default().trim(),
+                false,
+            );
+        }
+        WorkspaceOsStore::visible_to(record, Some(&identity.email))
+    }
+
+    fn visible_rows(&self, identity: &Identity, mut listing: Value, key: &str) -> Value {
+        if let Some(rows) = listing.get_mut(key).and_then(Value::as_array_mut) {
+            rows.retain(|record| self.visible(identity, record));
+        }
+        listing
+    }
+
+    fn visible_agents(&self, identity: &Identity) -> Value {
+        self.visible_rows(identity, self.store.list_agents(), "runs")
+    }
+
+    fn visible_run(&self, identity: &Identity, run_id: &str) -> Option<Value> {
+        self.store
+            .get_agent_run(run_id)
+            .filter(|run| self.visible(identity, run))
+    }
+
+    fn visible_snapshots(&self, identity: &Identity, limit: usize) -> Value {
+        self.visible_rows(
+            identity,
+            self.store.list_memory_snapshots(limit),
+            "snapshots",
+        )
+    }
+
+    fn visible_handoffs(&self, identity: &Identity, run_id: Option<&str>) -> Value {
+        let mut listing = self.visible_rows(identity, self.store.list_handoffs(run_id), "handoffs");
+        if let Some(rows) = listing.get_mut("handoffs").and_then(Value::as_array_mut) {
+            rows.retain(|handoff| {
+                let run = handoff
+                    .get("run_id")
+                    .and_then(Value::as_str)
+                    .and_then(|run_id| self.store.get_agent_run(run_id));
+                run.is_none_or(|run| self.visible(identity, &run))
+            });
+        }
+        listing
     }
 }
 
@@ -355,10 +410,11 @@ fn ground_roles(roles: &[String]) -> Vec<String> {
 }
 
 async fn runtime_status(State(state): State<AgentsState>, headers: HeaderMap) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    let listing = state.store.list_agents();
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    let listing = state.visible_agents(&identity);
     let runs = listing
         .get("runs")
         .and_then(Value::as_array)
@@ -511,10 +567,11 @@ async fn agent_roles(State(state): State<AgentsState>, headers: HeaderMap) -> Re
 }
 
 async fn agent_runs(State(state): State<AgentsState>, headers: HeaderMap) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    let listing = state.store.list_agents();
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    let listing = state.visible_agents(&identity);
     let agents = listing.get("agents").cloned().unwrap_or(json!([]));
     let runs = listing.get("runs").cloned().unwrap_or(json!([]));
     json_response(
@@ -538,10 +595,11 @@ async fn agent_handoffs(
     headers: HeaderMap,
     Query(q): Query<HandoffQuery>,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    let listing = state.store.list_handoffs(q.run_id.as_deref());
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    let listing = state.visible_handoffs(&identity, q.run_id.as_deref());
     json_response(
         StatusCode::OK,
         &serde_json::to_string(&listing).unwrap_or_else(|_| "{\"handoffs\":[]}".into()),
@@ -554,10 +612,11 @@ async fn run_detail(
     headers: HeaderMap,
     AxumPath(run_id): AxumPath<String>,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    match state.store.get_agent_run(&run_id) {
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    match state.visible_run(&identity, &run_id) {
         Some(run) => json_response(
             StatusCode::OK,
             &format!(
@@ -578,10 +637,11 @@ async fn run_events(
     headers: HeaderMap,
     AxumPath(run_id): AxumPath<String>,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    if state.store.get_agent_run(&run_id).is_none() {
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    if state.visible_run(&identity, &run_id).is_none() {
         return detail(
             StatusCode::NOT_FOUND,
             &format!("Agent run not found: {run_id}"),
@@ -595,10 +655,11 @@ async fn run_replay(
     headers: HeaderMap,
     AxumPath(run_id): AxumPath<String>,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    if state.store.get_agent_run(&run_id).is_none() {
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    if state.visible_run(&identity, &run_id).is_none() {
         return detail(
             StatusCode::NOT_FOUND,
             &format!("Agent run not found: {run_id}"),
@@ -632,10 +693,11 @@ async fn list_snapshots(
     headers: HeaderMap,
     Query(q): Query<SnapQuery>,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
-    let listing = state.store.list_memory_snapshots(q.limit.unwrap_or(50));
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    let listing = state.visible_snapshots(&identity, q.limit.unwrap_or(50));
     json_response(
         StatusCode::OK,
         &serde_json::to_string(&listing).unwrap_or_else(|_| "{\"snapshots\":[]}".into()),

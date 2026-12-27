@@ -2,11 +2,11 @@
 
 # Lattice AI long-term development plan
 
-> **Status: reference** — synced for **v16.1.0 — Trusted Local Workspace** (2026-12-27).
+> **Status: reference** — synced for **v16.1.1 — Trusted Local Workspace** (2026-12-27).
 
 The first milestone lets people verify the program they installed and the conclusions their agents reached. The next milestones follow a Korean document from import through citations, taught rules, calculation, approval and recovery. The [Korean plan](../plan.md) includes the complete file inventory and test cases. Durations and acceptance targets are proposals. Source inspection alone does not establish the signing status of published assets, repository secret configuration or live provider behavior.
 
-## Current implementation — 16.1.0
+## Current implementation — 16.1.1
 
 The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. For the detailed 16.0.0 3-way consensus architecture and execution ledger, see [`docs/V16_0_0_PLAN.md`](V16_0_0_PLAN.md). Brain data is on `KG_DB_FORMAT_VERSION = 5`; stores of format 4 are copied before they are upgraded. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 

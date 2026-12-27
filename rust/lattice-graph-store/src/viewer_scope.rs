@@ -4,6 +4,8 @@ use rusqlite::Connection;
 
 use lattice_base::store::CoreError;
 
+use crate::DEFAULT_WORKSPACE_ID;
+
 pub const VIEWER_SCOPE_PREFIX: &str = "\u{1f}viewer:";
 pub const CONVERSATION_NODE_TYPES: [&str; 3] = ["Chat", "Message", "AIResponse"];
 pub const CONVERSATION_SOURCE_PREFIXES: [&str; 2] = ["message:", "airesponse:"];
@@ -126,13 +128,24 @@ pub fn private_visibility_sql(columns: &OwnerColumns<'_>) -> String {
     }
 }
 
+/// What a person's memory, workflow or agent run left in the personal workspace, which every
+/// account shares. In an organization workspace the same node is for all members.
+fn personal_event_sql(columns: &OwnerColumns<'_>) -> String {
+    let metadata = columns.metadata;
+    format!(
+        "(json_valid({metadata}) AND json_extract({metadata}, '$.event_type') IS NOT NULL \
+         AND LOWER(TRIM(COALESCE(NULLIF(json_extract({metadata}, '$.workspace_id'), ''), '{DEFAULT_WORKSPACE_ID}'))) = '{DEFAULT_WORKSPACE_ID}')"
+    )
+}
+
 pub fn foreign_conversation_sql(columns: &OwnerColumns<'_>, viewer_param: &str) -> String {
     let effective = effective_owner_sql(columns);
     let derived = conversation_derived_sql(columns);
     let private_vis = private_visibility_sql(columns);
+    let event = personal_event_sql(columns);
     format!(
         "COALESCE(({effective} IS NOT NULL \
-         AND {effective} <> {viewer_param} AND ({derived} OR {private_vis})), 0)"
+         AND {effective} <> {viewer_param} AND ({derived} OR {private_vis} OR {event})), 0)"
     )
 }
 

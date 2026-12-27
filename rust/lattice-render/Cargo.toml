@@ -12,7 +12,7 @@ serde = { workspace = true }
 zip = { workspace = true }
 quick-xml = { workspace = true }
 pdf-writer = { workspace = true }
-ttf-parser = { workspace = true }
+skrifa = { workspace = true }
 flate2 = { workspace = true }
 
 [dev-dependencies]

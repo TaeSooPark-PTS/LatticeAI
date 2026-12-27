@@ -120,7 +120,7 @@ impl Mining {
     }
 }
 
-pub(crate) fn mine(data_dir: &Path, workspace_id: Option<&str>) -> Mining {
+pub(crate) fn mine(data_dir: &Path, workspace_id: Option<&str>, viewer: Option<&str>) -> Mining {
     let path = data_dir.join(lattice_base::paths::DB_FILE_NAME);
     if !path.exists() {
         return Mining::empty();
@@ -128,11 +128,15 @@ pub(crate) fn mine(data_dir: &Path, workspace_id: Option<&str>) -> Mining {
     let Ok(conn) = lattice_base::store::open_read_only(&path) else {
         return Mining::empty();
     };
-    mine_conn(&conn, workspace_id)
+    mine_conn(&conn, workspace_id, viewer)
 }
 
-pub(crate) fn mine_conn(conn: &Connection, workspace_id: Option<&str>) -> Mining {
-    let turns = match load_user_turns(conn, workspace_id) {
+pub(crate) fn mine_conn(
+    conn: &Connection,
+    workspace_id: Option<&str>,
+    viewer: Option<&str>,
+) -> Mining {
+    let turns = match load_user_turns(conn, workspace_id, viewer) {
         Ok(turns) => turns,
         Err(_) => return Mining::empty(),
     };
@@ -214,15 +218,19 @@ struct Cluster {
 fn load_user_turns(
     conn: &Connection,
     workspace_id: Option<&str>,
+    viewer: Option<&str>,
 ) -> Result<Vec<Turn>, rusqlite::Error> {
+    let viewer = viewer.map(str::trim).unwrap_or_default().to_lowercase();
     let sql = "SELECT content, timestamp, workspace_id FROM conversation_messages \
-         WHERE role = 'user' ORDER BY timestamp ASC, id ASC LIMIT ?";
+         WHERE role = 'user' \
+         AND (?2 = '' OR LOWER(TRIM(COALESCE(user_email, ''))) IN ('', ?2)) \
+         ORDER BY timestamp ASC, id ASC LIMIT ?1";
     let mut stmt = match conn.prepare(sql) {
         Ok(stmt) => stmt,
         Err(error) if error.to_string().contains("no such table") => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
-    let rows = stmt.query_map([MAX_HISTORY], |row| {
+    let rows = stmt.query_map(rusqlite::params![MAX_HISTORY, viewer], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
@@ -385,7 +393,7 @@ mod tests {
             ),
             ("완전히 다른 질문입니다 맞나요", "2026-01-04T00:00:00", None),
         ]);
-        let mined = mine_conn(&conn, Some("personal"));
+        let mined = mine_conn(&conn, Some("personal"), None);
         assert_eq!(mined.questions_scanned, 4);
         assert_eq!(mined.patterns.len(), 1, "{:?}", mined.patterns);
         assert_eq!(mined.patterns[0].count, 3);
@@ -398,7 +406,7 @@ mod tests {
     #[test]
     fn a_single_question_is_not_a_pattern_but_is_scanned() {
         let conn = conn_with(&[("오늘 뭐 했어?", "2026-01-01T00:00:00", None)]);
-        let mined = mine_conn(&conn, Some("personal"));
+        let mined = mine_conn(&conn, Some("personal"), None);
         assert_eq!(mined.questions_scanned, 1);
         assert!(mined.patterns.is_empty());
     }
@@ -406,7 +414,7 @@ mod tests {
     #[test]
     fn missing_table_is_empty_not_an_error() {
         let conn = Connection::open_in_memory().expect("mem");
-        let mined = mine_conn(&conn, None);
+        let mined = mine_conn(&conn, None, None);
         assert_eq!(mined.questions_scanned, 0);
         assert!(mined.patterns.is_empty());
     }
@@ -415,5 +423,24 @@ mod tests {
     fn stable_ids_are_deterministic() {
         assert_eq!(stable_id("pat", "hello"), stable_id("pat", "hello"));
         assert_ne!(stable_id("pat", "hello"), stable_id("sug-q", "hello"));
+    }
+
+    #[test]
+    fn questions_of_another_account_are_not_mined() {
+        let conn = conn_with(&[
+            ("오늘 프로젝트 status 알려줘?", "2026-01-01T00:00:00", None),
+            ("오늘 프로젝트 status 알려줘??", "2026-01-02T00:00:00", None),
+        ]);
+        conn.execute(
+            "UPDATE conversation_messages SET user_email = 'alpha@one.test'",
+            [],
+        )
+        .expect("own");
+        let own = mine_conn(&conn, Some("personal"), Some("alpha@one.test"));
+        assert_eq!(own.questions_scanned, 2);
+        assert_eq!(own.patterns.len(), 1);
+        let other = mine_conn(&conn, Some("personal"), Some("bravo@two.test"));
+        assert_eq!(other.questions_scanned, 0);
+        assert!(other.patterns.is_empty());
     }
 }

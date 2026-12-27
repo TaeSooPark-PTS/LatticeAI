@@ -2,7 +2,7 @@
 
 # Privacy and Data Policy
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 ## Summary
 
@@ -76,13 +76,12 @@ provider's servers and are governed by their privacy policies:
 
 When using local GGUF (`llama-server` / `lattice-engine`) or Apple Silicon MLX models, prompts never leave your machine.
 
-## Permission Notifications
+## Permission Requests
 
-Permission request notifications (e.g., Discord) include only a short hint
-rather than the full approval token. Operators may optionally configure
-`LATTICEAI_PERMISSION_UI_URL` to link to the review page, but the approval token
-itself is never embedded in the message or URL. (Telegram bot bridges were
-retired and removed; see [Cloud Bots](CLOUD_BOTS.md).)
+Requests for local files wait in the app until an administrator approves or
+denies them. No notification is sent outside the machine, and lists show only a
+short hint of the approval token. (Telegram bot bridges were retired and
+removed; see [Cloud Bots](CLOUD_BOTS.md).)
 
 ## Web and Browser Ingestion
 

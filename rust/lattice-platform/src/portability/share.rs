@@ -13,7 +13,7 @@ use lattice_graph_store::graph_write::share_import::SharedSubgraphImport;
 use serde_json::{json, Value};
 
 use crate::review_queue::store::{
-    create_review_item, load_review_item, transition_approve, ReviewError,
+    create_review_item, load_own_review_item, transition_approve, ReviewError,
 };
 use crate::review_queue::GovernanceState;
 use lattice_auth::http_reply;
@@ -545,7 +545,7 @@ pub(crate) async fn share_accept(
         state.config.data_dir(),
         None,
     );
-    let stored = match load_review_item(&gov, &item_id, None) {
+    let stored = match load_own_review_item(&gov, &item_id, None, &identity.email) {
         Ok(item) => item,
         Err(ReviewError::NotFound) => {
             return message_detail(404, "review.item_not_found", &headers)

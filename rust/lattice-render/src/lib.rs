@@ -101,8 +101,8 @@ impl From<quick_xml::Error> for RenderError {
     }
 }
 
-impl From<ttf_parser::FaceParsingError> for RenderError {
-    fn from(error: ttf_parser::FaceParsingError) -> Self {
+impl From<skrifa::raw::ReadError> for RenderError {
+    fn from(error: skrifa::raw::ReadError) -> Self {
         RenderError::InvalidInput(error.to_string())
     }
 }
@@ -186,7 +186,7 @@ mod tests {
         assert!(RenderError::Encoding("y".into()).to_string().contains('y'));
         let io: RenderError = std::io::Error::other("disk").into();
         assert_eq!(io, RenderError::Encoding("disk".to_string()));
-        let font: RenderError = ttf_parser::FaceParsingError::UnknownMagic.into();
+        let font: RenderError = skrifa::raw::ReadError::InvalidSfnt(0).into();
         assert!(matches!(font, RenderError::InvalidInput(_)));
     }
 }

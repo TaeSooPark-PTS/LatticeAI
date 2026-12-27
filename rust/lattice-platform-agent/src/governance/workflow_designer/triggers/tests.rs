@@ -47,7 +47,7 @@ fn interval_automation_arms_fires_when_due_and_creates_review_draft() {
     assert_eq!(first.armed_changes, 1);
     assert_eq!(first.fired, 0);
 
-    let armed = engine.armed_rows(Some("personal"));
+    let armed = engine.armed_rows(Some("personal"), None);
     assert_eq!(armed.len(), 1);
     assert_eq!(armed[0]["workflow_id"], wf_id);
     assert_eq!(armed[0]["kind"], "schedule");
@@ -81,7 +81,7 @@ fn disabled_recipe_does_not_arm_or_fire() {
 
     let report = engine.tick_once(1_700_000_000.0);
     assert_eq!(report.fired, 0);
-    assert!(engine.armed_rows(Some("personal")).is_empty());
+    assert!(engine.armed_rows(Some("personal"), None).is_empty());
 }
 
 #[test]
@@ -91,9 +91,9 @@ fn brain_event_dispatches_only_to_matching_workspace() {
     let _wf_other = install_recipe_workflow(&store, "follow-up-radar", true, "org-2");
 
     engine.sync_armed(1_700_000_000.0);
-    assert_eq!(engine.armed_rows(Some("personal")).len(), 1);
+    assert_eq!(engine.armed_rows(Some("personal"), None).len(), 1);
     assert_eq!(
-        engine.armed_rows(Some("personal"))[0]["kind"],
+        engine.armed_rows(Some("personal"), None)[0]["kind"],
         "brain_event"
     );
 
@@ -140,7 +140,7 @@ fn unsupported_unattended_nodes_are_skipped_with_reason() {
     assert_eq!(report.fired, 0);
     assert_eq!(report.skipped, 1);
 
-    let armed = engine.armed_rows(Some("personal"));
+    let armed = engine.armed_rows(Some("personal"), None);
     assert_eq!(armed.len(), 1);
     assert_eq!(armed[0]["workflow_id"], wf_id);
     assert_eq!(armed[0]["blocked"], true);

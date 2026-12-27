@@ -1,14 +1,11 @@
 # Lattice AI Plugins
 
-This directory holds **Plugin SDK** packages discovered by the Lattice AI server
-at runtime. Each plugin is a folder containing a `plugin.json` manifest.
+This directory holds two example **plugins** and the **packs**. A plugin is a folder
+with a `plugin.json` manifest. The Lattice AI server checks and lists the manifests in
+its plugins directory. It does not run plugins.
 
-A plugin is an additive, versioned, permissioned unit that **extends** the
-existing Skill / Tool / Workflow surfaces — it never replaces them. Installed
-standalone skills keep working unchanged.
-
-See [`docs/PLUGIN_SDK.md`](../docs/PLUGIN_SDK.md) for the full manifest schema,
-permission model, lifecycle, and execution boundary.
+See [`docs/PLUGIN_SDK.md`](../docs/PLUGIN_SDK.md) for the manifest, the permissions and
+the routes.
 
 Abilities with code of their own are **packs**: sandboxed WebAssembly components
 and native programs in `wasm/` and `native/`. [`PACKS.md`](PACKS.md) describes
@@ -19,8 +16,8 @@ build, and a pack runs only after an admin agreed to its rights.
 
 | Plugin | What it shows |
 | --- | --- |
-| `hello-world` | Bundling a skill + a workflow template + a declarative action |
-| `git-insights` | Declaring `run_tools` and surfacing read-only git insights through the permission boundary |
+| `hello-world` | Naming a skill, a workflow template and an action |
+| `git-insights` | Asking for `run_tools` and naming read-only git tools |
 
 ## Minimal manifest
 
@@ -36,5 +33,5 @@ build, and a pack runs only after an admin agreed to its rights.
 }
 ```
 
-Permissions must be drawn from the SDK allow-list; the execution boundary
-refuses any capability a plugin did not declare and was not granted at install.
+Permissions must come from the list in the SDK document. An unknown name makes the
+manifest invalid.

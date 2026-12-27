@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "ai.lattice"
-version = "16.1.0"
+version = "16.1.1"
 
 repositories {
     mavenCentral()

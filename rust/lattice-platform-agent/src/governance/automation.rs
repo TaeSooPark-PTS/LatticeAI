@@ -44,9 +44,9 @@ async fn automation_patterns(
     State(state): State<GovernanceState>,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let mined = mining::mine(&state.data_dir, scope.as_deref());
+    let mined = mining::mine(&state.data_dir, scope.as_deref(), Some(&user.email));
     Ok(json_ok(&mined.patterns_body()))
 }
 
@@ -54,9 +54,9 @@ async fn automation_suggestions(
     State(state): State<GovernanceState>,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let mined = mining::mine(&state.data_dir, scope.as_deref());
+    let mined = mining::mine(&state.data_dir, scope.as_deref(), Some(&user.email));
     Ok(json_ok(&mined.suggestions_body()))
 }
 
@@ -64,11 +64,11 @@ async fn automation_overview(
     State(state): State<GovernanceState>,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let mined = mining::mine(&state.data_dir, scope.as_deref());
+    let mined = mining::mine(&state.data_dir, scope.as_deref(), Some(&user.email));
     let suggestions = mined.suggestions_body();
-    let installed = installed_automations(&state, scope.as_deref());
+    let installed = installed_automations(&state, scope.as_deref(), &user.email);
     let mut body = OrderedMap::new();
     body.insert(
         "suggestions",
@@ -98,7 +98,7 @@ async fn automation_install(
     let parsed = parse_object(&body)?;
     require_field(&parsed, "suggestion_id")?;
     let suggestion_id = string_field(&parsed, "suggestion_id");
-    let mined = mining::mine(&state.data_dir, scope.as_deref());
+    let mined = mining::mine(&state.data_dir, scope.as_deref(), Some(&user.email));
     if mined.find_suggestion(&suggestion_id).is_none() {
         return Err(http_detail(
             StatusCode::NOT_FOUND,
@@ -117,7 +117,7 @@ async fn automation_install(
         metadata.insert("created_from".into(), json!("automation_suggestion"));
         metadata.insert("suggestion_id".into(), json!(suggestion_id.clone()));
     }
-    for workflow in list_workflows(&state, scope.as_deref()) {
+    for workflow in list_workflows(&state, scope.as_deref(), Some(&user.email)) {
         let metadata = workflow
             .get("metadata")
             .cloned()
@@ -168,7 +168,7 @@ async fn automation_run_now(
         .get("dry_run")
         .and_then(Value::as_bool)
         .unwrap_or(true);
-    let workflow = match get_workflow(&state, &workflow_id, scope.as_deref()) {
+    let workflow = match get_workflow(&state, &workflow_id, scope.as_deref(), Some(&user.email)) {
         Ok(wf) => wf,
         Err(ReviewError::NotFound) => {
             return Err(http_detail(
@@ -313,7 +313,7 @@ fn combined_runs(
     let effective = if raw == 0 { 20 } else { raw };
     let capped = effective.clamp(1, 100) as usize;
     let mut rows = Vec::new();
-    for run in list_agent_runs(state, scope) {
+    for run in list_agent_runs(state, scope, Some(&user.email)) {
         rows.push(activity_run_row(run, "agent"));
     }
     for run in list_workflow_runs(state, scope, capped.max(100)) {
@@ -360,9 +360,9 @@ fn activity_run_row(mut run: Value, source: &str) -> Value {
     run
 }
 
-fn installed_automations(state: &GovernanceState, scope: Option<&str>) -> Vec<Value> {
+fn installed_automations(state: &GovernanceState, scope: Option<&str>, viewer: &str) -> Vec<Value> {
     let mut installed = Vec::new();
-    for workflow in list_workflows(state, scope) {
+    for workflow in list_workflows(state, scope, Some(viewer)) {
         let metadata = workflow
             .get("metadata")
             .cloned()
