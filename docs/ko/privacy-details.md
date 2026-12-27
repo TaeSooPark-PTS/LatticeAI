@@ -2,7 +2,7 @@
 
 # 개인정보 및 데이터 정책
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 ## 요약
 
@@ -47,11 +47,10 @@
 
 로컬 GGUF(`llama-server` / `lattice-engine`) 또는 Apple Silicon MLX 모델 사용 시에는 프롬프트가 외부로 전송되지 않습니다.
 
-## 권한 알림
+## 권한 요청
 
-Discord 등의 권한 요청 알림에는 전체 승인 토큰이 아닌 짧은 hint만 포함됩니다.
-운영자가 `LATTICEAI_PERMISSION_UI_URL`을 설정하면 검토 페이지 링크를 제공할 수
-있지만, 승인 토큰 자체는 메시지나 URL에 넣지 않습니다. (Telegram 봇 브리지는
+로컬 파일 요청은 관리자가 승인하거나 거절할 때까지 앱에서 기다립니다. 컴퓨터 밖으로
+알림을 보내지 않으며, 목록에는 승인 토큰의 짧은 hint만 나옵니다. (Telegram 봇 브리지는
 제거되었습니다. [클라우드 봇 이력](CLOUD_BOTS.md)을 참고하세요.)
 
 ## 웹/브라우저 수집

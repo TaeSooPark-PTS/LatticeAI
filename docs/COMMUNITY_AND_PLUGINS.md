@@ -2,7 +2,7 @@
 
 # Community And Plugins
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 LatticeAI defines a clear path from a local-first Rust-host Digital Brain
 platform to a governed product ecosystem. The immediate goal is small and
@@ -14,15 +14,16 @@ local-first trust, workspace scoping, or release quality.
 - Start with the product docs: `README.md`, `docs/WHY_LATTICE.md`, and
   `docs/ONBOARDING.md`.
 - Use `docs/DEVELOPMENT.md` for local setup, validation, and release gates.
-- Use `docs/PLUGIN_SDK.md` for plugin manifests, compatibility, permissions,
-  lifecycle state, catalog endpoints, and install flows.
-- Use `plugins/hello-world/plugin.json` as the minimum working plugin shape.
+- Use `docs/PLUGIN_SDK.md` for plugin manifests, compatibility, permissions and
+  the catalog routes. The host lists plugins and does not run them.
+- Use `plugins/PACKS.md` to add an ability with code of its own.
+- Use `plugins/hello-world/plugin.json` as an example of a valid manifest.
 
 ## Plugin Direction
 
-Plugins should add one bounded capability at a time:
+Plugins and packs should add one bounded capability at a time:
 
-- new ingestion sources that still route through `IngestionPipeline`;
+- new ingestion sources that still route through `lattice-ingest`;
 - graph-aware tools that preserve workspace scoping;
 - workflow templates that declare permissions explicitly;
 - editor or automation helpers that keep secrets out of logs and audit payloads;
@@ -30,7 +31,7 @@ Plugins should add one bounded capability at a time:
 
 ## Guardrails
 
-- No plugin should bypass the ToolRegistry, permission model, or audit hooks.
+- No plugin should bypass the tool registry, permission model, or audit hooks.
 - No plugin should write graph data without provenance.
 - No plugin should assume a cloud model, remote registry, or network connection.
 - Compatibility requirements belong in `lattice_version`, and examples should

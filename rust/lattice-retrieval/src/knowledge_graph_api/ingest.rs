@@ -85,11 +85,12 @@ pub(crate) async fn ingest(
     } else {
         Some(identity.email.clone())
     };
-    let workspace = state
-        .scope_for(&identity)
-        .allowed_workspaces
-        .as_ref()
-        .and_then(default_write_workspace);
+    let allowed = state.scope_for(&identity).allowed_workspaces;
+    let workspace = match lattice_auth::workspace_scope_from_request(&headers, None) {
+        Some(named) if allowed.as_ref().is_none_or(|ids| ids.contains(&named)) => Some(named),
+        Some(_) => return crate::search_api::detail(403, "workspace access denied"),
+        None => allowed.as_ref().and_then(default_write_workspace),
+    };
     let role = {
         let given = model.str("role");
         if given.is_empty() {

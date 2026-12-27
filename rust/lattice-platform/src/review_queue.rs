@@ -20,8 +20,8 @@ pub use http::{
     string_field, string_field_or,
 };
 pub use store::{
-    create_review_item, list_review_items, load_review_item, review_item_raw_view,
-    transition_dismiss, update_review_item, ReviewError,
+    create_review_item, list_review_items, load_own_review_item, load_review_item,
+    review_item_raw_view, transition_dismiss, update_review_item, ReviewError,
 };
 pub use workflows::{
     create_workflow, daily_memory_digest_definition, get_workflow, list_agent_runs,

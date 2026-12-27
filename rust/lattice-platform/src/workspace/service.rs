@@ -92,7 +92,28 @@ impl WorkspaceService {
         if let Some(workspace_id) = workspace_id {
             self.ensure_permission(workspace_id, user_id, "read")?;
         }
-        Ok(())
+        Self::ensure_visible(record, user_id)
+    }
+
+    pub fn authorize_record_write(
+        &self,
+        record: &Value,
+        user_id: Option<&str>,
+    ) -> Result<(), StoreError> {
+        self.ensure_permission(
+            &WorkspaceOsStore::record_workspace(record),
+            user_id,
+            "write",
+        )?;
+        Self::ensure_visible(record, user_id)
+    }
+
+    fn ensure_visible(record: &Value, user_id: Option<&str>) -> Result<(), StoreError> {
+        if WorkspaceOsStore::visible_to(record, user_id) {
+            return Ok(());
+        }
+        let id = record.get("id").and_then(Value::as_str).unwrap_or_default();
+        Err(StoreError::NotFound(id.to_string()))
     }
 
     pub fn authorize_memory_delete(

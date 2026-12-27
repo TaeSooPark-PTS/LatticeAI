@@ -443,6 +443,24 @@ impl WorkspaceOsStore {
             .collect()
     }
 
+    /// Whether `viewer` may see `record`. Every account shares the personal workspace, so a
+    /// record in it that names an owner is only for that owner.
+    pub fn visible_to(record: &Value, viewer: Option<&str>) -> bool {
+        let named = |value: Option<&str>| {
+            value
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_lowercase)
+        };
+        let Some(viewer) = named(viewer) else {
+            return true;
+        };
+        if Self::record_workspace(record) != DEFAULT_WORKSPACE_ID {
+            return true;
+        }
+        named(record.get("user_email").and_then(Value::as_str)).is_none_or(|owner| owner == viewer)
+    }
+
     pub fn summary(&self) -> Value {
         let state = self.load_state();
         let count = |key: &str| listify(state.get(key)).len();
@@ -745,5 +763,18 @@ mod tests {
             summary["storage"]["exports_dir"],
             json!(dir.path().join(EXPORTS_DIR_NAME).to_string_lossy())
         );
+    }
+
+    #[test]
+    fn a_personal_record_is_for_its_owner_and_a_shared_one_for_all_members() {
+        let seen = |record: Value, viewer| WorkspaceOsStore::visible_to(&record, viewer);
+        let kept = json!({"user_email": " Alpha@One.test "});
+        assert!(seen(kept.clone(), Some("alpha@one.test")));
+        assert!(!seen(kept.clone(), Some("bravo@two.test")));
+        assert!(seen(kept.clone(), None));
+        assert!(seen(kept, Some("  ")));
+        assert!(seen(json!({"user_email": null}), Some("bravo@two.test")));
+        let shared = json!({"user_email": "alpha@one.test", "workspace_id": "org-team"});
+        assert!(seen(shared, Some("bravo@two.test")));
     }
 }

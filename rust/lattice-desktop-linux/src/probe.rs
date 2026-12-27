@@ -8,7 +8,7 @@ use std::time::Duration;
 use wayland_client::globals::{registry_queue_init, GlobalListContents};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, QueueHandle};
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 use crate::bus;
 use crate::caps::{Compositor, RemoteDesktop, ScreenCast, Tree, WaylandFacts};
@@ -204,7 +204,7 @@ async fn portals_of(bus: &zbus::Connection) -> Services {
 }
 
 async fn number(bus: &zbus::Connection, interface: &str, name: &str) -> Option<u32> {
-    let value: OwnedValue = bus
+    let value: OwnedVariant = bus
         .call_method(
             Some(PORTAL),
             PORTAL_PATH,
@@ -253,7 +253,7 @@ async fn tree(bus: &zbus::Connection) -> Tree {
         )
         .await
         .ok()
-        .and_then(|reply| reply.body().deserialize::<OwnedValue>().ok())
+        .and_then(|reply| reply.body().deserialize::<OwnedVariant>().ok())
         .and_then(|value| bool::try_from(value).ok());
     if status == Some(true) {
         Tree::Full

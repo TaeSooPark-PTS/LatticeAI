@@ -1,8 +1,9 @@
-use chrono::{DateTime, Datelike, Days};
-use chrono_tz::Tz;
+use super::unix;
+use jiff::tz::TimeZone;
+use jiff::ZonedDateTime;
 use std::collections::BTreeSet;
 
-pub fn append(rule: &str, start: DateTime<Tz>, times: &mut BTreeSet<i64>) -> Option<bool> {
+pub fn append(rule: &str, start: &ZonedDateTime, times: &mut BTreeSet<i64>) -> Option<bool> {
     let mut freq = "";
     let mut interval = 1;
     let mut count = usize::MAX;
@@ -40,7 +41,7 @@ pub fn append(rule: &str, start: DateTime<Tz>, times: &mut BTreeSet<i64>) -> Opt
             ("INTERVAL", v) => interval = v.parse::<i64>().ok()?,
             ("COUNT", v) => count = v.parse().ok()?,
             ("UNTIL", v) => {
-                until = super::date("", v)?.timestamp() + if v.len() == 8 { 86399 } else { 0 }
+                until = unix(&super::date("", v)?) + if v.len() == 8 { 86399 } else { 0 }
             }
             ("BYDAY", v) => {
                 for day in v.split(',') {
@@ -62,7 +63,7 @@ pub fn append(rule: &str, start: DateTime<Tz>, times: &mut BTreeSet<i64>) -> Opt
     if count == 0 || interval < 1 || !matches!(freq, "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY") {
         return None;
     }
-    let base = start.naive_local();
+    let base = start.datetime();
     let mut found = 0;
     let mut group = vec![];
     let mut previous = 0;
@@ -80,48 +81,47 @@ pub fn append(rule: &str, start: DateTime<Tz>, times: &mut BTreeSet<i64>) -> Opt
             }
         }
     };
-    for offset in 0..=366000 {
-        let d = base.checked_add_days(Days::new(offset))?;
+    let mut day = base.date();
+    for offset in 0..=366_000i64 {
+        if offset > 0 {
+            let Ok(next) = day.tomorrow() else {
+                break;
+            };
+            day = next;
+        }
+        let d = day.to_datetime(base.time());
+        let shown = unix(&d.to_zoned_datetime(TimeZone::UTC).ok()?);
         let year = i64::from(d.year() - base.year());
         let period = match freq {
-            "DAILY" => offset as i64,
-            "WEEKLY" => {
-                (offset as i64
-                    + i64::from((base.weekday().num_days_from_monday() + 7 - week_start) % 7))
-                    / 7
-            }
+            "DAILY" => offset,
+            "WEEKLY" => (offset + i64::from((monday_based(base) + 7 - week_start) % 7)) / 7,
             "MONTHLY" => year * 12 + i64::from(d.month()) - i64::from(base.month()),
             _ => year,
         };
         if period != previous {
             flush(&mut group, times, &mut found);
             previous = period;
-            if found >= count || d.and_utc().timestamp().saturating_sub(86400) > until {
+            if found >= count || shown.saturating_sub(86400) > until {
                 return Some(false);
             }
             if times.len() > 1000 {
                 return Some(true);
             }
         }
-        if d.and_utc().timestamp().saturating_sub(86400) > until && positions.is_empty() {
+        if shown.saturating_sub(86400) > until && positions.is_empty() {
             flush(&mut group, times, &mut found);
             return Some(false);
         }
         if period % interval != 0 {
             continue;
         }
-        if !months.is_empty() && !months.contains(&(d.month() as i32)) {
+        if !months.is_empty() && !months.contains(&i32::from(d.month())) {
             continue;
         }
         if !monthdays.is_empty() {
-            let last = d
-                .with_day(1)?
-                .checked_add_days(Days::new(32))?
-                .with_day(1)?
-                .checked_sub_days(Days::new(1))?
-                .day() as i32;
-            if !monthdays.contains(&(d.day() as i32))
-                && !monthdays.contains(&(d.day() as i32 - last - 1))
+            let today = i32::from(d.day());
+            if !monthdays.contains(&today)
+                && !monthdays.contains(&(today - i32::from(d.days_in_month()) - 1))
             {
                 continue;
             }
@@ -137,42 +137,35 @@ pub fn append(rule: &str, start: DateTime<Tz>, times: &mut BTreeSet<i64>) -> Opt
             }
         } else if !weekdays.is_empty()
             && !weekdays.iter().any(|&(day, n)| {
-                if day != d.weekday().num_days_from_monday() {
+                if day != monday_based(d) {
                     return false;
                 }
-                let idx = if freq == "YEARLY" && months.is_empty() {
-                    d.ordinal0()
+                let (day, days) = if freq == "YEARLY" && months.is_empty() {
+                    (d.day_of_year(), d.days_in_year())
                 } else {
-                    d.day0()
+                    (i16::from(d.day()), i16::from(d.days_in_month()))
                 };
+                let weeks = i32::from(day - 1) / 7;
+                let left = i32::from(days - day) / 7;
                 match n.cmp(&0) {
                     std::cmp::Ordering::Equal => true,
-                    std::cmp::Ordering::Greater => idx / 7 + 1 == n as u32,
-                    std::cmp::Ordering::Less => {
-                        let same = |weeks: u32| {
-                            d.checked_add_days(Days::new(u64::from(weeks) * 7))
-                                .is_some_and(|x| {
-                                    if freq == "YEARLY" && months.is_empty() {
-                                        x.year() == d.year()
-                                    } else {
-                                        x.month() == d.month()
-                                    }
-                                })
-                        };
-                        same(n.unsigned_abs() - 1) && !same(n.unsigned_abs())
-                    }
+                    std::cmp::Ordering::Greater => weeks + 1 == n,
+                    std::cmp::Ordering::Less => -1 - left == n,
                 }
             })
         {
             continue;
         }
-        let Some(t) = d.and_local_timezone(start.timezone()).single() else {
+        let Some(t) = super::only(d, start.time_zone().clone()) else {
             continue;
         };
-        group.push(t.timestamp());
+        group.push(unix(&t));
     }
     flush(&mut group, times, &mut found);
     Some(true)
+}
+fn monday_based(day: jiff::civil::DateTime) -> u32 {
+    day.weekday().to_monday_zero_offset() as u32
 }
 #[test]
 fn filters() {
@@ -189,7 +182,7 @@ fn filters() {
         ),
     ] {
         let mut out = BTreeSet::new();
-        assert_eq!(append(rule, start, &mut out), Some(false));
-        assert_eq!(out.last(), Some(&super::date("", end).unwrap().timestamp()))
+        assert_eq!(append(rule, &start, &mut out), Some(false));
+        assert_eq!(out.last(), Some(&unix(&super::date("", end).unwrap())))
     }
 }

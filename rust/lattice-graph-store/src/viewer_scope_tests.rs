@@ -315,3 +315,28 @@ fn private_documents_are_hidden_from_other_users_while_workspace_docs_remain_vis
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn a_node_from_a_personal_memory_or_run_is_hidden_and_one_of_a_shared_workspace_is_not() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE nodes_v2(id TEXT PRIMARY KEY, type TEXT, legacy_type TEXT, owner_id TEXT, visibility TEXT, attrs TEXT);
+         INSERT INTO nodes_v2 VALUES
+           ('memory', 'EVENT', 'Memory', 'alice@acme.test', 'workspace', '{\"event_type\":\"Memory\",\"workspace_id\":\"personal\"}'),
+           ('run', 'EVENT', 'AgentRun', 'alice@acme.test', 'workspace', '{\"event_type\":\"AgentRun\"}'),
+           ('team-run', 'EVENT', 'AgentRun', 'alice@acme.test', 'workspace', '{\"event_type\":\"AgentRun\",\"workspace_id\":\"org-team\"}'),
+           ('ownerless', 'EVENT', 'Memory', NULL, 'workspace', '{\"event_type\":\"Memory\"}'),
+           ('note', 'DOCUMENT', 'Document', 'alice@acme.test', 'workspace', '{}');",
+    )
+    .unwrap();
+    let ids: Vec<String> = ["memory", "run", "team-run", "ownerless", "note"]
+        .map(String::from)
+        .to_vec();
+    assert_eq!(
+        foreign_conversation_ids(&conn, &ids, BOB).unwrap(),
+        HashSet::from(["memory".to_string(), "run".to_string()])
+    );
+    assert!(foreign_conversation_ids(&conn, &ids, ALICE)
+        .unwrap()
+        .is_empty());
+}

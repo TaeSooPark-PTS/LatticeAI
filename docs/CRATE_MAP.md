@@ -2,7 +2,7 @@
 
 # Lattice AI 41-Crate Ownership & Change-Impact Map
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 Lattice AI organizes its Rust backend into **41 workspace crates** under [`rust/Cargo.toml`](../rust/Cargo.toml) plus one standalone desktop shell crate in [`src-tauri/Cargo.toml`](../src-tauri/Cargo.toml). This guide explains **what each crate owns**, **which crates depend on it**, and **what breaks or must be re-verified when you modify it**.
 
@@ -105,7 +105,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 ### Layer L0 — Shared Foundations & Contracts
 
 #### `lattice-harness-api`
-- **Role**: Zero-dependency contract crate defining `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `ComputerPort`, memory review contracts, and `API_VERSION`.
+- **Role**: Zero-dependency contract crate defining `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `UiInspector`, `ScreenCapturer`, memory review contracts, and `API_VERSION`.
 - **Direct deps**: None.
 - **Direct dependents (24)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
 - **Transitive blast radius (33 crates)**: the direct dependents plus `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-knowledge`, `lattice-packs`, `lattice-retrieval`, `lattice-search`, `lattice-sync`, `lattice-text`.
@@ -457,7 +457,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 
 ---
 
-## 16.1.0 Feature-to-Crate Quick Impact Lookup
+## 16.1.1 Feature-to-Crate Quick Impact Lookup
 
 Use this table to see which crates, OpenAPI specs, and frontend areas move together when working on a feature:
 

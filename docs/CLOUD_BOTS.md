@@ -2,7 +2,7 @@
 
 # Cloud Telegram Bots
 
-> **Status: historical** — The Telegram bot adapters and their scripts were removed from this repository. Nothing below ships in 15.4.0; the host keeps `LATTICEAI_ENABLE_TELEGRAM` only as an off-by-default readiness flag. Current client surfaces are listed in [Surface Parity](SURFACE_PARITY.md).
+> **Status: historical** — The Telegram bot adapters and their scripts were removed from this repository. Nothing below ships any more; the host keeps `LATTICEAI_ENABLE_TELEGRAM` only as an off-by-default readiness flag. Current client surfaces are listed in [Surface Parity](SURFACE_PARITY.md).
 
 This project uses two separate Telegram bots.
 

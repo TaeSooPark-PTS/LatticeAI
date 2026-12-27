@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::Serialize;
-use zbus::zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value};
-use zbus::{Connection, MessageStream};
+use zbus::{
+    Connection, DynamicType, MessageStream, ObjectPath, OwnedObjectPath, OwnedVariant, Variant,
+};
 
 use crate::bus::{self, failed};
 use crate::caps::{CURSOR_METADATA, DEVICE_KEYBOARD, DEVICE_POINTER, SOURCE_WINDOW};
@@ -33,8 +34,8 @@ const PERSON: Duration = Duration::from_secs(120);
 const UNTIL_REVOKED: u32 = 2;
 const NO_PARENT: &str = "";
 
-pub(super) type Options<'a> = HashMap<&'a str, Value<'a>>;
-type Results = HashMap<String, OwnedValue>;
+pub(super) type Options<'a> = HashMap<&'a str, Variant<'a>>;
+type Results = HashMap<String, OwnedVariant>;
 
 /// One shared window.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,8 +179,8 @@ impl Portal {
         let results = self
             .ask((interface, "CreateSession"), QUIET, |token| {
                 (Options::from([
-                    ("session_handle_token", Value::from(format!("{token}_s"))),
-                    ("handle_token", Value::from(token)),
+                    ("session_handle_token", Variant::from(format!("{token}_s"))),
+                    ("handle_token", Variant::from(token)),
                 ]),)
             })
             .await?;
@@ -202,7 +203,7 @@ impl Portal {
                 &(session, Options::new()),
             )
             .await
-            .and_then(|reply| reply.body().deserialize::<zbus::zvariant::OwnedFd>())
+            .and_then(|reply| reply.body().deserialize::<zbus::OwnedFd>())
             .map(OwnedFd::from)
             .map_err(failed(method))
     }
@@ -217,29 +218,29 @@ impl Portal {
     ) -> HarnessResult<Granted> {
         let remembered = |request: String| {
             let mut options = Options::from([
-                ("handle_token", Value::from(request)),
-                ("persist_mode", Value::from(UNTIL_REVOKED)),
+                ("handle_token", Variant::from(request)),
+                ("persist_mode", Variant::from(UNTIL_REVOKED)),
             ]);
             if let Some(token) = token {
-                options.insert("restore_token", Value::from(token));
+                options.insert("restore_token", Variant::from(token));
             }
             options
         };
         let source = |options: &mut Options<'_>| {
-            options.insert("types", Value::from(SOURCE_WINDOW));
-            options.insert("multiple", Value::from(false));
-            options.insert("cursor_mode", Value::from(CURSOR_METADATA));
+            options.insert("types", Variant::from(SOURCE_WINDOW));
+            options.insert("multiple", Variant::from(false));
+            options.insert("cursor_mode", Variant::from(CURSOR_METADATA));
         };
         let interface = if input { REMOTE_DESKTOP } else { SCREEN_CAST };
         if input {
             self.ask((REMOTE_DESKTOP, "SelectDevices"), QUIET, |request| {
                 let mut options = remembered(request);
-                options.insert("types", Value::from(DEVICE_KEYBOARD | DEVICE_POINTER));
+                options.insert("types", Variant::from(DEVICE_KEYBOARD | DEVICE_POINTER));
                 (session, options)
             })
             .await?;
             self.ask((SCREEN_CAST, "SelectSources"), QUIET, |request| {
-                let mut options = Options::from([("handle_token", Value::from(request))]);
+                let mut options = Options::from([("handle_token", Variant::from(request))]);
                 source(&mut options);
                 (session, options)
             })
@@ -257,7 +258,7 @@ impl Portal {
                 (
                     session,
                     NO_PARENT,
-                    Options::from([("handle_token", Value::from(request))]),
+                    Options::from([("handle_token", Variant::from(request))]),
                 )
             })
             .await?;
@@ -285,8 +286,8 @@ impl Portal {
     pub(super) async fn keys(&mut self, session: &OwnedObjectPath) -> HarnessResult<Keys> {
         let key = |about: &'static str, keys: &'static str| {
             Options::from([
-                ("description", Value::from(about)),
-                ("preferred_trigger", Value::from(keys)),
+                ("description", Variant::from(about)),
+                ("preferred_trigger", Variant::from(keys)),
             ])
         };
         let wanted = vec![
@@ -299,7 +300,7 @@ impl Portal {
                     session,
                     wanted,
                     NO_PARENT,
-                    Options::from([("handle_token", Value::from(request))]),
+                    Options::from([("handle_token", Variant::from(request))]),
                 )
             })
             .await?;
@@ -368,16 +369,16 @@ mod tests {
             .enumerate()
             .map(|(index, kind)| {
                 let mut about = Options::from([
-                    ("size", Value::from((640i32, 480i32))),
-                    ("mapping_id", Value::from("area")),
+                    ("size", Variant::from((640i32, 480i32))),
+                    ("mapping_id", Variant::from("area")),
                 ]);
                 if let Some(kind) = kind {
-                    about.insert("source_type", Value::from(*kind));
+                    about.insert("source_type", Variant::from(*kind));
                 }
                 (index as u32 + 40, about)
             })
             .collect();
-        let value = OwnedValue::try_from(Value::from(streams)).expect("value");
+        let value = OwnedVariant::try_from(Variant::from(streams)).expect("value");
         Results::from([("streams".to_string(), value)])
     }
 
@@ -391,6 +392,42 @@ mod tests {
                 size: Some((640, 480)),
                 mapping: Some("area".into()),
             }
+        );
+    }
+
+    /// The expected bytes come from zbus 5.19, which versions before 16.1.1 used.
+    #[test]
+    fn the_portal_gets_the_same_bytes_as_before() {
+        fn sent<B: Serialize + DynamicType>(body: &B) -> (String, String) {
+            let message = zbus::Message::method_call("/", "Any").build(body);
+            let body = message.expect("message").body();
+            let bytes = body.data().bytes().iter();
+            let bytes: Vec<String> = bytes.map(|byte| format!("{byte:02x}")).collect();
+            (body.signature().to_string(), bytes.concat())
+        }
+        let session = OwnedObjectPath::try_from("/a/b").expect("path");
+        let request = Options::from([("handle_token", Variant::from("t_1".to_string()))]);
+        let about = Options::from([("description", Variant::from("Lattice AI"))]);
+        assert_eq!(
+            sent(&(&session, vec![(STOP, about)], NO_PARENT, request)),
+            (
+                "(oa(sa{sv})sa{sv})".to_string(),
+                concat!(
+                    "040000002f612f62000000003b0000000c00000073746f702d61742d6f6e63650000000023000000",
+                    "0b0000006465736372697074696f6e00017300000a0000004c617474696365204149000000000000",
+                    "000000001c0000000c00000068616e646c655f746f6b656e0001730003000000745f3100",
+                )
+                .to_string()
+            )
+        );
+        let kinds = Options::from([("types", Variant::from(SOURCE_WINDOW))]);
+        assert_eq!(
+            sent(&(&session, kinds)),
+            (
+                "(oa{sv})".to_string(),
+                "040000002f612f6200000000140000000500000074797065730001750000000002000000"
+                    .to_string()
+            )
         );
     }
 

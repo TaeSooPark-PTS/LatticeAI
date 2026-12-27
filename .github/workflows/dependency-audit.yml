@@ -133,7 +133,7 @@ jobs:
         shell: bash
         run: |
           status=0
-          for lock in rust/Cargo.lock src-tauri/Cargo.lock plugins/Cargo.lock; do
+          for lock in rust/Cargo.lock rust/fuzz/Cargo.lock src-tauri/Cargo.lock plugins/Cargo.lock; do
             echo "== $lock" | tee -a cargo-audit-report.txt
             cargo-audit audit --color never --file "$lock" 2>&1 | tee -a cargo-audit-report.txt || status=1
           done

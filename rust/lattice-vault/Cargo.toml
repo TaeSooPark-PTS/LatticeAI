@@ -29,7 +29,8 @@ security-framework-sys = "=2.17.0"
 windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "=5.19.0", default-features = false, features = ["tokio", "blocking-api"] }
+tokio = { workspace = true }
+zbus = { version = "=6.9.0", default-features = false, features = ["tokio"] }
 
 [lints]
 workspace = true

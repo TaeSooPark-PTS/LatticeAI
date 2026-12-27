@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v16.1.0)
+# Lattice AI — 운영 가이드 (v16.1.1)
 
-> **상태: 정본 (16.1.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (16.1.1)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -367,7 +367,7 @@ Enclave나 키체인, Windows에서는 TPM이나 DPAPI, Linux에서는 Secret Se
 `tpm`, `system_keystore`, `software` 중 하나를 지정할 수 있습니다. Secure
 Enclave는 M5 맥에서 시험했습니다. 개발자 팀 서명이 없는 빌드는 칩이 봉한 키를 키체인에 두며,
 이 키는 같은 칩에서만 쓸 수 있습니다. 이런 빌드를 다른 빌드로 바꾸면 macOS가 키를
-내주기 전에 로그인 암호를 묻고, 답할 때까지 앱이 기다립니다. TPM과 Secret Service는 아직 실제 기기에서 시험하지 않았습니다. 폴더를 열 수 없는
+내주기 전에 로그인 암호를 묻고, 답할 때까지 앱이 기다립니다. TPM은 아직 실제 기기에서 시험하지 않았습니다. Secret Service는 CI에서 GNOME 키링으로 시험하며 KWallet으로는 시험하지 않았습니다. 폴더를 열 수 없는
 컴퓨터에서는 복구 코드나 보안 키를 묻는 화면이 먼저 나옵니다.
 
 **암호화하지 않는 것.** 직접 내보낸 파일, 로그 파일, 내려받은 모델, 팩과 에이전트가

@@ -2,7 +2,7 @@
 
 # Lattice AI 문서
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 앱이 처음이라면 [시작하기](ONBOARDING.md)부터, 코드가 처음이라면 [첫 30분](MINIMAL_MENTAL_MODEL.md)부터 보세요.
 
@@ -14,7 +14,7 @@
 | 내 시스템에서 되는 기능 보기 | [기능 현황](FEATURE_STATUS.md) · [데스크톱, 웹, CLI 비교](SURFACE_PARITY.md) |
 | 모델을 골라 설치하기 | [모델](MODEL_POLICY.md) |
 | 일을 자동화하고 에이전트 쓰기 | [워크플로](WORKFLOW_DESIGNER.md) · [에이전트 런타임](MULTI_AGENT_RUNTIME.md) · [권한 모드](PERMISSION_MODE.md) |
-| 편집기, 브라우저, 메신저에서 쓰기 | [VS Code](VSCODE_EXTENSION.md) · [JetBrains](JETBRAINS_PLUGIN.md) · [브라우저](BROWSER_EXTENSION.md) · [Telegram](CLOUD_BOTS.md) · [MCP 도구](mcp-tools.md) |
+| 편집기, 브라우저에서 쓰기 | [VS Code](VSCODE_EXTENSION.md) · [JetBrains](JETBRAINS_PLUGIN.md) · [브라우저](BROWSER_EXTENSION.md) · [MCP 도구](mcp-tools.md) |
 
 ## 만들기
 
@@ -47,6 +47,6 @@
 
 ## 버전과 계획
 
-[16.1.0의 새로운 점](releases/RELEASE_NOTES_v16.1.0.md) · [변경 이력](CHANGELOG.md) · [모든 릴리스 노트](releases/README.md) · [로드맵](ROADMAP.md) · [Lattice를 만드는 이유](WHY_LATTICE.md) · [원칙](PROJECT_PRINCIPLES.md) · [AI 철학](AI_PHILOSOPHY.md)
+[16.1.1의 새로운 점](releases/RELEASE_NOTES_v16.1.1.md) · [변경 이력](CHANGELOG.md) · [모든 릴리스 노트](releases/README.md) · [로드맵](ROADMAP.md) · [Lattice를 만드는 이유](WHY_LATTICE.md) · [원칙](PROJECT_PRINCIPLES.md) · [AI 철학](AI_PHILOSOPHY.md)
 
 기록으로 남긴 문서: [16.0.0 계획](V16_0_0_PLAN.md) · [15.9.0 소스 정리](SOURCE_CLEANUP_15.9.0.md) · [제거된 하이브리드 클라우드 스트리밍](HYBRID_CLOUD_KG_STREAMING.md)

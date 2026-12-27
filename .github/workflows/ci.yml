@@ -267,6 +267,16 @@ jobs:
       - name: Check Linux workspace test coverage
         run: node scripts/check_rust_ci.mjs
 
+      - name: Compare PDF text and tables with the real engine
+        env:
+          LATTICEAI_PDFIUM_LIBRARY: ${{ runner.temp }}/pdfium/lib/libpdfium.so
+        run: |
+          mkdir -p "$RUNNER_TEMP/pdfium"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/pdfium.tgz" https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8193/pdfium-linux-x64.tgz
+          echo "36c4e0662cd8189e43a67632dc39ed895ff80d68d51213058f17cc2d186845d3  $RUNNER_TEMP/pdfium.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/pdfium.tgz" -C "$RUNNER_TEMP/pdfium"
+          cd rust && cargo test -p lattice-backends --test pdf_parity
+
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
@@ -710,14 +720,20 @@ jobs:
       - name: Install the desktops
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 xvfb xserver-xephyr openbox x11-utils sway gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
+          sudo apt-get install -yq --no-install-recommends dbus-x11 at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 xvfb xserver-xephyr openbox x11-utils sway gnome-shell gnome-settings-daemon xdg-desktop-portal xdg-desktop-portal-gnome xdg-desktop-portal-gtk gnome-keyring libsecret-tools pipewire wireplumber libpipewire-0.3-dev libei1 fonts-dejavu-core libgl1-mesa-dri
           printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.lattice\nInterfaces=org.freedesktop.impl.portal.GlobalShortcuts;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/lattice.portal
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Build the tests
         id: desktop-tests
         working-directory: rust
-        run: cargo test -p lattice-desktop-linux --no-run --locked
+        run: |
+          cargo test -p lattice-desktop-linux --no-run --locked
+          cargo test -p lattice-vault --lib --no-run --locked
+
+      - name: Keep and read back a key in a real keyring
+        if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}
+        run: dbus-run-session -- scripts/linux_desktops.sh keyring
 
       - name: Read, see and act on the live desktop (x11)
         if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}

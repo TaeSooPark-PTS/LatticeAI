@@ -2,13 +2,13 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace**.
+현재 릴리스: **16.1.1 — Trusted Local Workspace**.
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 Three.js PBR 3D 지식 탐색기와 Blender 제작 `.glb` 공간 자산을 포함한 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 공간 북마크·내보내기 원장, 출처 정보, 대화 상태를 저장합니다. 호스트는 로컬 `llama.cpp` 추론을 네이티브로 실행하며 선택적 Apple Silicon MLX 연산에 한해 루프백 Python 워커를 시작합니다.
 
 각 크레이트의 계층, 소유 책임, 직접/전이 변경 영향 반경(Blast Radius) 및 검증 명령은 [**41개 크레이트 역할 및 변경 영향도 가이드**](CRATE_MAP.md)를 참고하세요.
 
-## 16.1.0 구현 경계
+## 16.1.1 구현 경계
 
 Rust 워크스페이스는 `L0`–`L4` + `Dev` 6계층에 걸쳐 책임을 명시한 41개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`FitPlanner`(`POST /models/fit`)·DFlash-2 투기 디코딩(`--spec-type draft-dflash2`)·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 외부 의존성 없는 바이너리 glTF 2.0 내보내기, `lattice-search::graph_layout`은 결정적 3D 공간 레이아웃 및 `snapshot_id`, `lattice-chat::pipeline::spatial`은 `event: retrieval_edges` SSE 빔 스트리밍, `lattice-host::gateway::spatial`은 `GovernedSandbox` 내부의 SHA-256 TOFU 고정 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
 
@@ -78,7 +78,7 @@ flowchart LR
 
 백엔드 서버 관리자가 자식 프로세스를 소유합니다. 실행 파일 탐색, 실행 인수 구성, LM Studio 처리는 `runtime/servers/` 아래로 분리했습니다. `runtime_api.rs`가 라우팅과 권한 검사를 담당하며 준비·생성·인식 처리기가 같은 검사를 사용합니다. 오케스트레이터는 단계 전이와 예산을 관리하고 검색·기억, 이력 조립, 종료 판정은 별도 모듈에 둡니다.
 
-`InferenceGateway`는 재시도, 추론 단계, 후보 생성마다 실행 가능 여부를 검사합니다. 예상 입력·출력 토큰을 예약하고 사용량이 보고되면 정산합니다. 로컬 추론은 실행 컨텍스트의 자원 포트를 통해 KV 메모리를 예약하며 호스트가 메모리 원장을 연결합니다. 기본 추정치는 토큰당 256 KiB입니다. `with_governor`로 실측값이나 모델 프로필 통화의 백만분의 일 단위로 시도당 비용 상한을 설정할 수 있습니다. 선택적 상한은 설정한 단가를 사용하며 공급자의 청구액을 보장하지 않습니다.
+`InferenceGateway`는 재시도, 추론 단계, 후보 생성마다 실행 가능 여부를 검사합니다. 예상 입력·출력 토큰을 예약하고 사용량이 보고되면 정산합니다. 로컬 추론은 실행 컨텍스트의 자원 포트를 통해 KV 메모리를 예약하며 호스트가 메모리 원장을 연결합니다. 추정치는 토큰당 256 KiB입니다. `InferenceGovernor`에는 시도당 비용 상한 필드도 있으며 단위는 모델 프로필 통화의 백만분의 일입니다. 값이 설정되어 있지 않아 비용 상한은 적용되지 않습니다.
 
 슬롯 관리자는 작업이 중단될 때 동기적으로 회수하는 `abandon`을 구현합니다. 통합 관리자는 임대 ID를 대조해 오래된 해제 요청을 무시합니다. MLX는 사용자, 작업 공간, 세션, 캐시 키를 해시한 값을 받습니다. 모델이나 범위가 바뀌면 이전 텍스트·이미지 캐시를 비웁니다. 스트림은 최대 16개 조각을 보관하며 전송이 30초간 멈추면 종료합니다. 서로 다른 세션 식별자가 없는 기존 호출은 기본 범위를 공유합니다.
 

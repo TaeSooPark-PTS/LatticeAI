@@ -223,7 +223,7 @@ impl BrainState {
         user: &str,
         mode: ScopeMode,
     ) -> Result<Option<String>, Response> {
-        let resolver = wsos::Resolver::new(&self.store, self.data_dir());
+        let resolver = wsos::Resolver::new(&self.store, self.data_dir(), self.account(user));
         lattice_auth::resolve_workspace_scope(
             headers,
             query,
@@ -233,6 +233,10 @@ impl BrainState {
             mode,
             false,
         )
+    }
+
+    fn account(&self, user: &str) -> Option<String> {
+        self.auth.users().load().user_id_for_email(Some(user))
     }
 
     pub fn graph_viewer(&self, user: &str) -> Option<String> {
@@ -253,10 +257,10 @@ impl BrainState {
 
     pub fn allowed_workspaces(&self, user: &str) -> Option<BTreeSet<String>> {
         let state = wsos::load(&self.store, self.data_dir());
-        let identity = if user.is_empty() { None } else { Some(user) };
+        let identity = self.account(user);
         let mut allowed = BTreeSet::new();
         for id in wsos::workspace_ids(&state) {
-            if wsos::has_permission(&state, &id, identity, "read") {
+            if wsos::has_permission(&state, &id, identity.as_deref(), "read") {
                 allowed.insert(id);
             }
         }

@@ -1,7 +1,9 @@
 //! The calendar of the person in front of the app. Records keep UTC. Only what "today" means and
 //! the days that people read follow this zone.
 
-use chrono::{DateTime, Local, LocalResult, NaiveDate, NaiveDateTime, Offset, TimeZone};
+use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 
 use crate::pytime::{civil_from_days, iso_seconds_for};
 
@@ -24,12 +26,15 @@ impl Zone {
     pub fn offset_at(self, utc: i64) -> i64 {
         match self {
             Self::Fixed(offset) => offset,
-            Self::System => match Local.timestamp_opt(utc, 0) {
-                LocalResult::Single(at) | LocalResult::Ambiguous(at, _) => {
-                    i64::from(at.offset().fix().local_minus_utc())
+            Self::System => {
+                let known = utc.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
+                match Timestamp::from_second(known) {
+                    Ok(at) if utc.abs_diff(known) <= 2 * DAY as u64 => {
+                        i64::from(TimeZone::system().to_offset(at).seconds())
+                    }
+                    _ => 0,
                 }
-                LocalResult::None => 0,
-            },
+            }
         }
     }
 
@@ -55,17 +60,10 @@ impl Zone {
     /// time names a day and is not moved. `None` when it is not a stamp.
     pub fn wall_stamp(self, stamp: &str) -> Option<String> {
         let stamp = stamp.trim();
-        if NaiveDate::parse_from_str(stamp, "%Y-%m-%d").is_ok() {
+        if Date::strptime("%Y-%m-%d", stamp).is_ok() {
             return Some(format!("{stamp}T00:00:00"));
         }
-        let spelled = stamp.replacen(' ', "T", 1);
-        let utc = match DateTime::parse_from_rfc3339(&spelled) {
-            Ok(at) => at.timestamp(),
-            Err(_) => NaiveDateTime::parse_from_str(&spelled, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()?
-                .and_utc()
-                .timestamp(),
-        };
+        let utc = utc_of_stamp(&stamp.replacen(' ', "T", 1))?;
         Some(iso_seconds_for(utc + self.offset_at(utc)))
     }
 
@@ -74,6 +72,52 @@ impl Zone {
         self.wall_stamp(stamp)
             .and_then(|wall| wall.get(..10).map(str::to_string))
     }
+}
+
+/// The seconds in UTC of `YYYY-MM-DDTHH:MM:SS` with any fraction, and with `Z`, `+HH:MM` or
+/// nothing at the end. Nothing means UTC.
+fn utc_of_stamp(stamp: &str) -> Option<i64> {
+    let (clock, ahead) = match stamp.strip_suffix(['Z', 'z']) {
+        Some(clock) => (clock, Some(0)),
+        None => match stamp
+            .len()
+            .checked_sub(6)
+            .and_then(|at| stamp.split_at_checked(at))
+            .and_then(|(clock, end)| Some((clock, seconds_ahead(end)?)))
+        {
+            Some((clock, ahead)) => (clock, Some(ahead)),
+            None => (stamp, None),
+        },
+    };
+    let clock = match clock.split_once('.') {
+        Some((clock, digits)) => {
+            let fraction = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+            fraction.then_some(clock)?
+        }
+        None => clock,
+    };
+    if ahead.is_some() && (clock.len() != "YYYY-MM-DDTHH:MM:SS".len() || clock.contains(' ')) {
+        return None;
+    }
+    let clock = match ahead {
+        Some(_) => clock.replacen('t', "T", 1),
+        None => clock.to_string(),
+    };
+    let wall = DateTime::strptime("%Y-%m-%dT%H:%M:%S", clock).ok()?;
+    let days = wall.date().duration_since(Date::constant(1970, 1, 1));
+    let seconds = wall.time().duration_since(Time::midnight());
+    Some(days.as_secs() + seconds.as_secs() - ahead.unwrap_or(0))
+}
+
+/// The seconds that `+HH:MM` or `-HH:MM` is ahead of UTC.
+fn seconds_ahead(end: &str) -> Option<i64> {
+    let (sign, clock) = match end.split_at_checked(1)? {
+        ("+", clock) => (1, clock),
+        ("-", clock) => (-1, clock),
+        _ => return None,
+    };
+    let time = Time::strptime("%H:%M", clock).ok()?;
+    Some(sign * (i64::from(time.hour()) * 3_600 + i64::from(time.minute()) * 60))
 }
 
 #[cfg(test)]
@@ -127,5 +171,63 @@ mod tests {
             assert!(offset.abs() <= 14 * 3_600 && offset % 60 == 0, "{offset}");
             assert_eq!(Zone::System.utc_of(Zone::System.wall_of(utc)), utc);
         }
+    }
+
+    /// The expected value comes from the version before 16.1.1, which used chrono.
+    #[test]
+    fn stamps_are_read_as_chrono_read_them() {
+        let days = [
+            "2026-12-24",
+            "2024-02-29",
+            "2023-02-29",
+            "1969-12-31",
+            "2026-1-5",
+            "9999-12-31",
+        ];
+        let clocks = [
+            "",
+            "T00:00:00",
+            " 23:59:60",
+            "t08:30:00",
+            "T24:00:00",
+            "T9:05:07",
+            "T08:30",
+        ];
+        let fractions = ["", ".5", ".123456789012", "."];
+        let ends = [
+            "",
+            "Z",
+            "z",
+            "+00:00",
+            "-00:00",
+            "+09:00",
+            "-05:30",
+            "+23:59",
+            "+24:00",
+            "+0900",
+            "+09",
+            " Z",
+            "+09:00[Asia/Seoul]",
+        ];
+        let mut read = 0;
+        let mut seen = 0xcbf2_9ce4_8422_2325u64;
+        for day in days {
+            for clock in clocks {
+                for fraction in fractions {
+                    for end in ends {
+                        let shown = SEOUL.wall_stamp(&format!("{day}{clock}{fraction}{end}"));
+                        read += usize::from(shown.is_some());
+                        for byte in shown.as_deref().unwrap_or("-").bytes() {
+                            seen = (seen ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            (read, seen),
+            (302, 0x6243_9488_2dad_9ab9),
+            "{read} {seen:#x}"
+        );
     }
 }

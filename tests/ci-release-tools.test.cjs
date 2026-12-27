@@ -183,7 +183,7 @@ test("the shared C++ libraries are named by all that makes them and link like th
 test("security updates and the weekly audit cover every Rust lockfile, and Dependabot can read the pack workspace", () => {
   const { execFileSync } = require("node:child_process");
   const folders = execFileSync("git", ["ls-files", "*Cargo.lock"], { encoding: "utf8" }).trim().split("\n")
-    .map(file => path.posix.dirname(file)).filter(folder => folder !== "rust/fuzz").sort();
+    .map(file => path.posix.dirname(file)).sort();
   const cargo = fs.readFileSync(".github/dependabot.yml", "utf8").split(/^ {2}- /m).find(entry => entry.startsWith('package-ecosystem: "cargo"'));
   assert.deepEqual([...cargo.match(/directories: \[(.+)\]/)[1].matchAll(/"\/([^"]+)"/g)].map(([, name]) => name).sort(), folders);
   const audit = fs.readFileSync(".github/workflows/dependency-audit.yml", "utf8");

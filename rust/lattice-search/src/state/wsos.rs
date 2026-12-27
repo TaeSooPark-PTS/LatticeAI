@@ -392,12 +392,15 @@ fn mirror_json(data_dir: &Path, payload: &str) -> Result<(), CoreError> {
 
 pub struct Resolver {
     state: Value,
+    account: Option<String>,
 }
 
 impl Resolver {
-    pub fn new(store: &Arc<Store>, data_dir: &Path) -> Self {
+    /// `account` is the user id of the caller. Workspaces list their members by id.
+    pub fn new(store: &Arc<Store>, data_dir: &Path, account: Option<String>) -> Self {
         Self {
             state: load(store, data_dir),
+            account,
         }
     }
 
@@ -411,7 +414,12 @@ impl Resolver {
             .filter(|value| !value.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| active_workspace(&self.state));
-        if has_permission(&self.state, &workspace_id, user, permission) {
+        if has_permission(
+            &self.state,
+            &workspace_id,
+            self.account.as_deref().or(user),
+            permission,
+        ) {
             return Ok(Some(workspace_id));
         }
         Err(format!(
@@ -548,7 +556,10 @@ mod tests {
 
     #[test]
     fn the_resolver_answers_the_active_workspace_when_nothing_is_named() {
-        let resolver = Resolver { state: state() };
+        let resolver = Resolver {
+            state: state(),
+            account: None,
+        };
         assert_eq!(
             resolver
                 .resolve_read_scope(None, Some("owner@x"))

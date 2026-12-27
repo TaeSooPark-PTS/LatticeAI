@@ -2,13 +2,13 @@
 
 # Privacy
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, spatial bookmarks, 3D exports, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can
 contact third parties, and those paths are listed below.
 
-## 16.1.0 implementation boundaries
+## 16.1.1 implementation boundaries
 
 The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit` (strictly read-only, zero downloads), and DFlash-2 speculative decoding, and `lattice-harness` owns governed orchestration. Spatial bookmarks (`spatial_bookmarks`), export metadata (`spatial_export_jobs`), and generated `.glb`/`.blend` artifacts remain strictly local to your data directory; opt-in Blender 5.3.1 runs with `--offline-mode` inside a network-denied OS sandbox. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
@@ -88,9 +88,8 @@ traversal fail closed.
 Release screenshots are generated from local mock/demo data. Secret-like values
 are centrally redacted before logs, audit events, security exports, frontend
 previews, and hook packets. Admins can see operational logs, but hard secrets
-should not appear in clear text. Permission notifications contain a short token
-hint and optional `LATTICEAI_PERMISSION_UI_URL` review link, never the approval
-token itself.
+should not appear in clear text. Lists of waiting permission requests
+contain a short token hint, never the approval token itself.
 
 ## User Control
 

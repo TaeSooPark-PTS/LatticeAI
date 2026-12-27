@@ -2,13 +2,13 @@
 
 # Lattice AI architecture
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio (including the Three.js PBR 3D Knowledge Explorer and Blender-authored `.glb` spatial assets) and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, spatial bookmarks and export ledgers, source metadata, and conversation state. The host runs local `llama.cpp` inference natively and can start a Python worker on loopback for optional Apple Silicon MLX compute.
 
 For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**41-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
 
-## 16.1.0 implementation boundaries
+## 16.1.1 implementation boundaries
 
 The Rust workspace contains 41 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
 
@@ -78,7 +78,7 @@ The host binds the actor, workspace, run ID, deadline and cancellation signal to
 
 The backend server manager owns child processes. Its binary discovery, server arguments and LM Studio helpers live under `runtime/servers/`. Gateway routing and authorization stay in `runtime_api.rs`. The preparation, generation and perception handlers share those checks. The orchestrator owns transitions and budgets, with recall, history assembly and conclusion checks in separate modules.
 
-`InferenceGateway` admits each generation attempt, including retries, reasoning phases and candidate sampling. The governor reserves estimated prompt and output tokens and charges reported usage when available. Local calls reserve estimated KV bytes through the execution context's resource port. The host attaches its memory ledger. The default estimate is 256 KiB per token. Use `with_governor` to supply a measured value or a per-attempt price ceiling in millionths of the profile currency. The ceiling is optional and relies on configured rates. It cannot enforce a provider billing limit.
+`InferenceGateway` admits each generation attempt, including retries, reasoning phases and candidate sampling. The governor reserves estimated prompt and output tokens and charges reported usage when available. Local calls reserve estimated KV bytes through the execution context's resource port. The host attaches its memory ledger. The estimate is 256 KiB per token. `InferenceGovernor` also has a field for a price ceiling per attempt, in millionths of the profile currency. It is not set, so no price ceiling applies.
 
 Slot managers implement synchronous `abandon` for dropped futures. The unified manager tracks lease IDs to prevent stale releases. MLX receives a digest of the principal, workspace, session and cache key. A model or scope change discards previous text and image caches. A stream buffers at most 16 pieces and stops after 30 seconds of stalled delivery. Legacy callers without distinct session identities share their default scope.
 

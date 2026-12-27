@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.
@@ -56,8 +56,8 @@ External communication requires configuration plus a user/admin action:
 Token presence alone must not start external communication.
 
 Authenticated history, Knowledge Graph reads, and Tool API calls must also stay
-inside the caller's user/workspace scope. Direct HTTP/MCP tool routes run
-ToolRegistry policy before hooks or handlers execute.
+inside the caller's user/workspace scope. Direct HTTP/MCP tool routes check
+the tool policy before hooks or handlers execute.
 
 ## Consent And Honesty Gates
 

@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 
 use lattice_platform::review_queue;
 use lattice_platform::review_queue::{GovernanceState, REVIEW_ITEM_CREATED_EVENT};
+use lattice_platform::workspace::store::WorkspaceOsStore;
 
 use super::super::store::WorkflowStore;
 use super::super::time::{json_hash, now_epoch, now_iso};
@@ -142,7 +143,7 @@ impl TriggerEngine {
         changes
     }
 
-    pub fn armed_rows(&self, workspace_id: Option<&str>) -> Vec<Value> {
+    pub fn armed_rows(&self, workspace_id: Option<&str>, viewer: Option<&str>) -> Vec<Value> {
         let doc = self.store.os.load_state();
         let workflows = doc
             .get("workflows")
@@ -151,7 +152,10 @@ impl TriggerEngine {
             .unwrap_or_default();
         let states = trigger_state_map(&doc);
         let mut rows = Vec::new();
-        for workflow in &workflows {
+        for workflow in workflows
+            .iter()
+            .filter(|workflow| WorkspaceOsStore::visible_to(workflow, viewer))
+        {
             let Some(auto) = automation_of(workflow) else {
                 continue;
             };

@@ -10,9 +10,10 @@ use super::super::http::{
 };
 use super::super::reqbody::{self, field, Kind};
 use super::super::routes::WorkspaceState;
-use super::super::store::StoreError;
+use super::super::store::{StoreError, WorkspaceOsStore};
 use super::super::{memories, snapshots, timeline};
 use crate::adminops::admin::load_chat_history;
+use crate::workspace::constants::DEFAULT_WORKSPACE_ID;
 use lattice_auth::audit::{append_audit_event, load_audit_log};
 
 const SNAPSHOT: &[reqbody::Field] = &[field("name", Kind::StrDefault("Workspace snapshot"))];
@@ -28,6 +29,35 @@ const MEMORY: &[reqbody::Field] = &[
     field("metadata", Kind::Dict),
 ];
 
+fn audit_events(state: &WorkspaceState) -> Vec<Value> {
+    load_audit_log(
+        &state
+            .data_dir
+            .join(lattice_base::store::tables::state_files::AUDIT_LOG),
+    )
+}
+
+/// A snapshot holds chat, so one without a recorded owner, as versions before 16.1.1 wrote it,
+/// is only for whoever the audit log says took it, or for an administrator.
+fn snapshot_visible(audit: &[Value], snapshot: &Value, identity: &lattice_auth::Identity) -> bool {
+    let owned = snapshot
+        .get("user_email")
+        .and_then(Value::as_str)
+        .is_some_and(|owner| !owner.trim().is_empty());
+    if owned
+        || identity.email.is_empty()
+        || identity.role == "admin"
+        || WorkspaceOsStore::record_workspace(snapshot) != DEFAULT_WORKSPACE_ID
+    {
+        return WorkspaceOsStore::visible_to(snapshot, email_of(identity));
+    }
+    audit.iter().any(|event| {
+        event.get("event_type").and_then(Value::as_str) == Some("workspace_snapshot")
+            && event.get("snapshot_id") == snapshot.get("id")
+            && event.get("user_email").and_then(Value::as_str) == Some(identity.email.as_str())
+    })
+}
+
 fn load_snapshot_authorized(
     state: &WorkspaceState,
     snapshot_id: &str,
@@ -38,7 +68,16 @@ fn load_snapshot_authorized(
     state
         .resolver()
         .authorize_record_read(&snapshot, email_of(identity))
-        .map_err(|error| detail(StatusCode::FORBIDDEN, &error.to_string()))?;
+        .map_err(|error| match error {
+            StoreError::NotFound(_) => map_store(error, "Snapshot not found"),
+            other => detail(StatusCode::FORBIDDEN, &other.to_string()),
+        })?;
+    if !snapshot_visible(&audit_events(state), &snapshot, identity) {
+        return Err(map_store(
+            StoreError::NotFound(snapshot_id.to_string()),
+            "Snapshot not found",
+        ));
+    }
     Ok(snapshot)
 }
 
@@ -55,7 +94,12 @@ pub async fn snapshots_list(
         Ok(scope) => scope,
         Err(refusal) => return refusal,
     };
-    ok(&snapshots::list_snapshots(&state.store, Some(&scope)))
+    let mut listing = snapshots::list_snapshots(&state.store, Some(&scope), email_of(&identity));
+    let audit = audit_events(&state);
+    if let Some(rows) = listing["snapshots"].as_array_mut() {
+        rows.retain(|snapshot| snapshot_visible(&audit, snapshot, &identity));
+    }
+    ok(&listing)
 }
 
 pub async fn snapshots_create(
@@ -76,7 +120,8 @@ pub async fn snapshots_create(
         Ok(scope) => scope,
         Err(refusal) => return refusal,
     };
-    let history = load_chat_history(&state.data_dir);
+    let mut history = load_chat_history(&state.data_dir);
+    history.retain(|message| WorkspaceOsStore::visible_to(message, email_of(&identity)));
     let settings = (state.deps.providers.settings)();
     let models = (state.deps.providers.models)();
     match snapshots::create_snapshot(
@@ -86,7 +131,10 @@ pub async fn snapshots_create(
         &history,
         &settings,
         &models,
-        Some(&scope),
+        snapshots::SnapshotOwner {
+            workspace_id: Some(&scope),
+            user_email: email_of(&identity),
+        },
     ) {
         Ok(result) => {
             let mut payload = Map::new();
@@ -289,6 +337,8 @@ pub async fn time_machine(
         &audit,
         query_i64(&pairs, "limit", 100),
         Some(&scope),
+        email_of(&identity),
+        identity.role == "admin",
     ))
 }
 

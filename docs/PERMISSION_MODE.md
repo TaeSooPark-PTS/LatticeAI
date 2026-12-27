@@ -3,7 +3,7 @@
 # Permission Mode
 
 Frontier agents expose an autonomy dial. LatticeAI maps the same idea onto
-ToolRegistry + Change Governor without discarding fail-closed defaults.
+the tool registry and the change governor without discarding fail-closed defaults.
 
 ## Modes
 

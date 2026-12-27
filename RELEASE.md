@@ -25,7 +25,23 @@ Provision the release job with the secrets `WINDOWS_PFX_BASE64` and `WINDOWS_PFX
 
 The Windows job builds without bundling, signs the application, bundles the signed executable and verifies both signed installers before staging hashes. SignTool and Authenticode check the trust chain, timestamp and pinned publisher. The temporary PFX and imported keys are cleaned up on exit. Before promotion, exercise install, upgrade and removal for both formats on clean VMs with a disposable user profile and compare its data before and after removal.
 
-Dependency Audit publishes CycloneDX inventories for both Cargo lockfiles and the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
+Dependency Audit publishes CycloneDX inventories for the Cargo lockfiles of the host, the desktop app and the packs and for the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
+
+## v16.1.1 — Trusted Local Workspace (2026-12-27)
+
+Lattice AI 16.1.1 is a security release of the **Trusted Local Workspace** line. It moves the libraries for signatures, JSON and fonts to versions without known vulnerabilities. It also keeps the records of several accounts on one computer apart. Device keys, signatures and stored data stay valid, and the Brain store stays on `KG_DB_FORMAT_VERSION = 5`. Everything of 16.1.0 is still in the app; see its [release notes](docs/releases/RELEASE_NOTES_v16.1.0.md). Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
+```text
+dist/ltcai-16.1.1-py3-none-any.whl
+dist/ltcai-16.1.1.tar.gz
+dist/ltcai-16.1.1.vsix
+ltcai-16.1.1.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.1_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.1_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.1_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.1.1.md).
 
 ## v16.1.0 — Trusted Local Workspace (2026-12-27)
 

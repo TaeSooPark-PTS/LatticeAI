@@ -18,8 +18,8 @@
 
 | Apple Silicon Mac | Windows x64 | Command line |
 | --- | --- | --- |
-| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64_en-US.msi) | `npm install -g ltcai` |
-| `Lattice AI_16.1.0_aarch64.dmg` | `Lattice AI_16.1.0_x64-setup.exe` · `Lattice AI_16.1.0_x64_en-US.msi` | Node.js launcher, same app |
+| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.1.1_aarch64.dmg` | `Lattice AI_16.1.1_x64-setup.exe` · `Lattice AI_16.1.1_x64_en-US.msi` | Node.js launcher, same app |
 
 New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 
@@ -39,7 +39,7 @@ New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 | --- | --- | --- |
 | ![The 3D knowledge explorer](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/explorer.jpg) | ![The Chronicle screen](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/chronicle.jpg) | ![The Review Center](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/review.jpg) |
 
-What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.1.0/SCREENSHOT_INDEX.md).
+What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.1.1/SCREENSHOT_INDEX.md).
 
 ## Developer Quick Start
 
@@ -48,7 +48,7 @@ You need Git, Rust 1.100.0 and your platform's build tools, on macOS or Linux.
 **1. Start the host**
 
 ```bash
-git clone --branch v16.1.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v16.1.1 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -81,6 +81,6 @@ The result shows `meeting-notes.md`. Next: [your first 30 minutes](docs/MINIMAL_
 
 ## Current Release
 
-Current release: **16.1.0 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.1.0.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
+Current release: **16.1.1 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.1.1.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
 
-> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.1.0.md#data-compatibility--rollback)
+> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.1.1.md#data-compatibility--rollback)

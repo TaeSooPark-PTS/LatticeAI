@@ -2,7 +2,7 @@
 
 # Knowledge Graph Schema
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
 Implementation: `rust/lattice-graph-store/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
@@ -25,7 +25,7 @@ Implementation: `rust/lattice-graph-store/src/graph_write/` (`schema.rs`, `spati
 
 ```
 Node {
-  id          string          // ULID, durable, globally unique ("node:01HX…")
+  id          string          // durable and unique, a kind and a hash ("document:9f2c…")
   type        NodeType        // one of the 10 core types below (plus additive extensions)
   label       string          // human-readable short name (<=240 chars)
   attrs       object          // structured type-specific metadata
@@ -58,7 +58,7 @@ Node {
 
 ```
 Edge {
-  id           string          // ULID ("edge:01HX…")
+  id           string          // durable and unique
   source       string          // source node id
   target       string          // target node id (directed)
   type         EdgeType        // one of the canonical edge types below
@@ -87,11 +87,10 @@ Edge {
 | `VERSION_OF` | `FILE → FILE` | Version history |
 | `GRANTS_ACCESS` | `PERSON → FILE` / `CONVERSATION` / `PROJECT` | Access grant |
 
-**Endpoint rules are advisory (schema documentation).** There is no runtime
-endpoint-pair validator — `validate_endpoints` was never implemented, and write
-paths do not reject type pairs. Write normalization enforces the *type
-vocabulary*: `_upsert_edge` normalizes every edge type to a canonical
-`EdgeType` value so free-form string edge types are no longer created.
+**Endpoint rules are advice.** Nothing checks them when an edge is written. What is
+enforced is the vocabulary: `edge_type_from_legacy` turns every edge type into one of
+`EDGE_TYPES` in `taxonomy.rs`, and an unknown one becomes `MENTIONS`. The word that was
+given stays in `legacy_type`.
 
 ---
 
@@ -99,10 +98,10 @@ vocabulary*: `_upsert_edge` normalizes every edge type to a canonical
 
 8.4.0 promoted "all data sources converge into the Knowledge Graph" to a
 first-class schema contract. The types below are **additive** — they do not
-break existing enum/legacy mappings, `from_legacy` normalizes them losslessly,
-and unknown types still fall back to `CONCEPT` / `MENTIONS`. The schema stays
-**extensible**: adding a new domain entity requires only one enum member plus
-aliases in `_LEGACY_NODE_MAP` / `_LEGACY_EDGE_MAP`.
+break existing mappings, and unknown types still fall back to `CONCEPT` /
+`MENTIONS`. A new domain entity needs one entry in `NODE_TYPES` or `EDGE_TYPES` plus
+aliases in `LEGACY_NODE_MAP` / `LEGACY_EDGE_MAP`. The tables here explain the most
+important types. `taxonomy.rs` has all 49 node types and 39 edge types.
 
 ### Additional Node Types
 
@@ -185,7 +184,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 - Every content node has an `INDEXED_FROM` edge to a `SOURCE` node so
   **provenance is always explainable**.
 - Provenance is embedded in `metadata.provenance` and also recorded in the
-  auditable `ingestion_provenance` table (`KnowledgeGraphStore.get_provenance(node_id)`).
+  auditable `ingestion_provenance` table.
 - Local folder ingestion projects the same `workspace_id` across Computer,
   Drive, Folder, File, Chunk, Concept, and semantic nodes and partitions new
   IDs per workspace. Existing unscoped local folders reproject into the
@@ -234,11 +233,11 @@ The HTTP routes live in `lattice-ingest`. The route handlers use content hashes 
 Legacy `nodes` / `edges` tables written by pre-v2 releases used free-form
 string types (including Korean verb strings).
 `rust/lattice-graph-store/src/graph_write/taxonomy.rs` carries `LEGACY_EDGE_MAP` and
-`LEGACY_NODE_MAP` to normalize them into canonical enums (see the
+`LEGACY_NODE_MAP` to normalize them into canonical types (see the
 [Korean mirror](./ko/kg-schema.md) or `taxonomy.rs` for the exact legacy
 Korean verb literals):
 
-| Legacy Edge Family (Korean / Free-Form Verbs) | → v2 `EdgeType` |
+| Legacy Edge Family (Korean / Free-Form Verbs) | → v2 edge type |
 |-----------------------------------------------|-----------------|
 | Mentions / describes / relates-to verbs | `MENTIONS` |
 | Contains verbs | `CONTAINS` |
@@ -247,16 +246,19 @@ Korean verb literals):
 | Compares verbs | `SIMILAR_TO` |
 | Uses / supports verbs | `USES` |
 | Extends verbs | `DERIVED_FROM` |
-| Creates / authored verbs | `AUTHORED_BY` |
+| Creates verbs | `AUTHORED_BY` |
+| Wrote / uploaded verbs | `WROTE` / `UPLOADED_BY` |
 | Replaces / supersedes verbs | `VERSION_OF` |
 
-| Legacy Node Type (Free-Form String) | → v2 `NodeType` |
+| Legacy Node Type (Free-Form String) | → v2 node type |
 |-------------------------------------|-----------------|
 | `Code` | `CODE_SYMBOL` |
-| `Concept`, `Feature`, `Error`, `Tag` | `CONCEPT` |
+| `Concept`, `Tag` | `CONCEPT` |
+| `Feature`, `Error` | `FEATURE`, `ERROR` |
 | `Person`, `User` | `PERSON` |
-| `File`, `Document`, `Page`, `Sheet`, `Slide` | `FILE` / `CHUNK` |
-| `Message`, `AIResponse` | `MESSAGE` |
+| `File`, `Page`, `Sheet`, `Slide` | `FILE`, `PAGE`, `SHEET`, `SLIDE` |
+| `Document`, `Report`, `Plan`, `Proposal` | `DOCUMENT` |
+| `Message`, `AIResponse` | `MESSAGE`, `AI_RESPONSE` |
 | `Model` | `MODEL` |
 | `Tool`, `MCP` | `TOOL` |
 | `Project`, `Workspace` | `PROJECT` |
@@ -268,12 +270,12 @@ Migration runs **automatically on host startup** without a separate CLI: when
 the v2 schema (additive columns healed in place via `ALTER`, `edges_v2` key
 changes rebuilt via create → copy → swap, and a stale projection version
 re-projected from the legacy tables) and backfills legacy data into v2. Existing `nodes` / `edges` tables are not
-dropped. In format v4, `nodes_v2` / `edges_v2` are the write master while
+dropped. Since format 4, `nodes_v2` / `edges_v2` are the write master while
 legacy tables are updated inside the same transaction as a compatibility
-projection for older import/API consumers. Databases with pre-existing graph
-data write a one-time `backups/*.pre-v2-write-master.*.sqlite` snapshot before
-switching and record `PRAGMA user_version=4` and
-`kg_meta.db_format_version=4`. Newer unknown DB formats fail closed on open.
+projection for older import/API consumers. Before a database of an older format is
+changed, the host stores a verified copy in `backups/pre-upgrade/`. The current format is
+5, recorded in `PRAGMA user_version` and in `db_format_version` of `kg_meta`. A database
+of a newer format is not opened.
 
 ---
 
@@ -324,9 +326,8 @@ switching and record `PRAGMA user_version=4` and
 
 All graph writes go through the single-writer `GraphWriter`
 (`lattice_knowledge::graph_write`). Ingestion, conversations, curation, and imports
-call its typed methods (`upsert_nodes`, `upsert_edges`,
-`upsert_graph_overlay`), which normalize edge types to canonical `EdgeType`
-values and refuse free strings. Reads go through `lattice_knowledge::read` and the
+call its typed methods, such as `upsert_nodes` and `upsert_edges`, which turn every type
+into one of the types in `taxonomy.rs`. Reads go through `lattice_knowledge::read` and the
 retrieval crate. From a shell, the same paths are reachable through the host:
 
 ```bash
@@ -389,7 +390,7 @@ shares it, without the text of evidence that they may not see.
 
 - `nodes_v2.workspace_id` — `NULL` means legacy-global (data predating
   workspace scoping). Since 9.1.0, normal workspace reads exclude it unless
-  `include_legacy_global=True` is explicitly passed on a compatibility path.
+  a compatibility path asks for it with `include_legacy_global`.
 - `nodes_v2.visibility` — scoped writes use `workspace`/`private`; unscoped
   writes use `legacy` (existing shared data is never silently rewritten to
   `private`).

@@ -21,13 +21,11 @@ LATTICEAI_PUBLIC_MODEL=openai:gpt-4o-mini     # 기본 공개 모델
 
 # 보안
 LATTICEAI_ALLOW_LOCAL_MODELS=false            # MLX 비활성화 (서버에 불필요)
-LATTICEAI_ENABLE_TELEGRAM=false               # Telegram 봇 비활성화
 
 # 선택적
 LATTICEAI_ENABLE_GRAPH=false                  # Data Graph 비활성화
 LATTICEAI_DATA_DIR=/data                      # 데이터 디렉토리
 LATTICEAI_ADMIN_EMAILS=you@example.com        # 어드민 이메일 고정
-LATTICEAI_PERMISSION_UI_URL=https://example.com/admin/permissions  # 선택
 ```
 
 public/non-loopback 모드는 인증을 강제하고 공개 회원가입을 닫습니다. 초대
@@ -38,21 +36,6 @@ public/non-loopback 모드는 인증을 강제하고 공개 회원가입을 닫�
 영구 볼륨에 남도록 해야 합니다. `authorized=true` 같은 정적 쿠키는 인증되지 않습니다.
 서명된 초대 claim은 해당 회원가입 요청만 허용하며, claim 없는 `/register` 직접
 호출은 공개 회원가입이 닫힌 상태를 우회할 수 없습니다.
-
-Telegram을 의도적으로 활성화할 때만 아래 네 값을 모두 설정합니다.
-
-```bash
-LATTICEAI_ENABLE_TELEGRAM=true
-LATTICEAI_TELEGRAM_BOT_TOKEN=...
-LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS=123456789,987654321
-LATTICEAI_SERVER_SESSION_TOKEN=...
-```
-
-허용목록은 메시지와 callback query 모두에 등록보다 먼저 적용됩니다. 비어 있으면
-모든 chat을 거부합니다. `LATTICEAI_SERVER_SESSION_TOKEN`은 봇 전용 인증 세션의
-bearer이며 `sessions.json`에 저장된 해시를 복사해서는 안 됩니다.
-`LATTICEAI_PERMISSION_UI_URL`은 선택적인 승인 검토 페이지 링크일 뿐이며, 알림에는
-전체 승인 토큰이 포함되지 않습니다.
 
 ## Docker
 
@@ -152,7 +135,6 @@ yourdomain.com {
 - [ ] `LATTICEAI_ALLOW_LOCAL_MODELS=false`
 - [ ] 최소 하나의 클라우드 API 키 설정
 - [ ] 첫 가입 후 어드민 계정 확인 (`http://yourdomain.com/admin`)
-- [ ] Telegram 활성화 시 chat ID 허용목록과 전용 서버 세션 토큰을 모두 설정
 
 ## 지원 클라우드 모델 프리픽스
 

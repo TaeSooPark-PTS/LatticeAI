@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DESKTOP="${1:?x11, sway or gnome}"
+DESKTOP="${1:?x11, sway, gnome or keyring}"
 cd "$(dirname "$0")/../rust"
 
 export NO_AT_BRIDGE=0 GTK_MODULES='' LC_ALL=C.UTF-8 GDK_SCALE=1
@@ -106,9 +106,18 @@ gnome() {
   "${CARGO_TEST[@]}" --test wayland -- --ignored --nocapture --test-threads 1
 }
 
+keyring() {
+  XDG_DATA_HOME="$(mktemp -d)"
+  export XDG_DATA_HOME
+  printf 'only for this test' | gnome-keyring-daemon --unlock --components=secrets --daemonize
+  cargo test -q -p lattice-vault --lib -- --ignored --exact --nocapture \
+    device::linux::tests::a_real_keyring_shares_its_keys_with_other_programs
+}
+
 case "$DESKTOP" in
   x11) x11 ;;
   sway) sway_desktop ;;
   gnome) gnome ;;
+  keyring) keyring ;;
   *) echo "unknown desktop: $DESKTOP" >&2; exit 2 ;;
 esac

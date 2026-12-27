@@ -6,13 +6,22 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
-## [Unreleased]
+## [16.1.1] - 2026-12-27
 
+- **Separate accounts**: when several people sign in on one computer, one account could read what another one kept in the personal workspace: workflows, agent runs, snapshots, the timeline, presence, and the text of memories through the graph and search. It could also change or run a workflow, and open, approve or dismiss a review item or a proposed file change, by its id. All of this now belongs to the account that made it. A test reads every parameterless route as a second account.
+- **Workspace membership**: a request that names an organization workspace in its header, address or JSON body is refused with 403 `workspace_access_denied` when the caller is not a member. `POST /knowledge-graph/ingest` stores a note in the workspace that the request names. Before, it went to the personal workspace. Members of an organization workspace can use its Brain routes, such as decisions and task specs, which refused them by mistake.
+- **Signatures**: `lattice-sync`, `federated-query` and `zk-relay` use `ed25519-dalek` 3 with `curve25519-dalek` 5.1.1 (RUSTSEC-2026-0620). Tests hold keys, signatures and a sealed message written by version 2.2 and check that nothing changes.
+- **JSON**: `serde_json` 1.0.157 in every lockfile (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659). `anyhow` 1.0.105, and `geo` 0.34 in `vector-prepress`, which brings `heapless` 0.9, close two reports of unsound code. `cad-2d-sketch` uses `nalgebra` 0.35.
+- **Fonts**: `lattice-render` and `pdf-acroform` read fonts with `skrifa` instead of the unmaintained `ttf-parser`. Like before, every Unicode table of a font is asked for a letter.
+- **Dates and time zones**: `lattice-base` and `calendar-caldav` use `jiff` instead of the unmaintained `chrono` and `chrono-tz`. Tests hold the results of the old library. The pack holds newer time zone rules, invents no event after 2100 for a time that the clock skips, and gives none for a week that a month does not have.
+- **Linux message bus**: `lattice-vault` and `lattice-desktop-linux` use `zbus` 6, which takes over the unmaintained `zvariant` and `zbus_names`. Tests hold the bytes that version 5 sent. The Linux desktop job also stores a key in a real GNOME keyring and reads one that `secret-tool` stored.
+- **PDF reading**: `pdfium-render` 0.9.8 no longer brings `chrono`. The Rust core job runs the comparison of text and tables with the real PDF engine, which was skipped before.
 - **PDF packs**: `pdf-acroform` and `vector-prepress` use lopdf 0.47 on every target. Version 0.35, which WebAssembly builds still used, ran out of stack on deeply nested files. Both packs now answer `invalid_input` for such a file, and a deployment case checks it.
 - **Release order**: the version tag is made after every build has passed. Relative links in the release notes become full addresses.
+- **macOS release build**: it may take 240 minutes instead of 150. The build of 16.1.0 took 137.
 - **CI retries**: jobs that no runner took are run again by themselves in the same run, with growing waits and a limit. Real failures and passed jobs are not repeated.
 - **CI scope**: the Windows, macOS and Kani jobs run when related files change and always before a release. A run that skipped one cannot release.
-- **Dependency security**: the weekly audit also checks the three Rust lockfiles with `cargo-audit`, and Dependabot updates `plugins`. The pack workspace lists its members one by one, because Dependabot cannot read wildcards.
+- **Dependency security**: the weekly audit also checks the four Rust lockfiles with `cargo-audit`, and Dependabot updates `plugins` and `rust/fuzz`. The pack workspace lists its members one by one, because Dependabot cannot read wildcards.
 - **CI duplicates**: the Windows desktop tests join the Windows job, the three Linux desktops share one build, the Kani proofs share one setup, both pack jobs share one build of Z3 and OpenCASCADE, and the red-team corpus runs once.
 
 ## [16.1.0] - 2026-12-27

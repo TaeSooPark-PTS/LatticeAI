@@ -252,7 +252,7 @@ impl LocalApprovals {
         if !record.approved {
             return Err(detail(
                 403,
-                "파일 접근이 아직 승인되지 않았습니다. Discord 또는 UI에서 승인해주세요.",
+                "파일 접근이 아직 승인되지 않았습니다. 앱에서 승인해 주세요.",
             ));
         }
         if record.user_email != user_email {

@@ -10,7 +10,7 @@ members = ["lattice-base", "lattice-model-manifest", "lattice-code-grammar", "la
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
 # guarded by tests/unit/test_version_consistency.py.
-version = "16.1.0"
+version = "16.1.1"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -84,7 +84,7 @@ getrandom = "0.4"
 futures-core = "0.3"
 zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 pdf-writer = "0.15"
-ttf-parser = "0.25"
+skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
 flate2 = "=1.1.11"
 encoding_rs = "0.8"
 lopdf = { version = "0.47", default-features = false, features = ["rayon"] }

@@ -122,7 +122,12 @@ impl WorkflowStore {
         })
     }
 
-    pub(crate) fn get_workflow(&self, workflow_id: &str, workspace_id: &str) -> Result<Value, ()> {
+    pub(crate) fn get_workflow(
+        &self,
+        workflow_id: &str,
+        workspace_id: &str,
+        viewer: &str,
+    ) -> Result<Value, ()> {
         let doc = self.load();
         Self::listify(&doc, "workflows")
             .into_iter()
@@ -133,6 +138,7 @@ impl WorkflowStore {
                         .and_then(Value::as_str)
                         .unwrap_or(DEFAULT_WORKSPACE_ID)
                         == workspace_id
+                    && WorkspaceOsStore::visible_to(item, Some(viewer))
             })
             .ok_or(())
     }
@@ -200,9 +206,15 @@ impl WorkflowStore {
         })
     }
 
-    pub(crate) fn list_workflows(&self, query: &str, workspace_id: &str) -> Vec<Value> {
+    pub(crate) fn list_workflows(
+        &self,
+        query: &str,
+        workspace_id: &str,
+        viewer: &str,
+    ) -> Vec<Value> {
         let doc = self.load();
         let mut workflows = Self::scoped(Self::listify(&doc, "workflows"), workspace_id);
+        workflows.retain(|workflow| WorkspaceOsStore::visible_to(workflow, Some(viewer)));
         workflows.reverse();
         let q = query.trim().to_ascii_lowercase();
         if q.is_empty() {

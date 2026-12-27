@@ -2,7 +2,7 @@
 
 # 권한 모드 (Permission Mode)
 
-최신 에이전트는 자율성 다이얼(autonomy dial)을 제공합니다. LatticeAI는 fail-closed 기본값을 버리지 않으면서 동일한 개념을 ToolRegistry와 Change Governor에 매핑합니다.
+최신 에이전트는 자율성 다이얼(autonomy dial)을 제공합니다. LatticeAI는 fail-closed 기본값을 버리지 않으면서 동일한 개념을 도구 레지스트리와 변경 거버너에 매핑합니다.
 
 ## 모드별 동작
 

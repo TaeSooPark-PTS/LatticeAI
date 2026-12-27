@@ -199,7 +199,7 @@ jobs:
     needs: verify-ci
     if: needs.verify-ci.outputs.should_release == 'true'
     runs-on: macos-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
     outputs:
       signing_mode: ${{ steps.signing.outputs.signing_mode }}
     steps:

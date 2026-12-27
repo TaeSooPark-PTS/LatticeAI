@@ -18,8 +18,8 @@
 
 | Apple Silicon Mac | Windows x64 | 명령줄 |
 | --- | --- | --- |
-| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_aarch64.dmg) | [**설치 파일**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.0/Lattice.AI_16.1.0_x64_en-US.msi) | `npm install -g ltcai` |
-| `Lattice AI_16.1.0_aarch64.dmg` | `Lattice AI_16.1.0_x64-setup.exe` · `Lattice AI_16.1.0_x64_en-US.msi` | Node.js로 여는 같은 앱 |
+| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_aarch64.dmg) | [**설치 파일**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.1.1_aarch64.dmg` | `Lattice AI_16.1.1_x64-setup.exe` · `Lattice AI_16.1.1_x64_en-US.msi` | Node.js로 여는 같은 앱 |
 
 처음이라면 5분짜리 [시작하기](docs/ko/ONBOARDING.md)를 보세요.
 
@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | ![3D 지식 탐색기](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/explorer.jpg) | ![연대기 화면](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/chronicle.jpg) | ![검토 센터](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/review.jpg) |
 
-운영체제별로 되는 기능은 [기능 현황](docs/ko/FEATURE_STATUS.md)에 있습니다. [전체 화면 보기](output/release/v16.1.0/SCREENSHOT_INDEX.md)
+운영체제별로 되는 기능은 [기능 현황](docs/ko/FEATURE_STATUS.md)에 있습니다. [전체 화면 보기](output/release/v16.1.1/SCREENSHOT_INDEX.md)
 
 ## Developer Quick Start
 
@@ -48,7 +48,7 @@ macOS나 Linux에서 Git, Rust 1.100.0, 플랫폼 빌드 도구가 필요합니�
 **1. 호스트 실행**
 
 ```bash
-git clone --branch v16.1.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v16.1.1 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -81,6 +81,6 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 현재 릴리스
 
-현재 릴리스: **16.1.0 — Trusted Local Workspace** · [새로운 점](docs/ko/releases/RELEASE_NOTES_v16.1.0.md) · [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
+현재 릴리스: **16.1.1 — Trusted Local Workspace** · [새로운 점](docs/ko/releases/RELEASE_NOTES_v16.1.1.md) · [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
 
-> **16.0.0에서 올리나요?** 먼저 데이터 폴더를 백업하세요. 앱은 Brain 저장소를 복사한 뒤 올리며, 올린 저장소는 16.0.0에서 열리지 않습니다. [되돌리는 방법](docs/ko/releases/RELEASE_NOTES_v16.1.0.md#데이터-호환성과-되돌리기)
+> **16.0.0에서 올리나요?** 먼저 데이터 폴더를 백업하세요. 앱은 Brain 저장소를 복사한 뒤 올리며, 올린 저장소는 16.0.0에서 열리지 않습니다. [되돌리는 방법](docs/ko/releases/RELEASE_NOTES_v16.1.1.md#데이터-호환성과-되돌리기)

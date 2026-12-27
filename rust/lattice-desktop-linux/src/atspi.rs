@@ -14,8 +14,7 @@ use lattice_harness_api::computer::{
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use tokio::runtime::Runtime;
-use zbus::zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Type};
-use zbus::{connection, Connection};
+use zbus::{connection, Connection, DynamicType, OwnedObjectPath, OwnedVariant, Type};
 
 use crate::bus::{self, all, failed};
 use crate::fit::Fit;
@@ -136,7 +135,6 @@ impl Tree {
             .and_then(|reply| reply.body().deserialize())
             .map_err(&unavailable)?;
         let bus = connection::Builder::address(address.as_str())
-            .map_err(&unavailable)?
             .method_timeout(bus::ANSWER)
             .build()
             .await
@@ -164,13 +162,13 @@ impl Tree {
             .ok()
     }
 
-    async fn property<T: TryFrom<OwnedValue>>(
+    async fn property<T: TryFrom<OwnedVariant>>(
         &self,
         node: &Node,
         interface: &str,
         name: &str,
     ) -> Option<T> {
-        let value: OwnedValue = self
+        let value: OwnedVariant = self
             .ask(
                 node,
                 "org.freedesktop.DBus.Properties",

@@ -120,7 +120,12 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:4825", "http://127.0.0.1:4825"]
   검색·저장됩니다.
 - **fail-closed KG 범위**: workspace projection 조회 실패 또는 scope를 알 수 없는
   v2 node는 반환하지 않습니다. legacy-global 데이터는
-  `include_legacy_global=True`를 명시한 호환 경로에서만 읽습니다.
+  `include_legacy_global`로 요청한 호환 경로에서만 읽습니다.
+- **계정과 구성원 확인**: 개인 워크스페이스는 컴퓨터의 모든 계정이 함께 씁니다. 그 안의
+  워크플로, 에이전트 실행, 스냅샷, 타임라인 이벤트, 접속 상태, 검토 항목과 여기서 생긴
+  그래프 노드는 만든 계정에만 보입니다. 문서, 업로드, 가든 노트는 워크스페이스 안에서
+  계정별로 나누지 않습니다. 헤더, 쿼리, JSON 본문에서 조직 워크스페이스를 지정한 요청은
+  구성원이어야 하며, 아니면 403 `workspace_access_denied`를 받습니다.
 - **복원 무결성**: 백업 아카이브는 `manifest.json`의 sha256과 대조 검증 후에만
   복원되며, 불일치 시 거부됩니다.
 
@@ -146,20 +151,16 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:4825", "http://127.0.0.1:4825"]
 ## 감사 로그
 
 - 어드민 세션 핸드오프 이벤트 로깅
-- 평문 비밀번호 마이그레이션 이벤트: `password_migrated_from_plaintext`
+- 평문 비밀번호 마이그레이션 이벤트: `auth.password.migrated_from_plaintext`
 - `server.log` 파일에 모든 요청 기록
 - 서명된 조직 정책이 거절한 요청 기록: `org_policy_denied`
 - 서명된 조직 정책이 기록의 보존 기간을 정합니다. 오래된 기록을 지워도 잘린 지점부터 해시 체인을 검증할 수 있습니다
 
-## Telegram 및 권한 알림
+## 권한 요청
 
-- Telegram은 `LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS`에 지정된 chat의 메시지와
-  callback query만 처리하며, 허용 전에 chat을 등록하지 않습니다.
-- 봇의 로컬 API 호출에는 `LATTICEAI_SERVER_SESSION_TOKEN` 전용 bearer가
-  필요합니다. 봇은 `sessions.json`을 스캔하지 않습니다.
-- 권한 요청 알림은 전체 승인 토큰 대신 8자 hint만 포함합니다. 선택적인
-  `LATTICEAI_PERMISSION_UI_URL`은 사람의 검토 페이지로 연결하지만 토큰을 URL에
-  넣지 않습니다.
+- 로컬 파일 요청은 관리자가 앱에서 승인하거나 거절할 때까지 대기열에 남습니다.
+  이 요청에 관한 메시지는 컴퓨터 밖으로 나가지 않습니다.
+- 대기 중인 요청 목록에는 전체 승인 토큰 대신 8자 hint만 나옵니다.
 - permission queue는 atomic write와 POSIX `0600`을 사용합니다.
 
 ## 텔레메트리
@@ -178,7 +179,5 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:4825", "http://127.0.0.1:4825"]
 - [ ] `/data` 영구 볼륨 마운트
 - [ ] `LATTICEAI_ALLOW_LOCAL_MODELS=false`
 - [ ] 방화벽에서 4825 포트 직접 노출 차단 (리버스 프록시 통해서만)
-- [ ] Telegram 활성화 시 `LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS`와
-  `LATTICEAI_SERVER_SESSION_TOKEN` 설정
 
 자세한 내용: [public-deploy.md](./public-deploy.md)

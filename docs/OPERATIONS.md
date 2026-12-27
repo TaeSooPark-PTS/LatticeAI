@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v16.1.0)
+# Lattice AI — Operations Guide (v16.1.1)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -526,8 +526,8 @@ who can copy the whole folder; the settings say which one is in use.
 with an M5. A build without a developer team keeps the sealed form of its key in
 the Keychain, which only the same chip can use. After such a build is replaced by
 another one, macOS asks for the login password before it hands that key out, and
-the app waits until somebody answers. The TPM and Secret Service have
-not been tried on real hardware yet. On a computer that cannot open the folder, the
+the app waits until somebody answers. The TPM has not been tried on real
+hardware yet. The Secret Service is tested with a GNOME keyring in CI, not with KWallet. On a computer that cannot open the folder, the
 app shows a page that asks for the recovery code or a security key.
 
 **What is not encrypted.** Files you exported, log files, downloaded models, the

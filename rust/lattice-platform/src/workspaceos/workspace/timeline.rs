@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde_json::{json, Map, Value};
 
 use super::pyutil::listify;
@@ -107,10 +109,18 @@ pub fn timeline(
     audit_events: &[Value],
     limit: i64,
     workspace_id: Option<&str>,
+    viewer: Option<&str>,
+    admin: bool,
 ) -> Value {
     let state = store.load_state();
-    let scoped = |key: &str| WorkspaceOsStore::scoped(listify(state.get(key)), workspace_id);
+    let hidden = hidden_ids(&state, viewer);
+    let scoped = |key: &str| {
+        let mut records = WorkspaceOsStore::scoped(listify(state.get(key)), workspace_id);
+        records.retain(|record| WorkspaceOsStore::visible_to(record, viewer));
+        records
+    };
     let mut events: Vec<Value> = scoped("timeline");
+    events.retain(|event| !names_any(event.get("payload"), &hidden));
 
     let wrap = |area: &str, event_type: &str, stamp_key: &str, record: &Value| {
         json!({
@@ -133,7 +143,10 @@ pub fn timeline(
     for workflow in scoped("workflows") {
         events.push(wrap("workflow", "workflow", "created_at", &workflow));
     }
-    for audit in audit_events {
+    for audit in audit_events
+        .iter()
+        .filter(|audit| admin || audited_viewer(audit, viewer))
+    {
         events.push(json!({
             "area": "audit",
             "event_type": audit
@@ -150,14 +163,51 @@ pub fn timeline(
     json!({"events": events})
 }
 
+fn hidden_ids(state: &Value, viewer: Option<&str>) -> HashSet<String> {
+    [
+        "snapshots",
+        "traces",
+        "agent_runs",
+        "workflows",
+        "memories",
+        "memory_snapshots",
+    ]
+    .iter()
+    .flat_map(|key| listify(state.get(key)))
+    .filter(|record| !WorkspaceOsStore::visible_to(record, viewer))
+    .filter_map(|record| record.get("id").and_then(Value::as_str).map(str::to_string))
+    .collect()
+}
+
+fn names_any(payload: Option<&Value>, ids: &HashSet<String>) -> bool {
+    payload.and_then(Value::as_object).is_some_and(|fields| {
+        fields
+            .values()
+            .filter_map(Value::as_str)
+            .any(|value| ids.contains(value))
+    })
+}
+
+fn audited_viewer(audit: &Value, viewer: Option<&str>) -> bool {
+    let Some(viewer) = viewer else {
+        return true;
+    };
+    ["user_email", "user", "email"]
+        .iter()
+        .filter_map(|key| audit.get(key).and_then(Value::as_str))
+        .any(|who| who.eq_ignore_ascii_case(viewer))
+}
+
 pub fn list_traces(
     store: &WorkspaceOsStore,
     conversation_id: Option<&str>,
     limit: i64,
     workspace_id: Option<&str>,
+    viewer: Option<&str>,
 ) -> Value {
     let state = store.load_state();
     let mut traces = WorkspaceOsStore::scoped(listify(state.get("traces")), workspace_id);
+    traces.retain(|trace| WorkspaceOsStore::visible_to(trace, viewer));
     if let Some(conversation) = conversation_id.filter(|value| !value.is_empty()) {
         traces.retain(|trace| {
             trace.get("conversation_id").and_then(Value::as_str) == Some(conversation)
@@ -361,7 +411,7 @@ mod tests {
             .unwrap();
         let audit = vec![json!({"event_type": "login", "timestamp": "2026-08-01T00:00:06"})];
 
-        let feed = timeline(&store, &audit, 100, None);
+        let feed = timeline(&store, &audit, 100, None, None, true);
         let events = feed["events"].as_array().unwrap();
         assert_eq!(events.len(), 6);
         assert_eq!(events[0]["area"], json!("audit"));
@@ -372,13 +422,15 @@ mod tests {
         assert_eq!(events[4]["area"], json!("snapshot"));
         assert_eq!(events[4]["payload"]["id"], json!("s1"));
 
-        let personal = timeline(&store, &audit, 100, Some("personal"));
+        let personal = timeline(&store, &audit, 100, Some("personal"), None, true);
         assert_eq!(personal["events"].as_array().unwrap().len(), 5);
         let untyped = timeline(
             &store,
             &[json!({"timestamp": "2026-09-01T00:00:00"})],
             1,
             None,
+            None,
+            true,
         );
         assert_eq!(untyped["events"][0]["event_type"], json!("audit"));
     }
@@ -390,14 +442,14 @@ mod tests {
             .map(|index| json!({"event_type": "x", "timestamp": format!("2026-08-01T00:00:{index:02}")}))
             .collect();
         assert_eq!(
-            timeline(&store, &audit, 9_999, None)["events"]
+            timeline(&store, &audit, 9_999, None, None, true)["events"]
                 .as_array()
                 .unwrap()
                 .len(),
             500
         );
         assert_eq!(
-            timeline(&store, &audit, -3, None)["events"]
+            timeline(&store, &audit, -3, None, None, true)["events"]
                 .as_array()
                 .unwrap()
                 .len(),

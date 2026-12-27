@@ -5,15 +5,15 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **16.1.0 — Trusted Local Workspace**.
+Current release: **16.1.1 — Trusted Local Workspace**.
 
-## 16.1.0 implementation boundaries
+## 16.1.1 implementation boundaries
 
 The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 16.1.0** (the
+The public Git tree keeps release history from **13.0.0 through 16.1.1** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 16.x, 15.x, 14.x, and 13.x lines receive fixes.**
 
@@ -386,7 +386,6 @@ Network peer exchange, update checks, marketplace refreshes, or consented
 | Variable | Requirement | Purpose |
 | --- | --- | --- |
 | `LATTICEAI_DEPLOY_HOSTS` | Optional, none by default | Comma-separated hosts that deploy scripts may reach. A leading dot includes all names below it |
-| `LATTICEAI_PERMISSION_UI_URL` | Optional | Base URL for human permission-review links; approval tokens are never appended |
 | `LATTICEAI_REQUIRE_AUTH` | Optional, default off on loopback | Forces authentication in local mode; required for public or non-loopback binds |
 | `LATTICEAI_INVITE_GATE_ENABLED` | Optional, default off | Enables signed invitation onboarding without reopening unrestricted registration |
 | `LATTICEAI_ENGINE_DIR` | Optional | Directory holding SHA-256-verified pinned engine builds (default `<data dir>/engines`) |
@@ -398,8 +397,17 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   search, context, memory, brain, chronicle, and command center reads when
   authentication is required (`rust/lattice-graph-store/src/viewer_scope.rs`). Earlier
   versions let one signed-in user retrieve another user's chat text.
-- Documents and uploads are scoped by workspace only; there is no per-user
-  privacy for them inside a workspace.
+- Documents, uploads and garden notes are scoped by workspace only; there is no
+  per-user privacy for them inside a workspace. All accounts of a computer share the
+  personal workspace, so they can read each other's documents there. Use an
+  organization workspace to limit who reads them.
+- Since 16.1.1, workflows, agent runs, snapshots, timeline events, presence, and the
+  graph nodes made from memories, workflows and runs are visible in the personal
+  workspace only to the account that made them. In an organization workspace, its
+  members see them. A review item or proposed file change opens only for the account
+  that it was made for, in every workspace.
+- Since 16.1.1, a request that names an organization workspace in the header, the
+  query or a JSON body needs membership (`rust/lattice-host/src/gateway/isolation.rs`).
 - Administrator export, backup, and share routes are not viewer-filtered.
 - Since 15.4.0, `.latticebrain` archives also carry the durable-workflow and
   harness-memory databases. Treat an archive as containing every workflow and
