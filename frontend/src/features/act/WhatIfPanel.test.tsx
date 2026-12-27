@@ -16,7 +16,10 @@ function renderPanel(language: "ko" | "en" = "en") {
   );
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("WhatIfPanel", () => {
   it("computes breakpoints, handles withheld mismatches, saves and loads scenarios", async () => {
@@ -136,6 +139,11 @@ describe("WhatIfPanel", () => {
     const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("", { status: 422 }))
       .mockResolvedValueOnce(new Response("wrong type")).mockResolvedValueOnce(new Response("xlsx", { headers: { "content-type": mime } }));
+    const release = vi.fn();
+    vi.stubGlobal("URL", class extends URL {
+      static override createObjectURL = vi.fn(() => "blob:scenario");
+      static override revokeObjectURL = release;
+    });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const button = screen.getByRole("button", { name: "Export XLSX with evidence" });
     await userEvent.click(button);
@@ -144,6 +152,7 @@ describe("WhatIfPanel", () => {
     await screen.findByText(/XLSX 200/);
     await userEvent.click(button);
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(release).toHaveBeenCalledWith("blob:scenario");
     expect(fetcher.mock.calls[2]![1]?.body).toContain("quote A, page 1");
     fetcher.mockRestore();
 
