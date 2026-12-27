@@ -1,6 +1,23 @@
 use std::io::Write;
 use std::path::Path;
 
+/// Reads an existing object before replacing it. Only a missing file starts empty.
+pub fn read_object_for_update(
+    path: &Path,
+) -> std::io::Result<serde_json::Map<String, serde_json::Value>> {
+    match lattice_vault::files::read_to_string(path) {
+        Ok(text) => match serde_json::from_str(&text)? {
+            serde_json::Value::Object(object) => Ok(object),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Expected a JSON object",
+            )),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(error) => Err(error),
+    }
+}
+
 pub fn write_text(path: &Path, text: &str) {
     let _ = try_write_text(path, text);
 }

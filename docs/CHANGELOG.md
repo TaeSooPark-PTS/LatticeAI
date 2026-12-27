@@ -14,6 +14,7 @@ existed at that release.
 - Backup verification now checks archive contents. If a restore fails while replacing databases, the host rolls back the databases and attachments. Workspace erasure also removes rejection terms that belong only to that workspace.
 - Cancelling an MLX load prevents registration and unloads the new model if loading already finished. Cloud chat counts the reserved prompt and any answer received after dispatch, including interrupted replies. Vector writes look up supplied embeddings by ID and reuse their buffers.
 - The release script skips PyPI uploads only when both expected files exist. It stops if the lookup fails.
+- Network and organization policy changes now report storage failures. A failed read or invalid JSON leaves the existing policy file intact.
 
 ## [16.1.1] - 2026-12-27
 

@@ -108,3 +108,9 @@ export LATTICEAI_CLOUD_MAX_TOKENS_PER_SESSION=50000
 ## Cloud session usage
 
 Settings shows the cloud session usage for the signed-in user and active workspace. The context preview checks the current session and per-turn limits using the same budget as chat. The meter refreshes when the network boundary panel regains focus and after a cloud chat finishes.
+
+Chat reserves the estimated input for the instructions, question and selected context. Once the HTTP request is dispatched or the provider CLI starts, the meter includes that input and any reply text received, even if the provider returns an error or the client disconnects. A refusal before dispatch releases the reservation. Provider billing can differ from these estimates.
+
+## Saving a network policy
+
+Wait for a successful response from `POST /api/network-boundary` or `POST /api/network-boundary/policy` before treating a change as saved. Enabling cloud mode without risk acknowledgement returns HTTP 400. If the server cannot read or save the settings, it returns HTTP 500. Check access to the data directory and the contents of the affected policy file before retrying. An unreadable file or invalid JSON is preserved.

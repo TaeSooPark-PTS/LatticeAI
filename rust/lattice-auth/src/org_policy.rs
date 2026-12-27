@@ -107,14 +107,13 @@ pub fn save_org_governance_policy(
     crate::audit::begin_action(data_dir, "org_governance_policy_updated", started)?;
 
     let path = data_dir.join(ORG_POLICIES_FILE);
-    let mut all = lattice_vault::files::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok())
-        .unwrap_or_default();
+    let mut all = crate::atomic::read_object_for_update(&path)
+        .map_err(|error| format!("Could not read organization policies. {error}"))?;
     let encoded = serde_json::to_value(&stored).map_err(|e| e.to_string())?;
     all.insert(normalized.clone(), encoded);
     let json_text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
-    crate::atomic::write_text(&path, &json_text);
+    crate::atomic::try_write_text(&path, &json_text)
+        .map_err(|error| format!("Could not save organization policies. {error}"))?;
     lattice_base::runtime::epoch::advance_policy();
 
     emit_sanitized_governance_audit(

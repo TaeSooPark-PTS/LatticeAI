@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
@@ -82,6 +83,43 @@ fn mode_contract(mode: &str) -> OrderedMap {
     map
 }
 
+#[derive(Debug)]
+pub enum PolicySaveError {
+    AcknowledgementRequired,
+    Storage(io::Error),
+}
+
+fn save_scoped(
+    path: &Path,
+    user_email: Option<&str>,
+    workspace_id: Option<&str>,
+    default: Value,
+    update: impl FnOnce(&mut Value) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut data = lattice_auth::atomic::read_object_for_update(path)?;
+    let invalid_scope = || io::Error::new(io::ErrorKind::InvalidData, "Invalid policy scope");
+    for bucket in ["users", "workspaces"] {
+        if !data.entry(bucket).or_insert_with(|| json!({})).is_object() {
+            return Err(invalid_scope());
+        }
+    }
+    let scope = workspace_id
+        .map(|id| ("workspaces", id.to_owned()))
+        .or_else(|| user_email.map(|email| ("users", email.to_ascii_lowercase())));
+    let fallback = data.entry("default").or_insert(default);
+    let target = match scope {
+        Some((bucket, id)) => data
+            .get_mut(bucket)
+            .and_then(Value::as_object_mut)
+            .ok_or_else(invalid_scope)?
+            .entry(id)
+            .or_insert_with(|| json!({})),
+        None => fallback,
+    };
+    update(target)?;
+    lattice_auth::atomic::try_write_text(path, &serde_json::to_string_pretty(&data)?)
+}
+
 pub struct BoundaryStore {
     path: PathBuf,
 }
@@ -96,15 +134,6 @@ impl BoundaryStore {
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_else(|| json!({"default":"local_only","users":{},"workspaces":{}}))
-    }
-
-    fn write(&self, data: &Value) {
-        if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(data) {
-            lattice_auth::atomic::write_text(&self.path, &text);
-        }
     }
 
     pub fn resolve(&self, user_email: Option<&str>, workspace_id: Option<&str>) -> String {
@@ -152,31 +181,22 @@ impl BoundaryStore {
         user_email: Option<&str>,
         workspace_id: Option<&str>,
         acknowledge_risk: bool,
-    ) -> Result<OrderedMap, String> {
+    ) -> Result<OrderedMap, PolicySaveError> {
         let mode = normalize_mode(mode);
         if mode == "cloud_allowed" && !acknowledge_risk {
-            return Err(
-                "cloud_allowed mode requires acknowledge_risk=true (minimal related Knowledge Graph nodes may leave this machine)"
-                    .into(),
-            );
+            return Err(PolicySaveError::AcknowledgementRequired);
         }
-        let mut data = self.read();
-        if let Some(obj) = data.as_object_mut() {
-            if let Some(ws) = workspace_id {
-                let workspaces = obj.entry("workspaces").or_insert_with(|| json!({}));
-                if let Some(map) = workspaces.as_object_mut() {
-                    map.insert(ws.to_string(), json!(mode));
-                }
-            } else if let Some(email) = user_email {
-                let users = obj.entry("users").or_insert_with(|| json!({}));
-                if let Some(map) = users.as_object_mut() {
-                    map.insert(email.to_ascii_lowercase(), json!(mode));
-                }
-            } else {
-                obj.insert("default".into(), json!(mode));
-            }
-        }
-        self.write(&data);
+        save_scoped(
+            &self.path,
+            user_email,
+            workspace_id,
+            json!("local_only"),
+            |target| {
+                *target = json!(mode);
+                Ok(())
+            },
+        )
+        .map_err(PolicySaveError::Storage)?;
         Ok(self.get(user_email, workspace_id))
     }
 }
@@ -207,15 +227,6 @@ impl PolicyStore {
             .unwrap_or_else(|| {
                 json!({"default": serde_json::to_value(Self::default_policy()).unwrap_or(json!({})), "users":{}, "workspaces":{}})
             })
-    }
-
-    fn write(&self, data: &Value) {
-        if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(data) {
-            lattice_auth::atomic::write_text(&self.path, &text);
-        }
     }
 
     pub fn resolve(&self, user_email: Option<&str>, workspace_id: Option<&str>) -> OrderedMap {
@@ -301,7 +312,7 @@ impl PolicyStore {
         patch: &serde_json::Map<String, Value>,
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-    ) -> OrderedMap {
+    ) -> Result<OrderedMap, PolicySaveError> {
         let allowed = [
             "blocked_node_types",
             "blocked_metadata_flags",
@@ -314,31 +325,21 @@ impl PolicyStore {
             .filter(|(k, _)| allowed.contains(&k.as_str()))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        let mut data = self.read();
-        if let Some(obj) = data.as_object_mut() {
-            if let Some(ws) = workspace_id {
-                let bucket = obj.entry("workspaces").or_insert_with(|| json!({}));
-                if let Some(map) = bucket.as_object_mut() {
-                    let mut current = map.get(ws).cloned().unwrap_or(json!({}));
-                    merge_obj(&mut current, &Value::Object(clean));
-                    map.insert(ws.to_string(), current);
-                }
-            } else if let Some(email) = user_email {
-                let bucket = obj.entry("users").or_insert_with(|| json!({}));
-                if let Some(map) = bucket.as_object_mut() {
-                    let key = email.to_ascii_lowercase();
-                    let mut current = map.get(&key).cloned().unwrap_or(json!({}));
-                    merge_obj(&mut current, &Value::Object(clean));
-                    map.insert(key, current);
-                }
-            } else {
-                let mut current = obj.get("default").cloned().unwrap_or(json!({}));
-                merge_obj(&mut current, &Value::Object(clean));
-                obj.insert("default".into(), current);
-            }
-        }
-        self.write(&data);
-        self.resolve(user_email, workspace_id)
+        save_scoped(
+            &self.path,
+            user_email,
+            workspace_id,
+            json!(Self::default_policy()),
+            |target| {
+                let object = target.as_object_mut().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "Invalid hybrid policy")
+                })?;
+                object.extend(clean);
+                Ok(())
+            },
+        )
+        .map_err(PolicySaveError::Storage)?;
+        Ok(self.resolve(user_email, workspace_id))
     }
 }
 

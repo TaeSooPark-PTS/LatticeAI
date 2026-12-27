@@ -390,13 +390,15 @@ mod tests {
             "hybrid_policy_multimodal_disabled"
         );
 
-        PolicyStore::open(data.join("hybrid_policy.json")).set_policy(
-            serde_json::json!({"allow_multimodal": true})
-                .as_object()
-                .unwrap(),
-            Some("owner@example.com"),
-            Some("acme"),
-        );
+        PolicyStore::open(data.join("hybrid_policy.json"))
+            .set_policy(
+                serde_json::json!({"allow_multimodal": true})
+                    .as_object()
+                    .unwrap(),
+                Some("owner@example.com"),
+                Some("acme"),
+            )
+            .unwrap();
         let unavailable = validate_multimodal_contract(
             data,
             &MultimodalContractRequest {
