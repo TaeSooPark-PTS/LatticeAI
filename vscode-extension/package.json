@@ -353,11 +353,11 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "devDependencies": {
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/vscode": "~1.105.0",
     "@vscode/vsce": "^4.1.1",
-    "ovsx": "^1.4.0",
-    "typescript": "^7.0.2"
+    "ovsx": "^1.5.0",
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "glob": "^14.0.4",
