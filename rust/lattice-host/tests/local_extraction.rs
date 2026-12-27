@@ -550,6 +550,72 @@ async fn agent_keeps_local_and_permitted_cloud_calls_available() {
     assert!(!rig.requests.lock().unwrap().is_empty());
 }
 
+async fn assert_resume_blocks_external_override(field: &str) {
+    let rig = Rig::start(false).await;
+    rig.select(true);
+    let mut request = agent_request();
+    request["network_mode"] = json!("local_only");
+    request["human_in_loop"] = json!(true);
+    request["executing_model"] = json!("llamacpp:demo");
+    request["reviewing_model"] = json!("llamacpp:demo");
+    let (status, paused) = rig.post("/agent", request).await;
+    assert_eq!(status, StatusCode::OK, "{paused}");
+    let approve = json!({
+        "run_id": paused["run_id"].as_str().unwrap(),
+        "approval_token": paused["approval"]["token"].as_str().unwrap(),
+        "approved": true
+    });
+    let mut changed = approve.clone();
+    changed[field] = json!("openai:demo");
+    rig.requests.lock().unwrap().clear();
+    let (blocked, body) = rig.post("/agent/resume", changed).await;
+    let calls = rig.requests.lock().unwrap().len();
+    let (retry, resumed) = rig.post("/agent/resume", approve).await;
+    assert_eq!(
+        (blocked, calls, retry),
+        (StatusCode::FORBIDDEN, 0, StatusCode::OK),
+        "{field}: {body}, retry: {resumed}"
+    );
+    assert_eq!(body["code"], "external_model_blocked");
+    assert!(!rig.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn resume_preserves_approval_when_the_execution_override_is_external() {
+    assert_resume_blocks_external_override("executing_model").await;
+}
+
+#[tokio::test]
+async fn resume_preserves_approval_when_the_review_override_is_external() {
+    assert_resume_blocks_external_override("reviewing_model").await;
+}
+
+#[tokio::test]
+async fn resume_accepts_local_overrides_after_the_policy_tightens() {
+    let rig = Rig::start(false).await;
+    rig.select(true);
+    let policy = rig.dir.path().join("network_boundary.json");
+    std::fs::write(&policy, r#"{"default":"cloud_allowed"}"#).unwrap();
+    let mut request = agent_request();
+    request["human_in_loop"] = json!(true);
+    request["executing_model"] = json!("openai:demo");
+    request["reviewing_model"] = json!("openai:demo");
+    let (status, paused) = rig.post("/agent", request).await;
+    assert_eq!(status, StatusCode::OK, "{paused}");
+    std::fs::write(&policy, r#"{"default":"local_only"}"#).unwrap();
+    let approve = json!({
+        "run_id": paused["run_id"].as_str().unwrap(),
+        "approval_token": paused["approval"]["token"].as_str().unwrap(),
+        "approved": true,
+        "executing_model": "llamacpp:demo",
+        "reviewing_model": "llamacpp:demo"
+    });
+    rig.requests.lock().unwrap().clear();
+    let (status, body) = rig.post("/agent/resume", approve).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!rig.requests.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn local_only_rechecks_the_model_before_resuming_an_approved_run() {
     let rig = Rig::start(true).await;

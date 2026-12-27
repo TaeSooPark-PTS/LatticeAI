@@ -655,7 +655,7 @@ async fn resume(
             json!("Agent run not found. It may have expired — start a new request."),
         );
     };
-    let stored_request: RunBody = match serde_json::from_value(record["req"].clone()) {
+    let mut stored_request: RunBody = match serde_json::from_value(record["req"].clone()) {
         Ok(request) => request,
         Err(_) => {
             return refuse(
@@ -708,6 +708,14 @@ async fn resume(
         .into_response();
     }
 
+    stored_request.executing_model = body
+        .executing_model
+        .clone()
+        .or(stored_request.executing_model);
+    stored_request.reviewing_model = body
+        .reviewing_model
+        .clone()
+        .or(stored_request.reviewing_model);
     let workspace = match state.resolve_workspace_for(&stored_request) {
         Ok(ws) => ws,
         Err((status, detail)) => return refuse(status, detail),
@@ -735,12 +743,8 @@ async fn resume(
         }
         ctx.transcript.push(step);
     }
-    if let Some(model) = body.executing_model.clone() {
-        ctx.executing_model = Some(model);
-    }
-    if let Some(model) = body.reviewing_model.clone() {
-        ctx.reviewing_model = Some(model);
-    }
+    ctx.executing_model = request.executing_model.clone();
+    ctx.reviewing_model = request.reviewing_model.clone();
     ctx.approved_by_voice = body.by_voice;
     runtime.approve(&mut ctx, &request, true);
     match runtime.run_to_completion(&mut ctx, &request).await {

@@ -71,15 +71,25 @@ LatticeAI sets `OLLAMA_NO_CLOUD=1` when starting its own Ollama server.
 It leaves independently started servers alone.
 
 In `local_only` mode the agent refuses an external planning, execution
-or review model with HTTP 403 before a run starts or resumes. An omitted
-model uses the current selection. The host resolves the policy for the
-verified user and workspace, then checks the model again at generation.
+or review model with HTTP 403 before a run starts or resumes. On
+`/agent/resume`, each supplied `executing_model` or `reviewing_model`
+replaces the corresponding choice for this attempt. Omitted fields keep
+their saved values. A stage with no model selected uses the current model.
+If the policy blocks a change, no model runs and you can retry with the
+same approval token until it expires.
+
+The host resolves the policy for the verified user and workspace, then
+checks the model again at generation.
 With a separate worker, the host first checks `external_models` in the
 worker's `GET /models` response. The worker also enforces `local_only`
 when it receives the generation request.
 A request can require local execution but cannot enable cloud access
 against the saved policy. If you allow cloud models, the selected model
 can receive the task and tool outputs, including document text.
+
+Screen questions always require an on-device model. If an external model
+takes over the selected ID during capture, the host refuses to send it
+the screen text.
 
 Concept and relationship extraction uses the current model when it runs
 on this device and the extraction worker is connected. The worker checks the

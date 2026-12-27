@@ -541,6 +541,49 @@ async fn what_the_assistant_did_is_recorded_and_runs_again_in_a_moved_window() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+#[tokio::test]
+async fn screen_question_rejects_a_model_replaced_during_capture() {
+    let app = App::start(window(
+        NOTES,
+        "Meeting",
+        &[element(
+            "a",
+            "AXStaticText",
+            "Private review on Friday",
+            10.0,
+        )],
+    ));
+    let sent = app.load_model("Friday [1]").await;
+    let registry = app.state.native_runtime.models.registry();
+    let (_, mut replacement) = registry.resolve(Some(MODEL)).unwrap().unwrap();
+    let LoadedModel::Remote { endpoint, .. } = &mut replacement else {
+        panic!("expected the scripted model server");
+    };
+    endpoint.local_server = false;
+    let ask = app.ask_as(
+        0,
+        Method::POST,
+        "/api/screen/ask",
+        json!({"question": "When is the review?"}),
+    );
+    let ((status, body), replaced) = tokio::join!(
+        biased;
+        ask,
+        async { registry.replace(MODEL, replacement) }
+    );
+    assert!(replaced);
+    assert_eq!(
+        (status, sent.lock().unwrap().len()),
+        (StatusCode::SERVICE_UNAVAILABLE, 0),
+        "{body}"
+    );
+    assert_eq!(body["code"], "unavailable");
+    assert_eq!(
+        body["detail"],
+        lattice_backends::runtime::EXTERNAL_MODEL_BLOCKED
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_question_is_answered_from_the_text_and_leaves_no_trace() {
     let app = App::start(window(

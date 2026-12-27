@@ -224,7 +224,7 @@ and external caller imports directly from canonical paths (e.g.,
 
 ## Run invariants
 
-Before starting a stream or consuming a resume approval, `surface/looproutes.rs` asks `CompletionTransport::for_run` to check the planning, execution and review models. The host binds the verified caller's network restrictions to that run. A fallback worker receives the local-only requirement too. A refusal leaves the approval available until it expires.
+Before starting a stream or consuming a resume approval, `surface/looproutes.rs` asks `CompletionTransport::for_run` to check the planning, execution and review models. On resume, the handler first applies any execution and review model changes to a copy of the saved request. It uses the same choices for the check and the restored run. The host binds the verified caller's network restrictions to that run. A fallback worker receives the local-only requirement too. A refusal leaves the approval available until it expires.
 
 Record every completion, parse failure, recovery, repair, correction, tool outcome and retry in `kernel/trace.rs`. Return the loop summary even on failure. Keep `kernel/agentloop/verification.rs` fail-closed and send unverifiable results to review as `NEEDS_REVIEW`. In `kernel/workflow`, checkpoint before and after each step, replay by SHA-256 ledger key, compare approval tokens in constant time and restore pre-write snapshots on terminal failure.
 

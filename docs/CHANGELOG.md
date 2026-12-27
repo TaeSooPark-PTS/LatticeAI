@@ -8,6 +8,7 @@ existed at that release.
 
 ## Unreleased
 
+- In local-only mode, switching to an external execution or review model when resuming an agent run returns HTTP 403 and keeps the approval valid for another attempt. Screen questions recheck that the model runs on this device before sending screen text.
 - LatticeAI checks Ollama's model listing before trusting a loopback model with private text. Local-only mode blocks external agent models before work starts or resumes and checks again when generating an answer.
 
 - Korean search now handles stacked particles, polite requests and mixed identifiers. BM25F and FTS5 share the same local analyzer. Searching for RAG, LLM, OCR or API also matches the Korean full name. The host refreshes older word indexes in batches. No model download or document reimport is needed.

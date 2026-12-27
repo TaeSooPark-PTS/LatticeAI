@@ -364,7 +364,7 @@ pub(super) async fn answer(state: &ScreenState, ask: Ask) -> Result<Answer, Refu
     generation.document = true;
     let text = state
         .models
-        .generate(&generation)
+        .generate_checked(&generation, None, true)
         .await
         .map_err(|error| Refused::Broken(error.message()))?;
     let numbers = cited(&text, evidence.len());
