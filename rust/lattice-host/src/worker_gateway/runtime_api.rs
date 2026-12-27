@@ -186,9 +186,18 @@ pub fn install_runtime_gateway_with_data_dir(
 
 struct ModelCompleter(Arc<ModelRuntime>);
 
+impl ModelCompleter {
+    fn model_id(&self) -> Option<String> {
+        if !lattice_backends::runtime::lattice_extraction_enabled(self.0.env()) {
+            return None;
+        }
+        self.0.model_on_this_device()
+    }
+}
+
 impl LlmCompleter for ModelCompleter {
     fn ready(&self) -> bool {
-        lattice_backends::runtime::lattice_extraction_enabled(self.0.env()) && self.0.llm_ready()
+        self.model_id().is_some()
     }
 
     fn complete<'a>(
@@ -197,14 +206,14 @@ impl LlmCompleter for ModelCompleter {
         max_tokens: u32,
         temperature: f32,
     ) -> CompletionFuture<'a> {
-        let models = Arc::clone(&self.0);
         Box::pin(async move {
             let mut request = Generation::chat(prompt);
+            request.model_id = Some(self.model_id().ok_or("no local model for extraction")?);
             request.max_tokens = max_tokens;
             request.temperature = f64::from(temperature);
             request.cite_sources = false;
             request.document = true;
-            models
+            self.0
                 .generate(&request)
                 .await
                 .map_err(|error| error.message())

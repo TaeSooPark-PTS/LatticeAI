@@ -79,6 +79,8 @@ pub(super) async fn agent_llm(
 #[derive(Deserialize)]
 pub(super) struct StreamLlmBody {
     #[serde(default)]
+    local_only: bool,
+    #[serde(default)]
     model_id: Option<String>,
     message: String,
     #[serde(default)]
@@ -192,6 +194,16 @@ pub(super) async fn worker_llm_stream(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    if body.local_only {
+        let local = state.models.model_on_this_device();
+        if local.is_none() || local != body.model_id {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"detail": "The selected local model is unavailable."})),
+            )
+                .into_response();
+        }
+    }
     let mut request = stream_generation(body);
     name_the_asker(&mut request, person_of(&identity));
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);

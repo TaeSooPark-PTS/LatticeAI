@@ -62,6 +62,18 @@ The host checks each retrieved record and its sources against the export
 policy. A missing policy file uses the defaults. An unreadable or malformed
 policy blocks the request.
 
+Concept and relationship extraction uses an on-device model when one is
+available and the extraction worker is connected. The worker checks the
+current model again before each generation and passes its ID explicitly.
+Without a local model or worker, ingestion uses built-in rules. This also
+applies when cloud chat is enabled. Packs that request text generation need
+a local model.
+
+Optional profile refinement uses the local model ID reported by
+`GET /worker/sysinfo`. The worker rejects a local-only stream request with
+HTTP 503 if that ID no longer matches the current on-device model. When
+refinement is unavailable, the profile keeps its rule-based results.
+
 Changes to paired devices, permission mode, feature switches, VPC and SSO
 settings return HTTP 500 when the store cannot be read or saved. After a
 failed `DELETE /network/peers/{peer_id}`, treat the device as paired.

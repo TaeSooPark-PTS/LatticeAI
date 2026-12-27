@@ -8,6 +8,17 @@ Folder imports use the selected workspace header and the authenticated owner. An
 
 A failed non-streaming POST /chat returns HTTP 502. Read error and detail for the cause, response for any partial text and trace_id for the record. For streamed chat, an error frame or the absence of [DONE] means the answer is incomplete. Model preparation requires a done or complete event. If preparation fails without a message from the model, the app shows a recovery prompt and the transport error when available.
 
+Document generation follows the same error contract. The history records
+`[stream_error]` with the cause and keeps the last successful draft for
+follow-up requests. File generation discards an interrupted attempt before
+checking or repairing its format. It retries once. If both attempts fail,
+a non-streaming single-file request returns HTTP 400 and writes no file.
+
+For hybrid chat, the provider must signal completion. Anthropic sends
+`message_stop`. Gemini includes a nonempty `finishReason` and may include
+the last text in that same event. An incomplete provider response cannot
+create a knowledge proposal.
+
 Current release: **16.1.1 — Trusted Local Workspace**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.

@@ -883,8 +883,10 @@ impl ModelRuntime {
                 "detail": if self.mlx.available() { "MLX memory probe failed" } else { mlx::MLX_OFF },
             }),
         };
+        let local_model = self.model_on_this_device();
         payload["capabilities"] = json!({
-            "llm_extraction_ready": lattice_extraction_enabled(self.env()) && self.llm_ready(),
+            "llm_extraction_ready": lattice_extraction_enabled(self.env()) && local_model.is_some(),
+            "local_model_id": local_model,
         });
         payload
     }

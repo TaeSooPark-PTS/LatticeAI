@@ -610,3 +610,53 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
         .iter()
         .all(|h| h == "Bearer sk-e2e-valid"));
 }
+
+#[tokio::test]
+async fn an_incomplete_cloud_stream_never_finishes_a_hybrid_turn() {
+    for (name, event) in [
+        (
+            "anthropic",
+            json!({"type":"content_block_delta","delta":{"text":"partial"}}),
+        ),
+        (
+            "gemini",
+            json!({"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}),
+        ),
+    ] {
+        let app = Router::new().fallback(move || {
+            let body = format!("data: {event}\n\n");
+            async move { ([("content-type", "text/event-stream")], body) }
+        });
+        let mock = spawn_worker(app).await;
+        let (_data, state, auth) = install(&mock, true).await;
+        let adapter = OpenAiCompatibleAdapter::from_parts("test-key", &mock, "mock-model").unwrap();
+        let state = state.with_cloud_provider(CloudProvider::api_key(adapter, name));
+        let (origin, token) = serve_chat(state, &auth).await;
+        for stream in [false, true] {
+            let response = client()
+                .post(format!("{origin}/chat"))
+                .header("cookie", format!("session_token={token}"))
+                .header("content-type", "application/json")
+                .body(json!({"message":"hi","stream":stream}).to_string())
+                .send()
+                .await
+                .unwrap();
+            let status = response.status();
+            let body = response.text().await.unwrap();
+            assert!(body.contains("invalid provider response"), "{name} {body}");
+            if stream {
+                let frames = sse_frames(&body);
+                assert!(
+                    frames.iter().any(|frame| frame["type"] == "error"),
+                    "{body}"
+                );
+                assert!(
+                    !frames.iter().any(|frame| frame["type"] == "hybrid_done"),
+                    "{body}"
+                );
+            } else {
+                assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+            }
+        }
+    }
+}

@@ -80,6 +80,25 @@ use super::publish::{
 };
 use super::{now_secs, utc_now};
 
+fn document_history<'a>(
+    state: &ChatState,
+    email: Option<&str>,
+    workspace: Option<&str>,
+    conversation: Option<&str>,
+    graph: &str,
+    text: &'a str,
+    error: Option<&str>,
+) -> std::borrow::Cow<'a, str> {
+    if let Some(error) = error {
+        let separator = if text.is_empty() { "" } else { "\n\n" };
+        return format!("{text}{separator}[stream_error] {error}").into();
+    }
+    state
+        .document_sessions
+        .update(email, workspace, conversation, graph, text);
+    text.into()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn document_response(
     state: &ChatState,
@@ -209,7 +228,7 @@ pub(crate) async fn document_response(
                         ))
                         .await;
                 }
-                if !footnote.is_empty() {
+                if error.is_none() && !footnote.is_empty() {
                     let mut payload = OrderedMap::new();
                     payload.insert("text", json!(footnote.clone()));
                     publisher
@@ -217,24 +236,19 @@ pub(crate) async fn document_response(
                         .await;
                     full.push_str(&footnote);
                 }
-                if let Some(error) = error.as_ref() {
-                    full = if full.is_empty() {
-                        format!("[stream_error] {error}")
-                    } else {
-                        format!("{full}\n\n[stream_error] {error}")
-                    };
-                }
-                state.document_sessions.update(
+                let logged = document_history(
+                    &state,
                     email.as_deref(),
                     workspace.as_deref(),
                     conversation.as_deref(),
                     &graph_markdown,
                     &full,
+                    error.as_deref(),
                 );
                 let record = persist_answer(
                     &state,
                     &req,
-                    &full,
+                    &logged,
                     &seed,
                     email.as_deref(),
                     workspace.as_deref(),
@@ -270,7 +284,9 @@ pub(crate) async fn document_response(
         req.temperature
     };
     let Completion {
-        text: mut result, ..
+        text: mut result,
+        error,
+        ..
     } = collect_completion(
         state.worker_for(effective_email, workspace_id).as_ref(),
         Some(model_id),
@@ -298,20 +314,22 @@ pub(crate) async fn document_response(
     }
     let calculations;
     (result, calculations) = check_answer(&result);
-    if !footnote.is_empty() {
+    if error.is_none() && !footnote.is_empty() {
         result.push_str(&footnote);
     }
-    state.document_sessions.update(
+    let logged = document_history(
+        state,
         effective_email,
         workspace_id,
         req.conversation_id.as_deref(),
         &graph_markdown,
         &result,
+        error.as_deref(),
     );
     let record = persist_answer(
         state,
         req,
-        &result,
+        &logged,
         &seed,
         effective_email,
         workspace_id,
@@ -328,10 +346,14 @@ pub(crate) async fn document_response(
     if !calculations.is_empty() {
         body.insert("calculations", json!(calculations));
     }
-    json_body(
-        StatusCode::OK,
-        &serde_json::to_value(body).unwrap_or(Value::Null),
-    )
+    let status = if let Some(error) = error {
+        body.insert("error", json!(error));
+        body.insert("detail", json!(error));
+        StatusCode::BAD_GATEWAY
+    } else {
+        StatusCode::OK
+    };
+    json_body(status, &serde_json::to_value(body).unwrap_or(Value::Null))
 }
 
 pub(crate) struct CloudRetrieval<'a> {

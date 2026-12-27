@@ -18,6 +18,8 @@ existed at that release.
 - The Capture and Brain screens ask for folder access inside the app. Losing access to a setting or paired-device list now returns an error on update. After a failed unpair, treat the device as still connected.
 - MLX can replace a loaded model with its draft-assisted variant and retry a previously unloaded mirror. Long prompts keep their requested reply limit on models with an unknown window. When a known window lacks room for an answer, chat returns HTTP 413.
 - Directly loaded external models respect local-only mode and graph export restrictions. OpenAI-compatible responses must end with a finish reason or a completion marker. Provider errors and interrupted responses cannot populate the answer cache.
+- Concept extraction, pack completions and optional profile refinement use only on-device models. If a local model is unavailable, extraction falls back to built-in rules.
+- Interrupted document generation preserves the last complete draft. File generation retries once and discards incomplete content. Anthropic and Gemini streams now require their own completion signals.
 
 ## [16.1.1] - 2026-12-27
 

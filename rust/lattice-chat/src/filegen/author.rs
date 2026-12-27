@@ -83,11 +83,11 @@ fn prose_not_file(reply: &str, reason: &str) -> bool {
 }
 
 fn judge(reply: &str, stream_error: Option<&str>, target: &str, request: &str) -> Judged {
+    if let Some(error) = stream_error {
+        return Judged::unusable(format!("model generation failed ({error})"));
+    }
     if reply.trim().is_empty() {
-        return Judged::unusable(match stream_error {
-            Some(error) => format!("the model produced nothing ({error})"),
-            None => "the model produced nothing".to_string(),
-        });
+        return Judged::unusable("the model produced nothing".to_string());
     }
     if let super::office::Target::Rendered(
         format @ (lattice_render::RenderFormat::Xlsx | lattice_render::RenderFormat::Pptx),
