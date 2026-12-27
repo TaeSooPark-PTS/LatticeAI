@@ -14,18 +14,32 @@ pub struct ContextBudget {
 
 impl ContextBudget {
     pub fn for_window(window_tokens: usize, reply_tokens: usize) -> Self {
-        let window = window_tokens.max(MIN_CONTEXT_BUDGET);
-        let reply = reply_tokens.min(window / 2);
-        let available = window
-            .saturating_sub(reply)
-            .saturating_sub(PROMPT_RESERVE_TOKENS);
-        let budget =
-            (available * CONTEXT_SHARE_PERCENT / 100).clamp(MIN_CONTEXT_BUDGET, MAX_CONTEXT_BUDGET);
+        Self::for_turn(window_tokens, reply_tokens, 0)
+    }
+
+    pub fn for_turn(window_tokens: usize, reply_tokens: usize, input_tokens: usize) -> Self {
+        let window = if window_tokens == 0 {
+            DEFAULT_CONTEXT_WINDOW
+        } else {
+            window_tokens
+        };
+        let overhead = PROMPT_RESERVE_TOKENS.min(window / 4);
+        let free = window.saturating_sub(overhead).saturating_sub(input_tokens);
+        let reply = reply_tokens.min(window / 2).min(free);
+        let available = free - reply;
+        let budget = (available.saturating_mul(CONTEXT_SHARE_PERCENT) / 100)
+            .clamp(MIN_CONTEXT_BUDGET, MAX_CONTEXT_BUDGET)
+            .min(available);
         Self {
             window_tokens: window,
             reply_tokens: reply,
             budget_tokens: budget,
         }
+    }
+
+    pub fn knowledge_limit(&self, multiple: bool) -> i64 {
+        let cap = if multiple { 12 } else { 7 };
+        (self.budget_tokens / 420).clamp(2, cap) as i64
     }
 
     pub fn window_from_lookup(lookup: impl Fn(&str) -> Option<String>) -> usize {
@@ -65,8 +79,8 @@ mod tests {
             MAX_CONTEXT_BUDGET
         );
         assert_eq!(
-            ContextBudget::for_window(0, 0).budget_tokens,
-            MIN_CONTEXT_BUDGET
+            ContextBudget::for_window(0, 0).window_tokens,
+            DEFAULT_CONTEXT_WINDOW
         );
         assert_eq!(ContextBudget::for_window(8192, 100_000).reply_tokens, 4096);
     }
@@ -90,5 +104,16 @@ mod tests {
             DEFAULT_CONTEXT_WINDOW
         );
         assert!(ContextBudget::from_env(-5).budget_tokens >= MIN_CONTEXT_BUDGET);
+    }
+}
+
+#[test]
+fn hybrid_budget_does_not_allocate_nonexistent_tokens_in_small_windows() {
+    for window in [512, 1024, 2048, 4096, 8192] {
+        let b = ContextBudget::for_window(window, 2048);
+        assert!(
+            b.budget_tokens + b.reply_tokens + PROMPT_RESERVE_TOKENS.min(window / 4) <= window,
+            "{b:?}"
+        );
     }
 }

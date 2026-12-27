@@ -317,6 +317,12 @@ async fn an_unsupported_records_question_abstains_both_ways_and_stays_abstaining
         };
         assert_eq!(verdict["abstention"]["abstained"], true, "{verdict}");
         assert_eq!(verdict["grounding"]["status"], "no_context", "{verdict}");
+        let gate = &verdict["trace"]["context_assembly"]["self_rag"];
+        assert_eq!(gate["attempts"], 2, "{gate}");
+        assert!(
+            gate["first"]["term_coverage"].as_f64().unwrap()
+                <= gate["verdict"]["term_coverage"].as_f64().unwrap()
+        );
     }
     assert!(rig.local.lock().unwrap().is_empty());
 }

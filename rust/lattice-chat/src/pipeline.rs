@@ -25,6 +25,7 @@ use crate::state::ChatState;
 use lattice_harness_api::exec::ExecContext;
 
 mod abstain;
+mod allocation;
 mod answers;
 pub(crate) mod model;
 mod pieces;

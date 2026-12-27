@@ -329,6 +329,7 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoadedModelMetadata {
     pub model_digest: String,
+    pub trained_context: u32,
     pub recommended_sampling: Option<SamplingParams>,
     pub chat_template: Option<String>,
 }
@@ -398,6 +399,43 @@ impl ModelRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .insert(key.to_string(), metadata);
+    }
+
+    /// The live per-sequence capacity takes priority over a model's training limit.
+    pub fn chat_context(&self, model_id: &str) -> (Option<usize>, Option<String>) {
+        let Some((key, model)) = self.loaded(Some(model_id)) else {
+            return (None, None);
+        };
+        let metadata = self.model_metadata(&key);
+        let trained = metadata
+            .as_ref()
+            .map(|meta| meta.trained_context)
+            .filter(|size| *size > 0);
+        let live = match &model {
+            #[cfg(unix)]
+            LoadedModel::Native(engine) => Some(engine.context_window()),
+            LoadedModel::Remote {
+                provider, endpoint, ..
+            } if endpoint.local_server && matches!(provider.as_str(), "ollama" | "lmstudio") => {
+                Some(context_plan::planned_context(
+                    provider,
+                    self.host().ram_gb,
+                    self.env(),
+                ))
+            }
+            _ => None,
+        };
+        let window = live
+            .into_iter()
+            .chain(trained)
+            .filter(|size| *size > 0)
+            .min();
+        (
+            window.map(|size| size as usize),
+            metadata
+                .map(|meta| meta.model_digest)
+                .filter(|s| !s.is_empty()),
+        )
     }
 
     pub fn model_metadata(&self, key: &str) -> Option<LoadedModelMetadata> {

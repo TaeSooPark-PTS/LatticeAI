@@ -142,7 +142,13 @@ pub(super) fn multi_query_search(
     primary: &str,
     options: &ServiceHybridOptions,
 ) -> Result<Value, CoreError> {
-    let mut report = service_hybrid_search(conn, model, primary, options)?;
+    let mut report = crate::service_hybrid::search_for_turn(
+        conn,
+        model,
+        primary,
+        options,
+        request.density_aware && request.annotate_temporal,
+    )?;
     let mut others = Vec::new();
     for query in sub_search_texts(request, primary) {
         others.push(service_hybrid_search(conn, model, &query, options)?);
@@ -219,6 +225,7 @@ pub fn assemble_context(
     if let Some(artifacts) = request.artifacts.as_ref() {
         sections.push(artifacts_section(artifacts));
     }
+    let mut hybrid = None;
     if request.knowledge {
         let payload = match request.knowledge_payload.as_ref() {
             Some(prepared) => prepared.clone(),
@@ -226,12 +233,25 @@ pub fn assemble_context(
         };
         let parents =
             crate::context_parents::parents_for_payload(conn, &payload, request.knowledge_limit);
-        sections.push(knowledge_section(
-            &payload,
-            request.knowledge_limit,
-            &parents,
-            request.annotate_temporal,
-        ));
+        if request.density_aware && request.annotate_temporal {
+            let used = estimate_tokens(&assembled_text(&sections));
+            let available = (request.budget.max(0) as usize).saturating_sub(used);
+            let (section, trace) = evidence::pack(
+                conn,
+                passages(&payload, request.knowledge_limit, &parents),
+                &request.query,
+                available,
+            );
+            hybrid = Some(trace);
+            sections.push(section);
+        } else {
+            sections.push(knowledge_section(
+                &payload,
+                request.knowledge_limit,
+                &parents,
+                request.annotate_temporal,
+            ));
+        }
     }
     if let Some(notes) = request.notes.as_ref() {
         sections.push(Section {
@@ -277,6 +297,9 @@ pub fn assemble_context(
     let mut trace = Map::new();
     trace.insert("budget_approx_tokens".into(), Value::from(request.budget));
     trace.insert("used_approx_tokens".into(), Value::from(used));
+    if let Some(hybrid) = hybrid {
+        trace.insert("hybrid".into(), hybrid);
+    }
     if density {
         trace.insert("token_estimator".into(), Value::from("density"));
     }

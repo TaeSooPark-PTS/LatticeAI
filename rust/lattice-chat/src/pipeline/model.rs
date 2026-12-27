@@ -31,16 +31,14 @@ use super::publish::{
     revoked_answer, revoked_response, revoked_trace, NumericEvidence, Publisher, Stopped,
     TurnAccess, TurnBarrier,
 };
-use super::retrieval::{
-    prior_user_messages, retrieve_gated, without_echoes, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER,
-};
+use super::retrieval::{prior_user_messages, retrieve_gated, without_echoes, IMAGE_MARKER};
 use super::reuse::{self, Reader, Reuse};
 use super::{file_path_count, now_secs, recent_context, recent_messages};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_model_turn(
     state: ChatState,
-    req: ChatRequest,
+    mut req: ChatRequest,
     edges: &mut Vec<Value>,
     access: TurnAccess,
     model_id: String,
@@ -105,7 +103,51 @@ pub(crate) async fn run_model_turn(
     let mut deps = ContextDeps::new(allowed.clone());
     let mut context_trace = None;
     let mut knowledge = String::new();
-    let context_budget = lattice_search::context_budget::ContextBudget::from_env(req.max_tokens);
+    let turn_layout = !lattice_base::chat_layout::legacy_layout_from_env();
+    let mut history = turn_layout.then(|| {
+        recent_messages(
+            &state,
+            "",
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            req.image_data.is_none() || req.stream,
+        )
+    });
+    let recent = if turn_layout {
+        String::new()
+    } else {
+        recent_context(
+            &state,
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            if req.stream {
+                10
+            } else if req.image_data.is_some() {
+                6
+            } else {
+                10
+            },
+            req.image_data.is_none() || req.stream,
+        )
+    };
+    let profile = (state.model_context)(&model_id);
+    let told = noticed::part(&noticed);
+    let context_budget = super::allocation::plan(
+        &profile,
+        req.max_tokens,
+        &[
+            &req.message,
+            &prompt_context,
+            &recent,
+            told.as_ref().map_or("", |(part, _)| part.as_str()),
+        ],
+        history.as_mut(),
+    );
+    let multiple = !query_plan.sub_queries.is_empty()
+        || lattice_search::route::asks_for_links(&query_plan.standalone);
+    let mut conflicts = false;
     let mut context_request = lattice_search::ContextRequest {
         query: query_plan.standalone.clone(),
         sub_queries: query_plan.sub_queries.clone(),
@@ -113,7 +155,7 @@ pub(crate) async fn run_model_turn(
         budget: context_budget.budget_tokens as i64,
         density_aware: true,
         knowledge: true,
-        knowledge_limit: CHAT_KNOWLEDGE_LIMIT,
+        knowledge_limit: context_budget.knowledge_limit(multiple),
         user_email: effective_email.clone(),
         conversation_id: req.conversation_id.clone(),
         workspace_id: workspace_id.clone(),
@@ -128,7 +170,7 @@ pub(crate) async fn run_model_turn(
         }),
         ..Default::default()
     };
-    let gated = retrieve_gated(&state, &query_plan, &context_request, graph_has_to_know).await;
+    let mut gated = retrieve_gated(&state, &query_plan, &context_request, graph_has_to_know).await;
     let cloud_plan = gated.plan_for(&query_plan);
     let historical = gated.found.as_ref().is_some_and(|found| found.historical);
     let mut diversity = Value::Null;
@@ -164,6 +206,18 @@ pub(crate) async fn run_model_turn(
                         "context_window_tokens".into(),
                         json!(context_budget.window_tokens),
                     );
+                    conflicts = object
+                        .get("hybrid")
+                        .and_then(|value| value["conflicts"].as_u64())
+                        .is_some_and(|count| count > 0);
+                    object.insert(
+                        "knowledge_limit".into(),
+                        json!(context_budget.knowledge_limit(multiple)),
+                    );
+                    object.insert(
+                        "reply_reserve_tokens".into(),
+                        json!(context_budget.reply_tokens),
+                    );
                     object.insert("query_plan".into(), query_plan.as_json());
                     object.insert("diversity".into(), diversity.clone());
                     object.insert("self_rag".into(), gated.report.clone());
@@ -180,6 +234,13 @@ pub(crate) async fn run_model_turn(
         }
     }
 
+    if graph_has_to_know && knowledge.is_empty() && gated.abstention.is_none() {
+        gated.abstention = Some(super::retrieval::unavailable(&query_plan));
+        gated.report["insufficient_context"] = json!(true);
+        if let Some(trace) = context_trace.as_mut() {
+            trace["self_rag"] = gated.report.clone();
+        }
+    }
     let prepared = if let Some(conn) = state.read_conn() {
         documents::prepare_for(
             Some(&conn),
@@ -211,7 +272,6 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let told = noticed::part(&noticed);
     if let Some((part, _)) = told.as_ref() {
         prompt_context.push_str("\n\n");
         prompt_context.push_str(part);
@@ -406,35 +466,6 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let turn_layout = !lattice_base::chat_layout::legacy_layout_from_env();
-    let history = turn_layout.then(|| {
-        recent_messages(
-            &state,
-            &history_message,
-            effective_email.as_deref(),
-            req.conversation_id.as_deref(),
-            workspace_id.as_deref(),
-            req.image_data.is_none() || req.stream,
-        )
-    });
-    let recent = if turn_layout {
-        String::new()
-    } else {
-        recent_context(
-            &state,
-            effective_email.as_deref(),
-            req.conversation_id.as_deref(),
-            workspace_id.as_deref(),
-            if req.stream {
-                10
-            } else if req.image_data.is_some() {
-                6
-            } else {
-                10
-            },
-            req.image_data.is_none() || req.stream,
-        )
-    };
     let stream_context = if recent.is_empty() {
         prompt_context.clone()
     } else if req.stream || req.image_data.is_some() {
@@ -447,9 +478,14 @@ pub(crate) async fn run_model_turn(
         format!("{recent}\n{prompt_context}")
     };
 
+    if req.max_tokens > 0 {
+        req.max_tokens = req
+            .max_tokens
+            .min(context_budget.reply_tokens.max(1) as i64);
+    }
     let reuse = Reuse::new(
         &state,
-        fence.filter(|_| req.image_data.is_none()),
+        fence.filter(|_| req.image_data.is_none() && !conflicts && !knowledge.is_empty()),
         &req,
         &Reader {
             workspace: workspace_id.as_deref(),
@@ -458,6 +494,8 @@ pub(crate) async fn run_model_turn(
         },
         question_vector,
         reuse::Prompt {
+            model_digest: profile.digest.as_deref(),
+            window: context_budget.window_tokens,
             model_id: &model_id,
             context: &stream_context,
             knowledge: &knowledge,

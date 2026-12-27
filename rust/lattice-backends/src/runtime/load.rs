@@ -127,6 +127,7 @@ fn inspect_loaded_metadata(path: &std::path::Path) -> Option<super::LoadedModelM
     };
     Some(super::LoadedModelMetadata {
         model_digest: manifest.digest,
+        trained_context: manifest.arch.trained_context,
         recommended_sampling: manifest.recommended_sampling,
         chat_template: manifest.template.map(|t| t.raw),
     })

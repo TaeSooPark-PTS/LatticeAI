@@ -40,6 +40,7 @@ struct Rig {
     origin: String,
     tokens: HashMap<&'static str, String>,
     asked: Arc<Mutex<usize>>,
+    profile: Arc<Mutex<lattice_chat::state::ModelContext>>,
     reply: Arc<Mutex<Reply>>,
     graph: GraphWriter,
     _data: tempfile::TempDir,
@@ -99,6 +100,8 @@ impl Rig {
         let blobs = data.path().join("blobs");
         let graph = GraphWriter::open(Arc::clone(&store), blobs).unwrap();
         let answers = AnswerCache::open(store, &data.path().join("cag.sqlite")).unwrap();
+        let profile = Arc::new(Mutex::new(lattice_chat::state::ModelContext::default()));
+        let limits = Arc::clone(&profile);
         let state = ChatState::new(
             auth,
             ChatConfig {
@@ -108,6 +111,7 @@ impl Rig {
                 ..ChatConfig::default()
             },
         )
+        .with_model_context(Arc::new(move |_| limits.lock().unwrap().clone()))
         .with_worker(ChatWorker::new(listen(worker).await).unwrap())
         .with_graph(graph.clone())
         .with_answers(Arc::new(answers));
@@ -115,6 +119,7 @@ impl Rig {
             origin: listen(router(state)).await,
             tokens,
             asked,
+            profile,
             reply,
             graph,
             _data: data,
@@ -369,4 +374,45 @@ async fn questions_about_records_asked_again_and_again_are_answered_from_before(
     }
     println!("reused {reused} of {again}");
     assert!(reused * 3 >= again, "{reused} of {again}");
+}
+
+#[tokio::test]
+async fn hybrid_answer_reuse_is_bound_to_runtime_window_and_revision() {
+    let rig = Rig::start().await;
+    rig.seed("알파 프로젝트 계획", "알파 프로젝트 예산은 1,200만 원이다.");
+    for (window, digest) in [(4096, "rev-a"), (16384, "rev-a"), (16384, "rev-b")] {
+        *rig.profile.lock().unwrap() = lattice_chat::state::ModelContext {
+            window: Some(window),
+            digest: Some(digest.into()),
+        };
+        assert!(!rig.ask(ANN, QUESTION).await.1, "{window}/{digest}");
+        assert!(rig.stream(ANN, QUESTION).await.1);
+    }
+    assert_eq!(rig.asked(), 3);
+}
+
+#[tokio::test]
+async fn hybrid_conflicting_graph_evidence_cannot_reuse_an_answer() {
+    let rig = Rig::start().await;
+    let a = rig.seed(
+        "알파 프로젝트 예산 초안",
+        "알파 프로젝트 예산은 1,200만 원이다.",
+    );
+    let b = rig.seed(
+        "알파 프로젝트 예산 공지",
+        "알파 프로젝트 예산은 1,500만 원이다.",
+    );
+    rig.graph.store().with_write_txn(|tx|{
+        tx.execute("INSERT INTO edges(id,from_node,to_node,type,weight,metadata_json,created_at) VALUES('conflict',?1,?2,'CONTRADICTS',1.0,'{}','2026-01-01')",rusqlite::params![a,b])?;
+        Ok(())
+    }).unwrap();
+    for _ in 0..2 {
+        let body = json!({"message":QUESTION,"stream":false,"model":"demo","conversation_id":format!("c{}",uniq())});
+        let reply: Value =
+            serde_json::from_str(&rig.send("POST", "/chat", ANN, body).await).unwrap();
+        let assembly = &reply["trace"]["context_assembly"];
+        assert_eq!(assembly["hybrid"]["conflicts"], 1, "{assembly}");
+        assert_ne!(reply["answer_cache"]["reused"], true);
+    }
+    assert_eq!(rig.asked(), 2);
 }

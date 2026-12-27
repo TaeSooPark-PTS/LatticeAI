@@ -526,6 +526,13 @@ fn knowledge_router_with_files(
         lattice_chat::ChatWorker::with_client(state.client.clone(), state.seam.origin())
             .with_local_endpoint(chat_local_endpoint),
     )
+    .with_model_context({
+        let models = Arc::clone(&state.native_runtime.models);
+        Arc::new(move |model| {
+            let (window, digest) = models.chat_context(model);
+            lattice_chat::state::ModelContext { window, digest }
+        })
+    })
     .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
     .with_workspace(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>)

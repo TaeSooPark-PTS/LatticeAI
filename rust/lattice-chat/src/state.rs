@@ -101,12 +101,22 @@ impl ChatConfig {
     }
 }
 
+/// Per-load limits and identity supplied by the running model registry.
+#[derive(Clone, Default)]
+pub struct ModelContext {
+    pub window: Option<usize>,
+    pub digest: Option<String>,
+}
+
+pub type ModelContextLookup = Arc<dyn Fn(&str) -> ModelContext + Send + Sync>;
+
 #[derive(Clone)]
 pub struct ChatState {
     pub auth: Arc<AuthState>,
     pub config: ChatConfig,
     pub worker: Option<ChatWorker>,
     pub text_models: TextModels,
+    pub model_context: ModelContextLookup,
     /// Earlier answers that may be given again. Without it every question is answered anew.
     pub answers: Option<Arc<dyn AnswerMemory>>,
     /// What this device noticed, for its owner alone.
@@ -166,6 +176,7 @@ impl ChatState {
             config,
             worker: None,
             text_models: TextModels::none(),
+            model_context: Arc::new(|_| ModelContext::default()),
             answers: None,
             noticed: None,
             graph: None,
@@ -249,6 +260,11 @@ impl ChatState {
 
     pub fn with_text_models(mut self, models: TextModels) -> Self {
         self.text_models = models;
+        self
+    }
+
+    pub fn with_model_context(mut self, lookup: ModelContextLookup) -> Self {
+        self.model_context = lookup;
         self
     }
 

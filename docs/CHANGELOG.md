@@ -10,6 +10,7 @@ existed at that release.
 
 - Korean search now handles stacked particles, polite requests and mixed identifiers. BM25F and FTS5 share the same local analyzer. Searching for RAG, LLM, OCR or API also matches the Korean full name. The host refreshes older word indexes in batches. No model download or document reimport is needed.
 - The review queue refuses text changes if the original or replacement exceeds 400,000 bytes or the original is invalid UTF-8. Recreate earlier proposals if the full file hash differs. Workflow recovery preserves existing .rollback files. Folder cleanup keeps unreadable and ignored files. To remove records for a deleted root, preview POST /api/ingestion/folder/prune with include_missing_root set to true, then repeat with confirm set to true. Check that the drive is mounted first.
+- Chat distributes a model's context among the question, conversation, reply and evidence. RAG extracts passages around query terms. Relationship questions can also use the existing two-hop GraphRAG search. KAG includes links only between selected active records. Self-RAG retries once when support is weak. CAG checks the reader, workspace, sources, model revision when available and context window before reusing an answer. Conflicting evidence disables reuse. If the runtime has no window estimate, the fallback is 8,192 tokens. LATTICEAI_CONTEXT_WINDOW_TOKENS can set a lower limit.
 
 ## [16.1.1] - 2026-12-27
 
