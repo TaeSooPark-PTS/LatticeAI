@@ -22,6 +22,8 @@
 - **CI 범위**: Windows, macOS, Kani 작업은 관련 파일이 바뀔 때와 릴리스 전에 항상 실행합니다. 하나라도 건너뛴 실행으로는 릴리스할 수 없습니다.
 - **의존성 보안**: 주간 검사가 `cargo-audit`으로 Rust 잠금 파일 네 개도 확인하고, Dependabot이 `plugins`와 `rust/fuzz`도 업데이트합니다. Dependabot이 와일드카드를 읽지 못해 팩 워크스페이스의 구성원을 하나씩 적습니다.
 - **CI 중복**: Windows 데스크톱 시험을 Windows 작업에 합치고, Linux 데스크톱 셋이 빌드 하나를, Kani 증명이 설치 하나를, 두 팩 작업이 Z3와 OpenCASCADE 빌드 하나를 함께 씁니다. 레드팀 사례집은 한 번만 실행합니다.
+- **라이브러리 업데이트**: 화면과 VS Code 확장의 npm 패키지(TypeScript 7.1, Vite 8.4.5, three 0.188), Rust 라이브러리(`tokio` 1.55, `serde` 1.0.230, `zip` 9.10), `crash-analyzer`의 `cpp_demangle` 0.6, GitHub Actions 두 개를 새 버전으로 올렸습니다. `smt-z3`는 `num-bigint` 0.5로 계산합니다. `num-rational`이 미리 만들어 둔 분수 타입은 `num-bigint` 0.4에 묶여 있어서 일반형 분수 타입을 씁니다. 호스트의 `http`는 1.5로 둡니다. 1.6은 1.5가 그대로 전달하던 `é` 같은 ASCII 밖의 글자가 든 헤더 값을 거부하기 때문입니다.
+- **문서**: 업로드와 노트는 `visibility: "private"`으로 표시할 수 있고 가든 노트는 표시할 수 없다고 보안 문서를 개인정보 문서와 코드에 맞췄습니다.
 
 ## [16.1.0] - 2026-12-27
 

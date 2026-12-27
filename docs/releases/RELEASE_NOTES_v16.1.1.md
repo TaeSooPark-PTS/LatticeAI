@@ -19,6 +19,11 @@ Lattice AI 16.1.1 is a security release. It moves the libraries for signatures, 
   - Linux keyring and desktop (`zbus` 6): the keyring and the portal get the same bytes. A key stored by the old version is read by the new one and the other way round. CI now also stores and reads a key in a real GNOME keyring.
   - PDF reading (`pdfium-render` 0.9.8): it needs the same functions of the PDF engine, whose version did not change. CI now compares the text and tables of the sample files with the real engine.
 - **Weekly check**: `cargo-audit` checks all four Rust lockfiles every week, and Dependabot also updates the packs. No finding is excluded.
+- **What accounts share**: the security documents said that uploads can never be private inside a workspace. In fact an upload or a note can be marked `visibility: "private"` when it is added, and then only the account that added it sees it. Unmarked documents and garden notes stay shared by all accounts of the personal workspace. [SECURITY.md](../../SECURITY.md) now says this. The app itself did not change here.
+
+## Library updates
+
+Screens, the VS Code extension and the host use newer versions of their libraries, such as TypeScript 7.1, three 0.188, `tokio` 1.55 and `cpp_demangle` 0.6 in the crash report pack and `num-bigint` 0.5 in the proof pack (`smt-z3`). The proof pack gives the same answers as before in all its test cases. The host stays on `http` 1.5, because version 1.6 refuses header values with letters outside ASCII, such as `é`, that 1.5 passes on.
 
 ## Not finished
 
@@ -26,7 +31,7 @@ No library in the lockfiles has a known vulnerability, and our own code uses non
 
 | Library | Needed by |
 | --- | --- |
-| `chrono` | Arrow and Parquet (the packs for data files) and IronCalc (spreadsheets). The desktop app's lockfile also lists it as an option of `serde_with` that is not built |
+| `chrono` | Arrow and Parquet (the packs for data files) and IronCalc (spreadsheets) |
 | `chrono-tz` | IronCalc 0.9.1 and Arrow |
 | `paste` | `tokenizers` 0.23. Version 1.0 brings another library that is not maintained (`fxhash`) |
 | `zvariant`, `zbus_names` | zbus 5, which the single-window plugin of Tauri (2.5.5) still needs on Linux |

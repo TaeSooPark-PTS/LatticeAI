@@ -23,6 +23,8 @@ existed at that release.
 - **CI scope**: the Windows, macOS and Kani jobs run when related files change and always before a release. A run that skipped one cannot release.
 - **Dependency security**: the weekly audit also checks the four Rust lockfiles with `cargo-audit`, and Dependabot updates `plugins` and `rust/fuzz`. The pack workspace lists its members one by one, because Dependabot cannot read wildcards.
 - **CI duplicates**: the Windows desktop tests join the Windows job, the three Linux desktops share one build, the Kani proofs share one setup, both pack jobs share one build of Z3 and OpenCASCADE, and the red-team corpus runs once.
+- **Dependency updates**: newer npm packages of the screens and of the VS Code extension (TypeScript 7.1, Vite 8.4.5, three 0.188), Rust libraries (`tokio` 1.55, `serde` 1.0.230, `zip` 9.10), `cpp_demangle` 0.6 in `crash-analyzer`, and two GitHub Actions. `smt-z3` calculates with `num-bigint` 0.5. It uses the general fraction type of `num-rational`, because the ready-made one is tied to `num-bigint` 0.4. The host stays on `http` 1.5: version 1.6 refuses header values with letters outside ASCII, such as `é`, that 1.5 passes on.
+- **Documents**: the security documents now say, like the privacy document and the code, that uploads and notes can be marked `visibility: "private"`, and that garden notes cannot.
 
 ## [16.1.0] - 2026-12-27
 

@@ -146,7 +146,9 @@ Set `LATTICEAI_RATE_LIMIT=0` to disable the chat limit (for local development on
 - **Accounts and membership**: The personal workspace is shared by every account of the
   computer. Workflows, agent runs, snapshots, timeline events, presence, review items and
   the graph nodes made from them are shown there only to the account that made them.
-  Documents, uploads and garden notes are not separated inside a workspace. A request that
+  Documents, uploads and notes are shared inside a workspace unless they were marked
+  `visibility: "private"` when added; then only the account that added them sees them.
+  Garden notes cannot be marked and are always shared. A request that
   names an organization workspace in the header, the query or a JSON body needs
   membership; otherwise the answer is 403 `workspace_access_denied`.
 - **Restore integrity**: Backup archives are verified against the SHA-256

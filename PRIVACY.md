@@ -33,7 +33,7 @@ Stored local data can include:
 When authentication is required, graph nodes derived from conversations (chats,
 messages, AI responses, and items extracted from them) are readable only by the
 user who owns them. Uploaded files and notes default to `workspace` visibility,
-and can be marked `visibility: "private"` at upload or ingest time (`x-lattice-visibility: private` / UI selector) so they remain visible only to their owner across search, vectors, graph neighbors, file listings, exports, and admin file inspectors. Administrator full backups (`export`) still contain workspace backup snapshots.
+and can be marked `visibility: "private"` at upload or ingest time (`x-lattice-visibility: private` / UI selector) so they remain visible only to their owner across search, vectors, graph neighbors, file listings, exports, and admin file inspectors. Administrator full backups (`export`) still contain workspace backup snapshots. Garden notes (`POST /garden`) carry no owner and cannot be marked private.
 
 ## What Can Leave The Machine
 

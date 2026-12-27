@@ -397,10 +397,15 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   search, context, memory, brain, chronicle, and command center reads when
   authentication is required (`rust/lattice-graph-store/src/viewer_scope.rs`). Earlier
   versions let one signed-in user retrieve another user's chat text.
-- Documents, uploads and garden notes are scoped by workspace only; there is no
-  per-user privacy for them inside a workspace. All accounts of a computer share the
-  personal workspace, so they can read each other's documents there. Use an
-  organization workspace to limit who reads them.
+- Documents, uploads and notes are shared with the whole workspace unless the person
+  marks them `visibility: "private"` when adding them: with the visibility choice on the
+  screen, the header `x-lattice-visibility: private` or `ltcai ingest --private`. When
+  authentication is required, a private item and what was read out of it are then shown
+  only to the account that added it, in search, vectors, the graph, lists and exports.
+  A full backup by an administrator still contains it.
+- Garden notes (`POST /garden`) carry no owner and cannot be marked private. All accounts
+  of a computer share the personal workspace, so they can read each other's garden notes
+  and unmarked documents there. Use an organization workspace to limit who reads them.
 - Since 16.1.1, workflows, agent runs, snapshots, timeline events, presence, and the
   graph nodes made from memories, workflows and runs are visible in the personal
   workspace only to the account that made them. In an organization workspace, its

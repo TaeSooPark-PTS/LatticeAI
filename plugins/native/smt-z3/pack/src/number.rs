@@ -1,10 +1,10 @@
 //! Exact numbers.
 
 use num_bigint::BigInt;
-use num_rational::BigRational;
+use num_rational::Ratio;
 use num_traits::{One, Signed, Zero};
 
-pub type Number = BigRational;
+pub type Number = Ratio<BigInt>;
 
 /// Most digits of a number in a text.
 const MAX_DIGITS: usize = 40;

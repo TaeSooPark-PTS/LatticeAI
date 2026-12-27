@@ -5,6 +5,7 @@ use std::time::Duration;
 use lattice_pack_sdk::testing::MemoryHost;
 use lattice_pack_sdk::PackResult;
 use smt_z3_pack::language::Names;
+use smt_z3_pack::number::Number;
 use smt_z3_pack::problem::{Problem, Rule, Sort, Variable};
 use smt_z3_pack::solve::{spent, Answer, Limits, Reason, Session};
 use smt_z3_pack::SmtZ3;
@@ -16,8 +17,8 @@ fn too_little_memory_gives_no_answer() -> PackResult<()> {
         .map(|n| Variable {
             name: format!("새{n}"),
             sort: Sort::Whole,
-            least: Some(num_rational::BigRational::from_integer(1.into())),
-            most: Some(num_rational::BigRational::from_integer(59.into())),
+            least: Some(Number::from_integer(1.into())),
+            most: Some(Number::from_integer(59.into())),
         })
         .collect();
     let all: Vec<&str> = variables.iter().map(|bird| bird.name.as_str()).collect();

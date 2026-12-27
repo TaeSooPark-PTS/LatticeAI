@@ -1141,6 +1141,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpp_demangle"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b0fa7b695ebf7023a5af95490233db9d2987c212ce56ec1cf831763f9deaf80"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1316,7 +1325,7 @@ name = "crash-analyzer-pack"
 version = "1.0.0"
 dependencies = [
  "addr2line",
- "cpp_demangle",
+ "cpp_demangle 0.6.0",
  "framehop",
  "gimli",
  "lattice-pack-sdk",
@@ -5330,7 +5339,7 @@ name = "smt-z3-pack"
 version = "1.0.0"
 dependencies = [
  "lattice-pack-sdk",
- "num-bigint 0.4.8",
+ "num-bigint 0.5.1",
  "num-rational",
  "num-traits",
  "serde",
@@ -6372,7 +6381,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a72b22c8b5e3cfb6de7e4350a8e6be6a36142be59c04dd89d35e5c9cb541c3dc"
 dependencies = [
  "anyhow",
- "cpp_demangle",
+ "cpp_demangle 0.5.1",
  "cranelift-bforest",
  "cranelift-bitset",
  "cranelift-entity",
