@@ -43,7 +43,7 @@ pub(crate) fn hybrid_system_prompt(context: &str) -> String {
 pub fn estimated_prompt_tokens(question: &str, context: &str) -> i64 {
     let question = lattice_base::redact::redact_pii_and_secrets(question);
     let prompt = compose_prompt(&hybrid_system_prompt(context), &question, context);
-    rough_token_estimate(&prompt).max(rough_token_estimate(context))
+    rough_token_estimate(&prompt).max(lattice_base::tokens::estimate_tokens(&prompt) as i64)
 }
 
 #[cfg(test)]

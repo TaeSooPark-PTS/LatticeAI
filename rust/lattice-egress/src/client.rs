@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,6 +23,45 @@ pub fn offline() -> bool {
     sovereign::is_on()
         || std::env::var(NETWORK_MODE_ENV)
             .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("offline"))
+}
+
+/// Tracks one request across policy checks, transport handoff and cancellation.
+#[derive(Debug, Clone, Default)]
+pub struct DispatchStatus(Arc<AtomicBool>);
+
+impl DispatchStatus {
+    pub fn started(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+
+    pub fn mark_started(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    pub(crate) async fn track(
+        status: Option<&Self>,
+        send: impl std::future::Future<Output = Result<Response, Error>>,
+    ) -> Result<Response, Error> {
+        let Some(status) = status else {
+            return send.await;
+        };
+        status.mark_started();
+        let response = send.await;
+        if let Err(err) = &response {
+            let refused = match err {
+                Error::Fault(fault) => matches!(
+                    fault.kind(),
+                    FaultKind::Credential | FaultKind::Program | FaultKind::Permit(_)
+                ),
+                Error::Denied(_) | Error::Header => true,
+                Error::Transport(_) => false,
+            };
+            if refused || err.is_connect() || err.is_builder() {
+                status.0.store(false, Ordering::Release);
+            }
+        }
+        response
+    }
 }
 
 /// An HTTP client that judges every request before it opens a connection.
@@ -198,10 +238,16 @@ impl Client {
                     request.headers_mut(),
                 )?;
             }
-            return Ok(self.here.execute(request).await?);
+            return DispatchStatus::track(extras.dispatch.as_ref(), async {
+                Ok(self.here.execute(request).await?)
+            })
+            .await;
         }
         let proxy = self.proxy()?;
-        proxy.send(self.passage(request, *extras)).await
+        let dispatch = extras.dispatch.take();
+        proxy
+            .send(self.passage(request, *extras), dispatch.as_ref())
+            .await
     }
 
     /// Moves a secret of the caller into the vault, so that only its name travels on.
@@ -256,6 +302,7 @@ impl Client {
 /// What a request brings along that is not part of HTTP.
 #[derive(Debug, Default)]
 struct Extras {
+    dispatch: Option<DispatchStatus>,
     secret: Option<Secret>,
     credential: Option<String>,
     permit: Option<EgressPermit>,
@@ -371,6 +418,11 @@ impl RequestBuilder {
     /// Declares what the request was made from.
     pub fn carrying(mut self, carried: Carried) -> Self {
         self.extras.carried = carried;
+        self
+    }
+
+    pub(crate) fn track_dispatch(mut self, status: DispatchStatus) -> Self {
+        self.extras.dispatch = Some(status);
         self
     }
 

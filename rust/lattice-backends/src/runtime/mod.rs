@@ -580,6 +580,7 @@ impl ModelRuntime {
     }
 
     pub async fn unload_all(&self) {
+        self.board.request_cancel("");
         self.model_metadata
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

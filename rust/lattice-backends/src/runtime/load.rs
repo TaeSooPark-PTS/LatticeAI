@@ -616,6 +616,7 @@ impl ModelRuntime {
         prepared: &Prepared,
         owner: Option<&str>,
         draft: Option<&str>,
+        requested: &str,
     ) -> Result<String, RuntimeError> {
         let parsed = parse_model_ref(&prepared.model_id);
         #[cfg(unix)]
@@ -720,11 +721,13 @@ impl ModelRuntime {
             Some(draft) => format!("{}_{draft}", prepared.model_id),
             None => prepared.model_id.clone(),
         };
+        let ids = [requested, &prepared.model, &prepared.model_id, &key];
+        let cancelled = || RuntimeError::new(499, "모델 로드가 취소되었습니다.");
+        if self.board.is_cancelled(&ids) {
+            return Err(cancelled());
+        }
         if self.registry.touch_current(&key) {
             return Ok(format!("Cached: {key}"));
-        }
-        for victim in self.registry.eviction_victims(&key) {
-            self.unload(&victim).await;
         }
         let path = prepared
             .local_path
@@ -741,6 +744,15 @@ impl ModelRuntime {
         let draft_path = draft.and_then(|draft| {
             hf::resolve_local_model(&self.config.home, draft, "local_mlx", self.env())
         });
+        for victim in self.registry.eviction_victims(&key) {
+            if self.board.is_cancelled(&ids) {
+                return Err(cancelled());
+            }
+            self.unload(&victim).await;
+        }
+        if self.board.is_cancelled(&ids) {
+            return Err(cancelled());
+        }
         let loader = self
             .mlx
             .load(
@@ -750,13 +762,23 @@ impl ModelRuntime {
             )
             .await
             .map_err(|detail| RuntimeError::new(503, detail))?;
-        self.registry.insert(
-            &key,
-            LoadedModel::Mlx {
-                model_id: key.clone(),
-                loader_kind: loader.clone(),
-            },
-        );
+        if !self.board.unless_cancelled(&ids, || {
+            self.registry.insert(
+                &key,
+                LoadedModel::Mlx {
+                    model_id: key.clone(),
+                    loader_kind: loader.clone(),
+                },
+            );
+        }) {
+            self.mlx.unload(&key).await.map_err(|error| {
+                RuntimeError::new(
+                    503,
+                    format!("취소한 모델을 메모리에서 내리지 못했습니다. {error}"),
+                )
+            })?;
+            return Err(cancelled());
+        }
         Ok(format!("Success: {key} ({loader})"))
     }
 
@@ -799,8 +821,27 @@ impl ModelRuntime {
         if compatibility.get("supported") == Some(&Value::Bool(false)) {
             return Err(RuntimeError::structured(400, compatibility));
         }
-        self.board.clear_cancel(&model_id);
-        self.board.clear_cancel(&parsed.model);
+        let _loading = if parsed.is_mlx() {
+            let key = request
+                .draft_model_id
+                .as_ref()
+                .map(|draft| format!("{model_id}_{draft}"));
+            let ids = [
+                request.model_id.as_str(),
+                &model_id,
+                &parsed.model,
+                key.as_deref().unwrap_or_default(),
+            ];
+            Some(
+                self.board
+                    .begin_load(&ids)
+                    .ok_or_else(|| RuntimeError::new(409, "같은 모델을 이미 준비하고 있습니다."))?,
+            )
+        } else {
+            self.board.clear_cancel(&model_id);
+            self.board.clear_cancel(&parsed.model);
+            None
+        };
         let mut prepared = self
             .prepare(
                 &provider,
@@ -811,6 +852,12 @@ impl ModelRuntime {
             )
             .await?;
         if prepared.provider == "local_mlx" {
+            if self
+                .board
+                .is_cancelled(&[&request.model_id, &model_id, &prepared.model_id])
+            {
+                return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+            }
             self.plan_mlx_fit(&mut prepared).await?;
         }
         emit(
@@ -825,7 +872,12 @@ impl ModelRuntime {
             .map(str::trim)
             .filter(|owner| !owner.is_empty());
         let message = self
-            .register(&prepared, owner, request.draft_model_id.as_deref())
+            .register(
+                &prepared,
+                owner,
+                request.draft_model_id.as_deref(),
+                &request.model_id,
+            )
             .await?;
         let current = self.registry.current();
         if let (Some(key), Some(path)) = (&current, &prepared.local_path) {

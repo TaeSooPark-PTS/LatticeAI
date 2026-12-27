@@ -27,31 +27,41 @@ fn token_frame(piece: String, model: &str) -> Value {
 struct BudgetReservation {
     key: String,
     reserved: i64,
-    settled: bool,
+    dispatch: lattice_egress::DispatchStatus,
+    output_quarters: u64,
 }
 
 impl BudgetReservation {
     fn new(key: &str, reserved: i64) -> Self {
         Self {
-            key: key.to_string(),
+            key: key.to_owned(),
             reserved,
-            settled: false,
+            dispatch: Default::default(),
+            output_quarters: 0,
         }
     }
 
-    fn settle(mut self, actual: i64) {
-        self.settled = true;
-        let _ = settle_budget(&self.key, self.reserved, actual);
+    fn observe(&mut self, piece: &str) {
+        for c in piece.chars() {
+            self.output_quarters = self
+                .output_quarters
+                .saturating_add(u64::from(lattice_base::tokens::char_token_quarters(c)));
+        }
     }
 }
 
 impl Drop for BudgetReservation {
     fn drop(&mut self) {
-        if !self.settled {
-            let _ = settle_budget(&self.key, self.reserved, 0);
-        }
+        let actual = if self.dispatch.started() {
+            let output = lattice_base::tokens::quarters_to_tokens(self.output_quarters) as i64;
+            self.reserved.saturating_add(output)
+        } else {
+            0
+        };
+        let _ = settle_budget(&self.key, self.reserved, actual);
     }
 }
+
 use crate::contracts::ChatRequest;
 use crate::documents::DocumentPreparation;
 use crate::graph::trace_record;
@@ -359,7 +369,7 @@ pub(crate) async fn hybrid_response(
     let effective_query = lattice_search::query_embed::effective_hybrid_query(&search_text, false);
     let query_embed =
         super::retrieval::embed_query(state, &effective_query, allowed.as_ref()).await;
-    let minimal = if let Some(conn) = state.read_conn() {
+    let mut minimal = if let Some(conn) = state.read_conn() {
         crate::cloud::build_chat_minimal_context(
             &conn,
             &LocalEmbeddingModel::default(),
@@ -411,6 +421,7 @@ pub(crate) async fn hybrid_response(
     let key = scope_key(effective_email, workspace_id);
     let cloud_question = lattice_base::redact::redact_pii_and_secrets(&question);
     let token_estimate = crate::cloud::estimated_prompt_tokens(&question, &minimal.compact_text);
+    minimal.token_estimate = token_estimate;
     let (budget, reservation) = match try_reserve_budget(&key, token_estimate) {
         Ok((budget, reserved)) => (budget, BudgetReservation::new(&key, reserved)),
         Err(refusal) => {
@@ -455,6 +466,7 @@ pub(crate) async fn hybrid_response(
         }
     };
 
+    let provider = provider.with_dispatch_status(reservation.dispatch.clone());
     if !req.stream {
         return Some(
             hybrid_json(
@@ -495,7 +507,7 @@ pub(crate) async fn hybrid_response(
         "chat.answer",
         lattice_base::resource::WorkClass::Interactive,
         async move {
-            let held_budget = reservation;
+            let mut held_budget = reservation;
             let cloud_model = provider.model().to_string();
             let publication = barrier.mode(mode == NetworkMode::LocalOnly);
             let mut publisher =
@@ -520,48 +532,54 @@ pub(crate) async fn hybrid_response(
                 workspace.as_deref(),
                 reason,
             );
-            let (writer, mut reader) = super::pieces::piece_channel(256);
-            let mut on_piece = move |piece: &str| writer.push(piece);
-            let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
-            let caller = state.caller(email.as_deref(), workspace.as_deref());
-            let gate = state.inference.as_deref().map(|inference| ChatGate {
-                inference,
-                caller: &caller,
-            });
-            state.record_call(gate.is_some());
-            let call = provider.stream_gated(
-                gate,
-                &system,
-                &cloud_question,
-                &minimal.compact_text,
-                &mut on_piece,
-            );
-            tokio::pin!(call);
             let mut stopped = None;
-            let result = 'cloud: loop {
-                tokio::select! {
-                    biased;
-                    _ = sink.closed() => return,
-                    batch = reader.next_batch() => {
-                        let Some(batch) = batch else { continue };
-                        for piece in batch {
-                            if let Err(reason) = publisher.push(&piece).await {
-                                stopped = Some(reason);
-                                break 'cloud Ok(());
+            let result = {
+                let (writer, mut reader) = super::pieces::piece_channel(256);
+                let mut on_piece = |piece: &str| {
+                    held_budget.observe(piece);
+                    writer.push(piece)
+                };
+                let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
+                let caller = state.caller(email.as_deref(), workspace.as_deref());
+                let gate = state.inference.as_deref().map(|inference| ChatGate {
+                    inference,
+                    caller: &caller,
+                });
+                state.record_call(gate.is_some());
+                let call = provider.stream_gated(
+                    gate,
+                    &system,
+                    &cloud_question,
+                    &minimal.compact_text,
+                    &mut on_piece,
+                );
+                tokio::pin!(call);
+                'cloud: loop {
+                    tokio::select! {
+                        biased;
+                        _ = sink.closed() => return,
+                        batch = reader.next_batch() => {
+                            let Some(batch) = batch else { continue };
+                            for piece in batch {
+                                if let Err(reason) = publisher.push(&piece).await {
+                                    stopped = Some(reason);
+                                    break 'cloud Ok(());
+                                }
                             }
                         }
-                    }
-                    done = &mut call => {
-                        for piece in reader.drain() {
-                            stopped = publisher.push(&piece).await.err();
-                            if stopped.is_some() {
-                                break;
+                        done = &mut call => {
+                            for piece in reader.drain() {
+                                stopped = publisher.push(&piece).await.err();
+                                if stopped.is_some() {
+                                    break;
+                                }
                             }
+                            break done.map(|_| ());
                         }
-                        break done.map(|_| ());
                     }
                 }
             };
+            drop(held_budget);
             if stopped.is_none() {
                 stopped = publisher.finish().await.err();
             }
@@ -579,7 +597,6 @@ pub(crate) async fn hybrid_response(
                         workspace_id: workspace.as_deref(),
                     };
                     let cut = revoked_answer(publisher.published());
-                    held_budget.settle(minimal.token_estimate + (cut.chars().count() as i64 / 4));
                     persist_entry(&state, "assistant", &cut, &meta).await;
                     state.notify("assistant", &cut, source.as_deref());
                     let _ = sink.send(DONE).await;
@@ -608,7 +625,6 @@ pub(crate) async fn hybrid_response(
                 &answer,
                 &cloud_name,
                 &cloud_model,
-                held_budget,
                 email.as_deref(),
                 workspace.as_deref(),
                 hist_email.as_deref(),
@@ -699,7 +715,6 @@ async fn finish_hybrid_turn(
     answer: &str,
     provider: &str,
     model: &str,
-    reservation: BudgetReservation,
     email: Option<&str>,
     workspace: Option<&str>,
     hist_email: Option<&str>,
@@ -716,8 +731,6 @@ async fn finish_hybrid_turn(
     };
     let plan = plan_kg_expansion_rich(&turn);
     let ingest = ingest_expansion(&plan, state.review.as_deref(), email, workspace);
-    let used = minimal.token_estimate + (answer.chars().count() as i64 / 4).max(1);
-    reservation.settle(used);
     let meta = HistoryMeta {
         email: hist_email,
         nickname: hist_nick,
@@ -739,14 +752,13 @@ async fn hybrid_json(
     mut barrier: TurnBarrier,
     reason: EscalationReason,
     minimal: MinimalContext,
-    reservation: BudgetReservation,
+    mut reservation: BudgetReservation,
     key: &str,
     question: &str,
     email: Option<&str>,
     workspace: Option<&str>,
     meta: &HistoryMeta<'_>,
 ) -> Response {
-    let reservation = reservation;
     record_sent_egress(
         state,
         &minimal,
@@ -771,11 +783,13 @@ async fn hybrid_json(
             question,
             &minimal.compact_text,
             &mut |piece| {
+                reservation.observe(piece);
                 answer.push_str(piece);
                 true
             },
         )
         .await;
+    drop(reservation);
     if let Err(error) = result {
         return json_body(
             StatusCode::BAD_GATEWAY,
@@ -783,7 +797,6 @@ async fn hybrid_json(
         );
     }
     if let Err(reason) = barrier.check() {
-        reservation.settle(minimal.token_estimate + (answer.chars().count() as i64 / 4).max(1));
         persist_entry(state, "assistant", &revoked_answer(""), meta).await;
         return revoked_response(reason);
     }
@@ -795,7 +808,6 @@ async fn hybrid_json(
         &answer,
         provider.name(),
         provider.model(),
-        reservation,
         email,
         workspace,
         meta.email,

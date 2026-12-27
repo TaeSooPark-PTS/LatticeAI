@@ -114,6 +114,7 @@ pub struct LlmHttp {
     headers: Duration,
     idle: Duration,
     slot: Option<(u32, bool)>,
+    dispatch: Option<crate::DispatchStatus>,
 }
 
 impl LlmHttp {
@@ -131,6 +132,7 @@ impl LlmHttp {
             headers: crate::worker::DEFAULT_TIMEOUT,
             idle: crate::worker::DEFAULT_TIMEOUT,
             slot: None,
+            dispatch: None,
         })
     }
 
@@ -144,6 +146,11 @@ impl LlmHttp {
     /// continue the prompt that the slot already holds.
     pub fn with_slot(mut self, id: u32, continues: bool) -> Self {
         self.slot = Some((id, continues));
+        self
+    }
+
+    pub fn with_dispatch_status(mut self, status: crate::DispatchStatus) -> Self {
+        self.dispatch = Some(status);
         self
     }
 
@@ -209,6 +216,9 @@ impl LlmHttp {
             .body(body.to_string());
         if streaming {
             request = request.header("accept", "text/event-stream");
+        }
+        if let Some(status) = &self.dispatch {
+            request = request.track_dispatch(status.clone());
         }
         Ok(self.authenticate(request))
     }

@@ -1,4 +1,5 @@
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::{clean_text, round_to, safe_loads};
@@ -8,7 +9,7 @@ use super::primitives::vector_text_for_node;
 use super::GraphWriter;
 use super::{pyaux::json_of, pyaux::py_float_repr};
 use lattice_base::runtime::sha256_text;
-use lattice_store_api::graph::{RebuildRequest, VectorItem};
+use lattice_store_api::graph::{RebuildRequest, SuppliedVector, VectorItem};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RebuildOutcome {
@@ -84,9 +85,9 @@ struct WriteVectorsResult {
     reindex_required: bool,
 }
 
-struct PreparedVectorItem {
+struct PreparedVectorItem<'a> {
     item: VectorItem,
-    supplied: Option<lattice_store_api::graph::SuppliedVector>,
+    supplied: Option<&'a SuppliedVector>,
     precomputed_native: Option<Vec<f64>>,
 }
 
@@ -98,7 +99,7 @@ impl GraphWriter {
     pub fn write_vectors_with(
         &self,
         node_id: &str,
-        supplied: &[(String, lattice_store_api::graph::SuppliedVector)],
+        supplied: &[(String, SuppliedVector)],
     ) -> IncrementalOutcome {
         let node_id = node_id.trim().to_string();
         let started = self.clock.perf_counter();
@@ -166,7 +167,7 @@ impl GraphWriter {
 
     fn resolve_supplied_contract(
         &self,
-        supplied: &[(String, lattice_store_api::graph::SuppliedVector)],
+        supplied: &[(String, SuppliedVector)],
     ) -> Result<Option<EmbeddingIndexContract>, CoreError> {
         let mut resolved: Option<EmbeddingIndexContract> = None;
         for (_, vector) in supplied {
@@ -202,7 +203,7 @@ impl GraphWriter {
     fn write_vectors_inner(
         &self,
         node_id: &str,
-        supplied: &[(String, lattice_store_api::graph::SuppliedVector)],
+        supplied: &[(String, SuppliedVector)],
     ) -> Result<Option<WriteVectorsResult>, CoreError> {
         let supplied_contract = self.resolve_supplied_contract(supplied)?;
         let items = self
@@ -218,24 +219,7 @@ impl GraphWriter {
             }
             None => true,
         };
-        let prepared = if allow_native_fallback {
-            self.embed_items_outside_txn(&items, supplied)
-        } else {
-            items
-                .iter()
-                .map(|item| {
-                    let found = supplied
-                        .iter()
-                        .find(|(id, v)| id == &item.item_id && !v.values.is_empty())
-                        .map(|(_, v)| v.clone());
-                    PreparedVectorItem {
-                        item: item.clone(),
-                        supplied: found,
-                        precomputed_native: None,
-                    }
-                })
-                .collect()
-        };
+        let prepared = self.prepare_vectors(items, supplied, allow_native_fallback);
         let effective_contract = supplied_contract
             .clone()
             .unwrap_or_else(|| self.embedder.contract());
@@ -249,7 +233,7 @@ impl GraphWriter {
                     self.upsert_vector_item_with_precomputed(
                         txn,
                         &entry.item,
-                        entry.supplied.as_ref(),
+                        entry.supplied,
                         entry.precomputed_native.as_deref(),
                     )?
                 } else {
@@ -272,7 +256,7 @@ impl GraphWriter {
                 self.write_embedder_fingerprint(txn)?;
             }
             Ok(Some(WriteVectorsResult {
-                total: items.len(),
+                total: prepared.len(),
                 indexed,
                 skipped,
                 model_id: effective_model_id,
@@ -361,35 +345,34 @@ impl GraphWriter {
         Ok(Some(items))
     }
 
-    fn embed_items_outside_txn(
+    fn prepare_vectors<'a>(
         &self,
-        items: &[VectorItem],
-        supplied: &[(String, lattice_store_api::graph::SuppliedVector)],
-    ) -> Vec<PreparedVectorItem> {
+        items: Vec<VectorItem>,
+        supplied: &'a [(String, SuppliedVector)],
+        allow_native_fallback: bool,
+    ) -> Vec<PreparedVectorItem<'a>> {
         use lattice_base::pytext::truncate_chars;
+        let mut by_id = HashMap::with_capacity(supplied.len());
+        for (id, vector) in supplied {
+            if allow_native_fallback || !vector.values.is_empty() {
+                by_id.entry(id.as_str()).or_insert(vector);
+            }
+        }
         items
-            .iter()
+            .into_iter()
             .map(|item| {
-                if let Some((_, vector)) = supplied.iter().find(|(id, _)| id == &item.item_id) {
-                    return PreparedVectorItem {
-                        item: item.clone(),
-                        supplied: Some(vector.clone()),
-                        precomputed_native: None,
-                    };
-                }
-                let text = clean_text(&item.text);
-                if text.chars().count() < 2 {
-                    return PreparedVectorItem {
-                        item: item.clone(),
-                        supplied: None,
-                        precomputed_native: None,
-                    };
-                }
-                let values = self.embedder.embed(&truncate_chars(&text, 50_000));
+                let supplied = by_id.get(item.item_id.as_str()).copied();
+                let precomputed_native = if supplied.is_none() && allow_native_fallback {
+                    let text = clean_text(&item.text);
+                    (text.chars().count() >= 2)
+                        .then(|| self.embedder.embed(&truncate_chars(&text, 50_000)))
+                } else {
+                    None
+                };
                 PreparedVectorItem {
-                    item: item.clone(),
-                    supplied: None,
-                    precomputed_native: Some(values),
+                    item,
+                    supplied,
+                    precomputed_native,
                 }
             })
             .collect()
@@ -417,26 +400,24 @@ impl GraphWriter {
         let items = self.store.with_read_conn(|conn| {
             self.iter_vector_source_items(conn, request.include_nodes, request.include_chunks)
         })?;
+        let total = items.len();
         let known = if request.full {
-            Vec::new()
+            HashMap::new()
         } else {
             self.store
                 .with_read_conn(|conn| self.vector_text_hashes(conn))?
         };
         let mut to_embed = Vec::new();
         let mut skipped = 0usize;
-        for item in &items {
+        for item in items {
             let hash = sha256_text(&clean_text(&item.text));
-            if known
-                .iter()
-                .any(|(id, stored)| *id == item.item_id && *stored == hash)
-            {
+            if known.get(&item.item_id) == Some(&hash) {
                 skipped += 1;
                 continue;
             }
-            to_embed.push(item.clone());
+            to_embed.push(item);
         }
-        let prepared = self.embed_items_outside_txn(&to_embed, &[]);
+        let prepared = self.prepare_vectors(to_embed, &[], true);
         let outcome = self.write_txn(|txn| {
             let mut opening = Map::new();
             opening.insert("include_nodes".into(), json!(request.include_nodes));
@@ -473,7 +454,7 @@ impl GraphWriter {
                 if self.upsert_vector_item_with_precomputed(
                     txn,
                     &entry.item,
-                    entry.supplied.as_ref(),
+                    entry.supplied,
                     entry.precomputed_native.as_deref(),
                 )? {
                     indexed += 1;
@@ -481,7 +462,6 @@ impl GraphWriter {
                     skipped += 1;
                 }
             }
-            let total = items.len();
             let duration_ms = self.elapsed_ms(started);
             let mut closing = Map::new();
             closing.insert("include_nodes".into(), json!(request.include_nodes));
@@ -553,7 +533,7 @@ impl GraphWriter {
     fn vector_text_hashes(
         &self,
         conn: &rusqlite::Connection,
-    ) -> Result<Vec<(String, String)>, CoreError> {
+    ) -> Result<HashMap<String, String>, CoreError> {
         let mut statement = conn.prepare(
             "SELECT item_id, text_hash FROM vector_embeddings \
              WHERE embedding_model=? AND embedding_dim=?",
@@ -562,7 +542,7 @@ impl GraphWriter {
             rusqlite::params![self.embedder.model_id(), self.embedder.dim() as i64],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        Ok(rows.collect::<Result<HashMap<_, _>, _>>()?)
     }
 
     fn iter_vector_source_items(
@@ -647,5 +627,95 @@ impl GraphWriter {
 
     fn elapsed_ms(&self, started: f64) -> f64 {
         round_to((self.clock.perf_counter() - started) * 1000.0, 2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lattice_base::store::Store;
+    use std::sync::Arc;
+
+    fn item(id: &str) -> VectorItem {
+        VectorItem {
+            item_id: id.into(),
+            item_type: "chunk".into(),
+            source_node: "document".into(),
+            text: "passage".into(),
+            metadata: Map::new(),
+        }
+    }
+
+    #[test]
+    fn supplied_vector_lookup_borrows_and_keeps_the_first_matching_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = GraphWriter::open(
+            Arc::new(Store::open(&dir.path().join("graph.sqlite")).unwrap()),
+            dir.path().join("blobs"),
+        )
+        .unwrap();
+        let mut copies = 0;
+        for size in [1000usize, 10000] {
+            let items: Vec<_> = (0..size).map(|i| item(&i.to_string())).collect();
+            let mut supplied: Vec<_> = items
+                .iter()
+                .enumerate()
+                .map(|(i, it)| {
+                    (
+                        it.item_id.clone(),
+                        SuppliedVector {
+                            values: vec![i as f64; 16],
+                            ..Default::default()
+                        },
+                    )
+                })
+                .collect();
+            supplied.push((
+                "0".into(),
+                SuppliedVector {
+                    values: vec![-1.0; 16],
+                    ..Default::default()
+                },
+            ));
+            let start = std::time::Instant::now();
+            let prepared = writer.prepare_vectors(items, &supplied, true);
+            eprintln!("lookup {size} {:?}", start.elapsed());
+            assert_eq!(prepared.len(), size);
+            for (i, entry) in prepared.iter().enumerate() {
+                let vector = entry.supplied.as_ref().unwrap();
+                assert_eq!(vector.values[0], i as f64);
+                if vector.values.as_ptr() != supplied[i].1.values.as_ptr() {
+                    copies += 1;
+                }
+            }
+        }
+        assert_eq!(copies, 0);
+        let supplied = vec![
+            ("x".into(), SuppliedVector::default()),
+            (
+                "x".into(),
+                SuppliedVector {
+                    values: vec![1.0],
+                    ..Default::default()
+                },
+            ),
+            (
+                "x".into(),
+                SuppliedVector {
+                    values: vec![2.0],
+                    ..Default::default()
+                },
+            ),
+        ];
+        for native in [true, false] {
+            let prepared = writer.prepare_vectors(vec![item("x"), item("y")], &supplied, native);
+            let first = if native { 0 } else { 1 };
+            assert!(std::ptr::eq(
+                prepared[0].supplied.unwrap(),
+                &supplied[first].1
+            ));
+            assert!(prepared[1].supplied.is_none());
+            assert_eq!(prepared[1].precomputed_native.is_some(), native);
+        }
     }
 }

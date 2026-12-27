@@ -25,7 +25,7 @@ use lattice_base::runtime::lock;
 use reqwest::header::{AUTHORIZATION, COOKIE, LOCATION, PROXY_AUTHORIZATION};
 use reqwest::{Method, Request, Response, Url};
 
-use crate::client::Error;
+use crate::client::{DispatchStatus, Error};
 use crate::credentials::Vault;
 use crate::dial::{head_bytes, Call, Dialer};
 use crate::egressd::{Egressd, EgressdProgram, Revocation};
@@ -238,11 +238,15 @@ impl OutboundProxy {
 
     /// Sends a request that its client already judged, and follows redirects
     /// to other origins one permit and one record at a time.
-    pub(crate) async fn send(&self, mut passage: Passage) -> Result<Response, Error> {
+    pub(crate) async fn send(
+        &self,
+        mut passage: Passage,
+        mut dispatch: Option<&DispatchStatus>,
+    ) -> Result<Response, Error> {
         let elsewhere = Rule::of(passage.shape.purpose).hosts == Hosts::Any
             && passage.shape.redirects == Redirects::Follow;
         if !elsewhere {
-            return self.pass(passage, Source::Caller).await;
+            return self.pass(passage, Source::Caller, dispatch).await;
         }
         passage.shape.redirects = Redirects::Refuse;
         let limit = passage.request.timeout().copied().or(passage.shape.timeout);
@@ -264,7 +268,7 @@ impl OutboundProxy {
                 carried: passage.carried,
             };
             *next.request.headers_mut() = passage.request.headers().clone();
-            let response = self.pass(passage, source).await?;
+            let response = self.pass(passage, source, dispatch.take()).await?;
             let Some(url) = target(&response)? else {
                 return Ok(response);
             };
@@ -287,17 +291,28 @@ impl OutboundProxy {
         Err(stray("too many redirects").into())
     }
 
-    async fn pass(&self, passage: Passage, source: Source) -> Result<Response, Error> {
+    async fn pass(
+        &self,
+        passage: Passage,
+        source: Source,
+        dispatch: Option<&DispatchStatus>,
+    ) -> Result<Response, Error> {
         let Admitted {
             call,
             permit,
             lease,
             held,
         } = self.admit(passage, source).await?;
-        let response = match &self.route {
-            Route::Daemon(daemon) => daemon.send(call, &permit, &lease).await?,
-            Route::Direct(dialer) => self.dial(dialer, call, &lease).await?,
-        };
+        let response = DispatchStatus::track(dispatch, async {
+            match &self.route {
+                Route::Daemon(daemon) => daemon
+                    .send(call, &permit, &lease)
+                    .await
+                    .map_err(Error::from),
+                Route::Direct(dialer) => self.dial(dialer, call, &lease).await,
+            }
+        })
+        .await?;
         Ok(guarded(response, held)?)
     }
 
