@@ -10,6 +10,7 @@ use crate::workspace::{crate_name, Pack};
 use crate::Result;
 
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
+const NO_RANDOM: &str = "--cfg=getrandom_backend=\"unsupported\"";
 
 /// Native packs that need a newer macOS than the app, with the oldest release they run on.
 const NEWER_MACOS: &[(&str, &str)] = &[("smt-z3", "13.3")];
@@ -67,7 +68,10 @@ pub fn compile(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf
         .current_dir(root)
         .args(["build", "--quiet", "--locked", "--package", &name])
         .args(["--target", target, "--profile", profile])
-        .env("CARGO_ENCODED_RUSTFLAGS", path_flags(root));
+        .env(
+            "CARGO_ENCODED_RUSTFLAGS",
+            rust_flags(root, pack.manifest.kind),
+        );
     if let Some(oldest) = newer_macos(id, target) {
         command.env("MACOSX_DEPLOYMENT_TARGET", oldest);
     }
@@ -92,8 +96,9 @@ fn newer_macos(id: &str, target: &str) -> Option<&'static str> {
         .find_map(|(pack, oldest)| (*pack == id).then_some(*oldest))
 }
 
-/// Keeps the paths of this computer out of the result, so every computer builds the same bytes.
-fn path_flags(root: &Path) -> String {
+/// Keeps the paths of this computer out of the result, so every computer builds the same bytes. A component has no source of
+/// random numbers, so a library that asks for one is told so instead of being given a weak one.
+fn rust_flags(root: &Path, kind: PackKind) -> String {
     let registry = std::env::var_os("CARGO_HOME").map_or_else(
         || {
             std::env::var_os("HOME")
@@ -109,6 +114,7 @@ fn path_flags(root: &Path) -> String {
     .into_iter()
     .flatten()
     .map(|(folder, name)| format!("--remap-path-prefix={}={name}", folder.display()))
+    .chain((kind == PackKind::Wasm).then(|| NO_RANDOM.into()))
     .collect::<Vec<_>>()
     .join("\u{1f}")
 }

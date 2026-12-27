@@ -131,7 +131,7 @@ npm run docs:check-languages
 - 버전을 일치시키고 릴리스 노트, 변경 이력과 GitHub Release를 맞춥니다. README 미디어는 대상 버전 증거를, 다운로드는 최신 GitHub 릴리스를 사용합니다.
 - `main`에는 최신 상태의 PR과 모든 핵심 검사를 요구합니다. PR과 수동 실행에서는 전체 매트릭스를, 예약 실행에서는 시각 검사만 실행합니다.
 - 병합 대기열을 활성화하기 전에 `merge_group` CI와 대기열 증거 검증을 추가합니다.
-- `main` 푸시 시 `release.yml`은 PR 검사 통과와 테스트 트리·병합 트리 일치를 확인합니다. `cargo xtask bump-version --check`와 두 문서 검사를 실행한 뒤 태그와 산출물을 등록합니다.
+- `main` 푸시 시 `release.yml`은 PR 검사 통과와 테스트 트리·병합 트리 일치를 확인합니다. `cargo xtask bump-version --check`와 두 문서 검사를 빌드 전에 실행하고, 모든 빌드가 통과한 뒤에만 태그와 산출물을 등록합니다.
 - `publish.yml`은 태그 트리를 독립적으로 검증합니다. 릴리스는 수동 실행도 지원합니다. 유지보수와 사전 릴리스 스쿼시 메시지에는 `[skip release]`를 넣습니다.
 - 정확한 버전의 산출물을 생성하고 검증합니다. 게시 명령에는 정확한 경로를 사용하며 `dist/*`를 금지합니다. Marketplace와 Open VSX 모두 아래 VSIX 경로를 씁니다.
 

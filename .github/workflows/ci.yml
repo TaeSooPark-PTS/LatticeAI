@@ -18,14 +18,20 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
-  frontend:
+  scope:
     if: github.event_name != 'schedule'
-    name: Frontend, extensions & docs
+    name: Tested tree & scope
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     outputs:
       tree: ${{ steps.checkout-proof.outputs.tree }}
       base: ${{ steps.checkout-proof.outputs.base }}
+      windows: ${{ steps.scope.outputs.windows }}
+      macos: ${{ steps.scope.outputs.macos }}
+      proofs: ${{ steps.scope.outputs.proofs }}
+      lattice-control-core: ${{ steps.scope.outputs.lattice-control-core }}
+      lattice-chat: ${{ steps.scope.outputs.lattice-chat }}
+      lattice-agent: ${{ steps.scope.outputs.lattice-agent }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,6 +51,21 @@ jobs:
             echo "base=$GITHUB_REF" >> "$GITHUB_OUTPUT"
           fi
           echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      # WHY: a change that can be released next is always checked in full, and so is one whose files are unknown.
+      - name: Decide which platform and proof jobs this change needs
+        id: scope
+        run: node scripts/ci_scope.mjs
+
+  frontend:
+    if: github.event_name != 'schedule'
+    name: Frontend, extensions & docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -71,13 +92,13 @@ jobs:
           npm run check:max-file-lines
           npm run check:no-comments
           npm run docs:check-current
-          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs tests/rag-regression.test.cjs tests/no-comments-gate.test.cjs tests/red-team-ci.test.cjs
+          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs tests/rag-regression.test.cjs tests/no-comments-gate.test.cjs tests/red-team-ci.test.cjs tests/ci-release-tools.test.cjs
           npm run docs:check-links
           npm run docs:check-languages
           node scripts/check_ubuntu_runner_compat.mjs --diagnostic
 
-      - name: CLI, browser and VS Code extension tests
-        run: npm run test:cli && npm run test:browser-extension && npm run test:vscode-extension
+      - name: CLI launcher, browser and VS Code extension tests
+        run: node --test tests/ltcai-launcher.test.cjs && npm run test:browser-extension && npm run test:vscode-extension
 
       - name: Run frontend tests (100% coverage)
         # vitest.config.mts pins 100% thresholds on all four metrics.
@@ -85,11 +106,11 @@ jobs:
 
   checkout-proof:
     if: github.event_name != 'schedule'
-    needs: frontend
-    name: Checkout ${{ github.event.pull_request.number || '0' }} ${{ github.event.pull_request.head.sha || github.sha }} ${{ needs.frontend.outputs.base }} ${{ needs.frontend.outputs.tree }}
+    needs: scope
+    name: Checkout ${{ github.event.pull_request.number || '0' }} ${{ github.event.pull_request.head.sha || github.sha }} ${{ needs.scope.outputs.base }} ${{ needs.scope.outputs.tree }}
     runs-on: ubuntu-latest
     steps:
-      - run: test -n "${{ needs.frontend.outputs.tree }}"
+      - run: test -n "${{ needs.scope.outputs.tree }}"
 
   test:
     if: github.event_name != 'schedule'
@@ -283,16 +304,27 @@ jobs:
 
       - name: Red-team regression corpus
         working-directory: rust
-        run: cargo nextest run -p lattice-host --test red_team --no-fail-fast --no-tests=fail
+        run: cargo nextest run --no-fail-fast --no-tests=fail -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux -E 'binary(red_team)'
 
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
+          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux -E 'not binary(red_team)'
           cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag -p lattice-desktop-macos -p lattice-desktop-windows -p lattice-desktop-linux
 
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Test the search command against the built host
+        env:
+          LTCAI_TEST_HOST: ${{ github.workspace }}/rust/target/debug/lattice-host
+        run: node --test tests/ltcai-search.test.cjs
+
   rust-macos:
-    if: github.event_name != 'schedule'
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.scope.outputs.macos != 'false' }}
     name: Rust (macOS platform crates, Python & Tauri)
     runs-on: macos-latest
     timeout-minutes: 40
@@ -336,8 +368,31 @@ jobs:
       - name: Check & test src-tauri
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-  plugin-packs:
+  pack-cpp:
     if: github.event_name != 'schedule'
+    name: C++ libraries for plugin packs
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
+
+      - name: Build Z3 and OpenCASCADE unless they are stored
+        uses: ./.github/actions/pack-cpp
+        with:
+          use: "false"
+
+  plugin-packs:
+    needs: pack-cpp
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     name: Rust (plugin packs)
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -365,6 +420,9 @@ jobs:
 
       - name: Set up C++ build tools
         uses: ./.github/actions/setup-cpp
+
+      - name: Link the shared C++ libraries
+        uses: ./.github/actions/pack-cpp
 
       - name: Format
         working-directory: plugins
@@ -411,7 +469,8 @@ jobs:
           sudo LATTICE_SERIAL_PORT=/dev/ttyACM0 LATTICE_SERIAL_DEVICE=/dev/ttyGS0 LATTICE_SERIAL_UNPLUG="usbip detach -p 00" "$test" --ignored --nocapture --test-threads 1
 
   rust-pack-cases:
-    if: github.event_name != 'schedule'
+    needs: pack-cpp
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     name: Rust (plugin pack cases)
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -438,6 +497,9 @@ jobs:
 
       - name: Set up C++ build tools
         uses: ./.github/actions/setup-cpp
+
+      - name: Link the shared C++ libraries
+        uses: ./.github/actions/pack-cpp
 
       - name: Build every pack and run its cases
         working-directory: plugins
@@ -479,10 +541,11 @@ jobs:
         run: cargo fuzz run --target x86_64-unknown-linux-gnu model_config -- -max_total_time=60 -rss_limit_mb=2048
 
   rust-windows:
-    if: github.event_name != 'schedule'
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.scope.outputs.windows != 'false' }}
     name: Rust (Windows workspace tests)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -515,6 +578,7 @@ jobs:
           cargo nextest run --workspace --no-fail-fast
 
       - name: Test Rust doctests on Windows
+        if: ${{ !cancelled() }}
         working-directory: rust
         shell: pwsh
         run: |
@@ -522,25 +586,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo test --doc --workspace
 
-  windows-desktop:
-    if: github.event_name != 'schedule'
-    name: Windows desktop (live screen, input and windows)
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          toolchain: 1.100.0
-
       # WHY: a runner works as administrator, for whom desktop control refuses every input.
       - name: Give the test the rights of an ordinary program
+        if: ${{ !cancelled() }}
         working-directory: rust
         shell: pwsh
         run: |
@@ -557,6 +605,7 @@ jobs:
           $user::SystemParametersInfo(0x2001, 0, [IntPtr]::Zero, 2)
 
       - name: Drive the desktop of the runner
+        if: ${{ !cancelled() }}
         working-directory: rust
         shell: pwsh
         run: |
@@ -636,13 +685,9 @@ jobs:
 
   linux-desktop:
     if: github.event_name != 'schedule'
-    name: Linux desktop (${{ matrix.desktop }})
+    name: Linux desktop (x11, sway & gnome)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        desktop: [x11, sway, gnome]
 
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -670,11 +715,21 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Build the tests
+        id: desktop-tests
         working-directory: rust
         run: cargo test -p lattice-desktop-linux --no-run --locked
 
-      - name: Read, see and act on the live desktop
-        run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh ${{ matrix.desktop }}
+      - name: Read, see and act on the live desktop (x11)
+        if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}
+        run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh x11
+
+      - name: Read, see and act on the live desktop (sway)
+        if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}
+        run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh sway
+
+      - name: Read, see and act on the live desktop (gnome)
+        if: ${{ !cancelled() && steps.desktop-tests.outcome == 'success' }}
+        run: LATTICE_PYTHON=/usr/bin/python3 dbus-run-session -- scripts/linux_desktops.sh gnome
 
       - name: Show what the desktop said
         if: failure()
@@ -728,25 +783,34 @@ jobs:
         run: node scripts/check_formal_models.mjs "$RUNNER_TEMP/tla2tools.jar"
 
   formal-proofs:
-    if: github.event_name != 'schedule'
-    name: Formal proofs (Kani, ${{ matrix.crate }})
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.scope.outputs.proofs != 'false' }}
+    name: Formal proofs (Kani)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [lattice-control-core, lattice-chat, lattice-agent]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Kani
+        id: kani
         run: |
           cargo install --locked kani-verifier --version 0.69.0
           cargo kani setup
 
-      - name: Prove
-        working-directory: rust/${{ matrix.crate }}
+      - name: Prove lattice-control-core
+        if: ${{ !cancelled() && steps.kani.outcome == 'success' && needs.scope.outputs.lattice-control-core != 'false' }}
+        working-directory: rust/lattice-control-core
+        run: cargo kani -Z stubbing
+
+      - name: Prove lattice-chat
+        if: ${{ !cancelled() && steps.kani.outcome == 'success' && needs.scope.outputs.lattice-chat != 'false' }}
+        working-directory: rust/lattice-chat
+        run: cargo kani -Z stubbing
+
+      - name: Prove lattice-agent
+        if: ${{ !cancelled() && steps.kani.outcome == 'success' && needs.scope.outputs.lattice-agent != 'false' }}
+        working-directory: rust/lattice-agent
         run: cargo kani -Z stubbing
 
   tauri-linux-gtk:

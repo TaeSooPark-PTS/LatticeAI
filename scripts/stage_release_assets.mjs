@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { coreNames, inspect, normalizeDownloadedReleaseNames, signHosts, validateBundle } from "./release_files.mjs";
+import { absoluteLinks } from "./release_notes.mjs";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, appendFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, appendFileSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -63,10 +65,14 @@ if (command === "sign-hosts") {
     exists = false;
   }
   if (!exists) {
-    const notesFile = path.join("docs", "releases", `RELEASE_NOTES_v${version}.md`);
+    const source = `docs/releases/RELEASE_NOTES_v${version}.md`;
     const args = ["release", "create", tag, "--verify-tag", "--title", `Lattice AI ${tag}`];
-    if (existsSync(notesFile)) args.push("--notes-file", notesFile);
-    else args.push("--generate-notes");
+    if (existsSync(source)) {
+      const notes = absoluteLinks(readFileSync(source, "utf8"), { repo: process.env.GITHUB_REPOSITORY, tag, file: source });
+      const notesFile = path.join(mkdtempSync(path.join(os.tmpdir(), "lattice-notes-")), "notes.md");
+      writeFileSync(notesFile, notes);
+      args.push("--notes-file", notesFile);
+    } else args.push("--generate-notes");
     args.push(...files);
     execFileSync("gh", args, { stdio: "inherit" });
   } else {

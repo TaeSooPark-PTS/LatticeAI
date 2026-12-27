@@ -91,19 +91,51 @@ test("daily CI runs only visual and the release gate matches the full matrix", a
   for (const job of jobs.filter(Boolean)) {
     const id = job.trimStart().split(":")[0];
     assert.notEqual(id, "integration");
-    assert.equal(job.match(/^    if: (.+)$/m)?.[1], id === "visual" ? undefined : "github.event_name != 'schedule'");
+    const always = "github.event_name != 'schedule'";
+    const only = { "rust-windows": "windows", "rust-macos": "macos", "formal-proofs": "proofs" }[id];
+    const expected = id === "visual" ? undefined
+      : only ? `\${{ !cancelled() && ${always} && needs.scope.outputs.${only} != 'false' }}`
+        : /^    needs: pack-cpp$/m.test(job) ? `\${{ !cancelled() && ${always} }}` : always;
+    assert.equal(job.match(/^    if: (.+)$/m)?.[1], expected, id);
+    if (only) assert.match(job, /^    needs: scope$/m);
     if (id === "rust-runtime") assert.match(job, /cargo nextest run .* -p lattice-host\b/);
     if (id === "test") {
       for (const [, os, version] of job.matchAll(/- os: (\S+)\s+python-version: "([^"]+)"/g)) {
         names.push(`Test (Python ${version} on ${os})`);
       }
-    } else if (id === "formal-proofs") {
-      for (const crate of job.match(/crate: \[(.+)\]/)[1].split(", ")) names.push(`Formal proofs (Kani, ${crate})`);
-    } else if (id === "linux-desktop") {
-      for (const desktop of job.match(/desktop: \[(.+)\]/)[1].split(", ")) names.push(`Linux desktop (${desktop})`);
     } else if (id !== "checkout-proof") names.push(job.match(/^    name: (.+)$/m)[1]);
   }
   assert.deepEqual(names.sort(), [...requiredJobs].sort());
+});
+
+test("the joined jobs still check every desktop, proof and Windows step", async () => {
+  const { PROVEN_CRATES } = await import("../scripts/ci_scope.mjs");
+  const jobs = Object.fromEntries(workflow("ci").split("\njobs:\n")[1].split(/^  (?=[\w-]+:\s*$)/m).filter(Boolean)
+    .map(job => [job.split(":")[0], job]));
+  const steps = id => jobs[id].split(/^      - /m).slice(1);
+  for (const desktop of ["x11", "sway", "gnome"]) {
+    const step = steps("linux-desktop").filter(text => text.includes(`scripts/linux_desktops.sh ${desktop}\n`));
+    assert.equal(step.length, 1, desktop);
+    assert.match(step[0], /if: \$\{\{ !cancelled\(\) && steps\.desktop-tests\.outcome == 'success' \}\}/);
+  }
+  for (const crate of PROVEN_CRATES) {
+    const step = steps("formal-proofs").filter(text => text.includes(`working-directory: rust/${crate}\n`));
+    assert.equal(step.length, 1, crate);
+    assert.match(step[0], /run: cargo kani -Z stubbing/);
+    assert.ok(step[0].includes(`needs.scope.outputs.${crate} != 'false'`) && jobs.scope.includes(`${crate}: \${{ steps.scope.outputs.${crate} }}`));
+  }
+  const windows = steps("rust-windows");
+  const first = windows.findIndex(text => text.includes("cargo nextest run --workspace --no-fail-fast"));
+  assert.ok(first > 0);
+  for (const needed of ["cargo test --doc --workspace", "--test live --no-run", "--skip target_window", "a_window_of_an_administrator_is_never_driven",
+    "-p lattice-desktop-windows --lib -- --ignored", "--bin lattice-egressd", "--check-network", "network-rule.wxs"]) {
+    const place = windows.findIndex(text => text.includes(needed));
+    assert.ok(place > first, needed);
+    assert.match(windows[place], /if: \$\{\{ !cancelled\(\) \}\}/, needed);
+  }
+  assert.match(jobs["rust-runtime"], /node --test tests\/ltcai-search\.test\.cjs/);
+  assert.match(jobs.frontend, /node --test tests\/ltcai-launcher\.test\.cjs/);
+  assert.equal(require("../package.json").scripts["test:cli"], "node --test tests/ltcai-launcher.test.cjs tests/ltcai-search.test.cjs");
 });
 
 test("Chromium setup skips installed libraries and reserves desktop dependencies for sidecar", async () => {

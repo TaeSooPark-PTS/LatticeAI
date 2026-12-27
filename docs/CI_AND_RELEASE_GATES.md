@@ -13,10 +13,12 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 
 | Workflow | File | Triggers | Purpose |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch, daily (visual only) | 23 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.14 Ubuntu matrix, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`). `windows-desktop` and `linux-desktop` capture real screens and drive windows on them, and `editor-and-browser` runs the JetBrains plugin and the Firefox extension |
-| Release | `.github/workflows/release.yml` | `main` push, version tags, manual dispatch | Verifies the full green merged PR and an identical tested tree, skips `[skip release]`, checks version and docs before tagging, builds and attaches artifacts, and chains CD |
+| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch, daily (visual only) | 20 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.14 Ubuntu matrix, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`rust-macos`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`). `rust-windows` and `linux-desktop` capture real screens and drive windows on them, and `editor-and-browser` runs the JetBrains plugin and the Firefox extension |
+| Release | `.github/workflows/release.yml` | `main` push, version tags, manual dispatch | Verifies the full green merged PR and an identical tested tree, skips `[skip release]`, checks version and docs, builds the artifacts, then tags, publishes the GitHub Release and chains CD |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently verifies CI for the exact tagged tree, reuses checksum-verified release artifacts, and publishes idempotently |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | tags, relevant PR paths, nightly cron, dispatch | Live sidecar Playwright first-value loop with 15s APT mirror failover |
+| Retry jobs without a runner | `.github/workflows/retry-lost-jobs.yml` | After CI, Sidecar E2E, Release or CD ends without success | Runs only the jobs that no runner took again in the same run, with growing waits and at most five times |
+| Keep the C++ libraries of the packs ready | `.github/workflows/warm-pack-libraries.yml` | Pushes to `main` that change their sources, every third day, manual dispatch | Builds or reads the cached Z3 and OpenCASCADE |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Requires the deterministic retrieval report and fails on workspace leaks, fabricated citations, bad metrics, or failures from configured targets. Warns when both endpoints are unset. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | tags, weekly cron, dispatch | `pip-audit` + `npm audit` + CycloneDX SBOMs |
 | PostgreSQL planning contract | `.github/workflows/postgres-integration.yml` | Manual dispatch | Rust checks consent, dry runs and overwrite protection. SQLite remains the sole writer. No container starts. |
@@ -27,6 +29,12 @@ and cancels in-progress runs except on `main` (`cancel-in-progress: false` on
 
 ## CI Job Architecture (`ci.yml`)
 
+### 0. Scope (`scope`)
+Records the tested tree and runs `scripts/ci_scope.mjs`, which decides whether this change needs the jobs `rust-windows`, `rust-macos` and `formal-proofs`:
+- Everything runs when the version changes, when the current version has no tag yet, for a manual dispatch, when `ci.yml`, `.github/actions/` or the scripts behind the scope change, and whenever the changed files are unknown.
+- Otherwise the Windows and macOS jobs run when a file that their build or tests read changes. Each Kani proof runs when its crate or a workspace crate that it depends on changes. A test compares these lists with the files that the Rust sources include.
+- All other jobs always run.
+
 ### 1. Single-Run Frontend, Extensions & Docs (`frontend`)
 Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix leg):
 - `npm run lint:visual`, `npm run lint:frontend`, `npm run typecheck` (TypeScript 7.0.2 with `"noUncheckedIndexedAccess": true`)
@@ -34,7 +42,7 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `node scripts/check_release_evidence_bound.mjs`, `npm run check:max-file-lines`
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
-- `npm run test:browser-extension && npm run test:vscode-extension`
+- `node --test tests/ltcai-launcher.test.cjs && npm run test:browser-extension && npm run test:vscode-extension`
 - `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 
 ### 2. Python Matrix (`test`)
@@ -54,15 +62,17 @@ After `frontend` and `test` pass, both run in parallel:
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:
 `rust-core` runs formatting, Clippy, layer checks and `node scripts/check_rust_ci.mjs`. The script compares the actual commands in both jobs against Cargo metadata. Across `rust-core` and `rust-runtime`, all 39 packages run once under nextest and the 38 with doctest targets run once under `cargo test --doc`. Only `lattice-xtask` lacks a doctest target. The same script requires a `rust-macos` job on `macos-latest` that runs nextest for `lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, and `lattice-ipc`, so the real Seatbelt, Accessibility, sysctl, and Unix-socket code paths run on macOS as well as Linux.
 
-`rust-runtime` first runs the **red-team regression corpus** in a step of its own. The versioned cases are in `rust/fixtures/redteam/corpus.json` and cover prompt injection, forged windows, clipboard leakage, permission escalation, SQL and path escape. `rust/lattice-host/tests/red_team.rs` runs them against the guards of the real product in every permission mode; only the model and the desktop follow a script. `check_rust_ci.mjs` fails when the step is missing, can be skipped or ignored, or a category has no case. If a case fails, fix the guard and never the case. Raise `version` when cases are added, and raise the smallest counts in the test with them. The corpus runs on Linux and macOS, not on Windows.
+`rust-runtime` first runs the **red-team regression corpus** in a step of its own, and then every other test, so that no test runs twice. Both steps name the same packages, which saves a second build. The job ends with `tests/ltcai-search.test.cjs`, which uses the host that is already built. The versioned cases are in `rust/fixtures/redteam/corpus.json` and cover prompt injection, forged windows, clipboard leakage, permission escalation, SQL and path escape. `rust/lattice-host/tests/red_team.rs` runs them against the guards of the real product in every permission mode; only the model and the desktop follow a script. `check_rust_ci.mjs` fails when the step is missing, can be skipped or ignored, or a category has no case. If a case fails, fix the guard and never the case. Raise `version` when cases are added, and raise the smallest counts in the test with them. The corpus runs on Linux and macOS, not on Windows.
 
-### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-macos`, `rust-windows`, `windows-desktop`, `linux-desktop`, `editor-and-browser`, `plugin-packs`, `tauri-linux-gtk`, `docker-smoke`)
+### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-macos`, `rust-windows`, `linux-desktop`, `editor-and-browser`, `pack-cpp`, `plugin-packs`, `formal-proofs`, `tauri-linux-gtk`, `docker-smoke`)
 - **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: runs Python 3.11 MLX worker contract tests, `cargo nextest` for the five macOS platform crates (`lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`), and `cargo test --manifest-path src-tauri/Cargo.toml` in a single `macos-latest` runner sharing one Cargo cache.
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps with `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_PROFILE_TEST_DEBUG=0` to avoid PDB I/O overhead. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
-- **`Windows desktop (live screen, input and windows)` (`windows-desktop`)**: reads the screen of the Windows runner and drives a window on it with real mouse and key input. It checks clicks at several display scales, the clipboard, Windows Graphics Capture, windows of an administrator, and the installer rule that keeps started programs on this machine.
-- **`Linux desktop (x11|sway|gnome)` (`linux-desktop`)**: starts a real X server with openbox, a headless sway and a headless GNOME, then runs `scripts/linux_desktops.sh` against each. In GNOME the test answers the sharing dialog the way a person does. The dialogs of KDE are not covered.
+  Later steps of the same job, which reuse its build, read the screen of the runner and drive a window on it with real mouse and key input. They check clicks at several display scales, the clipboard, Windows Graphics Capture, windows of an administrator, and the installer rule that keeps started programs on this machine. Each runs even when an earlier step failed.
+- **`Linux desktop (x11, sway & gnome)` (`linux-desktop`)**: builds the tests once, starts a real X server with openbox, a headless sway and a headless GNOME in turn, and runs `scripts/linux_desktops.sh` against each in a step of its own. In GNOME the test answers the sharing dialog the way a person does. The dialogs of KDE are not covered.
 - **`JetBrains plugin & Firefox extension` (`editor-and-browser`)**: tests the plugin inside IntelliJ IDEA and builds it, and loads the browser extension into Firefox.
+- **`C++ libraries for plugin packs` (`pack-cpp`)**: builds Z3 and OpenCASCADE once with `scripts/pack_cpp.mjs`. `plugin-packs` and `rust-pack-cases` link the stored build through `.github/actions/pack-cpp`. The cache key covers the locked sources, the build profile and the compilers. `warm-pack-libraries.yml` keeps the cache of `main` ready, which every pull request may read. Without a cache the jobs build the libraries themselves.
 - **`Rust (plugin packs)` (`plugin-packs`)**: works in `plugins/`: runs formatting and Clippy and tests the whole pack workspace. It then reads and turns pages on a braille display that the Linux kernel shows through `uhid`. It also talks to a USB serial device that the kernel plugs in through `usbip`: a gadget plays the device, and the port is served by `cdc_acm`, the driver of real adapters. `rust-pack-cases` runs `cargo pack check`, which builds every pack for release and replays its deployment cases.
+- **`Formal proofs (Kani)` (`formal-proofs`)**: installs Kani once and proves `lattice-control-core`, `lattice-chat` and `lattice-agent` in separate steps.
 - **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile`, checks that `lattice-host` links and that the image carries no Python interpreter, then starts the default container with `-p 4825:4825`. `/health` must report `access.require_auth: true`, and an anonymous `GET /api/network-boundary` must answer `401`.
 
 ### 6. Playwright visual smoke (`visual`)
@@ -90,14 +100,18 @@ Every third-party `uses:` across all workflows is pinned to an **immutable commi
 ## Hard CI-to-CD Enforcement & Release Safety (`release.yml` -> `publish.yml`)
 
 1. **Strict fail-closed CI verification:**
-   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 23 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
+   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 20 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
    - If any check is missing or non-success, the PR branch is behind, or the trees differ, Release and CD stop. Manual releases may use a successful full CI dispatch on the exact `main` SHA.
-   - A job that was cancelled because no runner was free is run again by itself in the same run with `gh run rerun <run-id> --failed`. GitHub lists the jobs that had passed under the new attempt too, so the check still sees one complete attempt.
+   - A pull request that skipped the Windows, macOS or proof jobs cannot release. The check names the skipped jobs.
+   - `retry-lost-jobs.yml` follows CI, Sidecar E2E, Release and CD. It runs the jobs that no runner took again in the same run, after 5, 10, 20, 30 and 30 minutes, up to attempt 6. It does nothing when any job really failed or was cancelled for another reason, or when a newer run has started. Jobs that passed are not repeated. GitHub starts this workflow from `main` only. By hand, use `gh run rerun <run-id> --failed`.
+   - GitHub lists the jobs that had passed under the new attempt too, so the check still sees one complete attempt.
 2. **Automatic post-CI release & premature-bump protection:**
    - A push to `main` starts `release.yml` directly without a duplicate full CI run.
    - If the commit message contains `[skip release]` or `[no release]`, auto-release is cleanly skipped (`should_release=false`).
    - If `v<version>` already exists on `origin`, ordinary `main` commits are cleanly skipped.
-   - Before auto-creating and pushing tag `v<version>`, `verify-ci` runs:
+   - `verify-ci` only reads. It checks an existing tag against the commit and never makes one. `github-release` makes and pushes tag `v<version>` after every build has passed, just before it publishes the GitHub Release. A release whose build fails leaves no tag behind.
+   - Links in the release notes that are relative to the repository become full addresses of the tag, because the release page does not resolve them. A link to a missing file stops the release.
+   - Before the builds start, `verify-ci` runs:
      - `cargo xtask bump-version --check` (every manifest across Python, npm, Cargo, Tauri, OpenAPI, and VS Code must match),
      - `node scripts/check_current_release_docs.mjs` (release docs, changelog, and release evidence must match), and
      - `node scripts/check_doc_languages.mjs` (bilingual language purity and 100% EN↔KO parity must pass).
@@ -109,9 +123,10 @@ See [`../RELEASE.md`](../RELEASE.md) for the release checklist and manual fallba
 
 ## Recommended Branch Protection for `main`
 
-Require pull requests and up-to-date branches (`strict: true`). Keep all 23 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
+Require pull requests and up-to-date branches (`strict: true`). Keep all 20 checks below required, including for admins. GitHub counts a job that this change does not need, and that was skipped, as passed; the release check does not. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
 
 Required status checks (blocking):
+- `Tested tree & scope`
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
@@ -119,19 +134,15 @@ Required status checks (blocking):
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
 - `Rust (macOS platform crates, Python & Tauri)`
+- `C++ libraries for plugin packs`
 - `Rust (plugin packs)`
 - `Rust (plugin pack cases)`
 - `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
-- `Windows desktop (live screen, input and windows)`
-- `Linux desktop (x11)`
-- `Linux desktop (sway)`
-- `Linux desktop (gnome)`
+- `Linux desktop (x11, sway & gnome)`
 - `JetBrains plugin & Firefox extension`
 - `Formal models (TLA+)`
-- `Formal proofs (Kani, lattice-control-core)`
-- `Formal proofs (Kani, lattice-chat)`
-- `Formal proofs (Kani, lattice-agent)`
+- `Formal proofs (Kani)`
 - `Desktop shell (Linux GTK)`
 - `Docker image build smoke`
 - `Playwright visual smoke`

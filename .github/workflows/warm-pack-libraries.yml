@@ -1,0 +1,44 @@
+name: Keep the C++ libraries of the packs ready
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - plugins/Cargo.lock
+      - scripts/pack_cpp.mjs
+      - .github/actions/pack-cpp/**
+      - .github/actions/setup-cpp/**
+      - .github/workflows/warm-pack-libraries.yml
+  schedule:
+    - cron: "17 5 */3 * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-pack-libraries
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  warm:
+    name: Build or keep the C++ libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Set up C++ build tools
+        uses: ./.github/actions/setup-cpp
+
+      # WHY: GitHub drops a cache that no one reads for seven days, and pull requests see only the caches of main.
+      - name: Read or build the libraries
+        uses: ./.github/actions/pack-cpp

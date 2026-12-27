@@ -1,0 +1,14 @@
+{
+  "action": "fields",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "nested.pdf",
+      "media_type": "application/pdf"
+    }
+  ]
+}
