@@ -43,7 +43,7 @@ tikv-jemallocator = { version = "=0.7.0", optional = true }
 lattice-base = { workspace = true }
 lattice-auth = { workspace = true }
 criterion = { version = "=0.8.2", default-features = false }
-gungraun = "=0.20.1"
+gungraun = "=0.20.2"
 lattice-ingest-pipeline = { workspace = true }
 
 [[example]]
