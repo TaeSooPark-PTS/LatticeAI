@@ -56,6 +56,13 @@ pub fn blocked_reason(node: &Value) -> Option<String> {
             "node type '{node_type}' is blocked from cloud payloads"
         ));
     }
+    if lattice_graph_store::export_guard::private_visibility(node.get("visibility"))
+        || lattice_graph_store::export_guard::private_visibility(
+            node.pointer("/metadata/visibility"),
+        )
+    {
+        return Some("private visibility is blocked from cloud payloads".into());
+    }
     let meta = node.get("metadata").and_then(Value::as_object)?;
     for flag in HARD_BLOCK_METADATA_FLAGS {
         if meta.get(flag).is_some_and(truthy) {

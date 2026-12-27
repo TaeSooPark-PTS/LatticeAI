@@ -328,12 +328,21 @@ fn build_minimal_context_inner(
         Err(_) => (Vec::new(), None),
     };
 
+    let mut guard = lattice_graph_store::export_guard::ExportGuard::new(conn).ok();
+    let allowed = |node: &Value| match policy {
+        Some(resolved) => blocked_reason_for_policy(node, resolved).is_none(),
+        None => blocked_reason(node).is_none(),
+    };
     let mut selected: Vec<Value> = matches
         .into_iter()
         .filter(|node| field(node, "type") != BOOKKEEPING_TYPE)
-        .filter(|node| match policy {
-            Some(resolved) => blocked_reason_for_policy(node, resolved).is_none(),
-            None => blocked_reason(node).is_none(),
+        .filter(|node| {
+            allowed(node)
+                && guard.as_mut().is_some_and(|guard| {
+                    guard.allows(&node_id_of(node), |kind, meta| {
+                        allowed(&json!({"type":kind, "metadata":meta}))
+                    })
+                })
         })
         .collect();
     let keep = top_k.clamp(1, 12) as usize;

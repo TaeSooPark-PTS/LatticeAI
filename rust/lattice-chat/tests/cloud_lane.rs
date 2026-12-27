@@ -500,13 +500,13 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
                 node_type: "Note".into(),
                 title: "Public roadmap alpha".into(),
                 summary: "alpha architecture notes".into(),
-                metadata: json!({"workspace_id": "default"})
+                metadata: json!({"workspace_id": "personal"})
                     .as_object()
                     .cloned()
                     .unwrap(),
                 raw: serde_json::Map::new(),
-                owner: None,
-                workspace_id: Some("default".into()),
+                owner: Some("owner@fixture.local".into()),
+                workspace_id: Some("personal".into()),
                 visibility: None,
             },
             lattice_store_api::graph::NodeSpec {
@@ -515,7 +515,7 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
                 title: "Secret payroll alpha".into(),
                 summary: "TOP_SECRET_PAYROLL_9911".into(),
                 metadata: json!({
-                    "workspace_id": "default",
+                    "workspace_id": "personal",
                     "local_only": true,
                     "sensitivity": "local_only"
                 })
@@ -523,9 +523,22 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
                 .cloned()
                 .unwrap(),
                 raw: serde_json::Map::new(),
-                owner: None,
-                workspace_id: Some("default".into()),
+                owner: Some("owner@fixture.local".into()),
+                workspace_id: Some("personal".into()),
                 visibility: None,
+            },
+            lattice_store_api::graph::NodeSpec {
+                id: "doc:private".into(),
+                node_type: "Note".into(),
+                title: "Private roadmap alpha".into(),
+                summary: "ALPHA_PRIVATE_9912".into(),
+                metadata: json!({"visibility": " Private ", "workspace_id": "personal"})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+                workspace_id: Some("personal".into()),
+                owner: Some("owner@fixture.local".into()),
+                ..Default::default()
             },
         ])
         .expect("seed nodes");
@@ -580,6 +593,12 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
     let bodies = rec.outbound_bodies.lock().unwrap().clone();
     assert_eq!(bodies.len(), 1);
     let serialized = bodies[0].to_string();
+    assert!(serialized.contains("Public roadmap alpha"), "{serialized}");
+    assert!(!serialized.contains("ALPHA_PRIVATE_9912"), "{serialized}");
+    let sent = chat_body["sent_node_ids"].as_array().unwrap();
+    assert!(sent.contains(&json!("doc:public")));
+    assert!(!sent.contains(&json!("doc:secret")));
+    assert!(!sent.contains(&json!("doc:private")));
     assert!(
         !serialized.contains("TOP_SECRET_PAYROLL_9911") && !serialized.contains("Secret payroll"),
         "local_only node leaked to api_key cloud payload: {serialized}"

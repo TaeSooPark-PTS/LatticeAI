@@ -157,7 +157,7 @@ impl GraphWriter {
                     rusqlite::params![node_id],
                     |row| row.get(0),
                 )
-                .ok();
+                .optional()?;
             let Some(stored) = stored else {
                 return Ok(json!({
                     "ok": false,
@@ -199,6 +199,7 @@ impl GraphWriter {
                     node_id,
                 ],
             )?;
+            project_sensitivity(txn, node_id, &metadata)?;
             let workspace: Option<String> = txn
                 .query_row(
                     "SELECT workspace_id FROM nodes_v2 WHERE id=?",
@@ -644,5 +645,48 @@ fn delete_node_set(txn: &Transaction<'_>, ids: &[String]) -> Result<(), CoreErro
     )?;
     delete_nodes_v2(txn, ids)?;
     crate::bm25_stats::delete_bm25_node_stats_by_ids(txn, ids)?;
+    Ok(())
+}
+
+fn project_sensitivity(
+    txn: &Transaction<'_>,
+    id: &str,
+    meta: &serde_json::Map<String, Value>,
+) -> Result<(), CoreError> {
+    let patch = json!({
+        "local_only": meta.get(super::pyaux::LOCAL_ONLY_FLAG),
+        "local_only_reason": meta.get(super::pyaux::LOCAL_ONLY_REASON),
+    })
+    .to_string();
+    txn.execute(
+        "UPDATE nodes_v2 SET attrs=json_patch(attrs, ?2), updated_at=(SELECT updated_at FROM nodes WHERE id=?1)
+         WHERE id=?1 AND (json_extract(?2,'$.local_only') IS NOT NULL
+            OR json_type(attrs,'$.local_only') IS NOT NULL OR json_type(attrs,'$.local_only_reason') IS NOT NULL)",
+        rusqlite::params![id,patch])?;
+    txn.execute(
+        "UPDATE vector_embeddings SET metadata_json=json_patch(metadata_json,?2) WHERE item_id=?1
+         AND (json_extract(?2,'$.local_only') IS NOT NULL OR json_type(metadata_json,'$.local_only') IS NOT NULL
+            OR json_type(metadata_json,'$.local_only_reason') IS NOT NULL)",
+        rusqlite::params![id, patch],
+    )?;
+    Ok(())
+}
+
+pub(super) fn repair_sensitivity(txn: &Transaction<'_>) -> Result<(), CoreError> {
+    let mut stmt = txn.prepare(
+        "SELECT n.id, n.metadata_json FROM nodes n
+         JOIN nodes_v2 v ON v.id=n.id
+         LEFT JOIN vector_embeddings e ON e.item_id=n.id
+         WHERE instr(n.metadata_json, 'local_only')>0 AND json_extract(n.metadata_json,'$.local_only')=1
+         AND (json_extract(v.attrs,'$.local_only') IS NOT 1
+              OR json_extract(v.attrs,'$.local_only_reason') IS NOT json_extract(n.metadata_json,'$.local_only_reason')
+              OR (e.item_id IS NOT NULL AND (json_extract(e.metadata_json,'$.local_only') IS NOT 1
+                  OR json_extract(e.metadata_json,'$.local_only_reason') IS NOT json_extract(n.metadata_json,'$.local_only_reason'))))")?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (id, raw) in rows {
+        project_sensitivity(txn, &id, &safe_loads(Some(&raw)))?;
+    }
     Ok(())
 }

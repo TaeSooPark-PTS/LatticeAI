@@ -74,6 +74,22 @@ pub(super) fn build_subgraph_bundle(
         .map(|t| t.to_ascii_lowercase())
         .collect();
 
+    let mut guard = conn
+        .as_ref()
+        .and_then(|conn| lattice_graph_store::export_guard::ExportGuard::new(conn).ok());
+    let mut blocked_for_export = |id: &str, node: &Value| {
+        is_node_share_blocked(node)
+            || !guard.as_mut().is_some_and(|guard| {
+                guard.allows(id, |kind, meta| {
+                    !HARD_BLOCK_NODE_TYPES
+                        .iter()
+                        .any(|t| t.eq_ignore_ascii_case(kind))
+                        && !HARD_BLOCK_METADATA_FLAGS
+                            .iter()
+                            .any(|flag| meta.get(*flag).and_then(Value::as_bool) == Some(true))
+                })
+            })
+    };
     let mut selected_ids: HashSet<String> = HashSet::new();
     let mut blocked_ids: HashSet<&str> = HashSet::new();
 
@@ -95,7 +111,7 @@ pub(super) fn build_subgraph_bundle(
         if !matches_workspace_boundary(ws_of(node), workspace_id, include_legacy_global) {
             continue;
         }
-        if is_node_share_blocked(node) {
+        if blocked_for_export(nid, node) {
             blocked_ids.insert(nid);
             continue;
         }
@@ -135,7 +151,7 @@ pub(super) fn build_subgraph_bundle(
                     {
                         continue;
                     }
-                    if is_node_share_blocked(node) {
+                    if blocked_for_export(nb, node) {
                         blocked_ids.insert(nb);
                     } else {
                         neighbors.insert(nb.to_string());
@@ -161,7 +177,7 @@ pub(super) fn build_subgraph_bundle(
         let Some(node) = node_lookup.get(cid) else {
             continue;
         };
-        let blocked = is_node_share_blocked(node);
+        let blocked = blocked_for_export(cid, node);
         if blocked {
             blocked_ids.insert(cid);
         }
@@ -389,6 +405,11 @@ pub(in crate::portability) fn is_node_share_blocked(node: &Value) -> bool {
         return true;
     }
     let meta = metadata_of(node);
+    if lattice_graph_store::export_guard::private_visibility(node.get("visibility"))
+        || lattice_graph_store::export_guard::private_visibility(meta.get("visibility"))
+    {
+        return true;
+    }
     for flag in HARD_BLOCK_METADATA_FLAGS {
         if meta.get(*flag).and_then(Value::as_bool) == Some(true) {
             return true;

@@ -145,11 +145,12 @@ impl Found {
     }
 
     fn may_leave(&self) -> bool {
-        let private = |value: Option<&str>| value == Some("private");
         self.kind != PLACE
             && is_shareable_node(&self.kind, &self.metadata)
-            && !private(self.visibility.as_deref())
-            && !private(self.metadata.get("visibility").and_then(Value::as_str))
+            && !self
+                .visibility
+                .as_deref()
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("private"))
             && !flagged(&self.raw)
     }
 

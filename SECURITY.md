@@ -265,6 +265,7 @@ configuration and user/admin action (cloud model calls, model downloads, Brain
 Network peer exchange, update checks, marketplace refreshes, or consented
 `/setup/install` package runs).
 
+- Documents marked `visibility: "private"` stay out of cloud context even for the owner. The sender checks the current source policy for chunks, sections, tables and images. Opening the graph repairs older local-only marks in the search projections. Until upgrading, keep cloud chat disabled if these documents are present. Inspect provider history for earlier transmissions.
 - **Audited, proposal-first cloud turns:** Every cloud turn strips
   `sensitive`/`private`/`do_not_share` nodes and secret files in both modes,
   redacts PII/secrets, enforces bounded token budgets, writes a shape-only
