@@ -528,6 +528,10 @@ impl ModelRuntime {
 
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
+        self.release_model(model_id).await
+    }
+
+    async fn release_model(&self, model_id: &str) -> Value {
         let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));
         {
             let mut meta = self

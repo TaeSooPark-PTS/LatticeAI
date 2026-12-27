@@ -126,7 +126,23 @@ impl Drop for LoadGuard<'_> {
 }
 
 impl DownloadBoard {
-    pub(super) fn begin_load(&self, ids: &[&str]) -> Option<LoadGuard<'_>> {
+    pub(super) fn begin_model_load(
+        &self,
+        requested: &[&str],
+        mirrors: &[String],
+        draft: Option<&str>,
+    ) -> Option<LoadGuard<'_>> {
+        let mut ids = requested.to_vec();
+        ids.extend(mirrors.iter().map(String::as_str));
+        let combined: Vec<_> = draft
+            .into_iter()
+            .flat_map(|draft| ids.iter().map(move |id| format!("{id}_{draft}")))
+            .collect();
+        ids.extend(combined.iter().map(String::as_str));
+        self.begin_load(&ids)
+    }
+
+    fn begin_load(&self, ids: &[&str]) -> Option<LoadGuard<'_>> {
         let keys: BTreeSet<_> = ids
             .iter()
             .map(|id| cancel_key(id))

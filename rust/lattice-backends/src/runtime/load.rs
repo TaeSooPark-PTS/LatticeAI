@@ -636,7 +636,7 @@ impl ModelRuntime {
                 .as_ref()
                 .ok_or_else(|| RuntimeError::new(400, "missing GGUF"))?;
             for victim in self.registry.eviction_victims(key) {
-                self.unload(&victim).await;
+                self.release_model(&victim).await;
             }
             let engine = self
                 .servers
@@ -748,7 +748,7 @@ impl ModelRuntime {
             if self.board.is_cancelled(&ids) {
                 return Err(cancelled());
             }
-            self.unload(&victim).await;
+            self.release_model(&victim).await;
         }
         if self.board.is_cancelled(&ids) {
             return Err(cancelled());
@@ -821,20 +821,15 @@ impl ModelRuntime {
         if compatibility.get("supported") == Some(&Value::Bool(false)) {
             return Err(RuntimeError::structured(400, compatibility));
         }
-        let _loading = if parsed.is_mlx() {
-            let key = request
-                .draft_model_id
-                .as_ref()
-                .map(|draft| format!("{model_id}_{draft}"));
-            let ids = [
-                request.model_id.as_str(),
-                &model_id,
-                &parsed.model,
-                key.as_deref().unwrap_or_default(),
-            ];
+        let mirrors = hf::public_mirrors(&parsed.model);
+        let _loading = if parsed.is_mlx() || !mirrors.is_empty() {
             Some(
                 self.board
-                    .begin_load(&ids)
+                    .begin_model_load(
+                        &[&request.model_id, &model_id, &parsed.model],
+                        &mirrors,
+                        request.draft_model_id.as_deref(),
+                    )
                     .ok_or_else(|| RuntimeError::new(409, "같은 모델을 이미 준비하고 있습니다."))?,
             )
         } else {

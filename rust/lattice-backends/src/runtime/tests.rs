@@ -114,6 +114,7 @@ async fn cloud_models_load_with_the_owners_key_and_generate_natively() {
         .expect("load");
     assert_eq!(loaded["status"], "ok");
     assert_eq!(loaded["current"], "openai:gpt-test::global");
+    assert!(!runtime.is_on_this_device("openai:gpt-test::global"));
     assert_eq!(loaded["ready_to_chat"], true);
     assert_eq!(loaded["engine"], "openai");
     assert_eq!(loaded["resolution"]["load_id"], "openai:gpt-test");
@@ -555,5 +556,81 @@ async fn cancelled_mlx_load_never_enters_the_registry_and_unloads_once() {
     assert_eq!(runtime.registry.current().as_deref(), Some(key.as_str()));
     assert_eq!(loads.load(Ordering::SeqCst), 2);
     assert_eq!(unloads.load(Ordering::SeqCst), 1);
+    server.abort();
+}
+
+async fn mock_mlx(home: &std::path::Path) -> (ModelRuntime, tokio::task::JoinHandle<()>) {
+    let mut runtime = runtime_with(BTreeMap::new(), home);
+    runtime.config.mlx_ready = Arc::new(|| true);
+    let app = axum::Router::new()
+        .route(
+            "/mlx/load",
+            post(|| async { axum::Json(json!({"loader_kind":"mock"})) }),
+        )
+        .route("/mlx/unload", post(|| async { axum::Json(json!({})) }));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", socket.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    runtime.mlx = MlxClient::new(
+        runtime.client.clone(),
+        Arc::new(move || Some(origin.clone())),
+        "token",
+    );
+    (runtime, server)
+}
+
+#[tokio::test]
+async fn mlx_reload_with_draft_does_not_cancel_the_base() {
+    let home = tempfile::tempdir().unwrap();
+    let (runtime, server) = mock_mlx(home.path()).await;
+    let base = home.path().join("base.safetensors");
+    let draft = home.path().join("draft.safetensors");
+    std::fs::write(&base, b"fixture").unwrap();
+    std::fs::write(&draft, b"fixture").unwrap();
+    let mut request = LoadRequest {
+        model_id: base.display().to_string(),
+        ..Default::default()
+    };
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert!(runtime.is_on_this_device(&request.model_id));
+    request.draft_model_id = Some(draft.display().to_string());
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(
+        runtime.registry.current(),
+        Some(format!("{}_{}", base.display(), draft.display()))
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn mlx_reload_after_a_mirror_was_unloaded() {
+    let home = tempfile::tempdir().unwrap();
+    let (runtime, server) = mock_mlx(home.path()).await;
+    let repo = "ggml-org/Qwen3.8-27B-GGUF";
+    let mirror = &hf::public_mirrors(repo)[0];
+    let dir = hf::hf_model_dir(home.path(), mirror, runtime.env());
+    std::fs::create_dir_all(&dir).unwrap();
+    for file in ["config.json", "model.safetensors", "tokenizer.json"] {
+        std::fs::write(dir.join(file), b"{}").unwrap();
+    }
+    if let Some(revision) = hf::resolve_revision(mirror, runtime.env()).revision {
+        std::fs::write(dir.join(hf::MANAGED_REVISION_FILE), revision).unwrap();
+    }
+    assert!(hf::model_ready(
+        home.path(),
+        mirror,
+        "local_mlx",
+        runtime.env()
+    ));
+    let request = LoadRequest {
+        model_id: format!("mlx:{repo}"),
+        allow_download: true,
+        ..Default::default()
+    };
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(runtime.registry.current().as_ref(), Some(mirror));
+    runtime.unload(mirror).await;
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(runtime.registry.current().as_ref(), Some(mirror));
     server.abort();
 }
