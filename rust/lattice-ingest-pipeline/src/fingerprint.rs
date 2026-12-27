@@ -68,30 +68,43 @@ pub fn hash_bytes(bytes: &[u8]) -> String {
 }
 
 pub fn restamp(graph: &GraphWriter, source_uri: &str, size: u64, mtime: f64, sha256: &str) -> bool {
+    restamp_scoped(graph, source_uri, size, mtime, sha256, None, None)
+}
+
+pub fn restamp_scoped(
+    graph: &GraphWriter,
+    source_uri: &str,
+    size: u64,
+    mtime: f64,
+    sha256: &str,
+    owner: Option<&str>,
+    workspace: Option<&str>,
+) -> bool {
     let mut patch = Map::new();
     attach(&mut patch, size, mtime, sha256);
     graph
-        .update_ingestion_metadata(source_uri, &patch)
+        .update_note_metadata(source_uri, &patch, owner, workspace)
         .unwrap_or(false)
 }
 
 pub fn lookup(store: &Store, source_uri: &str) -> Option<StoredFingerprint> {
+    lookup_scoped(store, source_uri, None, None)
+}
+
+pub fn lookup_scoped(
+    store: &Store,
+    source_uri: &str,
+    owner: Option<&str>,
+    workspace: Option<&str>,
+) -> Option<StoredFingerprint> {
     if source_uri.is_empty() {
         return None;
     }
     let uri = source_uri.to_string();
     store
         .with_read_conn(move |conn| {
-            let raw: Option<String> = conn
-                .query_row(
-                    "SELECT metadata_json FROM ingestion_provenance \
-                     WHERE source_uri = ?1 \
-                     ORDER BY created_at DESC, id DESC LIMIT 1",
-                    rusqlite::params![uri],
-                    |row| row.get(0),
-                )
-                .ok()
-                .flatten();
+            let raw = GraphWriter::scoped_note_metadata(conn, &uri, owner, workspace)?
+                .and_then(|(_, data)| data);
             let Some(raw) = raw else {
                 return Ok(None);
             };
@@ -230,9 +243,18 @@ mod tests {
         let uri = dir.path().join("note.md").display().to_string();
         let mut metadata = Map::new();
         attach(&mut metadata, 12, 99.1234, "deadbeef");
+        let doc = writer
+            .ingest_content(&lattice_store_api::graph::IngestContentRequest {
+                source_type: "note".into(),
+                source_uri: Some(uri.clone()),
+                text: "note".into(),
+                title: "example".into(),
+                ..Default::default()
+            })
+            .unwrap();
         writer
             .record_ingestion(&IngestionRecord {
-                node_id: "webdoc:test".into(),
+                node_id: doc.node_id,
                 source_type: "note".into(),
                 pipeline: "unified-ingestion".into(),
                 source_uri: Some(uri.clone()),
@@ -240,6 +262,16 @@ mod tests {
                 ..Default::default()
             })
             .expect("prov");
+        assert!(lookup_scoped(&store, &uri, Some("different"), None).is_none());
+        assert!(!restamp_scoped(
+            &writer,
+            &uri,
+            20,
+            1.0,
+            "another",
+            None,
+            Some("other")
+        ));
         let found = lookup(&store, &uri).expect("stored");
         assert_eq!(found.size, 12);
         assert_eq!(found.sha256, "deadbeef");

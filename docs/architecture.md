@@ -2,6 +2,8 @@
 
 # Lattice AI subsystem overview
 
+Folder imports use the selected workspace header and the authenticated owner. An unchanged file is skipped only within the same scope. The Git source on POST /api/ingestion/interop accepts max_commits between 1 and 1,000 inclusive, with a default of 100. Uploads use a private temporary file until the writer finishes. Forced process termination can leave a temporary file in the operating system’s temporary directory.
+
 A failed non-streaming POST /chat returns HTTP 502. Read error and detail for the cause, response for any partial text and trace_id for the record. For streamed chat, an error frame or the absence of [DONE] means the answer is incomplete. Model preparation requires a done or complete event.
 
 Current release: **16.1.1 — Trusted Local Workspace**.

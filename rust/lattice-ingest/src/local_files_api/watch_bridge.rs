@@ -617,8 +617,34 @@ async fn scan_one_watch(
         "failed"
     };
     let mut next_snapshot = scanner.snapshot().clone();
-    let completed: std::collections::HashSet<_> =
+    let mut completed: std::collections::HashSet<_> =
         diff.pending.iter().take(scheduled_count).collect();
+    let mut retries = runtime
+        .get(&id)
+        .and_then(|v| v.get("retries"))
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    retries.retain(|path, _| next_snapshot.contains_key(path));
+    let failed: std::collections::HashSet<_> = errors
+        .iter()
+        .map(|v| v["path"].as_str().unwrap_or_default())
+        .collect();
+    for path in diff.pending.iter().take(scheduled_count) {
+        let previous = retries.remove(path);
+        if !failed.contains("") && !failed.contains(path.as_str()) {
+            continue;
+        }
+        let stamp = json!(next_snapshot.get(path));
+        let count = previous
+            .filter(|r| r["stamp"] == stamp)
+            .and_then(|r| r["count"].as_u64())
+            .unwrap_or(0);
+        if count < 3 {
+            completed.remove(path);
+            retries.insert(path.clone(), json!({"stamp":stamp,"count":count+1}));
+        }
+    }
     let deferred_changes = diff
         .added
         .iter()
@@ -647,6 +673,9 @@ async fn scan_one_watch(
         "truncated": diff.truncated,
     });
     record_report(runtime, &id, &next_snapshot, now, &report, &errors);
+    if let Some(entry) = runtime.get_mut(&id).and_then(Value::as_object_mut) {
+        entry.insert("retries".into(), Value::Object(retries));
+    }
     report
 }
 

@@ -37,7 +37,18 @@ pub(super) fn scoped_deleted_files(
     include_missing_root: bool,
     scope: PruneScope<'_>,
 ) -> Result<Vec<String>, String> {
-    let mut files = try_deleted_files(store, root, include_missing_root)?;
+    filter_deleted_files(
+        store,
+        try_deleted_files(store, root, include_missing_root)?,
+        scope,
+    )
+}
+
+pub(super) fn filter_deleted_files(
+    store: &Store,
+    mut files: Vec<String>,
+    scope: PruneScope<'_>,
+) -> Result<Vec<String>, String> {
     store
         .with_read_conn(|conn| {
             files.retain(|file| {

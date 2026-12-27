@@ -9,10 +9,7 @@ use serde_json::{json, Map, Value};
 use super::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
 use crate::sections;
 
-use super::diff::PriorRevision;
-use super::{
-    IncrementalSyncPlan, IncrementalSyncReceipt, IncrementalSyncRequest, DOCUMENT_VERSION_FIELD,
-};
+use super::{IncrementalSyncPlan, IncrementalSyncReceipt, DOCUMENT_VERSION_FIELD};
 
 pub fn commit_incremental_sync(
     writer: &GraphWriter,
@@ -76,7 +73,7 @@ pub fn commit_incremental_sync(
     ));
     let document_version = match &prior {
         None => 1,
-        Some(prev) if prev_matches_content(prev, req, &content_hash) => prev.document_version,
+        Some(prev) if prev.content_hash == content_hash => prev.document_version,
         Some(prev) => prev.document_version + 1,
     };
 
@@ -252,21 +249,4 @@ pub fn reconcile_deleted_uris(
         }
     }
     Ok(removed_docs)
-}
-
-fn prev_matches_content(
-    prev: &PriorRevision,
-    req: &IncrementalSyncRequest,
-    content_hash: &str,
-) -> bool {
-    let ws_scope = req
-        .workspace_id
-        .as_deref()
-        .filter(|w| !w.is_empty())
-        .unwrap_or("legacy-global");
-    let expected = format!(
-        "webdoc:{}",
-        &sha256_text(&format!("{ws_scope}|{content_hash}"))[..24]
-    );
-    prev.node_id == expected
 }

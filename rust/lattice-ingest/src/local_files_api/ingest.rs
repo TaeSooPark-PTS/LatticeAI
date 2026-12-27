@@ -399,6 +399,13 @@ pub(super) async fn interop_ingest(
         return http_error(400, "ingestion.interop_path_required", lang);
     }
     let source = model.str("source");
+    let limit = match model.get("max_commits").and_then(Value::as_i64) {
+        Some(value) if source == "git" && !(1..=1000).contains(&value) => {
+            return detail(400, "max_commits must be between 1 and 1000")
+        }
+        Some(value) => value,
+        None => 100,
+    };
     if !matches!(source, "notion" | "git" | "mail") {
         return http_error_with(
             400,
@@ -437,7 +444,10 @@ pub(super) async fn interop_ingest(
         graph,
         source,
         &path,
-        dry_run,
+        super::interop::ImportOptions {
+            dry_run,
+            max_commits: limit,
+        },
         owner.as_deref(),
         workspace_id.as_deref(),
     )
@@ -721,19 +731,10 @@ pub(super) async fn upload_document(
             .and_then(super::enrich::SeamEmbedOutcome::batch),
         true,
     );
-    static UPLOAD_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let tmp_seq = UPLOAD_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = std::env::temp_dir().join(format!(
-        "lattice-upload-{}-{}-{tmp_seq}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    if let Err(error) = std::fs::write(&tmp, &bytes) {
-        return detail(500, &error.to_string());
-    }
+    let tmp = match stage_upload(&bytes) {
+        Ok(file) => file,
+        Err(error) => return detail(500, &error.to_string()),
+    };
     let has_supplied_vectors =
         embedding.is_some() || chunks.iter().any(|piece| piece.embedding.is_some());
     let incoming_contract = chunk_embed
@@ -749,7 +750,7 @@ pub(super) async fn upload_document(
     let (overlay_owner, overlay_workspace) = (owner.clone(), workspace_id.clone());
     let overlay_visibility = upload_visibility.clone();
     let request = lattice_store_api::graph::IngestFileRequest {
-        path: tmp.clone(),
+        path: tmp.path().to_path_buf(),
         source_uri: Some(lattice_graph_store::graph_write::identity::upload_source_uri(&filename)),
         original_filename: Some(filename.clone()),
         owner,
@@ -769,6 +770,7 @@ pub(super) async fn upload_document(
     };
     let (outcome, reindex_required, active_contract, overlay_warning, stored_parts) =
         match tokio::task::spawn_blocking(move || {
+            let _upload=tmp;
             let prior_contract = graph.current_index_contract().ok().flatten();
             let reindex = prior_contract
                 .as_ref()
@@ -830,15 +832,12 @@ pub(super) async fn upload_document(
         {
             Ok(Ok(res)) => res,
             Ok(Err(error)) => {
-                let _ = std::fs::remove_file(&tmp);
                 return detail(500, &error.to_string());
             }
             Err(error) => {
-                let _ = std::fs::remove_file(&tmp);
                 return detail(500, &error.to_string());
             }
         };
-    let _ = std::fs::remove_file(&tmp);
     let telemetry = super::enrich::build_enrichment_telemetry(
         parse_failed,
         doc_embed.as_ref(),
@@ -866,4 +865,34 @@ pub(super) async fn upload_document(
         }
     }
     ok(&payload)
+}
+
+fn stage_upload(bytes: &[u8]) -> std::io::Result<tempfile::NamedTempFile> {
+    use std::io::Write;
+    let mut file = tempfile::Builder::new()
+        .prefix("lattice-upload-")
+        .tempfile()?;
+    file.write_all(bytes)?;
+    Ok(file)
+}
+
+#[cfg(test)]
+mod upload_tests {
+    #[test]
+    fn staged_upload_is_private_and_removed_on_drop() {
+        let staged = super::stage_upload(b"confidential").unwrap();
+        let path = std::convert::AsRef::<std::path::Path>::as_ref(&staged).to_owned();
+        let metadata = path.metadata().unwrap();
+        drop(staged);
+        if path.exists() {
+            std::fs::remove_file(&path).unwrap();
+            panic!("staged upload leaked");
+        }
+        assert_eq!(metadata.len(), 12);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        }
+    }
 }

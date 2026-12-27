@@ -756,3 +756,20 @@ async fn pause_preserves_the_baseline_and_resume_reconciles_changes() {
     local_files_api::scan_watches(&install.state).await;
     assert_eq!(install.documents().len(), 1);
 }
+
+#[tokio::test]
+async fn retry_a_bad_watch_file_three_times_then_reset_when_changed() {
+    let data = tempfile::tempdir().unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let install = boot(data.path()).await;
+    install.enable(vault.path()).await;
+    let path = vault.path().join("retry.md");
+    std::fs::write(&path, "  ").unwrap();
+    for expected in [1, 1, 1, 1, 0] {
+        let scan = local_files_api::scan_watches(&install.state).await;
+        assert_eq!(scan["watches"][0]["failed"], expected, "{scan}");
+    }
+    std::fs::write(&path, "fixed after several failures").unwrap();
+    let scan = local_files_api::scan_watches(&install.state).await;
+    assert_eq!(scan["watches"][0]["ingested"], 1, "{scan}");
+}

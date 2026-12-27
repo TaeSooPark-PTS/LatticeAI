@@ -273,3 +273,45 @@ async fn concurrent_folders_get_distinct_durable_job_numbers() {
         "bg_ingest_0013"
     );
 }
+
+#[tokio::test]
+async fn retry_middle_file_after_a_real_partial_job() {
+    let data = tempfile::tempdir().unwrap();
+    let install = Install::start(data.path()).await;
+    let folder = data.path().join("notes");
+    for i in 0..36 {
+        let content = if i == 7 {
+            "   ".to_string()
+        } else {
+            format!("note {i}")
+        };
+        std::fs::write(folder.join(format!("{i:02}.md")), content).unwrap();
+    }
+    let body = approved_folder(&install, folder.to_str().unwrap()).await;
+    assert_eq!(body["failed"], 1, "{body}");
+    let id = body["job_id"].as_str().unwrap();
+    std::fs::write(folder.join("07.md"), "corrected seven").unwrap();
+    let (_, reply) = install
+        .post(&format!("/api/ingestion/jobs/{id}/resume"), json!({}))
+        .await;
+    assert!(
+        reply["resumed_from"].as_u64().is_some_and(|v| v <= 7),
+        "{reply}"
+    );
+    for _ in 0..100 {
+        let conn = lattice_base::store::open_read_only(&install.db).unwrap();
+        let (status, total, processed): (String, i64, i64) = conn
+            .query_row(
+                "SELECT status,total,processed FROM ingestion_jobs WHERE job_id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        if status == "completed" {
+            assert_eq!(processed, total);
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("job did not resume");
+}

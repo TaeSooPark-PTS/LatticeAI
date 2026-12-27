@@ -29,7 +29,9 @@ pub(super) async fn deliver(
     let metadata = std::fs::metadata(&absolute).map_err(|error| error.to_string())?;
     let size = metadata.len();
     let mtime = lattice_base::pystr::round3(mtime_seconds(&metadata));
-    let stored = store.and_then(|store| lattice_ingest_pipeline::fingerprint::lookup(store, &uri));
+    let stored = store.and_then(|store| {
+        lattice_ingest_pipeline::fingerprint::lookup_scoped(store, &uri, owner, workspace_id)
+    });
     if let Some(fp) = stored.as_ref() {
         if fp.stamp_matches(size, mtime) {
             return Ok(Delivered::Skipped);
@@ -39,12 +41,14 @@ pub(super) async fn deliver(
     let sha = lattice_ingest_pipeline::fingerprint::hash_bytes(&bytes);
     if let Some(fp) = stored.as_ref() {
         if fp.hash_matches(&sha) {
-            let _ = lattice_ingest_pipeline::fingerprint::restamp(
+            let _ = lattice_ingest_pipeline::fingerprint::restamp_scoped(
                 ingestor.graph(),
                 &uri,
                 size,
                 mtime,
                 &sha,
+                owner,
+                workspace_id,
             );
             return Ok(Delivered::Skipped);
         }

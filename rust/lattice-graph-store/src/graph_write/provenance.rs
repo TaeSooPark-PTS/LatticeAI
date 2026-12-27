@@ -113,10 +113,41 @@ impl GraphWriter {
         })
     }
 
+    pub fn scoped_note_metadata(
+        conn: &rusqlite::Connection,
+        uri: &str,
+        owner: Option<&str>,
+        workspace: Option<&str>,
+    ) -> rusqlite::Result<Option<(String, Option<String>)>> {
+        conn.query_row(
+            "SELECT p.id, p.metadata_json FROM ingestion_provenance p
+             JOIN nodes n ON n.id = p.node_id
+             WHERE p.source_uri = ?1 AND p.source_type = 'note'
+               AND json_extract(n.metadata_json,'$.superseded_by') IS NULL
+               AND COALESCE(NULLIF(p.owner,''),json_extract(n.metadata_json,'$.owner'),'') = ?2
+               AND COALESCE(NULLIF(p.workspace_id,''),NULLIF(json_extract(n.metadata_json,'$.workspace_id'),''),'personal') = ?3
+               AND COALESCE(json_extract(n.metadata_json,'$.owner'),'') = ?2
+               AND COALESCE(NULLIF(json_extract(n.metadata_json,'$.workspace_id'),''),'personal') = ?3
+             ORDER BY p.created_at DESC, p.id DESC LIMIT 1",
+            rusqlite::params![uri,owner.unwrap_or_default(),workspace.unwrap_or("personal")],
+            |r| Ok((r.get(0)?,r.get(1)?)),
+        ).optional()
+    }
+
     pub fn update_ingestion_metadata(
         &self,
         source_uri: &str,
         patch: &Map<String, Value>,
+    ) -> Result<bool, CoreError> {
+        self.update_note_metadata(source_uri, patch, None, None)
+    }
+
+    pub fn update_note_metadata(
+        &self,
+        source_uri: &str,
+        patch: &Map<String, Value>,
+        owner: Option<&str>,
+        workspace: Option<&str>,
     ) -> Result<bool, CoreError> {
         if source_uri.is_empty() || patch.is_empty() {
             return Ok(false);
@@ -124,15 +155,7 @@ impl GraphWriter {
         let uri = source_uri.to_string();
         let patch = patch.clone();
         self.write_txn(move |txn| {
-            let row: Option<(String, Option<String>)> = txn
-                .query_row(
-                    "SELECT id, metadata_json FROM ingestion_provenance \
-                     WHERE source_uri = ?1 \
-                     ORDER BY created_at DESC, id DESC LIMIT 1",
-                    rusqlite::params![uri],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .ok();
+            let row = Self::scoped_note_metadata(txn, &uri, owner, workspace)?;
             let Some((id, raw)) = row else {
                 return Ok(false);
             };

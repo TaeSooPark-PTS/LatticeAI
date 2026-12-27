@@ -646,3 +646,12 @@ async fn desktop_folder_connection_requires_explicit_approval_and_keeps_legacy_j
         );
     }
 }
+
+#[tokio::test]
+async fn retry_folder_skips_only_within_the_same_scope() {
+    let house = House::open().await;
+    for (workspace, count) in [(None, 1), (Some(house.team.as_str()), 1), (None, 0)] {
+        let result = house.import_notes("/api/ingestion/folder", workspace).await;
+        assert_eq!(result["ingested"], count, "{result}");
+    }
+}
