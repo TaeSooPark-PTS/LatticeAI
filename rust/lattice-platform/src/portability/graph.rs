@@ -543,7 +543,7 @@ fn restore_backup_zip(
         .and_then(Value::as_str)
         .unwrap_or_default();
     restore.verify_snapshot_checksum(expected)?;
-    let result = restore.run(state, &Value::Null, ArchiveMode::Replace, dry_run)?;
+    let result = restore.run(state, &Value::Null, ArchiveMode::Replace, dry_run, &[])?;
     let mut map = OrderedMap::new();
     map.insert("path", json!(archive_path.to_string_lossy()));
     map.insert("has_blobs", json!(result.blobs > 0));
@@ -563,6 +563,46 @@ fn restore_backup_zip(
         map.insert("chunks", json!(result.resulting.chunks));
         map.insert("blobs", json!(result.blobs));
     }
+    Ok(map)
+}
+
+pub(super) fn verify_backup(
+    state: &PortabilityState,
+    path: &Path,
+    archive: &mut zip::ZipArchive<files::Reader>,
+    names: &[String],
+) -> Result<OrderedMap, String> {
+    let manifest = read_archive_manifest(archive)?;
+    if manifest["format"] != "latticeai.kg.backup" || manifest["format_version"] != FORMAT_VERSION {
+        return Err("Unknown backup format or version.".into());
+    }
+    let expected = manifest["db_sha256"]
+        .as_str()
+        .filter(|s| s.len() == 64)
+        .ok_or("Missing backup database checksum.")?;
+    let mut blobs = 0u64;
+    for name in names {
+        if name.starts_with(BLOBS_PREFIX) {
+            blobs += 1;
+        } else if name != "manifest.json" && name != "knowledge_graph.sqlite" {
+            return Err(format!("Unexpected backup entry {name}"));
+        }
+    }
+    if manifest["blob_count"] != blobs || manifest["has_blobs"] != (blobs > 0) {
+        return Err("Backup attachment count mismatch.".into());
+    }
+    let restore = PreparedRestore::new(state, archive, names, ArchiveMode::Replace)?;
+    restore.verify_snapshot_checksum(expected)?;
+    let mut map = OrderedMap::new();
+    map.insert("status", json!("verified"));
+    map.insert("path", json!(path));
+    map.insert("valid", json!(true));
+    map.insert("verified", json!(true));
+    map.insert("signature_verified", json!(false));
+    map.insert("integrity_check", json!("ok"));
+    map.insert("format", manifest["format"].clone());
+    map.insert("format_version", manifest["format_version"].clone());
+    map.insert("manifest", manifest);
     Ok(map)
 }
 

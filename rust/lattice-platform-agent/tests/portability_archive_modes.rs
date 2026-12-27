@@ -404,3 +404,89 @@ async fn a_knowledge_base_with_thousands_of_files_is_backed_up_and_comes_back() 
         assert_eq!(format!("{kept}.md"), name);
     }
 }
+
+#[tokio::test]
+async fn restore_guard_checks_all_sidecars_before_replacing_live_data() {
+    let node = Node::new().await;
+    let workflow = node
+        .path()
+        .join(lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME);
+    let memory = node.path().join("harness_memory.sqlite");
+    for path in [&workflow, &memory] {
+        rusqlite::Connection::open(path)
+            .unwrap()
+            .execute_batch(
+                "PRAGMA page_size=4096; CREATE TABLE memory_records(id TEXT);
+             INSERT INTO memory_records VALUES ('before')",
+            )
+            .unwrap();
+    }
+    let path = node.make_archive().await;
+    node.sql("INSERT INTO nodes VALUES ('live','Concept','live',NULL,'{}','{}','t','t')");
+    rusqlite::Connection::open(&workflow)
+        .unwrap()
+        .execute("INSERT INTO memory_records VALUES ('live')", [])
+        .unwrap();
+    std::fs::rename(&memory, node.path().join("saved.sqlite")).unwrap();
+    std::fs::create_dir(&memory).unwrap();
+    let mut body = archive_body(&path);
+    body["confirm"] = json!(true);
+    let (status, response) = node.call(RESTORE, body.clone()).await;
+    assert_eq!(status, 400, "{response}");
+    assert_eq!(
+        node.scalar::<i64>("SELECT COUNT(*) FROM nodes WHERE id='live'"),
+        1
+    );
+    assert_eq!(sidecar_rows(&workflow), 2);
+    assert!(node.restored.lock().unwrap().is_empty());
+
+    std::fs::remove_dir(&memory).unwrap();
+    let live = rusqlite::Connection::open(&memory).unwrap();
+    live.execute_batch(
+        "PRAGMA page_size=8192;
+         PRAGMA journal_mode=WAL;
+         CREATE TABLE memory_records(id TEXT);
+         INSERT INTO memory_records VALUES ('live'),('extra');",
+    )
+    .unwrap();
+    std::fs::create_dir_all(node.blob("later").parent().unwrap()).unwrap();
+    std::fs::write(node.blob("later"), "current").unwrap();
+    let (status, response) = node.call(RESTORE, body).await;
+    assert_eq!(status, 400, "{response}");
+    assert!(
+        response["detail"]
+            .as_str()
+            .unwrap()
+            .contains("Restoring harness_memory.sqlite failed"),
+        "{response}"
+    );
+    assert_eq!(
+        node.scalar::<i64>("SELECT COUNT(*) FROM nodes WHERE id='live'"),
+        1
+    );
+    assert_eq!(sidecar_rows(&workflow), 2);
+    assert_eq!(sidecar_rows(&memory), 2);
+    assert_eq!(
+        std::fs::read_to_string(node.blob("later")).unwrap(),
+        "current"
+    );
+    assert!(node.restored.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn restore_guard_verifies_a_plain_backup_and_refuses_damaged_data() {
+    let node = Node::new().await;
+    let (status, backup) = node.call("/api/knowledge-graph/backup", json!({})).await;
+    assert_eq!(status, 200, "{backup}");
+    let path = PathBuf::from(backup["path"].as_str().unwrap());
+    let verify = "/api/knowledge-graph/archive/verify";
+    let (status, report) = node.call(verify, json!({"path":path})).await;
+    assert_eq!(status, 200, "{report}");
+    assert_eq!(report["signature_verified"], false);
+    assert_eq!(report["verified"], true);
+    assert_eq!(report["integrity_check"], "ok");
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[80] ^= 1;
+    std::fs::write(&path, bytes).unwrap();
+    assert_eq!(node.call(verify, json!({"path":path})).await.0, 400);
+}

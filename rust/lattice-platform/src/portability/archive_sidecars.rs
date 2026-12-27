@@ -79,6 +79,9 @@ pub(super) fn stage<R: Read + Seek>(
     let mut staged = Vec::new();
     for (entry, file_name) in SIDECARS {
         if !names.iter().any(|name| name == entry) {
+            if expected.is_some_and(|map| map.contains_key(entry)) {
+                return Err(format!("Missing sidecar listed in manifest: {entry}"));
+            }
             continue;
         }
         let checksum = expected
@@ -98,24 +101,140 @@ pub(super) fn stage<R: Read + Seek>(
     Ok(staged)
 }
 
-pub(super) fn apply(
+pub(super) struct Replacement<'a> {
+    incoming: &'a StagedSidecar,
+    live: PathBuf,
+    backup: Option<PathBuf>,
+}
+
+pub(super) fn prepare<'a>(
     data_dir: &Path,
-    staged: &[StagedSidecar],
-    stamp: &str,
-) -> Result<Vec<String>, String> {
+    staged: &'a [StagedSidecar],
+) -> Result<Vec<Replacement<'a>>, String> {
     let backups = data_dir.join("sidecar_backups");
-    let mut restored = Vec::new();
-    for sidecar in staged {
-        let live = data_dir.join(sidecar.file_name);
-        let keep = backups.join(format!("{}.pre-restore-{stamp}", sidecar.file_name));
-        snapshot_live_db(&live, &keep)?;
-        if !live.exists() {
-            std::fs::copy(&sidecar.path, &live).map_err(|err| err.to_string())?;
+    let stamp = super::bounded_io::unique_stamp();
+    let mut plan = Vec::new();
+    for incoming in staged {
+        let live = data_dir.join(incoming.file_name);
+        let backup = match std::fs::symlink_metadata(&live) {
+            Ok(metadata) if metadata.is_file() => {
+                let path = backups.join(format!("{}.pre-restore-{stamp}", incoming.file_name));
+                if !snapshot_live_db(&live, &path)? {
+                    return Err(format!("{} disappeared during backup", live.display()));
+                }
+                check_sqlite_integrity(&path)?;
+                Some(path)
+            }
+            Ok(_) => {
+                return Err(format!(
+                    "Expected regular database file at {}",
+                    live.display()
+                ))
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(err) => return Err(err.to_string()),
+        };
+        plan.push(Replacement {
+            incoming,
+            live,
+            backup,
+        });
+    }
+    Ok(plan)
+}
+
+impl Replacement<'_> {
+    fn install(&self) -> Result<(), String> {
+        if self.backup.is_some() {
+            lattice_base::store::restore_database(&self.incoming.path, &self.live)
+                .map_err(|err| err.to_string())
         } else {
-            lattice_base::store::restore_database(&sidecar.path, &live)
-                .map_err(|err| format!("Restoring {} failed: {err}", sidecar.file_name))?;
+            let parent = self.live.parent().ok_or("Missing database directory")?;
+            let mut file =
+                tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
+            let mut source =
+                std::fs::File::open(&self.incoming.path).map_err(|err| err.to_string())?;
+            std::io::copy(&mut source, &mut file).map_err(|err| err.to_string())?;
+            file.persist_noclobber(&self.live)
+                .map_err(|err| err.to_string())?;
+            Ok(())
         }
-        restored.push(sidecar.file_name.to_string());
+    }
+
+    fn rollback(&self) -> Result<(), String> {
+        if let Some(path) = &self.backup {
+            lattice_base::store::restore_database(path, &self.live)
+                .map_err(|err| format!("{} from {}: {err}", self.live.display(), path.display()))
+        } else {
+            std::fs::remove_file(&self.live)
+                .map_err(|err| format!("{}: {err}", self.live.display()))
+        }
+    }
+}
+
+pub(super) fn apply(plan: &[Replacement<'_>]) -> Result<Vec<String>, String> {
+    let mut restored = Vec::new();
+    for (index, entry) in plan.iter().enumerate() {
+        if let Err(err) = entry.install() {
+            let mut error = format!("Restoring {} failed: {err}", entry.incoming.file_name);
+            let touched = index + usize::from(entry.backup.is_some());
+            for applied in plan[..touched].iter().rev() {
+                if let Err(reason) = applied.rollback() {
+                    error.push_str(&format!(". Sidecar rollback failed for {reason}"));
+                }
+            }
+            return Err(error);
+        }
+        restored.push(entry.incoming.file_name.to_owned());
     }
     Ok(restored)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sidecar_listed_in_the_manifest_must_be_present() {
+        let buffer = std::io::Cursor::new(Vec::new());
+        let buffer = zip::ZipWriter::new(buffer).finish().unwrap();
+        let mut archive = zip::ZipArchive::new(buffer).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = json!({"sidecars":{"sidecars/harness_memory.sqlite":"checksum"}});
+        assert!(stage(&mut archive, &[], &manifest, dir.path()).is_err());
+    }
+
+    #[test]
+    fn a_failure_after_install_restores_existing_and_removes_new_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut staged = Vec::new();
+        for file_name in ["one.sqlite", "new.sqlite", "two.sqlite"] {
+            let path = root.join(format!("incoming-{file_name}"));
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch("PRAGMA user_version=1")
+                .unwrap();
+            if file_name != "new.sqlite" {
+                rusqlite::Connection::open(root.join(file_name))
+                    .unwrap()
+                    .execute_batch("PRAGMA user_version=2")
+                    .unwrap();
+            }
+            staged.push(StagedSidecar { file_name, path });
+        }
+        let plan = prepare(root, &staged).unwrap();
+        std::fs::remove_file(&staged[2].path).unwrap();
+        assert!(apply(&plan).is_err());
+        assert!(!root.join("new.sqlite").exists());
+        for file in ["one.sqlite", "two.sqlite"] {
+            assert_eq!(
+                rusqlite::Connection::open(root.join(file))
+                    .unwrap()
+                    .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                2
+            );
+        }
+    }
 }

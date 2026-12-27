@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::archive::{ArchiveMode, GRAPH_EXPORT_ENTRY, SQLITE_ENTRY};
 use super::archive_blobs::{BlobChange, StagedBlobs};
 use super::archive_merge::MergeReport;
+use super::archive_sidecars::{self, StagedSidecar};
 use super::archive_tables::{
     check_sqlite_integrity, query_live_counts, restore_tables_transactionally,
     verify_post_restore_counts, LiveTableCounts,
@@ -42,6 +43,7 @@ pub(super) struct RestoreResult {
     pub(super) blobs: usize,
     current_blobs: usize,
     pub(super) backup: Option<String>,
+    pub(super) sidecars: Vec<String>,
 }
 
 impl PreparedRestore {
@@ -161,8 +163,9 @@ impl PreparedRestore {
         manifest: &Value,
         mode: ArchiveMode,
         dry_run: bool,
+        sidecars: &[StagedSidecar],
     ) -> Result<RestoreResult, String> {
-        let work = || self.run_isolated(state, manifest, mode, dry_run);
+        let work = || self.run_isolated(state, manifest, mode, dry_run, sidecars);
         if let Some(graph) = &state.graph {
             graph
                 .store()
@@ -179,6 +182,7 @@ impl PreparedRestore {
         manifest: &Value,
         mode: ArchiveMode,
         dry_run: bool,
+        sidecars: &[StagedSidecar],
     ) -> Result<RestoreResult, String> {
         let live = state.config.graph_db_path();
         let current = query_live_counts(&live)?;
@@ -237,6 +241,7 @@ impl PreparedRestore {
             blobs,
             current_blobs,
             backup: None,
+            sidecars: Vec::new(),
         };
         if dry_run {
             return Ok(result);
@@ -249,6 +254,7 @@ impl PreparedRestore {
             .get("path")
             .and_then(Value::as_str)
             .map(str::to_owned);
+        let plan = archive_sidecars::prepare(state.config.data_dir(), sidecars)?;
         let mut changes = BlobChange::default();
         let previous_blobs = self.stage.path().join("previous-attachments");
         let apply = if replace {
@@ -262,6 +268,19 @@ impl PreparedRestore {
                 return Ok(());
             }
             lattice_base::store::restore_database(staged, &live).map_err(|err| err.to_string())
+        });
+        let apply = apply.and_then(|()| match archive_sidecars::apply(&plan) {
+            Ok(names) => {
+                result.sidecars = names;
+                Ok(())
+            }
+            Err(err) => match lattice_base::store::restore_database(&old_db, &live) {
+                Ok(()) => Err(err),
+                Err(reason) => Err(format!(
+                    "{err}. Graph rollback failed: {reason}. Backup: {}",
+                    result.backup.as_deref().unwrap_or_default()
+                )),
+            },
         });
         if let Err(err) = apply {
             if let Err(rollback) = changes.rollback(&dest) {

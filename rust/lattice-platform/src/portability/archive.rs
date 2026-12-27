@@ -558,6 +558,15 @@ fn verify_archive_file(
     archive_path: &Path,
     passphrase: Option<&str>,
 ) -> Result<OrderedMap, String> {
+    let mut archive = super::bounded_io::open_archive(archive_path)?;
+    let names = validate_zip_entries(&mut archive)?;
+    if !names
+        .iter()
+        .any(|n| n == "header.json" || n == "payload.enc")
+    {
+        return super::graph::verify_backup(state, archive_path, &mut archive, &names);
+    }
+    drop(archive);
     verify_archive_with_decrypted(state, archive_path, passphrase).map(|(map, _)| map)
 }
 
@@ -667,12 +676,8 @@ fn execute_archive_restore(
         Vec::new()
     };
     let prepared = PreparedRestore::new(state, &mut archive, &names, mode)?;
-    let result = prepared.run(state, &decrypted.manifest, mode, dry_run)?;
-    let sidecars_restored = if dry_run {
-        Vec::new()
-    } else {
-        super::archive_sidecars::apply(state.config.data_dir(), &sidecars, &unique_stamp())?
-    };
+    let result = prepared.run(state, &decrypted.manifest, mode, dry_run, &sidecars)?;
+    let sidecars_restored = &result.sidecars;
     let mut map = OrderedMap::new();
     map.insert("verified", json!(true));
     map.insert("mode", json!(mode.as_str()));
