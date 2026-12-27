@@ -195,7 +195,12 @@ fn a_file_over_the_size_cap_is_refused() {
     );
     write(dir.path(), "small.md", &"y".repeat(2048));
     let diff = scanner.scan_once().expect("scan");
-    assert_eq!(diff.removed, vec!["small.md".to_string()]);
+    assert!(diff.is_empty());
+    assert!(tracked(&scanner).contains("small.md"));
+    write(dir.path(), "small.md", "again");
+    assert_eq!(scanner.scan_once().unwrap().changed, ["small.md"]);
+    std::fs::remove_file(dir.path().join("small.md")).unwrap();
+    assert_eq!(scanner.scan_once().unwrap().removed, ["small.md"]);
 }
 
 #[test]

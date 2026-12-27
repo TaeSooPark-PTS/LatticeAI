@@ -28,6 +28,9 @@ pub(super) struct FileRollbackSnapshot {
     /// The file was there but could not be read, so that nothing is known to go back to.
     #[serde(default)]
     unreadable: bool,
+    #[cfg(unix)]
+    #[serde(default)]
+    mode: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -256,6 +259,13 @@ pub(super) fn capture_rollback_snapshot(snapshots: &mut Vec<FileRollbackSnapshot
         existed_before: !missing,
         unreadable: read.is_err() && !missing,
         prior_bytes: read.ok(),
+        #[cfg(unix)]
+        mode: {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::metadata(path)
+                .ok()
+                .map(|m| m.permissions().mode() & 0o777)
+        },
     });
 }
 
@@ -266,14 +276,28 @@ fn put_back(snapshot: &FileRollbackSnapshot) -> std::io::Result<()> {
             _ => Ok(()),
         };
     };
-    let mut name = snapshot.path.clone().into_os_string();
-    name.push(".rollback");
-    let temporary = PathBuf::from(name);
-    std::fs::write(&temporary, bytes)?;
-    if let Ok(meta) = std::fs::metadata(&snapshot.path) {
-        std::fs::set_permissions(&temporary, meta.permissions())?;
+    use std::io::Write;
+    let parent = snapshot
+        .path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    #[cfg(unix)]
+    if let Some(mode) = snapshot.mode {
+        use std::os::unix::fs::PermissionsExt;
+        temp.as_file()
+            .set_permissions(std::fs::Permissions::from_mode(mode))?;
     }
-    std::fs::rename(&temporary, &snapshot.path)
+    #[cfg(not(unix))]
+    if let Ok(meta) = std::fs::metadata(&snapshot.path) {
+        temp.as_file().set_permissions(meta.permissions())?;
+    }
+    temp.as_file().sync_all()?;
+    temp.persist(&snapshot.path)
+        .map(|_| ())
+        .map_err(|err| err.error)
 }
 
 /// Puts every file back and answers whether all of them hold their earlier state again.
@@ -287,3 +311,39 @@ pub(super) fn restore_rollback_snapshots(snapshots: &[FileRollbackSnapshot]) -> 
 
 #[cfg(kani)]
 mod proofs;
+
+#[cfg(test)]
+#[test]
+fn rollback_preserves_a_sibling_and_restores_a_removed_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.txt");
+    let sibling = dir.path().join("a.txt.rollback");
+    std::fs::write(&sibling, b"mine").unwrap();
+    std::fs::write(&path, b"original").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o750)).unwrap();
+    }
+    let mut snapshots = Vec::new();
+    capture_rollback_snapshot(&mut snapshots, &path);
+    for removed in [false, true] {
+        if removed {
+            std::fs::remove_file(&path).unwrap();
+        } else {
+            std::fs::write(&path, b"edited").unwrap();
+        }
+        assert!(restore_rollback_snapshots(&snapshots));
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        assert_eq!(std::fs::read(&sibling).unwrap(), b"mine");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o750
+            );
+        }
+    }
+}

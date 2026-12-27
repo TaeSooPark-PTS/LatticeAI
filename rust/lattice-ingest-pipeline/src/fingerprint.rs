@@ -121,6 +121,10 @@ pub fn decide(
     }
 }
 
+pub fn confirmed_missing(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+}
+
 pub fn missing_under_root(store: &Store, root: &Path, present: &HashSet<String>) -> Vec<String> {
     let root_s = root.display().to_string();
     let stem = root_s.trim_end_matches(std::path::is_separator);
@@ -150,7 +154,7 @@ pub fn missing_under_root(store: &Store, root: &Path, present: &HashSet<String>)
     match listed {
         Ok(uris) => uris
             .into_iter()
-            .filter(|uri| !paths.contains(Path::new(uri)))
+            .filter(|uri| !paths.contains(Path::new(uri)) && confirmed_missing(Path::new(uri)))
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -251,6 +255,8 @@ mod tests {
         assert!(missing_under_root(&store, dir.path(), &present).is_empty());
         let empty = HashSet::new();
         assert_eq!(missing_under_root(&store, dir.path(), &empty).len(), 1);
+        std::fs::write(dir.path().join("note.md"), "not listed").unwrap();
+        assert!(missing_under_root(&store, dir.path(), &empty).is_empty());
     }
 
     #[test]

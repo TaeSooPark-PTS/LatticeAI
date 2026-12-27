@@ -339,3 +339,22 @@ async fn a_spoken_approval_applies_a_text_change_and_leaves_the_rest_for_a_press
     assert_eq!(text("spoken.md"), "after\n");
     assert_eq!(text("pressed.md"), "before\n");
 }
+
+#[test]
+fn a_legacy_clipped_hash_cannot_authorize_replacement() {
+    use lattice_platform_agent::governance::change_proposals::{
+        apply_staged_change, ProposalConflict,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::new(dir.path().join("work")).unwrap();
+    let prefix = "a".repeat(lattice_auth::governance::proposals::MAX_STAGED_BYTES);
+    let path = workspace.root().join("memo.txt");
+    let all = format!("{prefix}tail");
+    std::fs::write(&path, &all).unwrap();
+    let payload = json!({"new_content":"replacement", "base_exists":true, "base_sha256":lattice_base::runtime::sha256_text(&prefix)});
+    assert!(matches!(
+        apply_staged_change(&workspace, &payload, "memo.txt", "file_update"),
+        Err(ProposalConflict::Conflict(_))
+    ));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), all);
+}

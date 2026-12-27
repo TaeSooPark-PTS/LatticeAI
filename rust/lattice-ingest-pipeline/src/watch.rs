@@ -115,7 +115,7 @@ impl WatchScanner {
 
     pub fn scan_once(&mut self) -> std::io::Result<ScanDiff> {
         let files = self.walk()?;
-        let current = snapshot_of(&files);
+        let mut current = snapshot_of(&files);
         let mut diff = ScanDiff::default();
         for file in &files {
             let stamp = FileStamp {
@@ -132,6 +132,13 @@ impl WatchScanner {
             }
             if is_new || is_changed {
                 diff.pending.push(file.relative_path.clone());
+            }
+        }
+        for (key, previous) in &self.snapshot {
+            if !current.contains_key(key)
+                && !crate::fingerprint::confirmed_missing(&self.root.join(key))
+            {
+                current.insert(key.clone(), *previous);
             }
         }
         diff.removed = self
@@ -171,7 +178,7 @@ pub fn walk_folder(root: &Path, config: &WatchConfig) -> std::io::Result<Vec<Sca
     }
     let patterns = load_latticeignore(root);
     let mut out = Vec::new();
-    walk_into(root, root, "", config, &patterns, &mut out);
+    walk_into(root, root, "", config, &patterns, &mut out)?;
     Ok(out)
 }
 
@@ -182,10 +189,8 @@ fn walk_into(
     config: &WatchConfig,
     patterns: &[String],
     out: &mut Vec<ScannedFile>,
-) {
-    let Ok(entries) = fs::read_dir(current) else {
-        return;
-    };
+) -> std::io::Result<()> {
+    let entries = fs::read_dir(current)?;
     let mut files: Vec<String> = Vec::new();
     let mut dirs: Vec<(String, bool)> = Vec::new();
     for entry in entries.flatten() {
@@ -255,9 +260,10 @@ fn walk_into(
             continue;
         }
         if config.recursive && !is_symlink {
-            walk_into(root, &current.join(&name), &relative, config, patterns, out);
+            let _ = walk_into(root, &current.join(&name), &relative, config, patterns, out);
         }
     }
+    Ok(())
 }
 
 fn join_rel(rel_dir: &str, name: &str) -> String {
@@ -347,6 +353,31 @@ mod tests {
         assert_eq!(resolve(Some("0.1")), Duration::from_secs(1));
         assert_eq!(resolve(Some("-9")), Duration::from_secs(1));
         assert!(interval_from_env() >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn an_unlisted_file_is_kept_until_confirmed_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        let note = nested.join("kept.md");
+        fs::write(&note, "unchanged").unwrap();
+        let mut scanner = WatchScanner::new(dir.path(), WatchConfig::default());
+        assert_eq!(scanner.take_baseline().unwrap(), 1);
+        fs::write(dir.path().join(".latticeignore"), "nested/\n").unwrap();
+        assert!(scanner.scan_once().unwrap().removed.is_empty());
+        assert_eq!(scanner.snapshot().len(), 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::remove_file(dir.path().join(".latticeignore")).unwrap();
+            fs::set_permissions(&nested, fs::Permissions::from_mode(0o000)).unwrap();
+            let diff = scanner.scan_once().unwrap();
+            fs::set_permissions(&nested, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(diff.removed.is_empty());
+        }
+        fs::remove_file(&note).unwrap();
+        assert_eq!(scanner.scan_once().unwrap().removed.len(), 1);
     }
 
     #[test]

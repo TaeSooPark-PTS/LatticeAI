@@ -177,7 +177,7 @@ fn a_store_that_refuses_is_a_failure_not_a_silent_fallthrough() {
 }
 
 #[test]
-fn a_path_outside_the_workspace_is_no_file_and_stages_as_a_create() {
+fn a_path_outside_the_workspace_cannot_be_snapshotted() {
     let (_dir, workspace) = workspace();
     let store = Recorder::default();
     let governor = Governor {
@@ -188,7 +188,7 @@ fn a_path_outside_the_workspace_is_no_file_and_stages_as_a_create() {
         conversation_id: None,
         formats: None,
     };
-    assert_eq!(governor.snapshot("../escape.md"), (false, String::new()));
+    assert!(governor.snapshot("../escape.md").is_err());
     assert!(!governor.path_is_file("../escape.md"));
 }
 
@@ -244,4 +244,47 @@ fn the_env_store_prefers_the_data_dir_over_home() {
     assert!(JsonProposalStore::from_env()
         .state_path()
         .ends_with("workspace_os.json"));
+}
+
+#[test]
+fn staged_bytes_are_complete_utf8_or_refused() {
+    let (_dir, workspace) = workspace();
+    let store = Recorder::default();
+    let governor = Governor {
+        workspace: &workspace,
+        store: &store,
+        user_email: None,
+        workspace_id: None,
+        conversation_id: None,
+        formats: None,
+    };
+    let path = workspace.root().join("a.md");
+    let revise = |new: &str| {
+        governor.review(
+            "edit_file",
+            &args(json!({"path":"a.md","old_string":"!","new_string":new})),
+            &write_policy(),
+        )
+    };
+    for size in [MAX_STAGED_BYTES - 1, MAX_STAGED_BYTES] {
+        let tail = "가".repeat((size - 1) / 3) + &"x".repeat((size - 1) % 3);
+        std::fs::write(&path, format!("!{tail}")).unwrap();
+        assert!(matches!(revise("?"), Verdict::Proposed { .. }));
+        let staged = store.items.lock().unwrap().remove(0);
+        assert_eq!(staged.payload["new_content"], format!("?{tail}"));
+    }
+    assert!(matches!(revise("가"), Verdict::Failed(_)));
+    for bytes in [vec![b'!'; MAX_STAGED_BYTES + 1], vec![b'!', 0xff]] {
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(matches!(
+            governor.review(
+                "write_file",
+                &args(json!({"path":"a.md","content":"short"})),
+                &write_policy()
+            ),
+            Verdict::Failed(_)
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    assert!(store.items.lock().unwrap().is_empty());
 }

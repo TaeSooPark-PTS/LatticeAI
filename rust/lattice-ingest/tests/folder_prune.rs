@@ -100,6 +100,9 @@ impl Install {
     }
 
     async fn prune(&self, confirm: bool) -> (u16, Value) {
+        self.prune_with_options(confirm, false).await
+    }
+    async fn prune_with_options(&self, confirm: bool, include_missing_root: bool) -> (u16, Value) {
         let client = lattice_egress::http_client::HttpClientSpec::new(
             lattice_egress::http_client::HttpPurpose::LocalService,
         )
@@ -113,7 +116,7 @@ impl Install {
             .body(
                 serde_json::to_vec(&json!({
                     "path": self.folder.to_string_lossy(),
-                    "confirm": confirm
+                    "confirm": confirm, "include_missing_root":include_missing_root
                 }))
                 .unwrap(),
             )
@@ -213,4 +216,26 @@ async fn prune_without_deleted_files_is_a_zero_report() {
     assert_eq!(status, 200, "{preview}");
     assert_eq!(preview["files"], json!([]));
     assert_eq!(preview["would_remove"]["nodes"], json!(0));
+}
+
+#[tokio::test]
+async fn pruning_keeps_ignored_files_and_rejects_an_unavailable_root() {
+    let data = tempfile::tempdir().unwrap();
+    let install = Install::start(data.path()).await;
+    install.ingest().await;
+    std::fs::write(install.folder.join(".latticeignore"), "a.md\n").unwrap();
+    let (_, preview) = install.prune(false).await;
+    assert_eq!(preview["files"], json!([]));
+    std::fs::rename(&install.folder, data.path().join("moved")).unwrap();
+    let (status, _) = install.prune(true).await;
+    assert_eq!(status, 400);
+    assert_eq!(
+        docs(&lattice_base::store::open_read_only(&install.db).unwrap()).len(),
+        2
+    );
+    let (_, preview) = install.prune_with_options(false, true).await;
+    assert_eq!(preview["files"].as_array().unwrap().len(), 2);
+    let (_, applied) = install.prune_with_options(true, true).await;
+    assert_eq!(applied["files"], preview["files"]);
+    assert!(docs(&lattice_base::store::open_read_only(&install.db).unwrap()).is_empty());
 }

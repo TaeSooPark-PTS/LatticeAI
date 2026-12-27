@@ -31,6 +31,7 @@ const FOLDER_REQUEST: &[FieldSpec] = &[
 const FOLDER_PRUNE_REQUEST: &[FieldSpec] = &[
     required("path", Kind::Str(0)),
     optional("confirm", Kind::Bool),
+    optional("include_missing_root", Kind::Bool),
 ];
 
 const OBSIDIAN_REQUEST: &[FieldSpec] = &[
@@ -274,7 +275,13 @@ pub(super) async fn folder_prune(
     } else {
         super::prune::PruneScope::User(&user)
     };
-    match super::prune::prune_deleted(&graph, std::path::Path::new(&path), confirm, scope) {
+    match super::prune::prune_with_options(
+        &graph,
+        std::path::Path::new(&path),
+        confirm,
+        scope,
+        model.bool("include_missing_root", false),
+    ) {
         Ok(value) => ok(&value),
         Err(message) => detail(400, &message),
     }

@@ -7,7 +7,7 @@ use crate::tools::formats::{DocumentFormats, TextEdit};
 use crate::tools::native_readonly::DOCUMENT_MAX_READ_BYTES;
 use crate::tools::safe_io::safe_read_bytes;
 use crate::tools::sandbox::Workspace;
-use lattice_base::pystr::{char_slice, is_truthy, py_str};
+use lattice_base::pystr::{is_truthy, py_str};
 use lattice_text::pydiff::{splitlines, unified_diff};
 
 use lattice_auth::governance::proposals::{
@@ -60,10 +60,16 @@ impl Governor<'_> {
                 Err(error) => Verdict::Failed(error),
             };
         }
-        let Some(after) = self.staged_content(name, args) else {
-            return Verdict::Silent;
+        let before = match self.snapshot(&path) {
+            Ok(before) => before,
+            Err(error) => return Verdict::Failed(error),
         };
-        match self.propose_file_update(&path, &after, &classification, policy) {
+        let after = match staged_content(name, args, &before.1) {
+            Ok(Some(content)) => content,
+            Ok(None) => return Verdict::Silent,
+            Err(error) => return Verdict::Failed(error),
+        };
+        match self.stage_update(&path, before, &after, &classification, policy) {
             Ok(proposal) => Verdict::Proposed {
                 classification,
                 proposal,
@@ -160,7 +166,24 @@ impl Governor<'_> {
         classification: &Classification,
         policy: &ToolPolicy,
     ) -> Result<Value, String> {
-        let (base_exists, before) = self.snapshot(path);
+        self.stage_update(
+            path,
+            self.snapshot(path)?,
+            new_content,
+            classification,
+            policy,
+        )
+    }
+
+    fn stage_update(
+        &self,
+        path: &str,
+        (base_exists, before): (bool, String),
+        new_content: &str,
+        classification: &Classification,
+        policy: &ToolPolicy,
+    ) -> Result<Value, String> {
+        check_size(new_content.len())?;
         let mut diff = unified_diff(
             &splitlines(&before),
             &splitlines(new_content),
@@ -173,7 +196,7 @@ impl Governor<'_> {
         let payload = json!({
             "path": path,
             "diff": diff,
-            "new_content": char_slice(new_content, MAX_STAGED_BYTES),
+            "new_content": new_content,
             "tier": tier,
             "before_bytes": before.len(),
             "after_bytes": new_content.len(),
@@ -183,32 +206,6 @@ impl Governor<'_> {
         self.create(path, "file_update", payload, classification, policy)
     }
 
-    fn staged_content(&self, name: &str, args: &Map<String, Value>) -> Option<String> {
-        match name {
-            "write_file" => {
-                Some(char_slice(&str_arg(args, "content"), MAX_STAGED_BYTES).to_string())
-            }
-            "edit_file" => {
-                let before = self.snapshot(&str_arg(args, "path")).1;
-                let old = str_arg(args, "old_string");
-                let new = str_arg(args, "new_string");
-                if old.is_empty() || !before.contains(&old) {
-                    return None;
-                }
-                if args.get("replace_all").is_some_and(is_truthy) {
-                    return Some(
-                        char_slice(&before.replace(&old, &new), MAX_STAGED_BYTES).to_string(),
-                    );
-                }
-                if before.matches(&old).count() != 1 {
-                    return None;
-                }
-                Some(char_slice(&before.replacen(&old, &new, 1), MAX_STAGED_BYTES).to_string())
-            }
-            _ => None,
-        }
-    }
-
     fn path_is_file(&self, path: &str) -> bool {
         self.workspace
             .resolve(path)
@@ -216,25 +213,52 @@ impl Governor<'_> {
             .unwrap_or(false)
     }
 
-    pub fn snapshot(&self, path: &str) -> (bool, String) {
-        let Ok(target) = self.workspace.resolve(path) else {
-            return (false, String::new());
-        };
-        if !target.is_file() {
-            return (false, String::new());
-        }
-        match std::fs::read(&target) {
-            Ok(bytes) => {
-                let clipped = if bytes.len() > MAX_STAGED_BYTES {
-                    &bytes[..MAX_STAGED_BYTES]
-                } else {
-                    &bytes[..]
-                };
-                (true, String::from_utf8_lossy(clipped).into_owned())
+    pub fn snapshot(&self, path: &str) -> Result<(bool, String), String> {
+        let target = self.workspace.resolve(path).map_err(|err| err.message)?;
+        match std::fs::metadata(&target) {
+            Ok(meta) => check_size(usize::try_from(meta.len()).unwrap_or(usize::MAX))?,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((false, String::new()))
             }
-            Err(_) => (false, String::new()),
+            Err(err) => return Err(err.to_string()),
         }
+        let bytes = safe_read_bytes(self.workspace, &target, MAX_STAGED_BYTES as u64)
+            .map_err(|err| err.message)?;
+        check_size(bytes.len())?;
+        String::from_utf8(bytes)
+            .map(|text| (true, text))
+            .map_err(|_| format!("{path} is not UTF-8"))
     }
+}
+
+fn check_size(bytes: usize) -> Result<(), String> {
+    if bytes > MAX_STAGED_BYTES {
+        return Err(format!(
+            "Cannot stage {bytes} bytes. The limit is {MAX_STAGED_BYTES} bytes."
+        ));
+    }
+    Ok(())
+}
+
+fn staged_content(
+    name: &str,
+    args: &Map<String, Value>,
+    before: &str,
+) -> Result<Option<String>, String> {
+    if name == "write_file" {
+        return Ok(Some(str_arg(args, "content")));
+    }
+    let old = str_arg(args, "old_string");
+    let new = str_arg(args, "new_string");
+    if old.is_empty() {
+        return Ok(None);
+    }
+    let count = before.matches(&old).count();
+    if count == 0 || (count != 1 && !args.get("replace_all").is_some_and(is_truthy)) {
+        return Ok(None);
+    }
+    check_size((before.len() - old.len() * count).saturating_add(new.len().saturating_mul(count)))?;
+    Ok(Some(before.replace(&old, &new)))
 }
 
 fn tier(diff_lines: usize) -> &'static str {

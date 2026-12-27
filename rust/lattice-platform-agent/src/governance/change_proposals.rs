@@ -459,13 +459,21 @@ pub fn apply_staged_change(
     check_base_unchanged(workspace, payload, path, kind)?;
     let target = resolve(workspace, path)?;
     if kind == "file_update" {
-        atomic_write(
-            &target,
-            payload
-                .get("new_content")
-                .and_then(Value::as_str)
-                .unwrap_or(""),
-        );
+        let content = payload
+            .get("new_content")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ProposalConflict::BadRequest("missing staged content".into()))?;
+        if content.len() > MAX_STAGED_BYTES
+            || payload
+                .get("after_bytes")
+                .and_then(Value::as_u64)
+                .is_some_and(|n| n != content.len() as u64)
+        {
+            return Err(ProposalConflict::BadRequest(
+                "Invalid staged size. Recreate the proposal.".into(),
+            ));
+        }
+        atomic_write(&target, content);
     } else if kind == "file_delete" && target.is_file() {
         let _ = std::fs::remove_file(&target);
     }
@@ -515,7 +523,7 @@ fn check_base_unchanged(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let (current_exists, current_content) = snapshot(workspace, path);
+    let (current_exists, current_content) = snapshot(workspace, path)?;
     let current_sha256 = if current_exists {
         sha256_text(&current_content)
     } else {
@@ -544,7 +552,7 @@ fn check_base_unchanged(
             REBASE_HINT,
         )));
     }
-    if current_sha256 != base_sha256 {
+    if current_sha256 != base_sha256 || current_content.len() > MAX_STAGED_BYTES {
         return Err(ProposalConflict::Conflict(conflict_body(
             "file_modified_since_proposal",
             path,
@@ -624,24 +632,20 @@ fn resolve(workspace: &Workspace, path: &str) -> Result<std::path::PathBuf, Prop
         .map_err(|error| ProposalConflict::BadRequest(error.message))
 }
 
-fn snapshot(workspace: &Workspace, path: &str) -> (bool, String) {
-    let Ok(target) = workspace.resolve(path) else {
-        return (false, String::new());
-    };
-    if !target.is_file() {
-        return (false, String::new());
-    }
-    match std::fs::read(&target) {
-        Ok(bytes) => {
-            let clipped = if bytes.len() > MAX_STAGED_BYTES {
-                &bytes[..MAX_STAGED_BYTES]
-            } else {
-                &bytes
-            };
-            (true, String::from_utf8_lossy(clipped).into_owned())
+fn snapshot(workspace: &Workspace, path: &str) -> Result<(bool, String), ProposalConflict> {
+    let target = resolve(workspace, path)?;
+    match std::fs::metadata(&target) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((false, String::new()))
         }
-        Err(_) => (false, String::new()),
+        Err(error) => return Err(ProposalConflict::BadRequest(error.to_string())),
     }
+    let bytes = lattice_agent::tools::safe_io::safe_read_bytes(workspace, &target, u64::MAX)
+        .map_err(|error| ProposalConflict::BadRequest(error.message))?;
+    String::from_utf8(bytes)
+        .map(|text| (true, text))
+        .map_err(|_| ProposalConflict::BadRequest(format!("{path} is not UTF-8")))
 }
 
 fn atomic_write(target: &std::path::Path, content: &str) {

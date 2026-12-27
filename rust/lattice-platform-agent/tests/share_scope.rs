@@ -149,8 +149,8 @@ impl Install {
         self.execute(&format!(
             "INSERT INTO nodes (id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
              VALUES ('{id}', '{kind}', '{title}', '', '{meta}', '{{}}', '2026-11-15T00:00:00Z', '2026-11-15T00:00:00Z'); \
-             INSERT INTO nodes_v2 (id, type, legacy_type, label, attrs, owner_id, workspace_id, created_at, updated_at) \
-             VALUES ('{id}', upper('{kind}'), '{kind}', '{title}', '{meta}', {owner}, 'personal', '2026-11-15T00:00:00Z', '2026-11-15T00:00:00Z');"
+             INSERT INTO nodes_v2 (id, type, legacy_type, label, attrs, owner_id, workspace_id, visibility, created_at, updated_at) \
+             VALUES ('{id}', upper('{kind}'), '{kind}', '{title}', '{meta}', {owner}, 'personal', 'workspace', '2026-11-15T00:00:00Z', '2026-11-15T00:00:00Z');"
         ));
     }
 
@@ -205,6 +205,8 @@ async fn a_share_export_never_carries_another_users_conversations() {
          VALUES ('legacy-msg', 'Message', 'Legacy theirs', '', '{}', '{{}}', '2026-11-15T00:00:00Z', '2026-11-15T00:00:00Z')",
         theirs
     ));
+    source.node("private-idea", "Concept", "Private", json!({}), Some(ADMIN));
+    source.execute("UPDATE nodes_v2 SET visibility='private' WHERE id='private-idea'");
     source.edge("e1", "idea", "their-msg");
     source.edge("e2", "idea", "my-msg");
 

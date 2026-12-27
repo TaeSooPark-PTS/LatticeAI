@@ -32,14 +32,31 @@ impl PrunePlan {
 }
 
 pub fn deleted_files(store: &Store, root: &Path) -> Vec<String> {
+    try_deleted_files(store, root, false).unwrap_or_default()
+}
+
+fn try_deleted_files(
+    store: &Store,
+    root: &Path,
+    include_missing_root: bool,
+) -> Result<Vec<String>, String> {
     let present: HashSet<String> = match walk_folder(root, &WatchConfig::default()) {
         Ok(files) => files
             .into_iter()
             .map(|file| file.path.display().to_string())
             .collect(),
-        Err(_) => HashSet::new(),
+        Err(_)
+            if include_missing_root
+                && fingerprint::confirmed_missing(root)
+                && root
+                    .parent()
+                    .is_some_and(|parent| std::fs::read_dir(parent).is_ok()) =>
+        {
+            HashSet::new()
+        }
+        Err(error) => return Err(format!("Cannot read folder {}. {error}", root.display())),
     };
-    fingerprint::missing_under_root(store, root, &present)
+    Ok(fingerprint::missing_under_root(store, root, &present))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -196,8 +213,18 @@ pub fn prune_deleted(
     confirm: bool,
     scope: PruneScope<'_>,
 ) -> Result<Value, String> {
+    prune_with_options(graph, root, confirm, scope, false)
+}
+
+pub(super) fn prune_with_options(
+    graph: &GraphWriter,
+    root: &Path,
+    confirm: bool,
+    scope: PruneScope<'_>,
+    include_missing_root: bool,
+) -> Result<Value, String> {
     let store = graph.store();
-    let mut files = deleted_files(store, root);
+    let mut files = try_deleted_files(store, root, include_missing_root)?;
     if !matches!(scope, PruneScope::Everything) {
         store
             .with_read_conn(|conn| {
