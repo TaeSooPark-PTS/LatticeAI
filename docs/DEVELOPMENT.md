@@ -167,10 +167,10 @@ cd rust
 | Workflow approval | It is used up once, in time, and never reaches a cancelled run | One step. The token comparison may answer anything |
 
 The state machines need Java and the
-[TLA+ tools](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). They are written by hand, so
+[TLA+ tools](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4). They are written by hand, so
 they show that the design is right and not that the code follows it. The workflow model assumes one
-runner for each run at a time. With two, a step can run twice. A manual CI run checks the proofs
-and the state machines:
+runner for each run at a time. With two, a step can run twice. CI checks the state machines on every
+pull request, and each proof when its crate changes and before a release. To check the state machines:
 
 ```bash
 node scripts/check_formal_models.mjs path/to/tla2tools.jar

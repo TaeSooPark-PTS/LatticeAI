@@ -42,9 +42,10 @@ wasm/<id>/
   Cargo.toml, src/  optional: a plain library that the adapter uses
 ```
 
-The workspace picks up every `wasm/*/pack`, `native/*/pack` and `labs/*/pack` folder. A folder without `pack/` is a
-library that no pack uses yet, and it is left alone. So a pack touches only its own folder, and no
-list has to be changed. The one shared file is `Cargo.lock`. When it conflicts in a merge, take
+`plugins/Cargo.toml` lists every pack under `members`, because Dependabot cannot read wildcards there.
+`cargo pack new` adds the line, and a test compares the list with the folders. A folder without `pack/` is a
+library that no pack uses yet, and it is left alone. So a pack touches only its own folder, that one line and
+`Cargo.lock`. When the lock file conflicts in a merge, take
 either side and run `cargo check --workspace`.
 
 ## A new pack

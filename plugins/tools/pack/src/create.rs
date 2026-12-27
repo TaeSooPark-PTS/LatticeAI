@@ -83,7 +83,24 @@ pub fn create(root: &Path, kind: PackKind, id: &str) -> Result<PathBuf> {
             .and_then(|()| std::fs::write(&path, fill(template)))
             .map_err(|error| format!("{}: {error}", path.display()))?;
     }
+    let manifest = root.join("Cargo.toml");
+    let problem = |error: std::io::Error| format!("{}: {error}", manifest.display());
+    let text = std::fs::read_to_string(&manifest).map_err(problem)?;
+    let joined = with_member(&text, &format!("{}/{id}/pack", kind_folder(kind)))
+        .ok_or_else(|| format!("{}: there is no list of members", manifest.display()))?;
+    std::fs::write(&manifest, joined).map_err(problem)?;
     Ok(folder)
+}
+
+/// Adds a member at the end of the list in the manifest of the workspace.
+fn with_member(text: &str, member: &str) -> Option<String> {
+    let start = text.find("members = [\n")?;
+    let end = start + text[start..].find("\n]")? + 1;
+    Some(format!(
+        "{}    \"{member}\",\n{}",
+        &text[..end],
+        &text[end..]
+    ))
 }
 
 /// Takes a library that stood alone into this workspace, and answers the dependency line for it.
@@ -139,6 +156,16 @@ fn without_empty_workspace(text: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_pack_joins_the_list_of_the_workspace() {
+        let text = "[workspace]\nmembers = [\n    \"sdk\",\n]\n\n[profile.wasm]\nstrip = true\n";
+        assert_eq!(
+            with_member(text, "wasm/a/pack").as_deref(),
+            Some("[workspace]\nmembers = [\n    \"sdk\",\n    \"wasm/a/pack\",\n]\n\n[profile.wasm]\nstrip = true\n")
+        );
+        assert_eq!(with_member("[workspace]\n", "wasm/a/pack"), None);
+    }
 
     #[test]
     fn only_an_empty_workspace_table_is_removed() {

@@ -26,6 +26,12 @@ export function cacheKey(lock, compiler, host, script) {
   return `pack-cpp-${host}-${sum.slice(0, 32)}`;
 }
 
+export function buildProfiles(manifest) {
+  const found = manifest.split(/^(?=\[)/m).filter(section => section.startsWith("[profile.")).map(section => section.trim());
+  if (!found.length) throw Error("plugins/Cargo.toml has no build profile");
+  return found;
+}
+
 export function linkFacts(output) {
   const facts = { libs: [], search: [], metadata: {} };
   for (const line of output.split("\n")) {
@@ -92,7 +98,7 @@ function use(folder, env) {
 function main([command, folder, target], env) {
   if (command === "key" && !folder) {
     const lock = readFileSync(path.join(PLUGINS, "Cargo.lock"), "utf8");
-    const recipe = [fileURLToPath(import.meta.url), path.join(PLUGINS, "Cargo.toml")].map(file => readFileSync(file, "utf8")).join("\n");
+    const recipe = [readFileSync(fileURLToPath(import.meta.url), "utf8"), ...buildProfiles(readFileSync(path.join(PLUGINS, "Cargo.toml"), "utf8"))].join("\n");
     const compiler = [read("c++", ["--version"]), read("rustc", ["-vV"])].join("\n");
     console.log(`key=${cacheKey(lock, compiler, hostTarget(), recipe)}`);
   } else if (command === "build" && folder && target) {

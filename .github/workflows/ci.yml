@@ -772,11 +772,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # WHY: the file of release 1.8.0 is replaced in place by new builds, and that of 1.7.4 stays as it is.
       - name: Get the TLA+ tools
         env:
-          TLA_SHA256: 9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1
+          TLA_SHA256: 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
           echo "$TLA_SHA256  $RUNNER_TEMP/tla2tools.jar" | sha256sum --check
 
       - name: Check every state of the models

@@ -55,7 +55,7 @@ updates:
       - "vscode-extension"
 
   - package-ecosystem: "cargo"
-    directories: ["/rust", "/src-tauri"]
+    directories: ["/rust", "/src-tauri", "/plugins"]
     schedule:
       interval: "monthly"
       time: "09:00"

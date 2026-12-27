@@ -12,6 +12,7 @@ existed at that release.
 - **Release order**: the version tag is made after every build has passed. Relative links in the release notes become full addresses.
 - **CI retries**: jobs that no runner took are run again by themselves in the same run, with growing waits and a limit. Real failures and passed jobs are not repeated.
 - **CI scope**: the Windows, macOS and Kani jobs run when related files change and always before a release. A run that skipped one cannot release.
+- **Dependency security**: the weekly audit also checks the three Rust lockfiles with `cargo-audit`, and Dependabot updates `plugins`. The pack workspace lists its members one by one, because Dependabot cannot read wildcards.
 - **CI duplicates**: the Windows desktop tests join the Windows job, the three Linux desktops share one build, the Kani proofs share one setup, both pack jobs share one build of Z3 and OpenCASCADE, and the red-team corpus runs once.
 
 ## [16.1.0] - 2026-12-27

@@ -162,7 +162,7 @@ test("release notes link to the tag with full addresses", async t => {
 });
 
 test("the shared C++ libraries are named by all that makes them and link like the build itself", async () => {
-  const { cacheKey, linkFacts, lockedSources, overrideConfig } = await import("../scripts/pack_cpp.mjs");
+  const { buildProfiles, cacheKey, linkFacts, lockedSources, overrideConfig } = await import("../scripts/pack_cpp.mjs");
   const lock = fs.readFileSync("plugins/Cargo.lock", "utf8");
   assert.ok(lockedSources(lock).some(line => /^z3-src \S+ [0-9a-f]{64}$/.test(line)));
   assert.throws(() => lockedSources(lock, ["no-such-crate"]), /no-such-crate/);
@@ -170,9 +170,27 @@ test("the shared C++ libraries are named by all that makes them and link like th
   for (const other of [["c++ 2", "host", "recipe"], ["c++ 1", "other", "recipe"], ["c++ 1", "host", "new"]]) assert.notEqual(cacheKey(lock, ...other), key);
   assert.notEqual(cacheKey(lock.replace(/(name = "z3-src"\nversion = ")[^"]+/, "$10.0.0"), "c++ 1", "host", "recipe"), key);
   assert.equal(cacheKey(lock.replace(/(name = "serde"\nversion = ")[^"]+/, "$10.0.0"), "c++ 1", "host", "recipe"), key);
+  const manifest = '[workspace]\nmembers = ["a"]\n\n[profile.release]\nlto = "thin"\n';
+  assert.deepEqual(buildProfiles(manifest), buildProfiles(manifest.replace('"a"', '"a", "b"')));
+  assert.notDeepEqual(buildProfiles(manifest), buildProfiles(manifest.replace("thin", "fat")));
   const facts = linkFacts("cargo:rerun-if-changed=build.rs\nnoise\ncargo:rustc-link-search=native=/old\ncargo:rustc-link-lib=static=z3\ncargo:version_major=4\ncargo:rustc-link-lib=stdc++\n");
   assert.equal(overrideConfig("x86_64-unknown-linux-gnu", facts, "/new"), '[target.x86_64-unknown-linux-gnu.z3]\n'
     + 'rustc-link-lib = ["static=z3","stdc++"]\nrustc-link-search = ["native=/new/z3"]\nversion_major = "4"\n');
   assert.throws(() => linkFacts("cargo:rustc-cfg=x\ncargo:rustc-link-lib=z3"), /rustc-cfg/);
   assert.throws(() => linkFacts(""), /linked nothing/);
+});
+
+test("security updates and the weekly audit cover every Rust lockfile, and Dependabot can read the pack workspace", () => {
+  const { execFileSync } = require("node:child_process");
+  const folders = execFileSync("git", ["ls-files", "*Cargo.lock"], { encoding: "utf8" }).trim().split("\n")
+    .map(file => path.posix.dirname(file)).filter(folder => folder !== "rust/fuzz").sort();
+  const cargo = fs.readFileSync(".github/dependabot.yml", "utf8").split(/^ {2}- /m).find(entry => entry.startsWith('package-ecosystem: "cargo"'));
+  assert.deepEqual([...cargo.match(/directories: \[(.+)\]/)[1].matchAll(/"\/([^"]+)"/g)].map(([, name]) => name).sort(), folders);
+  const audit = fs.readFileSync(".github/workflows/dependency-audit.yml", "utf8");
+  assert.deepEqual(audit.match(/for lock in (.+); do/)[1].split(" ").map(file => path.posix.dirname(file)).sort(), folders);
+  const members = [...fs.readFileSync("plugins/Cargo.toml", "utf8").match(/^members = \[([^\]]+)\]/m)[1].matchAll(/"([^"]+)"/g)].map(([, name]) => name);
+  assert.ok(members.every(name => !name.includes("*")), "Dependabot cannot read a workspace with wildcards");
+  const packs = ["wasm", "native", "labs"].flatMap(kind => fs.readdirSync(path.join("plugins", kind))
+    .map(name => `${kind}/${name}/pack`).filter(name => fs.existsSync(path.join("plugins", name, "Cargo.toml"))));
+  assert.deepEqual(members.filter(name => /^(wasm|native|labs)\/.+\/pack$/.test(name)).sort(), packs.sort());
 });
