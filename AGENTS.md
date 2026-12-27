@@ -159,7 +159,7 @@ npm run docs:check-languages
   matrix on PRs and manual dispatch. Schedule only the visual job.
 - Before enabling Merge Queue add `merge_group` CI and queue evidence verification.
 - On a `main` push, `release.yml` verifies successful PR checks and matching tested and merged trees. It runs
-  `cargo xtask bump-version --check` and both documentation checks before tagging and attaching assets.
+  `cargo xtask bump-version --check` and both documentation checks before the builds, and tags and attaches assets only after every build has passed.
 - `publish.yml` independently verifies the tagged tree. Release supports manual dispatch.
   Include `[skip release]` in maintenance and pre-release squash messages.
 - Generate and validate exact-version artifacts. Publish commands must use exact paths,

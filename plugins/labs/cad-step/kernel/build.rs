@@ -1,4 +1,7 @@
-//! Builds OpenCASCADE once per target folder and the small part in C++ that calls it.
+//! Builds OpenCASCADE once per target folder, or takes the build that `LATTICE_OCCT_DIR` names, and the small part in C++
+//! that calls it.
+
+use std::path::PathBuf;
 
 /// Libraries that the shim needs, each before those that it uses itself.
 const LIBRARIES: [&str; 19] = [
@@ -26,8 +29,14 @@ const LIBRARIES: [&str; 19] = [
 fn main() {
     println!("cargo:rerun-if-changed=src/shim.cpp");
     println!("cargo:rerun-if-changed=build.rs");
-    occt_sys::build_occt();
-    let folder = occt_sys::occt_path();
+    println!("cargo:rerun-if-env-changed=LATTICE_OCCT_DIR");
+    let folder = std::env::var_os("LATTICE_OCCT_DIR").map_or_else(
+        || {
+            occt_sys::build_occt();
+            occt_sys::occt_path()
+        },
+        PathBuf::from,
+    );
     let library = |name: &&&str| {
         let own = [format!("lib{name}.a"), format!("{name}.lib")];
         own.iter()

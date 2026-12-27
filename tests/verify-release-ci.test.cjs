@@ -46,6 +46,25 @@ test("squash merge requires the actual checkout tree and a complete successful l
   }
 });
 
+test("a run that left out platform or proof jobs cannot release, and says which", async () => {
+  const { verifyEvidence, requiredJobs } = await import("../scripts/verify_release_ci.mjs");
+  const f = fixture(requiredJobs);
+  for (const name of ["Rust (Windows workspace tests)", "Formal proofs (Kani)"]) {
+    f.jobs.find(job => job.name === name).conclusion = "skipped";
+  }
+  assert.throws(() => verifyEvidence(f), /needs the full CI.*Windows workspace tests.*Kani/);
+});
+
+test("jobs tried again in the same run count, and one left behind by an older attempt does not", async () => {
+  const { verifyEvidence, requiredJobs } = await import("../scripts/verify_release_ci.mjs");
+  const f = fixture(requiredJobs);
+  f.runs[0].run_attempt = 3;
+  f.jobs.forEach(job => { job.run_attempt = 3; });
+  assert.equal(verifyEvidence(f), 9);
+  f.jobs[4].run_attempt = 2;
+  assert.throws(() => verifyEvidence(f), /Unexpected or unsuccessful/);
+});
+
 test("manual CI needs explicit permission, exact SHA and main", async () => {
   const { verifyEvidence, requiredJobs } = await import("../scripts/verify_release_ci.mjs");
   const f = fixture(requiredJobs, true);

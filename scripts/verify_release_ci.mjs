@@ -3,21 +3,22 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 export const requiredJobs = [
+  "Tested tree & scope",
   "Frontend, extensions & docs",
   ...["3.11", "3.14"].map(v => `Test (Python ${v} on ubuntu-latest)`),
   "Build package",
   "Rust (lint & core crates)",
   "Rust (agent, platform, chat & host)",
   "Rust (macOS platform crates, Python & Tauri)",
+  "C++ libraries for plugin packs",
   "Rust (plugin packs)",
   "Rust (plugin pack cases)",
   "Rust (model header fuzzing)",
   "Rust (Windows workspace tests)",
-  "Windows desktop (live screen, input and windows)",
-  ...["x11", "sway", "gnome"].map(v => `Linux desktop (${v})`),
+  "Linux desktop (x11, sway & gnome)",
   "JetBrains plugin & Firefox extension",
   "Formal models (TLA+)",
-  ...["lattice-control-core", "lattice-chat", "lattice-agent"].map(v => `Formal proofs (Kani, ${v})`),
+  "Formal proofs (Kani)",
   "Desktop shell (Linux GTK)",
   "Docker image build smoke",
   "Playwright visual smoke",
@@ -51,6 +52,8 @@ export function verifyEvidence(evidence) {
   if (pr && !isSha(base)) throw Error("Missing merge base");
   const proof = `Checkout ${pr?.number ?? 0} ${run.head_sha} ${base} ${commit.tree.sha}`;
   const expected = new Set([...requiredJobs, proof]);
+  const skipped = jobs.filter(job => job.conclusion === "skipped").map(job => job.name);
+  if (skipped.length) throw Error(`A release needs the full CI, and this run skipped: ${skipped.join(", ")}`);
   for (const job of jobs) {
     if (!expected.delete(job.name) || job.run_id !== run.id || job.run_attempt !== run.run_attempt || !green(job)) {
       throw Error(`Unexpected or unsuccessful CI job: ${job.name}`);

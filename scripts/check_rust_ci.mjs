@@ -2,6 +2,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+const RED_TEAM = "cargo nextest run --no-fail-fast --no-tests=fail";
+const REST = " -E 'not binary(red_team)'";
+
 export function checkCoverage(workflow, metadata) {
   const members = new Set(metadata.workspace_members);
   const packages = metadata.packages.filter(pkg => members.has(pkg.id));
@@ -13,11 +16,10 @@ export function checkCoverage(workflow, metadata) {
     for (const name of ["rust-core", "rust-runtime"]) {
       const job = jobs.filter(block => block.startsWith(name + ":"));
       if (job.length !== 1 || !/^    runs-on: ubuntu-/m.test(job[0])) throw Error(`Missing Linux job ${name}`);
-      const lines = job[0].split("\n").map(line => line.trim()).filter(line => line.startsWith(command));
-      if (lines.length !== 1 || !/^( -p [\w-]+)+$/.test(lines[0].slice(command.length))) {
-        throw Error(`Expected one explicit ${command} package list in ${name}`);
-      }
-      for (const pkg of lines[0].split(" -p ").slice(1)) {
+      const lines = job[0].split("\n").map(line => line.trim()).filter(line => line.startsWith(`${command} -p `));
+      const list = lines.length === 1 ? lines[0].slice(command.length).replace(name === "rust-runtime" ? REST : "", "") : "";
+      if (!/^( -p [\w-]+)+$/.test(list)) throw Error(`Expected one explicit ${command} package list in ${name}`);
+      for (const pkg of list.split(" -p ").slice(1)) {
         if (!remaining.delete(pkg)) throw Error(`${command}: duplicate or unexpected package ${pkg} in ${name}`);
       }
     }
@@ -48,10 +50,12 @@ export const RED_TEAM_CATEGORIES = ["prompt_injection", "forged_ui", "clipboard_
 
 export function checkRedTeam(workflow, corpus) {
   const job = workflow.split(/^  (?=[\w-]+:\s*$)/m).filter(block => block.startsWith("rust-runtime:"));
-  const command = "run: cargo nextest run -p lattice-host --test red_team --no-fail-fast --no-tests=fail";
-  const steps = job.length === 1 ? job[0].split(/^      - /m).filter(step => step.split("\n").some(line => line.trim() === command)) : [];
+  const command = RegExp(`^run: ${RED_TEAM}((?: -p [\\w-]+)+) -E 'binary\\(red_team\\)'$`);
+  const list = step => step.split("\n").map(line => line.trim().match(command)?.[1]).find(Boolean);
+  const steps = job.length === 1 ? job[0].split(/^      - /m).filter(list) : [];
   if (steps.length !== 1) throw Error("rust-runtime must run the red-team corpus in one step");
   if (/^\s*(?:if|continue-on-error):/m.test(steps[0])) throw Error("The red-team step may be neither skipped nor ignored");
+  if (!` ${list(steps[0])} `.includes(" -p lattice-host ")) throw Error("The red-team step must test lattice-host");
   for (const category of RED_TEAM_CATEGORIES) {
     if (!corpus.cases.some(entry => entry.category === category)) throw Error(`The red-team corpus has no ${category} case`);
   }

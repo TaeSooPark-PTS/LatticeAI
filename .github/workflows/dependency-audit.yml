@@ -1,11 +1,11 @@
 name: Dependency Audit
 
-# Supply-chain audit for Python (pip-audit) and npm dependencies, plus a
-# CycloneDX SBOM for each ecosystem.
+# Supply-chain audit for Python (pip-audit), npm and Rust (cargo-audit)
+# dependencies, plus a CycloneDX SBOM for each ecosystem.
 #
 # Enforcement posture:
 #   * release tags / schedule / workflow_dispatch -> audits are STRICT and fail
-#     on findings (pip-audit: any known vuln; npm: high+), blocking vulnerable
+#     on findings (pip-audit and cargo-audit: any known vuln; npm: high+), blocking vulnerable
 #     releases and keeping weekly supply-chain drift loud.
 
 on:
@@ -115,6 +115,42 @@ jobs:
           path: |
             npm-audit-report.txt
             sbom-npm.json
+          if-no-files-found: ignore
+
+  rust-audit:
+    name: Rust dependency audit (cargo-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cargo-audit (verified release action)
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit
+
+      - name: cargo audit of every lockfile (any known vulnerability fails)
+        shell: bash
+        run: |
+          status=0
+          for lock in rust/Cargo.lock src-tauri/Cargo.lock plugins/Cargo.lock; do
+            echo "== $lock" | tee -a cargo-audit-report.txt
+            cargo-audit audit --color never --file "$lock" 2>&1 | tee -a cargo-audit-report.txt || status=1
+          done
+          {
+            echo '### cargo audit'
+            echo '```'
+            cat cargo-audit-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload Rust audit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-dependency-audit
+          path: cargo-audit-report.txt
           if-no-files-found: ignore
 
   locked-sboms:

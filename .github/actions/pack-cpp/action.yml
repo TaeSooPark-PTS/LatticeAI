@@ -1,0 +1,32 @@
+name: Share the C++ libraries of the packs
+description: Build Z3 and OpenCASCADE once and link the same build in every job that needs them
+inputs:
+  use:
+    description: Link the libraries in this job, instead of only making sure that they are stored
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: node scripts/pack_cpp.mjs key >> "$GITHUB_OUTPUT"
+    - id: stored
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pack-cpp
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: ${{ inputs.use != 'true' }}
+    - if: steps.stored.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        node scripts/pack_cpp.mjs build "$RUNNER_TEMP/pack-cpp" "$RUNNER_TEMP/pack-cpp-target"
+        rm -rf "$RUNNER_TEMP/pack-cpp-target"
+        du -sh "$RUNNER_TEMP/pack-cpp"
+    - if: steps.stored.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pack-cpp
+        key: ${{ steps.key.outputs.key }}
+    - if: inputs.use == 'true'
+      shell: bash
+      run: node scripts/pack_cpp.mjs use "$RUNNER_TEMP/pack-cpp"

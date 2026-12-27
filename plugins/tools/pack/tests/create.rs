@@ -30,10 +30,14 @@ fn workspace(name: &str) -> Checked<PathBuf> {
     for part in ["protocol", "sdk"] {
         copy(&source.join(part), &root.join(part))?;
     }
-    let manifest = std::fs::read_to_string(source.join("Cargo.toml"))?
-        .replace("\"tools/pack\", \"tools/rogue/pack\", ", "")
-        .replace(", \"labs/*/pack\", \"labs/small-model\"", "")
-        .replace("lattice-pack-tool = { path = \"tools/pack\" }\n", "");
+    let manifest: String = std::fs::read_to_string(source.join("Cargo.toml"))?
+        .split_inclusive('\n')
+        .filter(|line| {
+            let member = line.starts_with("    \"") && line.ends_with("\",\n");
+            !member || line.contains("\"protocol\"") || line.contains("\"sdk\"")
+        })
+        .filter(|line| !line.starts_with("lattice-pack-tool = "))
+        .collect();
     std::fs::write(root.join("Cargo.toml"), manifest)?;
     std::fs::copy(source.join("Cargo.lock"), root.join("Cargo.lock"))?;
     create(&root, PackKind::Wasm, "first-try")?;
@@ -55,6 +59,10 @@ fn cargo(folder: &Path, arguments: &[&str]) -> Checked {
 #[test]
 fn new_packs_of_both_kinds_pass() -> Checked {
     let root = workspace("new")?;
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml"))?;
+    for member in ["wasm/first-try/pack", "native/second-try/pack"] {
+        assert!(manifest.contains(&format!("    \"{member}\",\n")));
+    }
     assert!(create(&root, PackKind::Wasm, "second-try").is_err());
     assert!(create(&root, PackKind::Wasm, "Bad_Name").is_err());
     cargo(
@@ -81,6 +89,10 @@ fn an_experiment_lives_among_the_experiments_only() -> Checked {
     for name in ["wasm", "native", "labs"] {
         std::fs::create_dir_all(root.join(name))?;
     }
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\n    \"sdk\",\n]\n",
+    )?;
     create(&root, PackKind::Wasm, "first-try")?;
     let path = root.join("wasm/first-try/pack/pack.json");
     let manifest = std::fs::read_to_string(&path)?;

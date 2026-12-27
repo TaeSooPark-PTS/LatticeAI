@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: read
       actions: read
       pull-requests: read
     outputs:
@@ -44,7 +44,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Verify release CI and tag exact version
+      - name: Verify release CI and any existing tag
         id: gate
         shell: bash
         env:
@@ -88,14 +88,7 @@ jobs:
           npm run docs:check-languages
 
           node scripts/verify_release_ci.mjs "$SHA" "${PROOF_ARGS[@]}"
-          if [ -z "$EXISTING" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            THEME="$(sed -n 's/^const releaseTheme = "\(.*\)";$/\1/p' scripts/check_current_release_docs.mjs)"
-            test -n "$THEME"
-            git tag -a "$TAG" -m "Lattice AI $TAG — $THEME" "$SHA"
-            git push origin "refs/tags/$TAG"
-          else
+          if [ -n "$EXISTING" ]; then
             git fetch --no-tags origin "refs/tags/$TAG"
             test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
           fi
@@ -543,6 +536,7 @@ jobs:
     needs: verify-ci
     if: needs.verify-ci.outputs.should_release == 'true'
     strategy:
+      fail-fast: false
       matrix:
         include:
           - key: linux-x64
@@ -617,6 +611,7 @@ jobs:
   install-host:
     needs: [verify-ci, host-manifest]
     strategy:
+      fail-fast: false
       matrix:
         include:
           - key: linux-x64
@@ -678,14 +673,23 @@ jobs:
           node scripts/validate_release_artifacts.mjs "$VERSION" --assets-dir release-assets \
             --require-vsix --require-tgz --require-dmg --require-windows --sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
 
-      - name: Upload assets to GitHub Release
+      - name: Tag the commit whose builds all passed and publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${{ needs.verify-ci.outputs.version }}"
           TARGET_TAG="${{ needs.verify-ci.outputs.tag }}"
+          SHA="${{ needs.verify-ci.outputs.sha }}"
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$TARGET_TAG")" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            THEME="$(sed -n 's/^const releaseTheme = "\(.*\)";$/\1/p' scripts/check_current_release_docs.mjs)"
+            test -n "$THEME"
+            git tag -a "$TARGET_TAG" -m "Lattice AI $TARGET_TAG — $THEME" "$SHA"
+            git push origin "refs/tags/$TARGET_TAG"
+          fi
           git fetch --no-tags origin "refs/tags/$TARGET_TAG"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "${{ needs.verify-ci.outputs.sha }}"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
           SIGNING_ARGS=()
           if [ "${{ needs.macos-dmg.outputs.signing_mode }}" = "ad-hoc" ]; then
             SIGNING_ARGS+=(--ad-hoc)

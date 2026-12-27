@@ -6,6 +6,15 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [Unreleased]
+
+- **PDF packs**: `pdf-acroform` and `vector-prepress` use lopdf 0.47 on every target. Version 0.35, which WebAssembly builds still used, ran out of stack on deeply nested files. Both packs now answer `invalid_input` for such a file, and a deployment case checks it.
+- **Release order**: the version tag is made after every build has passed. Relative links in the release notes become full addresses.
+- **CI retries**: jobs that no runner took are run again by themselves in the same run, with growing waits and a limit. Real failures and passed jobs are not repeated.
+- **CI scope**: the Windows, macOS and Kani jobs run when related files change and always before a release. A run that skipped one cannot release.
+- **Dependency security**: the weekly audit also checks the three Rust lockfiles with `cargo-audit`, and Dependabot updates `plugins`. The pack workspace lists its members one by one, because Dependabot cannot read wildcards.
+- **CI duplicates**: the Windows desktop tests join the Windows job, the three Linux desktops share one build, the Kani proofs share one setup, both pack jobs share one build of Z3 and OpenCASCADE, and the red-team corpus runs once.
+
 ## [16.1.0] - 2026-12-27
 
 - **Workspace layout**: 41 crates. `lattice-store-api` and `lattice-graph-store` take over the graph's storage from `lattice-knowledge`, `lattice-egress` builds every HTTP client, and `lattice-control-core` with `lattice-desktop-macos` split the desktop control process. `cargo xtask layers` also checks which heavy crates each program may link.
