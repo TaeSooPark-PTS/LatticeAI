@@ -1,3 +1,4 @@
+import { holding } from "@/lib/held";
 import {
   apiBase,
   type ApiResult,
@@ -41,7 +42,7 @@ export type DemoCorpusInstallResult = {
 
 export type DocumentVisibility = "workspace" | "private";
 
-export async function uploadDocument(
+export const uploadDocument = holding(async function uploadDocument(
   file: File,
   visibility: DocumentVisibility = "workspace",
 ): Promise<ApiResult<Record<string, unknown> | null>> {
@@ -71,13 +72,13 @@ export async function uploadDocument(
   } catch (err) {
     return { ok: false, status: 0, data: null, source: "unavailable", error: String(err) };
   }
-}
+});
 
 export async function saveChatFile(path: string, content: string): Promise<ApiResult<{ path?: string; bytes?: number }>> {
   return post("/tools/write_file", { path, content }, {});
 }
 
-export async function installDemoCorpus(): Promise<ApiResult<DemoCorpusInstallResult>> {
+export const installDemoCorpus = holding(async function installDemoCorpus(): Promise<ApiResult<DemoCorpusInstallResult>> {
   const base = await apiBase();
   const shape: DemoCorpusInstallResult = {
     status: "", ingested: 0, duplicates: 0, documents: [], suggested_questions: [],
@@ -112,7 +113,7 @@ export async function installDemoCorpus(): Promise<ApiResult<DemoCorpusInstallRe
   } catch (err) {
     return { ok: false, status: 0, data: shape, source: "unavailable", error: friendlyCaughtError(err, "unreachable") };
   }
-}
+});
 
 export async function runAgent(goal: string, roles: string[]): Promise<ApiResult<Record<string, unknown>>> {
   const result = await post<Record<string, unknown>>("/agents/api/run", { goal, roles }, {});
@@ -152,7 +153,7 @@ export async function readWorkspaceFile(path: string): Promise<ApiResult<{ conte
   }
 }
 
-export async function downloadWorkspaceFile(path: string, filename: string): Promise<{ ok: boolean; error?: string }> {
+export const downloadWorkspaceFile = holding(async function downloadWorkspaceFile(path: string, filename: string): Promise<{ ok: boolean; error?: string }> {
   const base = await apiBase();
   try {
     const res = await fetch(`${base}/tools/download?path=${encodeURIComponent(path)}`, {
@@ -176,7 +177,7 @@ export async function downloadWorkspaceFile(path: string, filename: string): Pro
   } catch (err) {
     return { ok: false, error: friendlyCaughtError(err, "Download failed") };
   }
-}
+});
 
 export type VaultExportResult = {
   ok: boolean;
@@ -188,7 +189,7 @@ export type VaultExportResult = {
   truncated: number;
 };
 
-export async function exportBrainVault(workspaceId: string): Promise<VaultExportResult> {
+export const exportBrainVault = holding(async function exportBrainVault(workspaceId: string): Promise<VaultExportResult> {
   const empty = { notes: 0, history: 0, withheld: 0, omitted: 0, truncated: 0 };
   const base = await apiBase();
   try {
@@ -223,4 +224,4 @@ export async function exportBrainVault(workspaceId: string): Promise<VaultExport
   } catch (err) {
     return { ...empty, ok: false, error: friendlyCaughtError(err, "unreachable") };
   }
-}
+});

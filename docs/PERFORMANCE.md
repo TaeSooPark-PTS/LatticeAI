@@ -85,6 +85,30 @@ Before each generation the worker reads the macOS memory pressure level (`kern.m
 
 Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_context_size`, `presence_penalty`, `frequency_penalty` and `seed`. Text models receive them through `mlx_lm`'s sampler and logits processors; vision models receive only the parameters their `stream_generate` accepts. `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES` and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`, or the same fields in a `/mlx/load` body, set MLX memory limits. The wired limit is capped at the device's recommended working set. `/mlx/generate` returns `metrics` with prompt, cached and prefilled token counts, prompt and generation speed, peak memory and the finish reason. `/mlx/stream` sends the same object as a `metrics` event before `[DONE]`.
 
+## Desktop page memory
+
+Closing the window hides it at once. After 5 seconds, and then every 15 seconds, the shell (`src-tauri/src/rest.rs`) asks the page (`frontend/src/features/shell/rest.ts`) whether it may go. If it may, the page hands over its state and the shell destroys the window, which ends the page process. The app, tray, backend, Python worker and shortcuts keep running. The next opening makes a new window and gives the state back: route, conversation, draft, attached image, graph focus, scroll position, window size and place.
+
+The page stays while any of these holds:
+
+- An answer streams, a voice talk or meeting is on, a recording or transfer runs, or a request that changes data is open.
+- A dialog is open, onboarding is not complete, or a field holds input that cannot be brought back. Then the memory is returned only after that input is saved or cleared.
+- The page does not answer, for example on the sign-in screen.
+
+The emergency stop and the screen and microphone switch live in the shell and the host, so they work without a page.
+
+The state and the session cookie stay in the memory of the app and are never written to disk. Quitting the app discards them.
+
+Measured on one M5 Mac with macOS, a temporary data folder and no model loaded. The values are the memory footprint of the app process and its WebKit processes, taken once per state.
+
+| State | Before | After |
+| --- | ---: | ---: |
+| Window open | 523 MB | 515 MB |
+| Closed for 25 seconds | 439 MB | 308 MB |
+| Opened again | 522 MB | 510 MB |
+
+The page process, 124 MB while hidden, is gone. The app process (about 288 MB) and the shared WebKit GPU and network processes (about 22 MB) remain. A new window shows about 40 ms after opening, the page loads in 58 to 71 ms, and the draft is back in the input about 0.45 seconds after opening (three runs). Windows (WebView2) and Linux (WebKitGTK) use the same code but have been neither compiled nor measured for this change.
+
 ## Current Rust Retrieval Architecture (`lattice-retrieval` & `lattice-knowledge`)
 
 ### 1. Pre-Tokenized BM25F Sidecar (`Bm25SidecarIndex` & `bm25_node_stats`)

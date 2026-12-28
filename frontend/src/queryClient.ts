@@ -14,4 +14,5 @@ export const queryClient = new QueryClient({
 export function clearScopedClientState() {
   queryClient.clear();
   useConversationSession.getState().resetConversation();
+  useConversationSession.setState({ draft: "", imageData: null });
 }

@@ -1,3 +1,4 @@
+import { useHold } from "@/lib/held";
 import * as React from "react";
 import "@/i18n/workspace";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -89,6 +90,8 @@ export function WorkflowsPanel() {
   const runStream = useRunStream(activeRunId ? `/workflows/api/runs/${encodeURIComponent(activeRunId)}/stream` : null);
   const [draftNodes, setDraftNodes] = React.useState<Array<Node<DagNodeData>>>([]);
   const [draftEdges, setDraftEdges] = React.useState<Edge[]>([]);
+  const [edited, setEdited] = React.useState(false);
+  useHold(edited);
   const [selectedStepId, setSelectedStepId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -104,6 +107,7 @@ export function WorkflowsPanel() {
     setDraftNodes(layout.nodes);
     setDraftEdges(layout.edges);
     setSelectedStepId(null);
+    setEdited(false);
   }, [activeWfId, workflows.length, language]);
 
   const saveDag = useMutation({
@@ -111,10 +115,14 @@ export function WorkflowsPanel() {
       latticeApi.updateWorkflow(activeWfId, {
         nodes: serializeDagNodes(draftNodes, draftEdges),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["workflowDefinitions"] }),
+    onSuccess: (saved) => {
+      if (saved.ok) setEdited(false);
+      return qc.invalidateQueries({ queryKey: ["workflowDefinitions"] });
+    },
   });
 
   const addDagStep = () => {
+    setEdited(true);
     const nextIndex = draftNodes.length + 1;
     const id = `step-${nextIndex}`;
     const lastId = draftNodes.length > 0 ? draftNodes[draftNodes.length - 1]!.id : null;
@@ -135,6 +143,7 @@ export function WorkflowsPanel() {
   };
 
   const applyStepPatch = (id: string, patch: Partial<DagNodeData>) => {
+    setEdited(true);
     const raw: DagWorkflowNode[] = draftNodes.map((n) => {
       const merged = n.id === id ? { ...n.data, ...patch } : n.data;
       return { id: n.id, type: merged.nodeType, name: merged.label, next: merged.next, config: merged.config };
@@ -145,6 +154,7 @@ export function WorkflowsPanel() {
   };
 
   const removeStep = (id: string) => {
+    setEdited(true);
     const raw: DagWorkflowNode[] = draftNodes
       .filter((n) => n.id !== id)
       .map((n) => ({

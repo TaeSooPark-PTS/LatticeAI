@@ -1,12 +1,15 @@
 import * as React from "react";
 import type { Language } from "@/i18n";
+import { commandIsWaiting, setCommandWaiting } from "./waiting";
 
 const CommandPalette = React.lazy(() =>
   import("./CommandPalette").then((module) => ({ default: module.CommandPalette })),
 );
 
 export function CommandPaletteHost({ language }: { language: Language }) {
-  const [activated, setActivated] = React.useState(false);
+  const [activated, setActivated] = React.useState(commandIsWaiting);
+
+  React.useEffect(() => setCommandWaiting(false), []);
 
   React.useEffect(() => {
     if (activated) return;

@@ -10,6 +10,7 @@ import { useConversationSession } from "../conversationSession";
 
 beforeEach(() => {
   useConversationSession.getState().resetConversation();
+  useConversationSession.setState({ draft: "", imageData: null });
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 

@@ -16,10 +16,14 @@ useAppStore.subscribe((state, previousState) => {
   }
 });
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const show = () => ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />
     </QueryClientProvider>
   </React.StrictMode>,
 );
+
+const resting = import("@/features/shell/rest").then(({ startRest }) => startRest()).catch(() => undefined);
+if (window.__LATTICE_RESUME__) void resting.then(show);
+else show();

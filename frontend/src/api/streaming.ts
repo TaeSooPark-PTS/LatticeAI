@@ -1,3 +1,4 @@
+import { holding } from "@/lib/held";
 import {
   apiBase,
   type ApiResult,
@@ -62,7 +63,7 @@ export type ModelPrepareHandlers = {
   signal?: AbortSignal;
 };
 
-export async function streamModelPrepare(
+export const streamModelPrepare = holding(async function streamModelPrepare(
   body: { model: string; engine?: string; allow_download?: boolean },
   handlers: ModelPrepareHandlers = {},
 ) {
@@ -108,9 +109,9 @@ export async function streamModelPrepare(
   const data = { user_message: error };
   if (!handlers.signal?.aborted) handlers.onError?.(data);
   return { source: "live" as const, ok: false, status: 502, data, error, malformedFrames };
-}
+});
 
-export async function streamChat(body: Record<string, unknown>, handlers: ChatEventHandlers = {}) {
+export const streamChat = holding(async function streamChat(body: Record<string, unknown>, handlers: ChatEventHandlers = {}) {
   const base = await apiBase();
   const res = await fetch(`${base}/chat`, {
     method: "POST",
@@ -206,7 +207,7 @@ export async function streamChat(body: Record<string, unknown>, handlers: ChatEv
     return result(friendlyCaughtError(error, interrupted()));
   }
   return result(handlers.signal?.aborted ? undefined : interrupted());
-}
+});
 
 export type AgentResumeBody = {
   run_id: string;
@@ -216,7 +217,7 @@ export type AgentResumeBody = {
   by_voice?: boolean;
 };
 
-export async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiResult<Record<string, unknown>>> {
+export const resumeAgentApproval = holding(async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiResult<Record<string, unknown>>> {
   const base = await apiBase();
   try {
     const res = await signedFetch(`${base}/agent/resume`, {
@@ -240,4 +241,4 @@ export async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiRes
   } catch (err) {
     return { ok: false, status: 0, data: {}, source: "unavailable", error: friendlyCaughtError(err, "unreachable") };
   }
-}
+});

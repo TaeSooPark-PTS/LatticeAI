@@ -1,3 +1,4 @@
+import { useKeptState } from "@/lib/keptState";
 import "@/i18n/manipulate";
 import "@/i18n/studio";
 import { CameraPresetBar } from "@/features/spatial/CameraPresetBar";
@@ -61,7 +62,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const [minImportance, setMinImportance] = React.useState(mode === "basic" ? 0.1 : 0);
   const [labelMode, setLabelMode] = React.useState<LabelMode>("important");
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [selectedId, setSelectedId] = useKeptState<string | null>("graph.selected", null);
   const [farNode, setFarNode] = React.useState<GraphNode>();
   const [showCommunities, setShowCommunities] = React.useState(false);
   const [manipulating, setManipulating] = React.useState(false);

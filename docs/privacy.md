@@ -31,6 +31,8 @@ models and the folders that agents and packs work in stay plain; see the
 | Texts noticed within a day (off by default) | `~/.ltcai/perception.sqlite` | Lines of the front window, copied text, terminal commands, browser titles and the text of open pages, each only after an administrator turned it on. Deleted after 24 hours at most, never backed up, never part of the graph |
 | Configuration | `~/.ltcai/config.json` | Model settings; API keys stored via OS keyring |
 
+While the desktop window is closed and the app stays in the tray, the page state needed to open it again (the open conversation, the draft) and the session cookie are held only in the memory of the app, apart from the chat history above. Quitting the app discards them.
+
 ### Texts noticed within a day
 
 The source is chosen in **Settings → Remember for a day**. Before anything is

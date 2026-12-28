@@ -20,6 +20,7 @@ import {
   parseRunExplanation,
 } from "../brainData";
 import { useConversationSession } from "../conversationSession";
+import { useHold } from "@/lib/held";
 import { useStickyBottom } from "./useStickyBottom";
 import type {
   BrainProactiveAction,
@@ -57,10 +58,13 @@ export function useBrainChat({
   const conversationId = useConversationSession((state) => state.conversationId);
   const setConversationId = useConversationSession((state) => state.setConversationId);
   const preferLocalOnly = useConversationSession((state) => state.preferLocalOnly);
-  const [draft, setDraft] = React.useState("");
-  const [imageData, setImageData] = React.useState<string | null>(null);
+  const draft = useConversationSession((state) => state.draft);
+  const setDraft = useConversationSession((state) => state.setDraft);
+  const imageData = useConversationSession((state) => state.imageData);
+  const setImageData = useConversationSession((state) => state.setImageData);
   const [streaming, setStreaming] = React.useState(false);
   const [proactiveActivities, setProactiveActivities] = React.useState<BrainProactiveActivity[]>([]);
+  useHold(streaming);
   const streamRef = useStickyBottom<HTMLDivElement>(messages);
   const abortRef = React.useRef<AbortController | null>(null);
   const recallTimerRef = React.useRef<number | null>(null);

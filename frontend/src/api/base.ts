@@ -6,6 +6,7 @@ import {
   type ActionableError,
 } from "./actionable";
 import { t, type Language } from "@/i18n";
+import { holding } from "@/lib/held";
 import { useAppStore } from "@/store/appStore";
 
 export type ApiResult<T = unknown> = {
@@ -119,12 +120,19 @@ async function held(request: Request): Promise<() => Request> {
   return () => new Request(request, body.byteLength ? { body } : undefined);
 }
 
-export async function signedFetch(input: Request | string, init?: RequestInit): Promise<Response> {
+async function sendOrSign(input: Request | string, init?: RequestInit): Promise<Response> {
   const copy = input instanceof Request ? await held(input) : null;
   const response = await fetch(copy ? copy() : input, init);
   if (response.status !== 428) return response;
   const { sendSigned } = await import("./signing");
   return sendSigned(copy ? copy() : new Request(new URL(String(input), window.location.href), { ...init, signal: null }));
+}
+
+const heldFetch = holding(sendOrSign);
+
+export function signedFetch(input: Request | string, init?: RequestInit): Promise<Response> {
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+  return (method === "GET" ? sendOrSign : heldFetch)(input, init);
 }
 
 function clientFor(baseUrl: string) {

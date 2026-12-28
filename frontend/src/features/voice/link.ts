@@ -1,3 +1,4 @@
+import { hold } from "@/lib/held";
 import { speechAddress, type Segment } from "@/api/speech";
 
 export type VoiceEvent =
@@ -41,7 +42,11 @@ export async function openLink({ onEvent, onSound, onClose }: Handlers): Promise
     socket.onopen = () => resolve();
     socket.onclose = () => reject(new Error("closed"));
   });
-  socket.onclose = onClose;
+  const letGo = hold();
+  socket.onclose = () => {
+    letGo();
+    onClose();
+  };
   socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
     if (typeof data === "string") onEvent(JSON.parse(data) as VoiceEvent);
     else onSound?.(Number(new DataView(data).getBigUint64(0, true)), new Int16Array(data, 8));
@@ -56,6 +61,7 @@ export async function openLink({ onEvent, onSound, onClose }: Handlers): Promise
     },
     waiting: () => socket.bufferedAmount,
     close() {
+      letGo();
       socket.onclose = null;
       socket.close();
     },

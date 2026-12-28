@@ -1,3 +1,4 @@
+import { holding } from "@/lib/held";
 import { apiBase, friendlyCaughtError, get, post, workspaceHeaders } from "./base";
 import { extractActionableError, localizeActionableBody, type ActionableError } from "./actionable";
 import { readEventStream } from "./eventStream";
@@ -66,7 +67,7 @@ export type HarnessRunResult = {
   actionable?: ActionableError;
 };
 
-export async function streamHarnessRun(
+export const streamHarnessRun = holding(async function streamHarnessRun(
   body: HarnessRunRequest,
   handlers: HarnessRunHandlers = {},
 ): Promise<HarnessRunResult> {
@@ -106,7 +107,7 @@ export async function streamHarnessRun(
   } catch (err) {
     return { ok: false, status: 0, error: friendlyCaughtError(err, String(err)) };
   }
-}
+});
 
 export const harnessApi = {
   harnessStatus: () => get<HarnessStatus | null>("/harness/status", null),

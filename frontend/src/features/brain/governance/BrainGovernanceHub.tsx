@@ -1,4 +1,4 @@
-import * as React from "react";
+import { useKeptState } from "@/lib/keptState";
 import { Tabs } from "@/components/primitives";
 import { t, type Language } from "@/i18n";
 import { IntegrityRepairPanel } from "./IntegrityRepairPanel";
@@ -17,7 +17,7 @@ type GovernanceTab =
   | "network";
 
 export function BrainGovernanceHub({ language }: { language: Language }) {
-  const [tab, setTab] = React.useState<GovernanceTab>("integrity");
+  const [tab, setTab] = useKeptState<GovernanceTab>("governance.tab", "integrity");
 
   const tabs = [
     { id: "integrity", label: t(language, "brain.gov.tab.integrity") },

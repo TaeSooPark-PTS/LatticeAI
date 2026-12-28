@@ -1,3 +1,4 @@
+import { holding } from "@/lib/held";
 import { apiBase, apiJson, del, get, patch, post, workspaceHeaders } from "./base";
 import { readEventStream } from "./eventStream";
 import type { CameraPreset } from "@/features/brain3d/SpatialCamera";
@@ -107,7 +108,7 @@ export async function streamSpatialExportEvents(id: string, handlers: {
   return true;
 }
 
-export async function downloadVerified(job: SpatialJob) {
+export const downloadVerified = holding(async function downloadVerified(job: SpatialJob) {
   const response = await fetch(await apiBase() + spatialExportDownloadUrl(job.job_id), { credentials: "include", headers: workspaceHeaders() });
   if (!response.ok) return false;
   const bytes = await response.arrayBuffer();
@@ -120,4 +121,4 @@ export async function downloadVerified(job: SpatialJob) {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   return true;
-}
+});
