@@ -3,9 +3,6 @@
   "identifier": "default",
   "description": "What the page may ask of the shell. It cannot change the tray, its menus or the window.",
   "windows": ["main"],
-  "remote": {
-    "urls": ["http://(127\\.0\\.0\\.1|localhost):(482[5-9]|483[0-4])"]
-  },
   "permissions": [
     "core:event:default",
     "core:webview:allow-internal-toggle-devtools",

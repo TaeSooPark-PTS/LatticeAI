@@ -80,11 +80,26 @@ pub(crate) async fn create_item(
     }
     let summary = string_field_or(&parsed, "summary", "");
     let kind = string_field_or(&parsed, "kind", "suggestion");
-    let payload = parsed.get("payload").cloned().unwrap_or_else(|| json!({}));
-    let provenance = parsed
+    let mut provenance = parsed
         .get("provenance")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    let mut payload = parsed.get("payload").cloned().unwrap_or_else(|| json!({}));
+    if source == "change_proposal" {
+        let workspace = crate::governance::review_workspace::ReviewWorkspace::new(&state)
+            .resolve(&user.email, scope.as_deref())
+            .map_err(|e| http_detail(StatusCode::FORBIDDEN, &e))?;
+        if !provenance.is_object() {
+            provenance = json!({});
+        }
+        provenance["workspace_sha256"] = json!(lattice_base::runtime::sha256_text(
+            &workspace.root().to_string_lossy()
+        ));
+        if matches!(kind.as_str(), "file_update" | "file_delete") {
+            crate::governance::review_workspace::prepare_text(&workspace, &kind, &mut payload)
+                .map_err(|e| http_detail(StatusCode::CONFLICT, &e))?;
+        }
+    }
     let item = create_review_item(
         &state,
         &title,
@@ -106,33 +121,34 @@ pub(crate) async fn review_counts(
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let items = list_review_items(&state, scope.as_deref(), Some(user.email.as_str()), None);
     let mut pending_by_source = OrderedMap::new();
     let mut pending = 0i64;
     let mut snoozed = 0i64;
-    for item in &items {
-        match map_str(item, "effective_status") {
-            "pending" => {
-                pending += 1;
-                let source = {
-                    let raw = map_str(item, "source");
-                    if raw.is_empty() {
-                        "workflow_run".to_string()
-                    } else {
-                        raw.to_string()
-                    }
-                };
-                let next = pending_by_source
-                    .get(&source)
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0)
-                    + 1;
-                pending_by_source.insert(source, json!(next));
+    super::store::with_user_reviews(&state, scope.as_deref(), &user.email, |items| {
+        for item in items {
+            match effective_status(item).as_str() {
+                "pending" => {
+                    pending += 1;
+                    let source = {
+                        let raw = item["source"].as_str().unwrap_or_default();
+                        if raw.is_empty() {
+                            "workflow_run".to_string()
+                        } else {
+                            raw.to_string()
+                        }
+                    };
+                    let next = pending_by_source
+                        .get(&source)
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0)
+                        + 1;
+                    pending_by_source.insert(source, json!(next));
+                }
+                "snoozed" => snoozed += 1,
+                _ => {}
             }
-            "snoozed" => snoozed += 1,
-            _ => {}
         }
-    }
+    });
     let mut body = OrderedMap::new();
     body.insert("pending", json!(pending));
     body.insert("snoozed", json!(snoozed));
@@ -523,7 +539,7 @@ pub(crate) async fn approve_one_result(
     let stored = load_own_review_item(state, item_id, scope, &user.email)?;
     if stored.get("source").and_then(Value::as_str) == Some("change_proposal") {
         let effective = effective_status(&stored);
-        if effective != "pending" && effective != "snoozed" {
+        if effective != "pending" && effective != "snoozed" && effective != "applying" {
             return Err(ReviewError::Conflict(format!(
                 "cannot 'approve' a review item in status '{}'",
                 stored

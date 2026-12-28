@@ -186,3 +186,13 @@ test("normalizeDownloadedReleaseNames restores GitHub dotted installer filenames
   release.normalizeDownloadedReleaseNames(dir, version);
   release.validateBundle(dir, version, pem, false);
 });
+
+test("project dotenv cannot redirect the explicitly selected host", t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "ltcai-project-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(cwd, ".env"), "LATTICEAI_HOST_BIN=missing-host\nPATH=untrusted\n");
+  const output = require("node:child_process").execFileSync(process.execPath, [
+    path.resolve(__dirname, "../bin/ltcai.js"), "--version",
+  ], { cwd, encoding: "utf8", env: { HOME: cwd, LTCAI_HOST: process.execPath, LTCAI_SKIP_HOST_BUILD: "1" } });
+  assert.equal(output.trim(), process.version);
+});

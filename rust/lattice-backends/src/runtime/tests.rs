@@ -298,6 +298,35 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
         )
         .await
         .expect("spawn");
+    let mine = "llamacpp:c::owner@example.test";
+    runtime.registry().insert(mine, remote("c"));
+    let other = runtime
+        .unload_for("llamacpp:c", Some("other@example.test"))
+        .await;
+    assert_eq!(other["process_released"], false);
+    assert!(runtime.registry().contains(mine));
+    runtime.retire_server("llamacpp", Some("d"));
+    assert!(!runtime.registry().contains(mine));
+    runtime.registry().insert("llamacpp:d::global", remote("d"));
+    runtime.retire_server("llamacpp", Some("c"));
+    assert!(runtime.registry().loaded_ids().is_empty());
+    runtime.registry().insert(mine, remote("c"));
+    let result = runtime
+        .unload_for("llamacpp:c", Some("owner@example.test"))
+        .await;
+    assert_eq!(result["process_released"], true);
+    assert!(!runtime.registry().contains(mine));
+    assert!(runtime.registry().current().is_none());
+    runtime
+        .servers()
+        .spawn(
+            "llamacpp",
+            std::path::Path::new("/bin/sleep"),
+            &["30".into()],
+            &[],
+        )
+        .await
+        .unwrap();
     runtime.registry().insert("llamacpp:c::global", remote("c"));
     let unscoped = runtime.unload("llamacpp:c").await;
     assert_eq!(unscoped["process_released"], true);

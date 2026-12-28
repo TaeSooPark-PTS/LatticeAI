@@ -24,17 +24,6 @@ async fn backend_status(app: tauri::AppHandle) -> BackendStatus {
 }
 
 #[tauri::command]
-async fn restart_backend(state: State<'_, Arc<DesktopBackend>>) -> Result<BackendStatus, String> {
-    state.restart().await
-}
-
-#[tauri::command]
-async fn shutdown_backend(app: tauri::AppHandle) -> BackendStatus {
-    let state = Arc::clone(&app.state::<Arc<DesktopBackend>>());
-    state.stop().await
-}
-
-#[tauri::command]
 async fn select_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
     folder::select_folder(app).await
 }
@@ -102,7 +91,15 @@ fn main() {
         }
     );
 
+    let origin = shell.origin().to_string();
     tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<_>::new("navigation")
+                .on_navigation(move |webview, url| {
+                    webview.label() == rest::MAIN && topology::navigation_allowed(&origin, url)
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             rest::open(app, rest::Wish::default());
         }))
@@ -115,11 +112,12 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             backend_origin,
             backend_status,
-            restart_backend,
-            shutdown_backend,
             select_folder
         ])
         .setup(|app| {
+            app.add_capability(topology::page_capability(
+                app.state::<Arc<DesktopBackend>>().origin(),
+            )?)?;
             deeplink::install(app.handle());
             if let Err(error) = shortcuts::install(app.handle()) {
                 tracing::warn!("global shortcut unavailable: {error}");

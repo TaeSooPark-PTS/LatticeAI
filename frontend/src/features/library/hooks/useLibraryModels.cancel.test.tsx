@@ -88,7 +88,11 @@ it("ignores late callbacks after cancellation and recovers from a rejected prepa
   }
   const pending: { reject: (error: Error) => void; stale: () => void }[] = [];
   const streamModelPrepare = vi.fn((_body, handlers) => new Promise((_resolve, reject) => {
-    pending.push({ reject, stale: () => handlers.onError({ user_message: "stale" }) });
+    pending.push({ reject, stale: () => {
+      handlers.onProgress({ percent: 100 });
+      handlers.onDone({ status: "ready" });
+      handlers.onError({ user_message: "stale" });
+    } });
   }));
   renderPage(<Probe />, { api: {
     models: ok({}), modelRecommendations: ok({}), embeddingsStatus: ok({}), unloadModel: ok({}), streamModelPrepare,
@@ -103,4 +107,7 @@ it("ignores late callbacks after cancellation and recovers from a rejected prepa
   expect(screen.getByRole("status").textContent?.trim()).toBe("busy");
   await act(async () => pending[1]!.reject(new Error("lost connection")));
   expect(screen.getByRole("status").textContent).toContain("idle lost connection");
+  fireEvent.click(screen.getByText("begin"));
+  await act(async () => pending[2]!.reject(new Error("")));
+  expect(screen.getByRole("status").textContent).toMatch(/idle .+/);
 });

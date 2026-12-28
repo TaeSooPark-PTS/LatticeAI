@@ -17,10 +17,10 @@
 | Retry jobs without a runner | `.github/workflows/retry-lost-jobs.yml` | CI, Sidecar E2E, Release, CD가 성공하지 못하고 끝난 뒤 | 러너를 받지 못한 작업만 같은 실행에서 간격을 늘려 가며 최대 다섯 번 다시 실행 |
 | Keep the C++ libraries of the packs ready | `.github/workflows/warm-pack-libraries.yml` | 해당 소스가 바뀐 `main` 푸시, 사흘마다, 수동 실행 | Z3와 OpenCASCADE 캐시를 읽거나 새로 빌드 |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | 야간 크론, 수동 실행 | 결정적 검색 보고서가 필요하며, 워크스페이스 누출, 가짜 인용, 잘못된 지표 또는 설정된 모델 평가 실패가 있으면 실패합니다. 두 엔드포인트가 모두 비어 있으면 경고합니다. |
-| Dependency Audit | `.github/workflows/dependency-audit.yml` | 태그, 주간 크론, 수동 실행 | `pip-audit` + `npm audit` + `rust`, `rust/fuzz`, `src-tauri`, `plugins`의 `cargo-audit` + CycloneDX SBOM 생성. 관리가 끝났거나 unsound로 분류된 크레이트는 목록에만 적고 실패로 치지 않습니다 |
+| Dependency Audit | `.github/workflows/dependency-audit.yml` | 릴리스와 CD 호출, 태그, 주간 크론, 수동 실행 | `pip-audit` + `npm audit` + `rust`, `rust/fuzz`, `src-tauri`, `plugins`의 `cargo-audit` + CycloneDX SBOM 생성. 관리가 끝났거나 unsound로 분류된 크레이트는 목록에만 적고 실패로 치지 않습니다 |
 | PostgreSQL 계획 검증 | `.github/workflows/postgres-integration.yml` | 수동 실행 | Rust 테스트에서 동의와 모의 실행, 기존 파일 보호를 확인합니다. SQLite만 쓰기를 담당하며 컨테이너를 시작하지 않습니다. |
 
-모든 워크플로우는 `concurrency.group`을 `<workflow-file-stem>-${{ github.ref }}`로 설정하며 `main`을 제외한 진행 중 실행을 취소합니다(`release.yml`은 `cancel-in-progress: false`). `ci.yml`은 최상위 권한을 `permissions: contents: read`로 제한합니다.
+릴리스와 CD는 각 실행을 직렬화합니다. 재사용하는 의존성 감사는 릴리스, CD, 독립 실행의 동시 실행 그룹과 산출물 이름을 분리합니다. 두 호출자는 체크아웃 네 곳에 검증한 커밋을 전달합니다. 감사가 실패하거나 생략되면 `always()` 경로를 포함해 태그 생성과 발행을 차단합니다. 릴리스는 빌드 전에 `cargo xtask bump-version --check`를 실행합니다. `ci.yml`은 최상위 권한을 `permissions: contents: read`로 제한합니다.
 
 ## CI 잡 구조 (`ci.yml`)
 

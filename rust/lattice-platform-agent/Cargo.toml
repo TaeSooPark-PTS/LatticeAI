@@ -43,3 +43,6 @@ zip = { workspace = true }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1", features = ["fs"] }

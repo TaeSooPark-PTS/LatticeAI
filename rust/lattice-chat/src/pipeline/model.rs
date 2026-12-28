@@ -6,7 +6,6 @@ use axum::response::Response;
 use lattice_base::chat_layout::HistoryMessage;
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
-use lattice_text::units::check_answer;
 use serde_json::{json, Value};
 
 use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
@@ -541,21 +540,14 @@ pub(crate) async fn run_model_turn(
             history: history.as_deref(),
         },
     );
+    let evidence = if grounding_required {
+        let turns = history.iter().flatten().map(|turn| turn.content.as_str());
+        let context = [req.message.as_str(), stream_context.as_str()];
+        NumericEvidence::required(context.into_iter().chain(turns))
+    } else {
+        NumericEvidence::default()
+    };
     if req.stream {
-        let evidence = if grounding_required {
-            NumericEvidence::required(
-                [req.message.as_str(), stream_context.as_str()]
-                    .into_iter()
-                    .chain(
-                        history
-                            .iter()
-                            .flatten()
-                            .map(|message| message.content.as_str()),
-                    ),
-            )
-        } else {
-            NumericEvidence::default()
-        };
         return stream_model_turn(
             state,
             req,
@@ -615,11 +607,17 @@ pub(crate) async fn run_model_turn(
         .await;
         return revoked_response(reason);
     }
-    if let Some(reuse) = reuse.as_ref().filter(|_| completion.may_be_kept()) {
+    let (answer, calculations, may_cache) = evidence.complete(
+        barrier.mode(mode == NetworkMode::LocalOnly),
+        &completion.text,
+    );
+    if let Some(reuse) = reuse
+        .as_ref()
+        .filter(|_| may_cache && completion.may_be_kept())
+    {
         reuse.keep(&completion.text);
     }
     let stream_error = completion.error;
-    let (answer, calculations) = check_answer(&completion.text);
     let mut persisted = answer.clone();
     if let Some(error) = stream_error.as_ref() {
         persisted = if persisted.is_empty() {
@@ -838,10 +836,11 @@ pub(crate) fn stream_model_turn(
                 None => {}
             }
             answer.error.clone_from(&stream_error);
-            if let Some(reuse) = reuse
-                .as_ref()
-                .filter(|_| answer.may_be_kept() && publisher.withheld() == 0)
-            {
+            if let Some(reuse) = reuse.as_ref().filter(|_| {
+                answer.may_be_kept()
+                    && publisher.withheld() == 0
+                    && !publisher.published().is_empty()
+            }) {
                 reuse.keep(&answer.text);
             }
             let full = publisher.published().to_string();

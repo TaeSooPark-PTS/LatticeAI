@@ -66,6 +66,7 @@
     return String(body.innerText || document.title || "").trim();
   }
 
+  if (document.querySelector?.('input[type="password" i]')) return null;
   const rawText = extractVisibleText();
   const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
   const selected = selection ? selection.toString() : "";

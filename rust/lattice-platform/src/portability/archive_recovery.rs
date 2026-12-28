@@ -77,11 +77,21 @@ pub(super) fn record(
     blobs: BlobPlan<'_>,
     sidecars: &[Replacement<'_>],
 ) -> Result<Recorded, String> {
+    if data_dir
+        .join(JOURNAL)
+        .try_exists()
+        .map_err(|e| e.to_string())?
+    {
+        return Err("An earlier restore must be recovered first.".into());
+    }
     for copy in graph
         .into_iter()
         .chain(sidecars.iter().filter_map(Replacement::backup))
     {
-        File::open(copy)
+        File::options()
+            .read(true)
+            .write(true)
+            .open(copy)
             .and_then(|file| file.sync_all())
             .map_err(|err| err.to_string())?;
     }
@@ -115,6 +125,13 @@ pub(super) fn record(
 }
 
 impl Recorded {
+    pub(super) fn rollback(&self, data_dir: &Path) -> Result<(), String> {
+        let text =
+            lattice_vault::files::read_to_string(&self.path).map_err(|err| err.to_string())?;
+        let journal = serde_json::from_str(&text).map_err(|err| err.to_string())?;
+        undo_databases(data_dir, &journal)
+    }
+
     /// Ends the restore. Until this succeeds the next start undoes it.
     pub(super) fn finish(&self) -> Result<(), String> {
         fs::remove_file(&self.path).map_err(|err| err.to_string())
@@ -166,7 +183,7 @@ fn inside(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     }
 }
 
-fn undo(data_dir: &Path, journal: &Journal) -> Result<(), String> {
+fn undo_databases(data_dir: &Path, journal: &Journal) -> Result<(), String> {
     let graph = data_dir.join(lattice_base::paths::DB_FILE_NAME);
     put_back(
         &graph,
@@ -184,6 +201,11 @@ fn undo(data_dir: &Path, journal: &Journal) -> Result<(), String> {
             .transpose()?;
         put_back(&inside(data_dir, &entry.file)?, backup)?;
     }
+    Ok(())
+}
+
+fn undo(data_dir: &Path, journal: &Journal) -> Result<(), String> {
+    undo_databases(data_dir, journal)?;
     let live = data_dir.join(state_files::KNOWLEDGE_GRAPH_BLOBS);
     match &journal.blobs {
         Blobs::Replaced { existed, previous } => {
@@ -292,6 +314,22 @@ mod tests {
                 step();
             }
 
+            if steps == 4 {
+                let blocked = root.join("new.sqlite");
+                fs::create_dir(&blocked).unwrap();
+                assert!(recorded.rollback(root).is_err());
+                assert!(undo_interrupted_restore(root).is_err());
+                assert!(root.join(JOURNAL).exists() && old_graph.is_file());
+                assert!(record(
+                    root,
+                    &stage,
+                    Some(&old_graph),
+                    BlobPlan::Replace(&previous),
+                    &plan
+                )
+                .is_err());
+                fs::remove_dir(blocked).unwrap();
+            }
             assert!(undo_interrupted_restore(root).unwrap(), "{steps}");
             assert_eq!(version(&graph), 1, "{steps}");
             assert_eq!(version(&root.join("old.sqlite")), 1, "{steps}");

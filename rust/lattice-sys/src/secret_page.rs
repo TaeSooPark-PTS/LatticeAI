@@ -21,10 +21,19 @@ unsafe impl Sync for SecretPage {}
 impl SecretPage {
     /// Copies `secret` into a locked page. The caller clears its own copy.
     pub fn new(secret: &[u8]) -> Self {
-        let size = secret.len().max(1).div_ceil(PAGE) * PAGE;
-        let layout = Layout::array::<u8>(size)
-            .and_then(|layout| layout.align_to(PAGE))
-            .unwrap_or_else(|_| Layout::new::<[u8; PAGE]>());
+        match Self::try_new(secret) {
+            Ok(page) => page,
+            Err(_) => handle_alloc_error(Layout::new::<Self>()),
+        }
+    }
+
+    fn layout(len: usize) -> Result<Layout, std::alloc::LayoutError> {
+        Layout::from_size_align(len.max(1), PAGE).map(|layout| layout.pad_to_align())
+    }
+
+    /// Rejects sizes whose page-rounded allocation is not representable.
+    pub fn try_new(secret: &[u8]) -> Result<Self, std::alloc::LayoutError> {
+        let layout = Self::layout(secret.len())?;
         // SAFETY: the layout has a size of at least one page.
         let raw = unsafe { alloc_zeroed(layout) };
         let Some(start) = NonNull::new(raw) else {
@@ -33,12 +42,12 @@ impl SecretPage {
         let locked = lock(start, layout.size());
         // SAFETY: the page is at least `secret.len()` bytes long and does not overlap `secret`.
         unsafe { std::ptr::copy_nonoverlapping(secret.as_ptr(), start.as_ptr(), secret.len()) };
-        Self {
+        Ok(Self {
             start,
             len: secret.len(),
             layout,
             locked,
-        }
+        })
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -135,6 +144,14 @@ pub fn disable_core_dumps() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_sizes_are_checked_before_allocation() {
+        assert_eq!(SecretPage::layout(0).unwrap().size(), PAGE);
+        assert_eq!(SecretPage::layout(PAGE + 1).unwrap().size(), 2 * PAGE);
+        assert!(SecretPage::layout(isize::MAX as usize).is_err());
+        assert!(SecretPage::layout(usize::MAX).is_err());
+    }
 
     #[test]
     fn a_page_keeps_what_it_was_given_and_never_prints_it() {

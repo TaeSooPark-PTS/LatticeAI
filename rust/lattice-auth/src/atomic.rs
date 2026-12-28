@@ -60,6 +60,14 @@ pub fn try_edit_text(path: &Path, text: &str) -> std::io::Result<()> {
 
 /// Writes a text file in one step, sealed where its data folder is protected.
 pub fn try_write_text(path: &Path, text: &str) -> std::io::Result<()> {
+    write_text(path, text, true)
+}
+
+pub fn create_text(path: &Path, text: &str) -> std::io::Result<()> {
+    write_text(path, text, false)
+}
+
+fn write_text(path: &Path, text: &str, replace: bool) -> std::io::Result<()> {
     let parent = path
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -69,7 +77,12 @@ pub fn try_write_text(path: &Path, text: &str) -> std::io::Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(&stored)?;
     temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|err| err.error)?;
+    if replace {
+        temp.persist(path)
+    } else {
+        temp.persist_noclobber(path)
+    }
+    .map_err(|err| err.error)?;
     #[cfg(unix)]
     std::fs::File::open(parent)?.sync_all()?;
     Ok(())

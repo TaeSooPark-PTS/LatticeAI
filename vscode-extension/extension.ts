@@ -54,7 +54,11 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.window.showWarningMessage("Lattice AI is disconnected. Check the server URL and reload the window.");
     return;
   }
-  const client = new LatticeAIClient(initial, await tokenFor(initial));
+  const initialToken = await tokenFor(initial);
+  if (initial !== serverUrl()) return;
+  const client = new LatticeAIClient(initial, initialToken);
+  let generation = 0;
+  let connected = initial;
   setClient(client);
   const drafts = new FileProposals();
   registerStudioTrees(context, client, drafts);
@@ -71,20 +75,28 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (event.affectsConfiguration("ltcai.serverUrl")) {
         const next = serverUrl();
+        const turn = ++generation;
+        connected = "";
         client.setBaseUrl("");
         if (!await confirmServer(next)) {
           vscode.window.showWarningMessage("Lattice AI is disconnected. Review the server URL to reconnect.");
           return;
         }
-        client.setBaseUrl(next);
-        client.setAuthToken(await tokenFor(next));
+        const token = await tokenFor(next);
+        if (turn !== generation || next !== serverUrl()) return;
+        client.connect(next, token);
+        connected = next;
         void refreshSyncStatus(false);
         void vscode.commands.executeCommand("ltcai.refreshReview");
       }
     }),
     context.secrets.onDidChange(async (event) => {
       if (event.key !== "ltcai.authToken") return;
-      client.setAuthToken(await tokenFor(serverUrl()));
+      if (!connected || connected !== serverUrl()) return;
+      const turn = ++generation;
+      const token = await tokenFor(connected);
+      if (turn !== generation || connected !== serverUrl()) return;
+      client.setAuthToken(token);
       void refreshSyncStatus(false);
       void vscode.commands.executeCommand("ltcai.refreshReview");
     }),

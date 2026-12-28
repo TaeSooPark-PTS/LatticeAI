@@ -7,6 +7,7 @@ import { useKeptState } from "@/lib/keptState";
 import { useAppStore } from "@/store/appStore";
 import { CommandPaletteHost } from "@/features/command/CommandPaletteHost";
 import { commandIsWaiting } from "@/features/command/waiting";
+import * as scroll from "@/lib/pageScroll";
 import { startRest } from "./rest";
 
 const nothing = { messages: [], conversationId: null, preferLocalOnly: false, draft: "", imageData: null };
@@ -81,6 +82,33 @@ describe("what keeps the page", () => {
     expect(ask().hold).toBe(false);
   });
 
+  it("ignores unmounted fields while preserving edits on a reattached form", () => {
+    const field = document.createElement("textarea");
+    field.value = "saved";
+    document.body.append(field);
+    expect(ask().hold).toBe(false);
+    fireEvent.input(field, { target: { value: "edit" } });
+    expect(ask().hold).toBe(true);
+    field.remove();
+    expect(ask().hold).toBe(false);
+    document.body.append(field);
+    expect(ask().hold).toBe(true);
+    field.remove();
+    expect(window.latticeRest!.go(null, false)).toBe(true);
+  });
+
+  it("keeps an edited selection after refocus and ignores other controls", () => {
+    const view = render(<><button type="button">open</button><select aria-label="color"><option>blue</option></select></>);
+    fireEvent.focusIn(screen.getByRole("button"));
+    fireEvent.change(screen.getByRole("button"));
+    const select = screen.getByRole("combobox");
+    fireEvent.change(select);
+    fireEvent.focusIn(select);
+    expect(ask().hold).toBe(true);
+    view.unmount();
+    expect(ask().hold).toBe(false);
+  });
+
   it("stays for a changed choice and for an open dialog", () => {
     const view = render(<><input type="checkbox" aria-label="agree" /><div role="dialog" data-kept /></>);
     expect(ask().hold).toBe(false);
@@ -92,6 +120,40 @@ describe("what keeps the page", () => {
 });
 
 describe("what comes back", () => {
+  it("restores scroll during layout and stops on input or expiry", () => {
+    const scroller = document.createElement("div");
+    Object.defineProperties(scroller, { scrollHeight: { value: 800 }, clientHeight: { value: 100 } });
+    const lookup = vi.spyOn(scroll, "pageScroller").mockReturnValue(scroller);
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(next => frames.push(next));
+    const clock = vi.spyOn(performance, "now").mockReturnValue(20);
+    try {
+      scroller.scrollTop = 680;
+      const saved = page();
+      expect(saved.scroll).toBe("bottom");
+      scroller.scrollTop = 0;
+      wakeWith("first", saved);
+      frames.shift()!(0);
+      expect(scroller.scrollTop).toBe(700);
+      window.dispatchEvent(new Event("wheel"));
+      scroller.scrollTop = 25;
+      frames.shift()!(0);
+      expect(scroller.scrollTop).toBe(25);
+      wakeWith("second", { ...saved, scroll: 300 });
+      frames.shift()!(0);
+      expect(scroller.scrollTop).toBe(300);
+      wakeWith("third", { ...saved, scroll: 301 });
+      clock.mockReturnValue(6000);
+      frames.shift()!(0);
+      expect(scroller.scrollTop).toBe(300);
+      expect(frames).toHaveLength(0);
+    } finally {
+      clock.mockRestore();
+      raf.mockRestore();
+      lookup.mockRestore();
+    }
+  });
+
   it("brings back the talk, the draft and the picture once", () => {
     const talk = {
       messages: [{ role: "user" as const, content: "hi" }, { role: "assistant" as const, content: "hello" }],

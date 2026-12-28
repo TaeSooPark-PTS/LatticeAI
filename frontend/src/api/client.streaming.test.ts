@@ -370,6 +370,24 @@ describe("incomplete streams", () => {
     expect(result.error).toBeTruthy();
     if (frame) expect(result.error).toContain("broken");
   });
+  it("keeps partial text on the last error frame", async () => {
+    const onChunk = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['event: error\ndata: {"text":"fragment","detail":"lost"}\n\n'])));
+    const result = await latticeApi.streamChat({ message: "demo" }, { onChunk });
+    expect(result.text).toBe("fragment");
+    expect(result.error).toContain("lost");
+    expect(onChunk).toHaveBeenCalledWith("fragment", "fragment");
+  });
+
+  it.each([true, false])("distinguishes explicit cancellation from a broken stream (%s)", async cancelled => {
+    const controller = new AbortController();
+    const body = new ReadableStream({ start(stream) { stream.error(new Error("connection closed")); } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "text/event-stream" } })));
+    if (cancelled) controller.abort();
+    const result = await latticeApi.streamChat({ message: "demo" }, { signal: controller.signal });
+    expect(Boolean(result.error)).toBe(!cancelled);
+  });
+
   it("allows an explicit stop", async () => {
     const controller = new AbortController();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['data: {"text":"first"}\n\n'])));
@@ -377,6 +395,26 @@ describe("incomplete streams", () => {
     expect(result.text).toBe("first");
     expect(result.error).toBeUndefined();
   });
+  it("retains the answer and trace if a stream returns a JSON fallback", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ response: "partial", trace: { step: 2 } })));
+    const result = await latticeApi.streamChat({ message: "demo" });
+    expect(result.text).toBe("partial");
+    expect(result.trace).toEqual({ step: 2 });
+    expect(result.error).toBeTruthy();
+  });
+
+  it("does not turn a cancelled preparation into an error callback", async () => {
+    const controller = new AbortController();
+    const onError = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['event: progress\ndata: {"percent":25}\n\n'])));
+    const result = await latticeApi.streamModelPrepare({ model: "demo" }, {
+      signal: controller.signal, onProgress: () => controller.abort(), onError,
+    });
+    expect(result.ok).toBe(false);
+    expect(controller.signal.aborted).toBe(true);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("requires a terminal event from model preparation",async () => {
     vi.stubGlobal("fetch",vi.fn().mockResolvedValue(sseResponse(['event: progress\ndata: {"percent":25}\n\n'])));
     const onError=vi.fn();

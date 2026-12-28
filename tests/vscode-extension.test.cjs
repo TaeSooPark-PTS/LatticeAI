@@ -286,7 +286,11 @@ test("LatticeAIClient approvalTokenCache is single-use and attaches Bearer Autho
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
     const port = server.address().port;
-    client.setBaseUrl(`http://127.0.0.1:${port}`);
+    const address = "http://127.0.0.1:" + port;
+    client.setBaseUrl(address);
+    await client.health();
+    assert.equal(receivedAuth, null);
+    client.connect(address, "tok-123");
     const health = await client.health();
     assert.equal(health.status, "ok");
     assert.equal(receivedAuth, "Bearer tok-123");
@@ -712,4 +716,16 @@ test("chat rejects an HTTP stream cut before its completion marker", async () =>
   } finally {
     server.close();
   }
+});
+
+test("changing destinations clears authentication before a token lookup finishes", () => {
+  const { LatticeAIClient } = require("../vscode-extension/out/client.js");
+  const client = new LatticeAIClient("http://localhost:4825", "fixture-a");
+  client.setBaseUrl("http://localhost:4826");
+  assert.equal(client.authHeaders().Authorization, undefined);
+  client.connect("http://localhost:4827", "fixture-c");
+  assert.equal(client.authHeaders().Authorization, "Bearer fixture-c");
+  client.setBaseUrl("");
+  client.setAuthToken("stale");
+  assert.equal(client.authHeaders().Authorization, undefined);
 });

@@ -13,7 +13,7 @@ function utf8Bytes(text: string): number {
 
 async function sha256Hex(text: string): Promise<string> {
   const subtle = globalThis.crypto?.subtle;
-  if (!subtle) return "";
+  if (!subtle) throw new Error("Web Crypto is required to verify the current file.");
   const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -149,11 +149,11 @@ export async function rebaseProposal(itemId: string): Promise<RebaseOutcome> {
   const currentContent = current.ok ? current.data.content : "";
 
   if (kind === "file_update" && baseExists && currentContent === staged) {
-    await latticeApi.rejectProposal(itemId, "rebase: content already applied");
+    await closeOriginal(itemId, "rebase: content already applied");
     return "already_applied";
   }
   if (kind === "file_delete" && !baseExists) {
-    await latticeApi.rejectProposal(itemId, "rebase: file already deleted");
+    await closeOriginal(itemId, "rebase: file already deleted");
     return "already_applied";
   }
 
@@ -172,7 +172,7 @@ export async function rebaseProposal(itemId: string): Promise<RebaseOutcome> {
       tier: kind === "file_delete" ? "large" : diff.length <= SMALL_TIER_DIFF_LINES ? "small" : "large",
       before_bytes: utf8Bytes(currentContent),
       after_bytes: utf8Bytes(nextContent),
-      ...(baseSha || !baseExists ? { base_exists: baseExists, base_sha256: baseSha } : {}),
+      base_exists: baseExists, base_sha256: baseSha,
     },
     provenance: {
       proposed_by: "user_rebase",
@@ -182,6 +182,26 @@ export async function rebaseProposal(itemId: string): Promise<RebaseOutcome> {
   });
   if (!created.ok) throw new Error(created.error || `HTTP ${created.status}`);
   const newId = String((created.data as Record<string, unknown>).id || "");
-  await latticeApi.rejectProposal(itemId, newId ? `rebased_to:${newId}` : "rebased");
+  await closeOriginal(itemId, newId ? `rebased_to:${newId}` : "rebased", newId);
   return "rebased";
+}
+
+export class PendingRejection extends Error {
+  constructor(readonly original: string, readonly reason: string, readonly replacement: string, cause: unknown) {
+    super([replacement, cause instanceof Error ? cause.message : String(cause)].filter(Boolean).join(" · "));
+  }
+
+  async retry(): Promise<RebaseOutcome> {
+    await closeOriginal(this.original, this.reason, this.replacement);
+    return this.reason.startsWith("rebased") ? "rebased" : "already_applied";
+  }
+}
+
+async function closeOriginal(itemId: string, reason: string, replacement = "") {
+  try {
+    const result = await latticeApi.rejectProposal(itemId, reason);
+    if (!result.ok) throw new Error(result.error || "HTTP " + result.status);
+  } catch (error) {
+    throw new PendingRejection(itemId, reason, replacement, error);
+  }
 }

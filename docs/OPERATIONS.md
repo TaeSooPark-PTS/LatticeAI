@@ -661,9 +661,7 @@ Ctrl+C  or  kill <pid>
 non-loopback addresses (such as `0.0.0.0`) are permitted only when
 `LATTICEAI_REQUIRE_AUTH=true` is set. Production Tauri desktop builds prefer
 port `4825` and fall back cleanly within the bounded loopback range
-`127.0.0.1:4825..=4834` (all 10 exact origins explicitly enumerated in the CSP
-and capabilities without wildcards, failing closed with `gateway_error` only if
-all 10 ports are occupied). Rust and Python both record
+`127.0.0.1:4825..=4834`. CSP allows the candidate ports. The main window receives remote IPC only for the selected numeric loopback origin. Navigation to a different service is denied. If every candidate is occupied, startup reports `gateway_error`. Rust and Python both record
 timestamps in offset-free UTC (`YYYY-MM-DDTHH:MM:SS`). On shutdown, in-flight
 HTTP requests and the worker process are drained cleanly before exit.
 
@@ -718,3 +716,7 @@ plus, 8 and equals, each approved by a person, and the display showed the sum. T
 other 16 keys were judged by their name. The mode button, the sidebar button and
 the window buttons are left out and stay with a person. The table ends before
 version 12.1, so an update of Calculator needs a new review.
+
+## Recovery after an interrupted restore
+
+Stop the host before an offline repair or `doctor --restore-upgrade`. Keep the database, WAL, `.maintenance.lock`, `.upgrade-pending` and `backups/pre-restore` in the same data directory. The next graph open checks the journal before creating a database. When the live database is missing it returns the saved companion files first, then the original database. An unresolved conflict blocks opening. For a failed `.latticebrain` rollback retain its staging directory and journal, correct the filesystem error and restart. Do not start a second restore on top of pending recovery.

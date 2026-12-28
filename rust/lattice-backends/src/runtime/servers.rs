@@ -129,6 +129,7 @@ const OLLAMA_HOSTS: [&str; 3] = [
 pub struct ServerManager {
     client: lattice_egress::Client,
     processes: Arc<Mutex<BTreeMap<String, Child>>>,
+    turns: Arc<[Mutex<()>; 2]>,
     ollama_gateway: Arc<Mutex<Option<ChildGateway>>>,
     lmstudio_cache: LmStudioCache,
     published: PublishedEndpoints,
@@ -143,6 +144,7 @@ impl ServerManager {
     pub fn new(client: lattice_egress::Client) -> Self {
         Self {
             client,
+            turns: Arc::default(),
             processes: Arc::new(Mutex::new(BTreeMap::new())),
             ollama_gateway: Arc::new(Mutex::new(None)),
             lmstudio_cache: Arc::new(Mutex::new(None)),
@@ -153,6 +155,13 @@ impl ServerManager {
             engine_facts: Arc::default(),
             hardware: measured_hardware_probe(),
         }
+    }
+
+    async fn server_turn(&self, provider: &str) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+        let i = super::SINGLE_MODEL_SERVERS
+            .iter()
+            .position(|p| *p == provider)?;
+        Some(self.turns[i].lock().await)
     }
 
     pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
@@ -336,23 +345,42 @@ impl ServerManager {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .kill_on_drop(false)
+            .kill_on_drop(true)
             .spawn()
             .map_err(|error| ServerError::new(500, format!("{label} 서버 시작 실패: {error}")))?;
-        self.processes.lock().await.insert(label.to_string(), child);
+        let mut processes = self.processes.lock().await;
+        if processes.contains_key(label) {
+            return Err(ServerError::new(409, "Server already owned"));
+        }
+        processes.insert(label.to_owned(), child);
         Ok(())
     }
 
     async fn reap(&self, label: &str) -> Result<bool, ServerError> {
+        let mut processes = self.processes.lock().await;
         let slots = self.published.withdraw(label);
-        let Some(mut child) = self.processes.lock().await.remove(label) else {
+        let Some(child) = processes.remove(label) else {
             return Ok(false);
         };
+        drop(processes);
+        Self::terminate(label, child, async move {
+            if let Some(slots) = slots {
+                slots.keep_all().await;
+            }
+        })
+        .await
+    }
+
+    async fn terminate(
+        label: &str,
+        mut child: Child,
+        keep: impl std::future::Future<Output = ()>,
+    ) -> Result<bool, ServerError> {
         if child.try_wait().ok().flatten().is_some() {
             return Ok(false);
         }
-        if let Some(slots) = slots {
-            let kept = tokio::time::timeout(slot_files::FAREWELL, slots.keep_all()).await;
+        {
+            let kept = tokio::time::timeout(slot_files::FAREWELL, keep).await;
             if kept.is_err() {
                 tracing::warn!("{label} stopped before every prompt was kept");
             }
@@ -380,17 +408,23 @@ impl ServerManager {
     }
 
     pub async fn release(&self, label: &str) -> Result<bool, ServerError> {
+        let _turn = self.server_turn(label).await;
         self.reap(label).await
     }
 
     pub async fn stop(&self, label: &str) {
-        let _ = self.reap(label).await;
+        let _ = self.release(label).await;
     }
 
     pub async fn stop_all(&self) {
-        let labels: Vec<String> = self.processes.lock().await.keys().cloned().collect();
+        let mut labels: Vec<String> = self.processes.lock().await.keys().cloned().collect();
+        for label in super::SINGLE_MODEL_SERVERS {
+            if !labels.iter().any(|name| name == label) {
+                labels.push(label.to_string());
+            }
+        }
         for label in labels {
-            let _ = self.reap(&label).await;
+            let _ = self.release(&label).await;
         }
     }
 
@@ -624,7 +658,18 @@ impl ServerManager {
         model: &str,
         model_dir: Option<&Path>,
     ) -> Result<(), ServerError> {
+        self.replace_vllm(binaries, model, model_dir, || {}).await
+    }
+
+    pub(crate) async fn replace_vllm(
+        &self,
+        binaries: &Binaries<'_>,
+        model: &str,
+        model_dir: Option<&Path>,
+        retire: impl FnOnce(),
+    ) -> Result<(), ServerError> {
         let env = binaries.env;
+        let _turn = self.server_turn("vllm").await;
         let served = self.served_models("vllm", env).await;
         if served.iter().any(|item| item == model) {
             return Ok(());
@@ -634,6 +679,9 @@ impl ServerManager {
         if metal.is_none() && binary.is_none() {
             return Err(ServerError::new(400, "vLLM runtime이 설치되지 않았습니다."));
         }
+        if served.is_empty() || self.running("vllm").await.is_some() {
+            retire();
+        }
         if !self.reap("vllm").await? && !served.is_empty() {
             return Err(ServerError::new(
                 409,
@@ -641,7 +689,14 @@ impl ServerManager {
             ));
         }
         let (program, args) = arguments::vllm_command(metal, binary, model_dir, model)?;
-        self.spawn("vllm", &program, &args, &[]).await?;
+        let command = confine(&program, &args, ChildReach::ThisMachine);
+        let child = Command::from(command)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| ServerError::new(500, e.to_string()))?;
         if !self
             .wait_for_model("vllm", Some(model), Duration::from_secs(90), env)
             .await
@@ -651,6 +706,7 @@ impl ServerManager {
                 "vLLM 서버가 모델을 자동 로드하지 못했습니다.",
             ));
         }
+        self.processes.lock().await.insert("vllm".into(), child);
         Ok(())
     }
 

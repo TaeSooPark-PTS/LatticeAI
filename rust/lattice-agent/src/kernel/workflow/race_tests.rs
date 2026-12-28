@@ -165,3 +165,19 @@ fn a_stale_or_removed_run_is_not_written() {
     assert_eq!(store.save(&mut current), Err(SaveError::Superseded));
     assert_eq!(store.read_checkpoint(RUN), Ok(None));
 }
+
+#[test]
+fn querying_a_running_step_cannot_replay_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = seeded(dir.path(), false);
+    let second = DurableWorkflowStore::new(dir.path());
+    let _ = store.run_until_yield(RUN, NOW, |_| {
+        let viewed = second.load(RUN, NOW + 1.0)?.unwrap();
+        assert_eq!(viewed.crash_recoveries, 0);
+        assert!(second
+            .run_until_yield(RUN, NOW + 2.0, |_| panic!("replayed"))
+            .is_err());
+        Err("stop".into())
+    });
+    assert_eq!(stored(&store).crash_recoveries, 0);
+}

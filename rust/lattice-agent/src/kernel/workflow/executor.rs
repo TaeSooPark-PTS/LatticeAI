@@ -135,7 +135,7 @@ impl DurableWorkflowStore {
         now_secs: f64,
     ) -> Result<Result<WorkflowRunRecord, WorkflowAdvanceOutcome>, String> {
         let record = self
-            .load(workflow_id, now_secs)?
+            .resume_locked(workflow_id, now_secs)?
             .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
         if record.status == WorkflowStatus::Cancelled {
             let reason = record
@@ -378,6 +378,7 @@ impl DurableWorkflowStore {
     where
         F: FnMut(&WorkflowStepSpec) -> Result<StepExecOutput, String>,
     {
+        let _execution = self.execution_lock(workflow_id)?;
         let mut record = match self.load_for_run(workflow_id, now_secs)? {
             Ok(record) => record,
             Err(outcome) => return Ok(outcome),
@@ -430,6 +431,7 @@ impl DurableWorkflowStore {
         F: Fn(WorkflowStepSpec) -> Fut + Clone + Send + Sync + 'static,
         Fut: Future<Output = Result<StepExecOutput, String>> + Send + 'static,
     {
+        let _execution = self.execution_lock(workflow_id)?;
         let mut record = match self.load_for_run(workflow_id, now_secs)? {
             Ok(record) => record,
             Err(outcome) => return Ok(outcome),

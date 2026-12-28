@@ -282,6 +282,8 @@ const shellCopy: NamespaceCopy = {
     "proposals.conflict.rebasing": "현재 파일을 다시 읽는 중…",
     "proposals.conflict.rebased": "현재 파일 기준으로 새 제안을 만들었어요. 새 변경 내용을 확인해 주세요.",
     "proposals.conflict.alreadyApplied": "이미 같은 내용이 반영되어 있어 이 제안을 정리했어요.",
+    "proposals.conflict.retryClose": "기존 제안 종료 다시 시도",
+    "proposals.conflict.closeFailed": "기존 제안이 아직 열려 있습니다. 새 제안을 만들지 않고 종료만 다시 시도합니다. {reason}",
     "proposals.conflict.failed": "다시 적용을 준비하지 못했어요: {reason}",
   },
   en: {
@@ -564,6 +566,8 @@ const shellCopy: NamespaceCopy = {
     "proposals.conflict.rebasing": "Re-reading the current file…",
     "proposals.conflict.rebased": "Staged a fresh proposal against the current file. Please review the new changes.",
     "proposals.conflict.alreadyApplied": "The file already contains this change, so the proposal was retired.",
+    "proposals.conflict.retryClose": "Retry closing the original proposal",
+    "proposals.conflict.closeFailed": "The original proposal is still open. Retrying will only close it. {reason}",
     "proposals.conflict.failed": "Could not prepare the re-apply: {reason}",
   },
 };

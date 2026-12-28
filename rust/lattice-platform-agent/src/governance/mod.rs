@@ -6,5 +6,6 @@ pub mod erasure;
 pub mod hooks;
 pub mod learned_procedures;
 pub mod review_queue;
+pub mod review_workspace;
 pub mod taught_tasks;
 pub mod workflow_designer;

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { signedFetch } from "./base";
 import { canvasBoards } from "./canvas";
 import { latticeApi } from "./client";
 import { useAppStore } from "@/store/appStore";
@@ -771,6 +772,30 @@ describe("folder consent", () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+
+  it("treats a simple URL as a read", async () => {
+    const send = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    vi.stubGlobal("fetch", send);
+    expect((await signedFetch("/health")).ok).toBe(true);
+    expect(send).toHaveBeenCalledWith("/health", undefined);
+  });
+
+  it.each(["probe failure", "scope change", "missing confirmation"])("does not index after %s", async reason => {
+    const workspaceId = useAppStore.getState().workspaceId;
+    const calls = recordFetch(() => {
+      if (reason === "scope change") useAppStore.setState({ workspaceId: "other-scope" });
+      return jsonResponse({ approval_token: "synthetic" }, reason === "probe failure" ? 500 : 200);
+    });
+    try {
+      const result = reason === "missing confirmation"
+        ? await latticeApi.approveFolder({ path: "/fixture", token: "test", workspaceId })
+        : await latticeApi.connectFolder("/fixture");
+      expect(result.ok).toBe(false);
+      expect(calls).toHaveLength(1);
+    } finally {
+      useAppStore.setState({ workspaceId });
+    }
+  });
 
   it("probes, asks and redeems exactly the approved token", async () => {
     const calls = recordFetch(url => url.pathname.startsWith("/permissions/")

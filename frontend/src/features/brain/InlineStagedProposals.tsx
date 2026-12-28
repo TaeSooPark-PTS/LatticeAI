@@ -2,7 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, GitPullRequestArrow, X } from "lucide-react";
 import { latticeApi } from "@/api/client";
-import { ProposalDiff } from "@/features/review/ReviewCard";
+import { ProposalDiff, proposalContent } from "@/features/review/ReviewCard";
 import { t, type Language } from "@/i18n";
 import { asArray } from "@/lib/utils";
 
@@ -79,7 +79,7 @@ export function InlineStagedProposals({ language }: { language: Language }) {
                 >
                   <div className="font-semibold text-foreground">{label}</div>
                   {item.summary ? <p className="m-0 text-muted-foreground">{item.summary}</p> : null}
-                  {diff.length > 0 ? <ProposalDiff language={language} diff={diff.slice(0, 12)} /> : null}
+                  <ProposalDiff language={language} diff={diff} content={proposalContent(item.kind, payload)} />
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     <button
                       type="button"

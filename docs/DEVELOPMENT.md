@@ -6,6 +6,10 @@
 
 Start with the [Developer Quick Start](../README.md#developer-quick-start) to verify file import and search. If you already have the app running, use the [architecture map](../ARCHITECTURE.md#where-to-change-code) to find the code for the feature you want to change.
 
+## Isolated verification
+
+Use a fresh data folder, a separate home and a free loopback port for each test host. Run `serve --bind 127.0.0.1 --port 14825 --worker-mode disabled --no-jobs` with the chosen port. Import only synthetic files. Check `/health`, run keyword search, then stop the process you started. To compare allocators, run `cargo run -p lattice-bench --example allocator_system -- --documents 500 --settle-seconds 2` from `rust` in both builds. Compare live and settled footprint separately. Measure page, shell and host processes separately.
+
 ## Run Web Studio from source
 
 From the checkout root on macOS or Linux, use Python 3.11+, Node.js 22.12+ (or a supported newer Node version), Rust 1.100.0 to match CI, and the native build tools from the Developer Quick Start. Run each line in order.

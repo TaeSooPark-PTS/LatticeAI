@@ -10,6 +10,8 @@ The Chrome, Edge and Firefox extension connects to Lattice AI over loopback. It 
 - **Recall** answers questions from the Brain. Press Enter or Cmd+Enter to submit. Source chips show the cited evidence and open the original URL when available.
 - **Approvals** shows pending runs on the toolbar badge. Click the approval link in the popup to open Review.
 
+Automatic capture checks password inputs separately from the limited field and form summaries. It checks again when reading the page, including accessible frames. A late or mixed-case password input blocks collection. Reload open tabs after updating the extension so the current capture script runs.
+
 ## Pages that Lattice types into
 
 Two switches in the popup start off. Turning one on makes the browser ask for access to all sites, and turning both off gives that access back.

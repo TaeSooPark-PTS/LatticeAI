@@ -7,6 +7,12 @@ Current release: **16.1.1 — Trusted Local Workspace**.
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.
 
+## Decisions at the point of use
+
+A chat request can ask for stricter network limits. Saved local-only policy also applies to direct `/agent/llm` and `/worker/llm/stream` requests. Grounded JSON and streamed turns check numerical claims before publication. Suppressed text cannot populate the answer cache. The public health response omits the registry owner.
+
+The npm launcher accepts explicit process settings and ignores a project's `.env`. A watched path must remain inside its root and pass exclusions and size checks again at delivery. A native pack's time limit includes writes to its input pipe, even during cancellation.
+
 ## Local By Default
 
 By default, Lattice AI binds the API to `127.0.0.1`, stores Brain data under the

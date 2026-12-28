@@ -233,15 +233,34 @@ describe("rebaseProposal", () => {
     expect((create.mock.calls[0]![0].payload as Record<string, unknown>).tier).toBe("large");
   });
 
-  it("omits the base snapshot entirely when WebCrypto is unavailable", async () => {
+  it("refuses to rebase an existing file without Web Crypto", async () => {
     vi.stubGlobal("crypto", {});
     mockProposalDetail({ path: "docs/a.md", new_content: "fresh" });
     const { create } = mockRebaseWrites();
+    await expect(rebaseProposal("prop-1")).rejects.toThrow("Web Crypto");
+    expect(create).not.toHaveBeenCalled();
+  });
 
-    await rebaseProposal("prop-1");
-    const payload = create.mock.calls[0]![0].payload as Record<string, unknown>;
-    expect("base_sha256" in payload).toBe(false);
-    expect("base_exists" in payload).toBe(false);
+  it.each([409, 500, 0])("only retries closing the old proposal after %s", async (status) => {
+    mockProposalDetail({ path: "docs/a.md", new_content: "fresh" });
+    const { create, reject } = mockRebaseWrites();
+    if (status) reject.mockResolvedValueOnce({ ok: false, status } as never);
+    else reject.mockRejectedValueOnce(new Error("offline"));
+    const error = await rebaseProposal("prop-1").catch((error) => error);
+    expect(error.replacement).toBe("prop-2");
+    expect(await error.retry()).toBe("rebased");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(reject).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not stage another change when closing an applied delete fails", async () => {
+    mockProposalDetail({ path: "docs/a.md" }, { kind: "file_delete" });
+    const { create, reject } = mockRebaseWrites({ current: MISSING_FILE });
+    reject.mockResolvedValueOnce({ ok: false, status: 409, error: "still open" } as never);
+    const error = await rebaseProposal("prop-1").catch((problem) => problem);
+    expect(error.message).toBe("still open");
+    expect(await error.retry()).toBe("already_applied");
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("names the fresh proposal after the file when the old one had no title", async () => {

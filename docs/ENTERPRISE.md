@@ -21,6 +21,10 @@ Lattice AI follows an **open-core** model:
 See [EDITION_STRATEGY.md](EDITION_STRATEGY.md) for the principles that keep this
 boundary honest (Community is never crippled to upsell Enterprise).
 
+## Workspace operations
+
+Agent edits and pack files resolve the verified account and workspace again at approval. A shared folder requires current write membership. A changed root or lost tenant access stops application. Regenerate old proposals whose base cannot be established. Keep the host stopped during offline repair or upgrade restoration and preserve the data folder, journal and snapshots if recovery reports an error.
+
 ## The extension seam
 
 The Community build has a list of reserved capabilities and reports each as off. There is

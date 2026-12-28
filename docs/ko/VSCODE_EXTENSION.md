@@ -10,6 +10,8 @@
 
 Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에 연결합니다. 에디터에서 바로 파일을 영속 Brain 컨텍스트로 보내고, Brain 기반 채팅과 모델 워크플로를 실행하며, 코딩 작업을 수행할 수 있습니다.
 
+서버를 바꾸면 새 주소의 인증 정보를 조회하는 동안 기존 인증을 해제합니다. 마지막으로 선택한 연결만 주소와 인증 정보를 함께 적용할 수 있습니다. 연결이 끝난 뒤 문서 보고를 재시도하세요. SecretStorage 항목을 옮길 필요는 없습니다.
+
 ## 현재 릴리스
 
 **16.1.1 — Trusted Local Workspace**

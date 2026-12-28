@@ -142,6 +142,10 @@ impl Governor<'_> {
         if let Some(conversation_id) = self.conversation_id {
             provenance.insert("conversation_id".into(), json!(conversation_id));
         }
+        provenance.insert(
+            "workspace_sha256".into(),
+            json!(sha256_text(&self.workspace.root().to_string_lossy())),
+        );
         provenance.insert("source_detail".into(), json!("agent change governor"));
         self.store.create(&NewReviewItem {
             title: format!("파일 수정 제안: {path}"),

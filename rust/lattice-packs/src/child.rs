@@ -2,7 +2,7 @@
 
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -43,7 +43,8 @@ const HOMEBREW_LIBRARIES: [&str; 3] = [HOMEBREW_PROGRAMS, "/opt/homebrew/opt", "
 
 pub(crate) struct Worker {
     child: Child,
-    input: ChildStdin,
+    input: std::sync::mpsc::SyncSender<Message>,
+    written: Receiver<std::io::Result<()>>,
     messages: Receiver<std::io::Result<Option<Message>>>,
     folder: PathBuf,
     next: u64,
@@ -171,15 +172,31 @@ impl Worker {
             return Err(failure("no connection"));
         };
         let (sender, messages) = sync_channel(MOST_WAITING);
+        let (requests, writes) = sync_channel::<Message>(1);
+        let (answers, written) = sync_channel(1);
         let mut worker = Self {
             child,
-            input,
+            input: requests,
+            written,
             messages,
             folder,
             next: 0,
             most_memory: memory,
             healthy: true,
         };
+        std::thread::Builder::new()
+            .name("pack-input".into())
+            .spawn(move || {
+                let mut input = input;
+                while let Ok(message) = writes.recv() {
+                    let result = write_frame(&mut input, &message);
+                    drop(message);
+                    if answers.send(result).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(failure)?;
         std::thread::Builder::new()
             .name("pack-output".into())
             .spawn(move || {
@@ -238,30 +255,63 @@ impl Worker {
         self.healthy && matches!(self.child.try_wait(), Ok(None))
     }
 
-    fn send(&mut self, message: &Message) -> PackResult<()> {
-        write_frame(&mut self.input, message).map_err(|error| match error.kind() {
-            std::io::ErrorKind::InvalidData => {
-                PackError::new(ErrorCode::LimitExceeded, error.to_string())
+    fn send(
+        &mut self,
+        message: Message,
+        deadline: Instant,
+        host: Option<&dyn Host>,
+    ) -> PackResult<()> {
+        self.input.try_send(message).map_err(failure)?;
+        loop {
+            if host.is_some_and(Host::cancelled) {
+                return Err(PackError::new(
+                    ErrorCode::Cancelled,
+                    "the run was cancelled",
+                ));
             }
-            _ => failure(error),
-        })
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(PackError::new(ErrorCode::TimedOut, "pack input timed out"));
+            }
+            if lattice_sandbox::limits::resident_bytes(self.child.id())
+                .is_some_and(|bytes| bytes > self.most_memory)
+            {
+                return Err(PackError::new(
+                    ErrorCode::LimitExceeded,
+                    "the pack used too much memory",
+                ));
+            }
+            match self.written.recv_timeout(left.min(TICK)) {
+                Ok(Ok(())) => return Ok(()),
+                Ok(Err(error)) if error.kind() == std::io::ErrorKind::InvalidData => {
+                    return Err(PackError::new(ErrorCode::LimitExceeded, error.to_string()))
+                }
+                Ok(Err(error)) => return Err(failure(error)),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(error) => return Err(failure(error)),
+            }
+        }
     }
 
     fn call(&mut self, call: Call, host: Option<&dyn Host>, limit: Duration) -> PackResult<Value> {
         self.next += 1;
         self.healthy = false;
         let id = self.next;
-        self.send(&Message::Call { id, call })?;
         let mut deadline = Instant::now() + limit;
+        self.send(Message::Call { id, call }, deadline, host)?;
         let mut told = false;
         loop {
             if !told && host.is_some_and(Host::cancelled) {
                 told = true;
                 deadline = deadline.min(Instant::now() + CANCEL_LIMIT);
-                self.send(&Message::Notice {
-                    invocation: id,
-                    notice: Notice::Cancel,
-                })?;
+                self.send(
+                    Message::Notice {
+                        invocation: id,
+                        notice: Notice::Cancel,
+                    },
+                    deadline,
+                    None,
+                )?;
             }
             if Instant::now() > deadline {
                 let (code, text) = if told {
@@ -301,16 +351,24 @@ impl Worker {
                     let asked = Instant::now();
                     let answer = dispatch(host, call);
                     deadline += asked.elapsed();
-                    let sent = self.send(&Message::Answer {
-                        id,
-                        answer: answer.into(),
-                    });
+                    let sent = self.send(
+                        Message::Answer {
+                            id,
+                            answer: answer.into(),
+                        },
+                        deadline,
+                        Some(host),
+                    );
                     match sent {
                         Err(error) if error.code == ErrorCode::LimitExceeded => {
-                            self.send(&Message::Answer {
-                                id,
-                                answer: Err(error).into(),
-                            })?;
+                            self.send(
+                                Message::Answer {
+                                    id,
+                                    answer: Err(error).into(),
+                                },
+                                deadline,
+                                Some(host),
+                            )?;
                         }
                         other => other?,
                     }

@@ -282,41 +282,16 @@ impl PreparedRestore {
             }
             lattice_base::store::restore_database(staged, &live).map_err(|err| err.to_string())
         });
-        let apply = apply.and_then(|()| match archive_sidecars::apply(&plan) {
-            Ok(names) => {
-                result.sidecars = names;
-                Ok(())
+        let apply = apply
+            .and_then(|()| archive_sidecars::apply(&plan).map(|names| result.sidecars = names));
+        if let Err(error) = &apply {
+            let database = recorded.rollback(state.config.data_dir());
+            let blobs = changes.rollback(&dest);
+            if let Err(rollback) = database.and(blobs) {
+                let stage = self.stage.keep();
+                return Err(format!("Restore failed: {error}. Rollback failed: {rollback}. Restart to recover from {}", stage.display()));
             }
-            Err(err) => match lattice_base::store::restore_database(&old_db, &live) {
-                Ok(()) => Err(err),
-                Err(reason) => Err(format!(
-                    "{err}. Graph rollback failed: {reason}. Backup: {}",
-                    result.backup.as_deref().unwrap_or_default()
-                )),
-            },
-        });
-        let apply = apply.map_err(|err| {
-            let Err(rollback) = changes.rollback(&dest) else {
-                return err;
-            };
-            let recovery = if previous_blobs.exists() {
-                let target = state.config.data_dir().join(format!(
-                    "knowledge_graph_blobs.recovery-{}",
-                    super::bounded_io::unique_stamp()
-                ));
-                if std::fs::rename(&previous_blobs, &target).is_ok() {
-                    format!(" Preserved previous attachments at {}.", target.display())
-                } else {
-                    String::new()
-                }
-            } else {
-                String::new()
-            };
-            format!(
-                "Archive restore failed: {err}. Attachment rollback failed: {rollback}.{recovery} Backup: {}",
-                result.backup.as_deref().unwrap_or_default()
-            )
-        });
+        }
         if let Err(err) = recorded.finish() {
             let _kept = self.stage.keep();
             apply?;

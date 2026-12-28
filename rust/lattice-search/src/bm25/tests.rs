@@ -219,7 +219,7 @@ fn sidecar_o1_field_lengths_and_postings_match_exact_bm25f_scores() {
         },
     ];
 
-    let sidecar = Bm25SidecarIndex::from_corpus(&rows);
+    let mut sidecar = Bm25SidecarIndex::from_corpus(&rows);
     let (dl_title, dl_tags, dl_body, dl_meta) = sidecar.field_lengths("n1").expect("n1 lengths");
     assert_eq!(dl_title, 4);
     assert!(dl_tags >= 2);
@@ -244,6 +244,13 @@ fn sidecar_o1_field_lengths_and_postings_match_exact_bm25f_scores() {
         assert_eq!(a.matched_terms, b.matched_terms);
         assert_eq!(a.matched_fields, b.matched_fields);
     }
+    let mut replacement = rows[0].clone();
+    replacement.id = "n3".into();
+    sidecar.sync_from_nodes(&[replacement], None);
+    let entries = sidecar.postings("sidecar");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].node_id, "n3");
+    assert_eq!(entries[0].tf_title, 1);
 }
 
 #[test]

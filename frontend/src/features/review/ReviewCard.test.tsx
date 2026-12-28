@@ -140,6 +140,14 @@ describe("ProposalDiff", () => {
 });
 
 describe("ReviewCard evidence panel", () => {
+  it("can inspect an update whose preview is empty", async () => {
+    render(item({ source: "change_proposal", kind: "file_update", payload: {
+      path: "change.txt", diff: [], new_content: "full file ending",
+    } }));
+    await userEvent.click(screen.getByText("전체 파일 내용 보기"));
+    expect(await screen.findByText("full file ending")).toBeVisible();
+  });
+
   it("labels a deletion proposal by kind and a big edit by tier", () => {
     render(
       item({

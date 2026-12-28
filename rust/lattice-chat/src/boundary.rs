@@ -190,9 +190,14 @@ pub fn request_network_mode(
     if !org_limits::current().cloud_models {
         return NetworkMode::LocalOnly;
     }
-    match request_mode.filter(|mode| !mode.is_empty()) {
-        Some(mode) => normalize_network_mode(mode),
-        None => resolve_network_mode(data_dir, env_default_mode(), user_email, workspace_id),
+    let saved = resolve_network_mode(data_dir, env_default_mode(), user_email, workspace_id);
+    if request_mode
+        .filter(|mode| !mode.is_empty())
+        .is_some_and(|mode| normalize_network_mode(mode) == NetworkMode::LocalOnly)
+    {
+        NetworkMode::LocalOnly
+    } else {
+        saved
     }
 }
 
@@ -502,7 +507,17 @@ mod tests {
     }
 
     #[test]
-    fn a_request_override_wins_over_the_persisted_dial() {
+    fn a_request_can_only_narrow_the_persisted_dial() {
+        let dir = dir_with(
+            NETWORK_BOUNDARY_FILE,
+            json!({"default":"cloud_allowed","users":{"a":"local_only"},"workspaces":{"w":"local_only"}}),
+        );
+        for (user, workspace) in [(Some("A"), None), (None, Some("w"))] {
+            assert_eq!(
+                request_network_mode(Some("cloud_allowed"), dir.path(), user, workspace),
+                NetworkMode::LocalOnly
+            );
+        }
         let dir = dir_with(NETWORK_BOUNDARY_FILE, json!({"default": "cloud_allowed"}));
         assert_eq!(
             request_network_mode(Some("local_only"), dir.path(), None, None),

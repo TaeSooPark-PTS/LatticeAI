@@ -8,6 +8,11 @@ existed at that release.
 
 ## Unreleased
 
+- Workspace reads and writes process individual SQLite members. Review counts borrow a single snapshot. The hidden page checks connected controls and releases references to detached forms.
+- File proposals and pack output use the verified workspace. Text edits require an intact base, show the full result and claim approval before writing. Watched moves honor exclusions and size limits. Interrupted restores retain recovery material.
+- Chat and worker streams enforce saved restrictions. JSON answers use the same publication checks as streams. The CLI ignores project dotenv files, desktop IPC follows the selected origin, and extensions recheck credentials and capture eligibility.
+- Model replacement and shutdown share provider locks. Search moves saved term statistics into the index and avoids repeating node identifiers in scoring rows. Release and publication require audits of the verified commit.
+
 - If two requests resume the same agent plan at once, only one can start the plan. The other returns HTTP 404 without calling the model. If cancellation wins, the plan stays cancelled.
 - In local-only mode, switching to an external execution or review model when resuming an agent run returns HTTP 403 and keeps the approval valid for another attempt. Screen questions recheck that the model runs on this device before sending screen text.
 - LatticeAI checks Ollama's model listing before trusting a loopback model with private text. Local-only mode blocks external agent models before work starts or resumes and checks again when generating an answer.

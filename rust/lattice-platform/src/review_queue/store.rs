@@ -103,6 +103,36 @@ pub fn create_review_item(
     Ok(created)
 }
 
+pub fn pending_changes<R>(
+    state: &GovernanceState,
+    workspace: Option<&str>,
+    email: &str,
+    collect: impl FnOnce(&mut dyn Iterator<Item = &Value>) -> R,
+) -> R {
+    with_user_reviews(state, workspace, email, |items| {
+        collect(&mut items.filter(|item| {
+            item["source"] == "change_proposal" && effective_status(item) == "pending"
+        }))
+    })
+}
+
+pub fn with_user_reviews<R>(
+    state: &GovernanceState,
+    workspace: Option<&str>,
+    email: &str,
+    collect: impl FnOnce(&mut dyn Iterator<Item = &Value>) -> R,
+) -> R {
+    state.with_state(|doc| {
+        let mut items = doc["review_items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter(|item| scoped(item, workspace) && belongs_to(item, email));
+        collect(&mut items)
+    })
+}
+
 pub fn list_review_items(
     state: &GovernanceState,
     workspace_id: Option<&str>,
@@ -113,21 +143,16 @@ pub fn list_review_items(
         let rows = doc
             .get("review_items")
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mut items: Vec<Value> = rows
             .into_iter()
+            .flatten();
+        rows.rev()
             .filter(|item| scoped(item, workspace_id))
             .filter(|item| user_email.is_none_or(|email| belongs_to(item, email)))
             .filter(|item| match source {
                 None => true,
                 Some(wanted) => item.get("source").and_then(Value::as_str) == Some(wanted),
             })
-            .collect();
-        items.reverse();
-        items
-            .into_iter()
-            .map(|item| review_item_view(&item, None))
+            .map(|item| review_item_view(item, None))
             .collect()
     })
 }
@@ -184,7 +209,7 @@ pub fn update_review_item(
     action: &str,
     patch: impl FnOnce(&mut Value),
 ) -> Result<Value, ReviewError> {
-    state.try_update_state_with_review_event(REVIEW_ITEM_UPDATED_EVENT, action, |doc| {
+    let edit = |doc: &mut Value| {
         let rows = doc
             .as_object_mut()
             .and_then(|obj| obj.get_mut("review_items"))
@@ -197,10 +222,41 @@ pub fn update_review_item(
         if workspace_id.is_some() && !scoped(item, workspace_id) {
             return Err(ReviewError::NotFound);
         }
+        match action {
+            "applied" | "apply_failed" if item["status"] != "applying" => {
+                return Err(ReviewError::Conflict("Approval no longer held".into()))
+            }
+            "applied" | "apply_failed" => {}
+            "claim" | "approve" => guard("approve", item).map_err(ReviewError::Conflict)?,
+            "dismiss" | "reject" => guard("dismiss", item).map_err(ReviewError::Conflict)?,
+            "snooze" | "unsnooze" | "run_now" => {
+                guard(action, item).map_err(ReviewError::Conflict)?
+            }
+            _ if item["status"] == "applying" => {
+                return Err(ReviewError::Conflict("Approval in progress".into()))
+            }
+            _ => {}
+        }
         patch(item);
         item["updated_at"] = json!(now_iso());
         Ok(item.clone())
-    })
+    };
+    if matches!(action, "claim" | "apply_failed") {
+        let mut refusal = None;
+        let outcome = state.store().mutate(|doc| {
+            edit(doc).map_err(|error| {
+                refusal = Some(error);
+                StoreError::Value(String::new())
+            })
+        });
+        return outcome.map_err(|error| refusal.unwrap_or_else(|| error.into()));
+    }
+    let event = if action == "applied" {
+        "approve"
+    } else {
+        action
+    };
+    state.try_update_state_with_review_event(REVIEW_ITEM_UPDATED_EVENT, event, edit)
 }
 
 pub fn transition(
@@ -403,6 +459,16 @@ pub fn guard(action: &str, item: &Value) -> Result<(), String> {
     }
 }
 
+fn visible_field(key: &str, value: &Value) -> Value {
+    let mut visible = value.clone();
+    if key == "provenance" {
+        if let Some(fields) = visible.as_object_mut() {
+            fields.remove("workspace_sha256");
+        }
+    }
+    visible
+}
+
 pub fn review_item_view(item: &Value, extra_end: Option<(&str, Value)>) -> OrderedMap {
     let effective = effective_status(item);
     let mut view = OrderedMap::new();
@@ -411,7 +477,7 @@ pub fn review_item_view(item: &Value, extra_end: Option<(&str, Value)>) -> Order
             view.insert(*key, json!(effective));
             continue;
         }
-        view.insert(*key, item.get(*key).cloned().unwrap_or(Value::Null));
+        view.insert(*key, visible_field(key, &item[*key]));
     }
     if let Some((key, value)) = extra_end {
         view.insert(key, value);
@@ -423,7 +489,7 @@ pub fn review_item_raw_view(item: &Value) -> OrderedMap {
     let mut view = OrderedMap::new();
     if let Some(obj) = item.as_object() {
         for (key, value) in obj {
-            view.insert(key.clone(), value.clone());
+            view.insert(key.clone(), visible_field(key, value));
         }
     }
     view.insert("effective_status", json!(effective_status(item)));

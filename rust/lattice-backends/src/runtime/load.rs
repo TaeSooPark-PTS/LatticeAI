@@ -496,11 +496,15 @@ impl ModelRuntime {
                         RuntimeError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다.")
                     })?;
                     self.servers
-                        .ensure_llamacpp(&binaries, &active, &dir, self.host().ram_gb)
+                        .replace_llamacpp(&binaries, &active, &dir, self.host().ram_gb, || {
+                            self.retire_server(provider, None)
+                        })
                         .await
                 } else {
                     self.servers
-                        .ensure_vllm(&binaries, &active, path.as_deref())
+                        .replace_vllm(&binaries, &active, path.as_deref(), || {
+                            self.retire_server(provider, None)
+                        })
                         .await
                         .map(|()| Value::Null)
                 };
@@ -508,6 +512,7 @@ impl ModelRuntime {
                     Some(payload) => RuntimeError::structured(error.status, payload),
                     None => RuntimeError::new(error.status, error.detail),
                 })?;
+                self.retire_server(provider, Some(&active));
                 if !launch.is_null() {
                     download["launch"] = launch;
                 }
@@ -848,6 +853,14 @@ impl ModelRuntime {
             self.board.clear_cancel(&parsed.model);
             None
         };
+        let replacement = self.replacement(&provider).await;
+        if replacement.is_some()
+            && self
+                .board
+                .is_cancelled(&[&request.model_id, &model_id, &parsed.model])
+        {
+            return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+        }
         let mut prepared = self
             .prepare(
                 &provider,
@@ -857,6 +870,17 @@ impl ModelRuntime {
                 &progress,
             )
             .await?;
+        if replacement.is_some()
+            && self.board.is_cancelled(&[
+                &request.model_id,
+                &model_id,
+                &parsed.model,
+                &prepared.model_id,
+            ])
+        {
+            self.release_single_model_server(&provider).await;
+            return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+        }
         if prepared.provider == "local_mlx" {
             if self
                 .board
@@ -891,6 +915,7 @@ impl ModelRuntime {
                 self.set_model_metadata(key, meta);
             }
         }
+        drop(replacement);
         emit(
             &progress,
             "smoke_test",

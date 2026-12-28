@@ -479,7 +479,12 @@ impl Services for AppServices {
     }
 
     fn propose(&self, caller: &Caller, pack: &str, result: &Finished) -> PackResult<()> {
-        for item in effects::items(result, &self.governance.agent_root)? {
+        let folder = lattice_platform_agent::governance::review_workspace::ReviewWorkspace::new(
+            &self.governance,
+        )
+        .resolve(&caller.user, Some(&caller.workspace))
+        .map_err(unavailable)?;
+        for item in effects::items(result, folder.root())? {
             create_review_item(
                 &self.governance,
                 &item.title,
@@ -487,7 +492,7 @@ impl Services for AppServices {
                 item.source,
                 item.kind,
                 item.payload,
-                json!({"pack": pack, "reason": item.summary}),
+                json!({"pack": pack, "reason": item.summary, "workspace_sha256":lattice_base::runtime::sha256_text(&folder.root().to_string_lossy())}),
                 Some(&caller.user)
                     .filter(|user| !user.is_empty())
                     .map(String::as_str),

@@ -106,7 +106,7 @@ responsibilities map to explicit domain addresses:
 | Per-install token | Required for the desktop app and `ltcai serve` in local-owner mode | 256-bit token in `<data_dir>/install_token` (`0600`), published with the port in `~/.ltcai/host.json`; every route except the app shell, static assets, and health probes needs `Authorization: Bearer`, `X-Lattice-Token`, or the `SameSite=Strict` pairing cookie. Set `LATTICEAI_LOCAL_TOKEN=off` only for trusted single-user setups |
 | CSRF protection | Simple-request and origin guard | Every `POST`/`PUT`/`PATCH`/`DELETE` without bearer auth must be JSON, carry `X-Lattice-Client`, or come from a trusted same-site `Origin`; cookie-backed requests then also pass the origin check. Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`) |
 | MLX worker | Token required, loopback port `4826` | The supervisor generates `LATTICEAI_WORKER_TOKEN` per launch; the worker refuses every call without it (`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1` is a development-only opt-out) and loads models only from the Lattice/Hugging Face caches or `LATTICEAI_MODEL_DIRS` |
-| Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards). `capabilities/default.json` holds one pattern that matches exactly these ports, and the page may not change the tray, its menus or the window |
+| Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards). `capabilities/default.json` grants local access. At startup the shell adds remote IPC for the selected origin and main window alone. The page cannot change the tray, its menus or the window |
 | Managed llama.cpp engine | Loopback, random port, per-launch key | The host starts `llama-server` on `127.0.0.1` with a free port and a random 256-bit key passed through `LLAMA_API_KEY`, never on the command line. A pinned build whose manifest or SHA-256 does not match is refused. A build without `--api-key` is not launched |
 | API key storage | OS keyring (`KeychainSecretStore`) with `0600` atomic fallback | Managed via auth-guarded `POST/DELETE /api/cloud/config`; secrets are never logged or returned in plaintext API responses |
 | Installer & `/setup/install` | Confirmation-token & allowlist gated | Redacted command plans, local process audit events, and server-derived `brew`/`pip`/`uv` allowlist only |
@@ -205,12 +205,13 @@ machine, so it no longer relies on "only localhost can connect":
 - **Desktop & extension hardening:** Tauri production builds prefer
   `127.0.0.1:4825` and fall back within the bounded loopback range
   `127.0.0.1:4825..=4834` (with all 10 exact origins explicitly enumerated in
-  `tauri.conf.json` CSP without `'unsafe-inline'` or wildcards, and one pattern
-  in `capabilities/default.json` that matches exactly these ports, failing closed with `gateway_error` if all 10
-  ports are occupied), while serializing gateway lifecycle transitions.
-  `vscode-extension` enforces optional Bearer auth and single-use TTL approval
-  tokens; `browser-extension` restricts host permissions to port `4825` and
-  keeps approval decisions off-surface.
+  `tauri.conf.json` CSP without `'unsafe-inline'` or wildcards). If all ports are occupied, the gateway
+  returns `gateway_error`. The shell serializes gateway transitions and limits remote
+  navigation and IPC to the selected origin. Restart and shutdown remain in the tray.
+  `vscode-extension` clears the previous credential and single-use approvals when the
+  origin changes, and discards stale connection results. `browser-extension` limits host
+  permissions to port `4825`, keeps decisions private and checks for password fields
+  separately from the form summary before automatic capture.
 - **Static security & supply-chain gates:** Python CI enforces Ruff `"BLE"`
   (no broad blind `except Exception`), McCabe `max-complexity <= 20`, production
   `S608` SQL-injection checks, and minimal Bandit per-file ignores (`S603`,

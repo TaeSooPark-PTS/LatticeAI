@@ -258,6 +258,7 @@ pub struct Pool {
     path: PathBuf,
     generation: Arc<AtomicU64>,
     checkpoints_elsewhere: AtomicBool,
+    _use_guard: std::fs::File,
 }
 
 impl Pool {
@@ -308,6 +309,12 @@ impl Pool {
                 "a connection pool needs at least one connection".into(),
             ));
         }
+        if access == Access::Write {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| CoreError::Io(e.to_string()))?;
+            }
+        }
+        let use_guard = offline::shared(path)?;
         let current = generation.load(Ordering::Acquire);
         let mut slots = Vec::with_capacity(capacity);
         for _ in 0..capacity {
@@ -317,6 +324,7 @@ impl Pool {
             });
         }
         Ok(Self {
+            _use_guard: use_guard,
             inner: Mutex::new(PoolInner {
                 slots,
                 outstanding: 0,
@@ -758,6 +766,7 @@ impl Default for RuntimeConfig {
 pub mod erase;
 pub mod local_state;
 pub mod maintenance;
+pub mod offline;
 pub mod pages;
 pub mod perception;
 pub mod schema_v15;

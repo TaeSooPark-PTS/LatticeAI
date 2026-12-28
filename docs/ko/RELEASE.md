@@ -7,6 +7,8 @@
 > **CI 게이트 기반 자동 Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
 > `main`은 PR, 핵심 CI 검사 전체 통과, 최신 베이스 반영을 요구합니다. 전체 CI는 PR과 수동 실행에서만 돕니다. `main` 푸시는 `release.yml`을 실행해 머지된 PR의 전체 CI 통과와 트리 일치를 확인합니다. 버전 일치와 이중 언어 릴리스 문서를 검사한 뒤 태그와 정확한 버전의 산출물(핵심 패키지, macOS Apple Silicon DMG, Windows x64 NSIS/MSI 설치 프로그램)을 만들고, `publish.yml`을 호출해 npm, PyPI, Marketplace, Open VSX에 배포합니다. CD는 태그 트리를 독립 검증합니다. 자동 릴리스는 `[skip release]` / `[no release]` 또는 이미 배포된 버전을 건너뜁니다. 태그 푸시·수동 실행에도 검증된 PR 또는 해당 `main` 커밋의 전체 수동 CI 통과 기록이 필요합니다.
 
+릴리스는 빌드 전에 `cargo xtask bump-version --check`를 실행합니다. 릴리스와 CD는 각각 검증한 커밋을 지정해 의존성 감사를 호출합니다. 감사가 실패하거나 취소되면 태그 생성, GitHub Release, 자산 첨부와 레지스트리 발행이 차단됩니다. 수동 실행도 같은 검사를 거칩니다. 다른 트리를 로컬에서 시험할 때 기존 태그의 증거를 보존하세요.
+
 > **정확한 버전 파일명만 사용 (와일드카드 업로드 금지)**:
 > 수동 폴백 배포 시에는 반드시 정확한 버전 파일명을 지정합니다.
 > - PyPI: `twine upload dist/ltcai-X.Y.Z-py3-none-any.whl dist/ltcai-X.Y.Z.tar.gz`

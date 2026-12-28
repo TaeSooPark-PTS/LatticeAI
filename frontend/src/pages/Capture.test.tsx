@@ -345,15 +345,65 @@ describe("CapturePage folder intake", () => {
     await screen.findByText("폴더 스캔 요청됨");
   });
 
-  it("discards the token if the folder prompt is cancelled", async () => {
+  it.each(["button", "escape"])("discards the token if the folder prompt is cancelled via %s", async via => {
     renderFolder();
     await chooseButton();
     await userEvent.type(pathInput(), "/vault/docs");
     fireEvent.submit(pathInput().closest("form")!);
-    await screen.findByRole("dialog", { name: /vault/ });
-    await userEvent.click(screen.getByRole("button", { name: "취소" }));
+    const dialog = await screen.findByRole("dialog", { name: /vault/ });
+    if (via === "escape") fireEvent(dialog, new Event("cancel"));
+    else await userEvent.click(screen.getByRole("button", { name: "취소" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+  });
+
+  it("uses a modal prompt where native dialogs are supported", async () => {
+    const showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+    const prototype = HTMLDialogElement.prototype;
+    const original = Object.getOwnPropertyDescriptor(prototype, "showModal");
+    Object.defineProperty(prototype, "showModal", { configurable: true, value: showModal });
+    try {
+      renderFolder();
+      await chooseButton();
+      await userEvent.type(pathInput(), "/fixture");
+      fireEvent.submit(pathInput().closest("form")!);
+      const dialog = await screen.findByRole("dialog");
+      expect(showModal).toHaveBeenCalledOnce();
+      fireEvent(dialog, new Event("cancel"));
+      expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(prototype, "showModal", original);
+      else Reflect.deleteProperty(prototype, "showModal");
+    }
+  });
+
+  it("cannot grant a folder from an empty probe", async () => {
+    renderFolder({ connectFolder: ok({ approval_token: " " }) });
+    await chooseButton();
+    await userEvent.type(pathInput(), "/fixture");
+    fireEvent.submit(pathInput().closest("form")!);
+    await waitFor(() => expect(latticeApi.connectFolder).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+  });
+
+  it("drops a probe that completes after the workspace changes", async () => {
+    const pending = deferred<ApiResult<AnyRecord>>();
+    const connectFolder = vi.fn(() => pending.promise);
+    const workspaceId = useAppStore.getState().workspaceId;
+    renderFolder({ connectFolder });
+    await chooseButton();
+    await userEvent.type(pathInput(), "/fixture");
+    fireEvent.submit(pathInput().closest("form")!);
+    await waitFor(() => expect(connectFolder).toHaveBeenCalled());
+    try {
+      act(() => useAppStore.setState({ workspaceId: "next" }));
+      await act(async () => pending.resolve(ok({ approval_token: "late" })));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+    } finally {
+      act(() => useAppStore.setState({ workspaceId }));
+    }
   });
 
   it("withdraws a pending folder grant when the workspace changes", async () => {

@@ -38,7 +38,7 @@ struct Desk {
 impl Desk {
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let (state, tokens) = product(folder.path(), &[OWNER]);
+        let (state, tokens) = product(folder.path(), &[OWNER, "peer@lattice.test"]);
         let router = product_router(&state);
         let retrieval = RetrievalApiState::new(
             Arc::clone(&state.auth),
@@ -64,6 +64,16 @@ impl Desk {
             services,
             folder,
         }
+    }
+
+    fn root(&self, email: &str) -> std::path::PathBuf {
+        lattice_platform_agent::governance::review_workspace::ReviewWorkspace::new(
+            &self.state.governance,
+        )
+        .resolve(email, Some("personal"))
+        .unwrap()
+        .root()
+        .to_owned()
     }
 
     async fn call(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
@@ -133,7 +143,7 @@ fn effect(kind: &str, payload: Value) -> EffectRequest {
 #[tokio::test]
 async fn a_new_file_appears_only_after_approval_and_never_replaces_another() {
     let desk = Desk::new();
-    let place = desk.state.agent_root.join("시험/재현.py");
+    let place = desk.root(OWNER).join("시험/재현.py");
     let text = "print('주문 3건')\n".as_bytes();
     let items = desk
         .suggest(vec![new_file("시험/재현.py")], Vec::new(), text)
@@ -159,11 +169,15 @@ async fn a_file_that_is_no_text_is_written_byte_for_byte_inside_the_folder() {
     let items = desk
         .suggest(vec![new_file("cases/input.bin")], Vec::new(), &bytes)
         .await;
-    let place = desk.state.agent_root.join("cases/input.bin");
+    let place = desk.root(OWNER).join("cases/input.bin");
+    let peer = desk.root("peer@lattice.test").join("cases/input.bin");
+    std::fs::create_dir_all(peer.parent().unwrap()).unwrap();
+    std::fs::write(&peer, b"untouched").unwrap();
     assert!(!place.exists());
     assert_eq!(desk.approve(&items[0]).await.0, StatusCode::OK);
     assert_eq!(std::fs::read(place).unwrap(), bytes);
 
+    assert_eq!(std::fs::read(&peer).unwrap(), b"untouched");
     let items = desk
         .suggest(vec![new_file("../outside.bin")], Vec::new(), &bytes)
         .await;
@@ -174,13 +188,16 @@ async fn a_file_that_is_no_text_is_written_byte_for_byte_inside_the_folder() {
 #[tokio::test]
 async fn drafted_cells_reach_the_workbook_only_after_approval() {
     let desk = Desk::new();
-    let place = desk.state.agent_root.join("가계부.xlsx");
+    let place = desk.root(OWNER).join("가계부.xlsx");
+    let peer = desk.root("peer@lattice.test").join("가계부.xlsx");
     let rows = [
         vec![Cell::Text("항목".into()), Cell::Text("금액".into())],
         vec![Cell::Text("식비".into()), Cell::Number(12000.0)],
     ];
     let before = render_xlsx("가계부", &rows).unwrap();
     std::fs::write(&place, &before).unwrap();
+    std::fs::write(&peer, &before).unwrap();
+    std::fs::write(desk.state.agent_root.join("가계부.xlsx"), b"unrelated").unwrap();
     let draft = |value: &str| Proposal {
         target: ProposalTarget::Document {
             document_id: "가계부.xlsx".into(),
@@ -206,6 +223,7 @@ async fn drafted_cells_reach_the_workbook_only_after_approval() {
     );
     assert_eq!(desk.approve(sum).await.0, StatusCode::OK);
     let after = std::fs::read(&place).unwrap();
+    assert_eq!(std::fs::read(&peer).unwrap(), before);
     let book = read_workbook("a.xlsx", &after).unwrap().unwrap();
     let formula = book.sheets[0].cells[&(2, 1)].formula.clone();
     assert_eq!(formula.as_deref(), Some("SUM(B2:B2)"));

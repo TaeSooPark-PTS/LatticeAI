@@ -342,3 +342,49 @@ def test_one_thread_does_all_the_work_on_models(tmp_path: Path) -> None:
             assert client.post("/mlx/unload", json={"model_id": "m"}).status_code == 200
     assert len(runtime.threads) == 12
     assert len({thread for _, thread in runtime.threads}) == 1
+
+
+def test_concurrent_loads_keep_memory_limits_with_their_model(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from time import sleep
+
+    events = []
+
+    class RecordingRuntime(FakeMlxRuntime):
+        def apply_memory_plan(self, limits):
+            events.append(("plan", limits["memory_limit_bytes"]))
+            sleep(0.04)
+            return limits
+
+        def load(self, model_id, path, draft_path=None):
+            events.append(("load", int(model_id)))
+            return super().load(model_id, path, draft_path)
+
+        def describe(self, model_id):
+            events.append(("describe", int(model_id)))
+            return {}
+
+    env = {"HOME": str(tmp_path), "LATTICEAI_MODEL_DIRS": str(tmp_path)}
+    app = create_worker_app(runtime=RecordingRuntime(), token="t", env=env)
+    barrier = threading.Barrier(2)
+    with TestClient(app, headers={"x-lattice-worker-token": "t"}) as client:
+
+        def load(limit):
+            barrier.wait(timeout=5)
+            payload = {
+                "model_id": str(limit),
+                "memory_limit_bytes": limit,
+                "path": str(tmp_path),
+            }
+            result = client.post("/mlx/load", json=payload)
+            assert result.status_code == 200
+            assert result.json()["memory"]["memory_limit_bytes"] == limit
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(load, [1024, 2048]))
+    assert len(events) == 6
+    for start in (0, 3):
+        limit = events[start][1]
+        assert events[start : start + 3] == [
+            (action, limit) for action in ("plan", "load", "describe")
+        ]

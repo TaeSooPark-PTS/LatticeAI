@@ -66,6 +66,8 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 결과에 `meeting-notes.md`가 나옵니다. 다음은 [첫 30분 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md)입니다.
 
+npm 실행기는 현재 프로젝트의 `.env`를 읽지 않습니다. 호스트를 직접 지정하려면 실행하는 셸에서 `LATTICEAI_HOST_BIN`에 절대 경로를 설정하세요. 데스크톱 폴더 선택 창으로 감시할 디렉터리를 지정할 수 있습니다. 편집을 승인하기 전에 제안된 파일 전체를 확인하세요.
+
 ## 문서 모음
 
 | 쓰기 | 만들기 | 운영하기 | 믿고 쓰기 |

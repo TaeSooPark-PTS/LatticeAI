@@ -188,6 +188,18 @@ fn begin_file(conn: &Connection) -> rusqlite::Result<()> {
 /// in this process gives [`CoreError::Locked`], also for a new file, because an empty plain database
 /// must never take the place of an encrypted one.
 pub fn connect(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
+    let guard = super::offline::on_open(path)?;
+    let conn = connect_locked(path, flags)?;
+    if let Some(file) = guard {
+        // SAFETY: SQLite owns this File under a private name until close. The returned pointer is never used and no rusqlite callback is replaced.
+        unsafe {
+            conn.set_clientdata(c"lattice.graph.maintenance", Some(file))?;
+        }
+    }
+    Ok(conn)
+}
+
+pub(super) fn connect_locked(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
     let writes = flags.contains(OpenFlags::SQLITE_OPEN_READ_WRITE);
     for _ in 0..3 {
         let protection = registry::protection_of(path);

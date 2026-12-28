@@ -66,6 +66,8 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 The result shows `meeting-notes.md`. Next: [your first 30 minutes](docs/MINIMAL_MENTAL_MODEL.md).
 
+The npm launcher ignores the current project's `.env` file. To select a host, set `LATTICEAI_HOST_BIN` to an absolute path in the launching shell. The desktop folder picker lets you select a watched directory. Open the full proposed file before approving an edit.
+
 ## Documentation Hub
 
 | Use it | Build on it | Run it | Trust it |

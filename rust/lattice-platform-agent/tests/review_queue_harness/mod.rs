@@ -113,14 +113,15 @@ impl Install {
             .sessions()
             .create("user:member", Some("member@lattice.test"));
 
+        let base = agent_root;
+        let agent_root =
+            lattice_agent::tools::sandbox::Workspace::user_personal(&base, "owner@lattice.test")
+                .unwrap()
+                .root()
+                .to_path_buf();
         let worker_origin = spawn_fake_worker(agent_root.clone()).await;
         let worker = WorkerSeamClient::new(&worker_origin).expect("worker client");
-        let gov = GovernanceState::open(
-            Arc::clone(&auth),
-            data_dir.clone(),
-            agent_root.clone(),
-            Some(worker),
-        );
+        let gov = GovernanceState::open(Arc::clone(&auth), data_dir.clone(), base, Some(worker));
 
         write_file(
             &agent_root.join("fixture-note.md"),

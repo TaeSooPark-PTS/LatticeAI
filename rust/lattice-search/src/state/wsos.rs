@@ -24,15 +24,9 @@ pub fn load(store: &Arc<Store>, data_dir: &Path) -> Value {
 }
 
 pub fn load_from(conn: &rusqlite::Connection, data_dir: &Path) -> Value {
-    let from_sqlite = conn
-        .query_row(
-            "SELECT state_json FROM workspace_os_state WHERE id='current'",
-            [],
-            |row| row.get::<_, Option<String>>(0),
-        )
+    let from_sqlite = lattice_base::store::workspace::read_current(conn)
         .ok()
         .flatten()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .filter(Value::is_object);
     from_sqlite
         .or_else(|| {
@@ -362,10 +356,7 @@ pub fn save_state(
     data_dir: &Path,
     state: &Value,
 ) -> Result<(), CoreError> {
-    let replacement = state.clone();
-    mutate_state(writer, store, data_dir, move |current| {
-        *current = replacement.clone()
-    })
+    mutate_state(writer, store, data_dir, |current| current.clone_from(state))
 }
 
 fn write_row(txn: &rusqlite::Transaction<'_>, state: &Value) -> Result<String, CoreError> {
@@ -377,10 +368,7 @@ fn write_row(txn: &rusqlite::Transaction<'_>, state: &Value) -> Result<String, C
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    txn.execute(
-        "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) VALUES('current', ?, ?)",
-        rusqlite::params![payload, updated_at],
-    )?;
+    lattice_base::store::workspace::write_current(txn, state, &updated_at)?;
     Ok(payload)
 }
 

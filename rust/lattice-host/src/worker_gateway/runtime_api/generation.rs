@@ -243,7 +243,18 @@ pub(super) fn stream_answer(
         .model_id
         .as_deref()
         .is_some_and(|id| state.models.is_on_this_device(id));
-    let local_only = body.local_only || (on_this_device && matches!(asking, Asking::WithItsTurn));
+    let local_only = body.local_only
+        || match &asking {
+            Asking::WithItsTurn => on_this_device,
+            Asking::Person(person) => {
+                lattice_chat::boundary::request_network_mode(
+                    None,
+                    &state.auth.config().data_dir,
+                    person.as_deref(),
+                    Some("personal"),
+                ) == lattice_chat::boundary::NetworkMode::LocalOnly
+            }
+        };
     if body.local_only {
         let local = state.models.model_on_this_device();
         if local.is_none() || local != body.model_id {

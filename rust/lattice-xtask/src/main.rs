@@ -356,6 +356,29 @@ mod tests {
     }
 
     #[test]
+    fn version_gate_refuses_a_divergent_extension() {
+        let dir =
+            std::env::temp_dir().join(format!("lattice-manifest-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        for rel in super::JSON_VERSION_FILES {
+            let file = dir.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, r#"{"version":"1.2.3"}"#).unwrap();
+        }
+        for &(rel, prefix) in super::LINE_VERSION_FILES {
+            let file = dir.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, format!("{prefix}\"1.2.3\"\n")).unwrap();
+        }
+        assert_eq!(super::check_versions(&dir).unwrap(), "1.2.3");
+        let extension = "browser-extension/manifest.json";
+        std::fs::write(dir.join(extension), r#"{"version":"1.2.2"}"#).unwrap();
+        let error = super::check_versions(&dir).unwrap_err();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(error.contains("browser-extension/manifest.json: expected 1.2.3, found 1.2.2"));
+    }
+
+    #[test]
     fn json_version_edits_preserve_key_order_and_formatting() {
         let text = "{\n  \"name\": \"x\",\n  \"manifest_version\": 3,\n  \"version\" : \"1.0.0\",\n  \"packages\": {\"\": {\"version\": \"1.0.0\"}, \"dep\": {\"version\": \"1.0.0\"}}\n}\n";
         let (out, replaced) = replace_json_versions(text, "1.0.0", "1.0.1", 2);

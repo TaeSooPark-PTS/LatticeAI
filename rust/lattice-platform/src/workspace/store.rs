@@ -4,14 +4,13 @@ use std::sync::{Arc, Mutex, Weak};
 
 use lattice_base::store::tables;
 use lattice_base::store::tables::state_files;
-use rusqlite::OptionalExtension;
 use serde_json::{json, Map, Value};
 
 use super::constants::{
     DEFAULT_WORKSPACE_ID, EXECUTION_EVENT_TYPES, WORKSPACE_AREAS, WORKSPACE_OS_VERSION,
 };
 use super::state::{default_state, migrate_workspaces};
-use lattice_base::pyutil::{deep_merge, listify, now_iso};
+use lattice_base::pyutil::{listify, merge_owned, now_iso};
 
 pub const STATE_FILE_NAME: &str = state_files::WORKSPACE_OS;
 pub const SNAPSHOTS_DIR_NAME: &str = state_files::WORKSPACE_SNAPSHOTS;
@@ -57,8 +56,8 @@ fn state_object(text: &str) -> Result<Value, StoreError> {
         })
 }
 
-fn completed(loaded: &Value) -> Value {
-    let mut state = deep_merge(&default_state(), Some(loaded));
+fn completed(loaded: Value) -> Value {
+    let mut state = merge_owned(default_state(), loaded);
     state["version"] = json!(WORKSPACE_OS_VERSION);
     migrate_workspaces(&mut state);
     state
@@ -147,23 +146,12 @@ impl WorkspaceOsStore {
 
     fn load_sqlite_state(&self) -> Result<Option<Value>, StoreError> {
         let connection = self.connect().map_err(StoreError::Storage)?;
-        connection
-            .query_row(
-                "SELECT state_json FROM workspace_os_state WHERE id='current'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()
-            .map_err(StoreError::storage)?
-            .map(|text| state_object(&text))
-            .transpose()
+        lattice_base::store::workspace::read_current(&connection).map_err(StoreError::storage)
     }
 
     /// Writes the database row and its readable copy together. A failed copy undoes the row.
     fn save_sqlite_state(&self, state: &Value, copy: &str) -> Result<(), StoreError> {
         let mut connection = self.connect().map_err(StoreError::Storage)?;
-        let payload =
-            serde_json::to_string(state).map_err(|error| StoreError::Value(error.to_string()))?;
         let updated_at = state
             .get("updated_at")
             .and_then(Value::as_str)
@@ -171,12 +159,7 @@ impl WorkspaceOsStore {
             .map(str::to_string)
             .unwrap_or_else(now_iso);
         let transaction = connection.transaction().map_err(StoreError::storage)?;
-        transaction
-            .execute(
-                "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) \
-             VALUES('current', ?1, ?2)",
-                rusqlite::params![payload, updated_at],
-            )
+        lattice_base::store::workspace::write_current(&transaction, state, &updated_at)
             .map_err(StoreError::storage)?;
         lattice_auth::atomic::try_write_text(&self.state_path, copy)
             .map_err(StoreError::storage)?;
@@ -231,13 +214,13 @@ impl WorkspaceOsStore {
     pub fn load_state(&self) -> Value {
         self.load_for_update().unwrap_or_else(|error| {
             tracing::error!(%error, "the saved workspace state could not be read");
-            completed(&default_state())
+            completed(Value::Null)
         })
     }
 
     fn load_for_update(&self) -> Result<Value, StoreError> {
         let (loaded, imported) = self.load_saved()?;
-        let mut state = completed(&loaded);
+        let mut state = completed(loaded);
         if imported {
             if let Err(error) = self.try_persist(&mut state) {
                 tracing::error!(
@@ -251,11 +234,24 @@ impl WorkspaceOsStore {
         Ok(state)
     }
 
+    fn write_turn(&self) -> Result<std::fs::File, StoreError> {
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.data_dir.join(".workspace-write.lock"))
+            .map_err(StoreError::storage)?;
+        file.lock().map_err(StoreError::storage)?;
+        Ok(file)
+    }
+
     pub fn save_state(&self, state: &mut Value) -> Result<(), StoreError> {
         let _guard = self.write_lock.lock().unwrap_or_else(|error| {
             self.write_lock.clear_poison();
             error.into_inner()
         });
+        let _turn = self.write_turn()?;
         self.try_persist(state)
     }
 
@@ -270,14 +266,14 @@ impl WorkspaceOsStore {
         &self,
         body: impl FnOnce(&mut Value) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let guard = self.write_lock.lock().unwrap_or_else(|error| {
+        let _guard = self.write_lock.lock().unwrap_or_else(|error| {
             self.write_lock.clear_poison();
             error.into_inner()
         });
+        let _turn = self.write_turn()?;
         let mut state = self.load_for_update()?;
         let outcome = body(&mut state)?;
         self.try_persist(&mut state)?;
-        drop(guard);
         Ok(outcome)
     }
 
@@ -285,15 +281,7 @@ impl WorkspaceOsStore {
         &self,
         body: impl FnOnce(&mut Value) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let guard = self.write_lock.lock().unwrap_or_else(|error| {
-            self.write_lock.clear_poison();
-            error.into_inner()
-        });
-        let mut state = self.load_for_update()?;
-        let outcome = body(&mut state)?;
-        self.try_persist(&mut state)?;
-        drop(guard);
-        Ok(outcome)
+        self.try_mutate(body)
     }
 
     /// Saves a change to who may use a workspace, and retires prompts cached under the old rights.
@@ -311,22 +299,15 @@ impl WorkspaceOsStore {
         workspace_id: &str,
         payload: Value,
     ) -> Result<Value, StoreError> {
-        let entry = {
-            let _guard = self
-                .write_lock
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            let mut state = self.load_for_update()?;
-            let entry = Self::append_timeline_to_state(
-                &mut state,
+        let entry = self.mutate(|state| {
+            Ok(Self::append_timeline_to_state(
+                state,
                 "workflow",
                 "notification",
                 payload,
                 Some(workspace_id),
-            );
-            self.try_persist(&mut state)?;
-            entry
-        };
+            ))
+        })?;
         self.notify_timeline_entry(&entry);
         Ok(entry)
     }

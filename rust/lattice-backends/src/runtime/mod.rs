@@ -353,6 +353,7 @@ pub struct ModelRuntime {
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
     healer: heal::Healer,
+    replacements: [tokio::sync::Mutex<()>; 2],
     eye: eye::Eye,
 }
 
@@ -394,6 +395,7 @@ impl ModelRuntime {
             cpu_governor: std::sync::OnceLock::new(),
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             healer: heal::Healer::default(),
+            replacements: Default::default(),
         }
     }
 
@@ -530,8 +532,31 @@ impl ModelRuntime {
     }
 
     pub async fn unload(&self, model_id: &str) -> Value {
-        self.board.request_cancel(model_id);
-        self.release_model(model_id).await
+        self.unload_for(model_id, None).await
+    }
+
+    pub async fn unload_for(&self, model_id: &str, owner: Option<&str>) -> Value {
+        let plain = model_id
+            .split_once("::")
+            .map_or(model_id, |(plain, _)| plain);
+        self.board.request_cancel(plain);
+        let _turn = self
+            .replacement(plain.split(':').next().unwrap_or_default())
+            .await;
+        let scoped = owner.map(|owner| format!("{plain}::{owner}"));
+        let id = match scoped.as_deref() {
+            Some(key) if self.registry.contains(key) => key,
+            Some(_) if !self.registry.contains(plain) => {
+                return json!({"status":"ok","unloaded":plain,"process_released":false})
+            }
+            Some(_) => plain,
+            None => model_id,
+        };
+        let mut result = self.release_model(id).await;
+        if owner.is_some() {
+            result["unloaded"] = json!(plain);
+        }
+        result
     }
 
     async fn release_model(&self, model_id: &str) -> Value {
@@ -588,6 +613,8 @@ impl ModelRuntime {
 
     pub async fn unload_all(&self) {
         self.board.request_cancel("");
+        let _llama = self.replacements[0].lock().await;
+        let _vllm = self.replacements[1].lock().await;
         self.model_metadata
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

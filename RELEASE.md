@@ -7,6 +7,8 @@ This document is the single checklist and canonical release ledger for building,
 > **CI-gated automatic Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
 > `main` is PR-gated with every core CI check required and the branch up to date. Full CI runs on PRs and manual dispatch, not every `main` push. A `main` push starts `release.yml`, which verifies the merged PR's full green CI and identical tree, checks version consistency and bilingual release docs, tags and builds exact-version assets (core packages, macOS Apple Silicon DMG, and Windows x64 NSIS/MSI installers), then chains `publish.yml` for npm, PyPI, Marketplace, and Open VSX. CD verifies the tagged tree independently. Automatic releases skip `[skip release]` / `[no release]` and already-published versions. Tag pushes and manual runs still require a verified PR or a dispatched full CI run on the exact `main` commit.
 
+Release runs `cargo xtask bump-version --check` before building. Both Release and CD invoke the dependency audit for the exact verified commit. Failed or cancelled audits block tag creation, GitHub Release, asset attachment and registry publication. Manual runs require the same checks. Preserve the evidence of an existing tag when testing a different tree locally.
+
 > **Exact-version artifact publishing only (never use wildcards)**:
 > Manual fallback commands must always name exact-version files:
 > - PyPI: `twine upload dist/ltcai-X.Y.Z-py3-none-any.whl dist/ltcai-X.Y.Z.tar.gz`

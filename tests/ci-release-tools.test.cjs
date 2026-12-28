@@ -194,3 +194,18 @@ test("security updates and the weekly audit cover every Rust lockfile, and Depen
     .map(name => `${kind}/${name}/pack`).filter(name => fs.existsSync(path.join("plugins", name, "Cargo.toml"))));
   assert.deepEqual(members.filter(name => /^(wasm|native|labs)\/.+\/pack$/.test(name)).sort(), packs.sort());
 });
+
+test("release and publication require successful audits of their verified commit", () => {
+  const workflow = name => fs.readFileSync(".github/workflows/" + name + ".yml", "utf8");
+  const audit = workflow("dependency-audit");
+  assert.match(audit, /workflow_call:/);
+  assert.equal(audit.match(/ref: \$\{\{ inputs.sha \|\| github.sha }}/g).length, 4);
+  assert.match(audit, /shell: bash\n +run: \|\n +npm audit/);
+  const release = workflow("release");
+  assert.match(release.split("\n  build:")[0], /cargo xtask bump-version --check/);
+  assert.match(release, /dependency-audit.yml\n +with:\n +sha: \$\{\{ needs.verify-ci.outputs.sha }}/);
+  assert.match(release, /github-release:\n.+\n +needs: \[.*dependency-audit\]/);
+  const publish = workflow("publish");
+  assert.match(publish, /dependency-audit.yml\n +with:\n +sha: \$\{\{ needs.prepare.outputs.sha }}/);
+  assert.equal(publish.match(/needs: \[prepare, dependency-audit, .+\n +if: always\(\) && needs.dependency-audit.result == 'success'/g).length, 2);
+});

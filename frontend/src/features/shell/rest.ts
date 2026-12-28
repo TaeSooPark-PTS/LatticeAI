@@ -37,20 +37,21 @@ declare global {
 }
 
 const before = new WeakMap<EventTarget, string>();
-const touched = new Set<Field>();
+const touched = new WeakSet<Field>();
 
 const isField = (target: EventTarget | null): target is Field =>
   target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 
 function changed(field: Field): boolean {
-  if (!field.isConnected) return false;
+  if (!touched.has(field)) return false;
   if (field instanceof HTMLSelectElement || ["checkbox", "radio", "range", "color"].includes(field.type)) return true;
   return field.value !== (before.get(field) ?? "");
 }
 
 function unfinished(): boolean {
-  for (const field of touched) if (!field.isConnected) touched.delete(field);
-  return [...touched].some(changed) || [...document.querySelectorAll(DIALOG)].some((dialog) => !dialog.closest(KEPT));
+  const fields = document.querySelectorAll<Field>("input, textarea, select");
+  for (const field of fields) if (changed(field)) return true;
+  return [...document.querySelectorAll(DIALOG)].some((dialog) => !dialog.closest(KEPT));
 }
 
 function scrolled(): Page["scroll"] {

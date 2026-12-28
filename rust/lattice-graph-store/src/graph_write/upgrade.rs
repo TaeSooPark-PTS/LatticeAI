@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use lattice_base::store::offline::Maintenance;
 use lattice_base::store::sealed::{connect_to_write, copy_pages};
 use lattice_base::store::{open_read_only, CoreError};
 use rusqlite::Connection;
@@ -85,23 +86,22 @@ fn format_of(conn: &Connection) -> Result<i64, CoreError> {
 
 /// Copies `source` into a new file at `destination` and proves the copy readable.
 fn copy_verified(source: &Path, destination: &Path) -> Result<(), CoreError> {
-    copy(source, destination, true)
+    copy(&open_read_only(source)?, destination, true)
 }
 
 /// Copies the store at `db` as it is, damage included, before a repair changes it.
-pub(crate) fn copy_for_repair(db: &Path) -> Result<PathBuf, CoreError> {
+pub(crate) fn copy_for_repair(db: &Path, conn: &Connection) -> Result<PathBuf, CoreError> {
     let dir = folder(db, "pre-repair");
     let path = dir.join(format!("{}-{}.sqlite", stem(db), now_ms()));
     private_folder(&dir)?;
-    copy(db, &path, false)?;
+    copy(conn, &path, false)?;
     Ok(path)
 }
 
-fn copy(source: &Path, destination: &Path, sound: bool) -> Result<(), CoreError> {
+fn copy(from: &Connection, destination: &Path, sound: bool) -> Result<(), CoreError> {
     let partial = destination.with_extension("partial");
     let copied = (|| {
         let _ = std::fs::remove_file(&partial);
-        let from = open_read_only(source)?;
         let mut to = connect_to_write(&partial)?;
         #[cfg(unix)]
         {
@@ -109,7 +109,7 @@ fn copy(source: &Path, destination: &Path, sound: bool) -> Result<(), CoreError>
             std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o600))
                 .map_err(io("protect", &partial))?;
         }
-        copy_pages(&from, &mut to, COPY_PATIENCE)?;
+        copy_pages(from, &mut to, COPY_PATIENCE)?;
         if sound {
             let verdict: String = to.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
             if verdict != "ok" {
@@ -297,8 +297,8 @@ pub fn upgrade_backups(db: &Path) -> Result<Vec<UpgradeBackup>, CoreError> {
 }
 
 /// Fails unless no other connection to the store is open anywhere.
-pub(crate) fn hold_alone(db: &Path) -> Result<(), CoreError> {
-    let conn = connect_to_write(db)?;
+pub(crate) fn hold_alone(turn: &Maintenance) -> Result<Connection, CoreError> {
+    let conn = turn.connection()?;
     conn.busy_timeout(Duration::from_millis(500))?;
     let alone = conn
         .query_row("PRAGMA locking_mode=EXCLUSIVE", [], |_| Ok(()))
@@ -314,7 +314,8 @@ pub(crate) fn hold_alone(db: &Path) -> Result<(), CoreError> {
                 "the knowledge graph is in use; stop Lattice AI first".into(),
             ))
         }
-        _ => Ok(()),
+        Ok(()) => Ok(conn),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -330,6 +331,7 @@ fn beside(db: &Path, suffix: &str) -> PathBuf {
 /// replaced is kept under `backups/pre-restore`, whatever state it is in. The restored store keeps
 /// its old format, so the build that wrote it can open it again.
 pub fn restore_upgrade_backup(db: &Path, name: Option<&str>) -> Result<RestoredUpgrade, CoreError> {
+    let turn = Maintenance::acquire(db)?;
     let known = upgrade_backups(db)?;
     let chosen = match name {
         Some(name) => known.into_iter().find(|backup| backup.file == name),
@@ -344,14 +346,19 @@ pub fn restore_upgrade_backup(db: &Path, name: Option<&str>) -> Result<RestoredU
     let source = folder(db, "pre-upgrade").join(&chosen.file);
     let incoming = beside(db, ".restoring");
     copy_verified(&source, &incoming)?;
-    let placed = place(db, &incoming, &chosen);
+    let placed = place(db, &incoming, &chosen, &turn);
     if placed.is_err() {
         let _ = std::fs::remove_file(&incoming);
     }
     placed
 }
 
-fn place(db: &Path, incoming: &Path, chosen: &UpgradeBackup) -> Result<RestoredUpgrade, CoreError> {
+fn place(
+    db: &Path,
+    incoming: &Path,
+    chosen: &UpgradeBackup,
+    turn: &Maintenance,
+) -> Result<RestoredUpgrade, CoreError> {
     let format = {
         let conn = connect_to_write(incoming)?;
         let format = format_of(&conn)?;
@@ -366,23 +373,20 @@ fn place(db: &Path, incoming: &Path, chosen: &UpgradeBackup) -> Result<RestoredU
         }
         format
     };
-    let mut replaced_store = None;
-    if db.exists() {
-        hold_alone(db)?;
-        let dir = folder(db, "pre-restore").join(now_ms().to_string());
-        private_folder(&dir)?;
-        let kept = dir.join(db.file_name().unwrap_or_default());
-        for suffix in ["", "-wal"] {
-            let from = beside(db, suffix);
-            if from.exists() {
-                let to = beside(&kept, suffix);
-                std::fs::rename(&from, &to).map_err(io("set aside", &from))?;
-            }
+    let replaced_store = if db.try_exists().map_err(io("check", db))? {
+        match hold_alone(turn) {
+            Ok(conn) => drop(conn),
+            Err(CoreError::Sqlite(rusqlite::Error::SqliteFailure(err, _)))
+                if err.code == rusqlite::ErrorCode::NotADatabase => {}
+            Err(error) => return Err(error),
         }
-        replaced_store = Some(kept);
-    }
-    let _ = std::fs::remove_file(beside(db, "-shm"));
-    std::fs::rename(incoming, db).map_err(io("put in place", db))?;
+        let stamp = now_ms();
+        private_folder(&folder(db, "pre-restore").join(stamp.to_string()))?;
+        Some(turn.replace(incoming, stamp)?)
+    } else {
+        std::fs::rename(incoming, db).map_err(io("put in place", db))?;
+        None
+    };
     Ok(RestoredUpgrade {
         restored: chosen.file.clone(),
         format,

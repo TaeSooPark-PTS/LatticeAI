@@ -102,7 +102,7 @@
       kept.revision = Math.max(kept.revision + 1, Date.now());
     }
     page.revision = kept.revision;
-    return { page, loaded: Math.round(performance.timeOrigin), secret: page.forms.some((form) => form.fields.some((field) => field.type === "password" && field.visible)) };
+    return { page, loaded: Math.round(performance.timeOrigin), secret: places.length >= MOST_ROOTS || places.some((root) => root.querySelector('input[type="password" i]') !== null) };
   }
 
   const known = globalThis.latticePage;

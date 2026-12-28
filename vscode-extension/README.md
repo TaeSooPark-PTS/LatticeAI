@@ -12,6 +12,8 @@ Lattice AI connects VS Code, Cursor, and VSCodium to your local-first Digital
 Brain. Use it to send files into durable Brain context, work with Brain-backed
 chat, run model workflows, and trigger coding actions from the editor.
 
+Changing servers clears the previous authorization while the extension looks up the new endpoint. Only the latest selection can install the address and credential together. Let the connection finish before retrying a document report. This change requires no migration of SecretStorage entries.
+
 ## Current Release
 
 **16.1.1 — Trusted Local Workspace**

@@ -276,7 +276,10 @@ fn require_model_admin(
 }
 
 async fn health(State(state): State<Arc<NativeRuntime>>) -> Response {
-    let current = state.models.current_model();
+    let current = state.models.current_model().map(|id| {
+        id.split_once("::")
+            .map_or_else(|| id.clone(), |(name, _)| name.to_owned())
+    });
     Json(json!({
         "status": "ok",
         "version": VERSION,
@@ -367,11 +370,12 @@ async fn unload_model(
     headers: HeaderMap,
     AxumPath(model_id): AxumPath<String>,
 ) -> Response {
-    if let Err(refusal) = require_model_admin(&state, &headers, None) {
-        return *refusal;
-    }
+    let owner = match require_model_admin(&state, &headers, None) {
+        Ok(owner) => owner,
+        Err(refusal) => return *refusal,
+    };
     let clean = model_id.trim_start_matches('/');
-    Json(state.models.unload(clean).await).into_response()
+    Json(state.models.unload_for(clean, owner.as_deref()).await).into_response()
 }
 
 async fn worker_sysinfo(State(state): State<Arc<NativeRuntime>>, headers: HeaderMap) -> Response {
@@ -434,6 +438,71 @@ mod tests {
             Arc::new(|| None),
             Arc::new(|| false),
         ))
+    }
+
+    #[tokio::test]
+    async fn a_saved_local_boundary_blocks_both_generation_routes_and_health_hides_owners() {
+        use lattice_backends::runtime::{providers::Endpoint, registry::LoadedModel};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("network_boundary.json"),
+            r#"{"default":"local_only"}"#,
+        )
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = test_state(dir.path());
+        let remote = LoadedModel::Remote {
+            provider: "openai".into(),
+            model: "mock".into(),
+            endpoint: Endpoint {
+                provider: "openai".into(),
+                local_server: false,
+                base_url: format!("http://{addr}/v1"),
+                api_key: None,
+            },
+        };
+        state
+            .models
+            .registry()
+            .insert("openai:mock::global", remote.clone());
+        state
+            .models
+            .registry()
+            .insert("openai:mock::owner@example.test", remote);
+        let app = router(state);
+        let res = app
+            .clone()
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body = axum::body::to_bytes(res.into_body(), 65536).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["current_model"], "openai:mock");
+        assert!(!value.to_string().contains("owner@example.test"));
+        for route in ["/agent/llm", "/worker/llm/stream"] {
+            let req = Request::post(route)
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"message":"synthetic","model_id":"openai:mock","local_only":false}"#,
+                ))
+                .unwrap();
+            let answer = async {
+                let res = app.clone().oneshot(req).await.unwrap();
+                let body = axum::body::to_bytes(res.into_body(), 65536).await.unwrap();
+                let text = String::from_utf8(body.to_vec()).unwrap();
+                assert!(text.contains("error") || text.contains("detail"), "{text}");
+            };
+            tokio::select! {
+                _ = listener.accept() => panic!("unexpected egress from {route}"),
+                () = answer => {}
+            }
+        }
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), listener.accept())
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

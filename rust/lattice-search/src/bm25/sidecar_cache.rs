@@ -74,7 +74,10 @@ impl Bm25SidecarIndex {
             let Some(&idf) = idf_map.get(&qt.token) else {
                 continue;
             };
-            for posting in self.postings(&qt.token) {
+            let Some(sym) = self.term_symbols.get(&qt.token) else {
+                continue;
+            };
+            for posting in &self.postings[sym.as_usize()].rows {
                 let Some(doc) = self.doc_at(posting.doc_idx) else {
                     continue;
                 };

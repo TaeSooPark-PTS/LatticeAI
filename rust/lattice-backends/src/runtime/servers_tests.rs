@@ -261,6 +261,19 @@ async fn llamacpp_launches_on_a_private_port_with_a_per_run_key() {
         std::fs::read_to_string(dir.path().join("logs").join("llama-server.log")).expect("log");
     assert!(log.contains("argv"));
     assert!(!log.contains(&key));
+    let (one, two) = tokio::join!(
+        manager.ensure_llamacpp(&binaries, "one", &models, 16.0),
+        manager.ensure_llamacpp(&binaries, "two", &models, 16.0)
+    );
+    let first = one.unwrap();
+    let second = two.unwrap();
+    let latest = manager.served_models("llamacpp", &env).await;
+    assert!(latest == ["one"] || latest == ["two"]);
+    let old = if latest == ["one"] { second } else { first };
+    let old_port = u16::try_from(old["port"].as_u64().unwrap()).unwrap();
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", old_port))
+        .await
+        .is_err());
     assert!(manager.release("llamacpp").await.expect("release"));
     assert!(manager.published().get(LLAMACPP_BASE_URL_ENV).is_none());
 }
@@ -525,4 +538,42 @@ async fn an_unknown_projector_is_cached_and_the_engine_retries_once_as_text_only
     assert_eq!(facts.kind, "external");
     assert!(!facts.supports_dflash2);
     assert!(manager.release("llamacpp").await.expect("release"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelling_during_slot_preservation_does_not_orphan_the_child() {
+    let manager = ServerManager::new(
+        lattice_egress::http_client::HttpClientSpec::new(
+            lattice_egress::http_client::HttpPurpose::LocalService,
+        )
+        .build()
+        .unwrap(),
+    );
+    manager
+        .spawn("llamacpp", Path::new("/bin/sleep"), &["30".into()], &[])
+        .await
+        .unwrap();
+    let child = manager.processes.lock().await.remove("llamacpp").unwrap();
+    let pid = child.id().unwrap().to_string();
+    let (entered, keeping) = tokio::sync::oneshot::channel();
+    let stop = tokio::spawn(ServerManager::terminate("llamacpp", child, async move {
+        entered.send(()).unwrap();
+        std::future::pending().await
+    }));
+    keeping.await.unwrap();
+    stop.abort();
+    assert!(stop.await.unwrap_err().is_cancelled());
+    let started = Instant::now();
+    loop {
+        let status = std::process::Command::new("/bin/ps")
+            .args(["-o", "stat=", "-p", &pid])
+            .output()
+            .unwrap();
+        if status.stdout.is_empty() || status.stdout.starts_with(b"Z") {
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(4));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }

@@ -16,3 +16,7 @@
 `workspace::store::WorkspaceOsStore`가 `workspace_os.json` 쓰기를 담당합니다. 동시 요청이 구성원 변경을 덮어쓰지 않도록 `review_queue::GovernanceState`에 같은 Arc를 전달합니다. 검토 원장과 HTTP 도우미는 `review_queue`에, 에이전트가 필요한 검토 핸들러는 L4에 둡니다. `device_identity`와 `storage_status`는 장치 식별과 백업 상태 검사를 제공합니다.
 
 모듈은 `lattice_platform`에서 직접 가져옵니다. 기존 라우트, 아카이브 형식, 키와 사이드카 위치는 마이그레이션이 필요 없습니다. `rust/`에서 `cargo nextest run -p lattice-platform -p lattice-platform-agent -p lattice-host`로 양쪽 경계를 검증합니다.
+
+## 검토와 복원 저장소
+
+작업공간 저장소는 단일 스냅샷에서 SQLite 열을 빌려 정규화된 항목별로 읽고 저장된 값을 기본 상태로 옮깁니다. 쓰기는 기존 트랜잭션 안에서 항목별로 처리합니다. 이전 버전의 읽기와 마이그레이션을 위해 JSON 뷰와 트리거를 유지합니다. 대기 중인 제안 수는 한 번 읽은 상태에서 계산합니다. 검토 상태 전환 검사와 항목 변경을 같은 저장 작업에서 처리합니다. 내부 승인권은 영속화하며 승인이 완료될 때만 공개 타임라인 이벤트를 추가합니다. 아카이브 복구는 설치 또는 롤백이 끝날 때까지 저널과 준비된 복사본을 함께 보존합니다.

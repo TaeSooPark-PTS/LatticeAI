@@ -15,6 +15,15 @@ pub struct TriadMeasurement {
 
 pub fn measure_cpu_triad(array_bytes: usize, budget: Duration, threads: u16) -> TriadMeasurement {
     let elements = (array_bytes / std::mem::size_of::<f64>()).max(1024);
+    let Some(moved) = elements.checked_mul(3 * std::mem::size_of::<f64>()) else {
+        return TriadMeasurement {
+            gbps: 0.0,
+            threads: threads.max(1),
+            array_bytes: 0,
+            passes: 0,
+            elapsed_ms: 0,
+        };
+    };
     let threads = usize::from(threads.max(1));
     let mut a = Scratch::filled(elements, 0.0f64);
     let b = Scratch::filled(elements, 1.0f64);
@@ -37,7 +46,7 @@ pub fn measure_cpu_triad(array_bytes: usize, budget: Duration, threads: u16) -> 
         best = best.min(pass_started.elapsed().as_secs_f64());
         passes += 1;
     }
-    let moved = (elements * 3 * std::mem::size_of::<f64>()) as f64;
+    let moved = moved as f64;
     let gbps = if best.is_finite() && best > 0.0 {
         (moved / best / 1e9) as f32
     } else {
@@ -57,4 +66,10 @@ fn triad(a: &mut [f64], b: &[f64], c: &[f64], scalar: f64) {
     for ((out, left), right) in a.iter_mut().zip(b).zip(c) {
         *out = left + scalar * right;
     }
+}
+
+#[test]
+fn rejects_unrepresentable_triad_before_allocating() {
+    let result = measure_cpu_triad(usize::MAX, Duration::ZERO, 1);
+    assert_eq!((result.passes, result.array_bytes), (0, 0));
 }

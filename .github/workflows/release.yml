@@ -27,7 +27,7 @@ jobs:
   verify-ci:
     name: Enforce CI passed & resolve release target
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read
@@ -83,7 +83,7 @@ jobs:
             exit 0
           fi
 
-          node -e "const p=require('./package.json'); if(p.version!==process.env.VERSION && p.version!==''+process.argv[1]) process.exit(1)" "$VERSION"
+          cargo xtask bump-version --check
           npm run docs:check-current
           npm run docs:check-languages
 
@@ -98,6 +98,14 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "targets=$(node scripts/host_assets.cjs)" >> "$GITHUB_OUTPUT"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+  dependency-audit:
+    needs: verify-ci
+    if: needs.verify-ci.outputs.should_release == 'true'
+    uses: ./.github/workflows/dependency-audit.yml
+    with:
+      sha: ${{ needs.verify-ci.outputs.sha }}
+      scope: release
 
   build:
     name: Build and validate core artifacts
@@ -635,7 +643,7 @@ jobs:
 
   github-release:
     name: Publish GitHub Release assets
-    needs: [verify-ci, build, macos-dmg, windows-installer, install-host]
+    needs: [verify-ci, build, macos-dmg, windows-installer, install-host, dependency-audit]
     if: needs.verify-ci.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

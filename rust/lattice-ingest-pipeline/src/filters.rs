@@ -61,7 +61,11 @@ pub fn is_document_extension(extension: &str) -> bool {
 }
 
 pub fn load_latticeignore(root: &Path) -> Vec<String> {
-    let Ok(bytes) = std::fs::read(root.join(LATTICEIGNORE_FILENAME)) else {
+    let file = root.join(LATTICEIGNORE_FILENAME);
+    if file.is_symlink() || file.exists() && !file.is_file() {
+        return vec!["*".into()];
+    }
+    let Ok(bytes) = std::fs::read(file) else {
         return Vec::new();
     };
     lattice_text::legacy::lenient_text(&bytes)

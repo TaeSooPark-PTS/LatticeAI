@@ -5,7 +5,6 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
-use lattice_text::units::check_answer;
 use serde_json::{json, Value};
 
 use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
@@ -312,9 +311,10 @@ pub(crate) async fn document_response(
         .await;
         return revoked_response(reason);
     }
+    let mode = barrier.mode(true).at_least(PublicationMode::FullBuffered);
     let calculations;
-    (result, calculations) = check_answer(&result);
-    if error.is_none() && !footnote.is_empty() {
+    (result, calculations, _) = NumericEvidence::default().complete(mode, &result);
+    if mode != PublicationMode::NoPublication && error.is_none() && !footnote.is_empty() {
         result.push_str(&footnote);
     }
     let logged = document_history(
@@ -492,10 +492,16 @@ pub(crate) async fn hybrid_response(
         }
     };
 
+    let evidence = if retrieval.grounding_required {
+        NumericEvidence::required([question.as_str(), minimal.compact_text.as_str()])
+    } else {
+        NumericEvidence::default()
+    };
     let provider = provider.with_dispatch_status(reservation.dispatch.clone());
     if !req.stream {
         return Some(
             hybrid_json(
+                evidence,
                 state,
                 req,
                 mode,
@@ -524,11 +530,6 @@ pub(crate) async fn hybrid_response(
     let hist_nick = meta.nickname.map(str::to_string);
     let source = meta.source.map(str::to_string);
     let conversation = req.conversation_id.clone();
-    let evidence = if retrieval.grounding_required {
-        NumericEvidence::required([question.as_str(), minimal.compact_text.as_str()])
-    } else {
-        NumericEvidence::default()
-    };
     lattice_base::resource::tasks::spawn(
         "chat.answer",
         lattice_base::resource::WorkClass::Interactive,
@@ -771,6 +772,7 @@ async fn finish_hybrid_turn(
 
 #[allow(clippy::too_many_arguments)]
 async fn hybrid_json(
+    evidence: NumericEvidence,
     state: &ChatState,
     req: &ChatRequest,
     mode: NetworkMode,
@@ -826,7 +828,8 @@ async fn hybrid_json(
         persist_entry(state, "assistant", &revoked_answer(""), meta).await;
         return revoked_response(reason);
     }
-    let (answer, calculations) = check_answer(&answer);
+    let (answer, calculations, _) =
+        evidence.complete(barrier.mode(mode == NetworkMode::LocalOnly), &answer);
     let ingest = finish_hybrid_turn(
         state,
         req,

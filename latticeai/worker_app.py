@@ -629,18 +629,22 @@ def create_worker_app(
         }
         path = resolve_model_path(req.path, model_roots) or ""
         draft_path = resolve_model_path(req.draft_path, model_roots)
-        memory = await on_models(mlx.apply_memory_plan, limits)
+
+        def load_with_limits() -> Dict[str, Any]:
+            memory = mlx.apply_memory_plan(limits)
+            loader_kind = mlx.load(req.model_id, path, draft_path)
+            return {
+                "status": "ok",
+                "model_id": req.model_id,
+                "loader_kind": loader_kind,
+                "memory": memory,
+                **mlx.describe(req.model_id),
+            }
+
         try:
-            loader_kind = await on_models(mlx.load, req.model_id, path, draft_path)
+            return await on_models(load_with_limits)
         except Exception as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return {
-            "status": "ok",
-            "model_id": req.model_id,
-            "loader_kind": loader_kind,
-            "memory": memory,
-            **mlx.describe(req.model_id),
-        }
 
     @app.post("/mlx/unload")
     async def mlx_unload(req: UnloadRequest, request: Request) -> Dict[str, Any]:

@@ -11,6 +11,88 @@ use crate::filters::{
 };
 use lattice_base::pystr::{py_suffix, round3};
 
+fn watched_path(root: &Path, relative: &str, config: &WatchConfig) -> std::io::Result<PathBuf> {
+    use std::io::ErrorKind::PermissionDenied;
+    let root = root.canonicalize()?;
+    let patterns = load_latticeignore(&root);
+    let mut path = root.clone();
+    let mut parts = Path::new(relative).components().peekable();
+    while let Some(part) = parts.next() {
+        let std::path::Component::Normal(name) = part else {
+            return Err(PermissionDenied.into());
+        };
+        let name = name.to_str().ok_or(PermissionDenied)?;
+        path.push(name);
+        let directory = parts.peek().is_some();
+        let rel = path
+            .strip_prefix(&root)
+            .map_err(|_| PermissionDenied)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if name.starts_with('.')
+            || matches_ignore(&rel, name, directory, &patterns)
+            || (directory
+                && (!config.recursive || config.skip_dirs.contains(name) || path.is_symlink()))
+            || (!directory && !config.extensions.contains(&py_suffix(name).to_lowercase()))
+        {
+            return Err(PermissionDenied.into());
+        }
+    }
+    let target = path.canonicalize()?;
+    if target == root || !target.starts_with(&root) {
+        return Err(PermissionDenied.into());
+    }
+    if target != path {
+        let rel = target.strip_prefix(&root).map_err(|_| PermissionDenied)?;
+        if rel.ancestors().any(|part| {
+            part.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| {
+                    name.starts_with('.')
+                        || (part != rel && config.skip_dirs.contains(name))
+                        || matches_ignore(
+                            &part.to_string_lossy().replace('\\', "/"),
+                            name,
+                            part != rel,
+                            &patterns,
+                        )
+                })
+        }) {
+            return Err(PermissionDenied.into());
+        }
+    }
+    Ok(target)
+}
+
+pub(crate) fn watched_file(
+    root: &Path,
+    relative: &str,
+    config: &WatchConfig,
+) -> std::io::Result<fs::File> {
+    let path = watched_path(root, relative, config)?;
+    if !path.is_file() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let file = fs::File::open(&path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > config.max_file_bytes || path.canonicalize()? != path {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(file)
+}
+
+pub fn read_watched(root: &Path, relative: &str, config: &WatchConfig) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    watched_file(root, relative, config)?
+        .take(config.max_file_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > config.max_file_bytes {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
+}
+
 pub const MAX_FILES_PER_SCAN: usize = 200;
 pub const WATCH_INTERVAL_ENV: &str = "LATTICEAI_FOLDER_WATCH_INTERVAL";
 pub const DEFAULT_WATCH_INTERVAL_SECONDS: f64 = 30.0;
