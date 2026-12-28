@@ -140,7 +140,7 @@ Measured on the same Mac with the same temporary data, once per state. The value
 | Window open | 558 MB | 330 MB | 293 MB | 61 MB |
 | Closed for 25 seconds | 318 MB | 82 MB | 293 MB | 57 MB |
 | Opened again | 552 MB | 316 MB | 295 MB | 55 MB |
-| After a model load and two answers | not measured | not measured | 510 MB | 73 to 76 MB |
+| After a model load and two answers | not measured | not measured | 510 MB | 72 to 76 MB |
 
 | Time | Before | After |
 | --- | ---: | ---: |
