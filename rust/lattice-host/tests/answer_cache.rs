@@ -505,6 +505,11 @@ async fn round_one_external_model_never_runs_in_local_only() {
 #[tokio::test]
 async fn round_one_only_shareable_sources_reach_the_external_model() {
     let rig = Rig::start().await;
+    std::fs::write(
+        rig._data.path().join("network_boundary.json"),
+        json!({"users":{(ANN):"cloud_allowed"}}).to_string(),
+    )
+    .unwrap();
     for (marker, flag) in [
         ("PUBLICVERMILION", json!({})),
         ("PRIVATEORCHID", json!({"visibility":"private"})),
@@ -591,6 +596,14 @@ async fn external_stream_excludes_unverified_parents_and_rejects_invalid_policy(
         "network_mode": "cloud_allowed",
         "stream": true
     });
+    let (status, _) = rig.exchange("POST", "/chat", ANN, body.clone()).await;
+    assert_eq!(status, 403);
+    assert_eq!(rig.asked(), 0);
+    std::fs::write(
+        rig._data.path().join("network_boundary.json"),
+        json!({"users":{(ANN):"cloud_allowed"}}).to_string(),
+    )
+    .unwrap();
     rig.send("POST", "/chat", ANN, body.clone()).await;
     let sent = rig.requests.lock().unwrap().last().unwrap().to_string();
     assert!(sent.contains("PUBLICVERMILION"), "{sent}");

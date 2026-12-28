@@ -319,9 +319,7 @@ async fn the_chat_uses_what_was_noticed_only_after_the_opt_in_and_only_for_an_ad
         heard.lock().unwrap().clear();
         let mut body = json!({"message": "번역기 출시일이 언제야?", "stream": false, "model": model,
             "conversation_id": format!("c{who}")});
-        if cloud {
-            body["network_mode"] = json!("cloud_allowed");
-        }
+        body["network_mode"] = json!(if cloud { "cloud_allowed" } else { "local_only" });
         let asked = request(
             &app.router,
             Method::POST,
@@ -353,6 +351,12 @@ async fn the_chat_uses_what_was_noticed_only_after_the_opt_in_and_only_for_an_ad
         "a member never"
     );
     assert!(ask(0, "elsewhere", false).await.is_empty());
+    app.ok(
+        Method::POST,
+        "/api/network-boundary",
+        json!({"mode":"cloud_allowed","acknowledge_risk":true}),
+    )
+    .await;
     let given = ask(0, "elsewhere", true).await;
     assert!(!given.is_empty() && !given.contains("3월 4일"), "{given}");
     let off = json!({"chat": false});

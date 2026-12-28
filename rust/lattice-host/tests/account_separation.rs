@@ -158,7 +158,7 @@ impl House {
                 "/automation/reviews",
                 workspace,
                 json!({"title": name, "source": "change_proposal", "kind": "file_update",
-                    "payload": {"path": "/nowhere", "content": name}}),
+                    "payload": {"path": "proposal.txt", "new_content": name, "base_exists": false, "base_sha256": ""}}),
             )
             .await;
         for (path, body) in [
