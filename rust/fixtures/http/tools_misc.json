@@ -1977,7 +1977,7 @@
       },
       "response_body": {
         "status": "cleared",
-        "removed": 0,
+        "removed": 3,
         "kept": 0
       }
     },

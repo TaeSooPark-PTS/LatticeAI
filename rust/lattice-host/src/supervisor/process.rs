@@ -151,7 +151,14 @@ pub fn spawn_worker(
         }
     }
     cmd.kill_on_drop(true);
-    cmd.spawn()
+    let child = cmd.spawn()?;
+    #[cfg(windows)]
+    if let Some(id) = child.id() {
+        if let Err(error) = lattice_sys::held::end_with_this_program(id) {
+            tracing::warn!("the worker would outlive a killed host: {error}");
+        }
+    }
+    Ok(child)
 }
 
 #[cfg(test)]
@@ -220,6 +227,28 @@ mod tests {
                 println!("\nout");
                 eprintln!("err");
                 return;
+            }
+            #[cfg(windows)]
+            "hosting" => {
+                let output = variable("LATTICEAI_TEST_WORKER_OUTPUT");
+                let runtime = tokio::runtime::Runtime::new().expect("runtime");
+                let _guard = runtime.enter();
+                let worker = spawn_worker(
+                    &worker_fixture_command(),
+                    4899,
+                    None,
+                    WorkerDirs::default(),
+                    &StaticProbe::new(),
+                    &fixture_env("block", Some(Path::new(&format!("{output}.worker")))),
+                    None,
+                )
+                .expect("spawn");
+                let id = worker.id().expect("worker id").to_string();
+                std::fs::write(format!("{output}.new"), id).expect("id");
+                std::fs::rename(format!("{output}.new"), &output).expect("id");
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
             }
             "block" => {
                 std::fs::write(variable("LATTICEAI_TEST_WORKER_OUTPUT"), b"ready").expect("ready");
@@ -319,6 +348,38 @@ mod tests {
             .await,
             "4900|yes"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_worker_ends_when_its_host_is_killed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let output = dir.path().join("worker.txt");
+        let command = worker_fixture_command();
+        let mut host = std::process::Command::new(&command.program)
+            .args(&command.args)
+            .envs(fixture_env("hosting", Some(&output)))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("host");
+        let eventually = |what: &dyn Fn() -> bool| {
+            let start = std::time::Instant::now();
+            while !what() && start.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            what()
+        };
+        let ready = dir.path().join("worker.txt.worker");
+        let started = eventually(&|| output.exists() && ready.exists());
+        let worker = std::fs::read_to_string(&output)
+            .ok()
+            .and_then(|id| id.parse::<u32>().ok());
+        let lived = worker.is_some_and(is_alive);
+        host.kill().expect("kill");
+        host.wait().expect("wait");
+        assert!(started && lived, "the worker did not start");
+        assert!(eventually(&|| !worker.is_some_and(is_alive)));
     }
 
     #[tokio::test]

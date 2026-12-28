@@ -10,8 +10,10 @@ use std::io;
 use std::mem::{size_of, zeroed};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::{Command, ExitCode};
 use std::ptr::{null, null_mut};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -29,9 +31,9 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, ResumeThread,
-    TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED, INFINITE, PROCESS_INFORMATION,
-    STARTF_USESTDHANDLES, STARTUPINFOW,
+    CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcess, OpenProcessToken,
+    ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED, INFINITE,
+    PROCESS_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE, STARTF_USESTDHANDLES, STARTUPINFOW,
 };
 
 /// The group of everybody who works at this machine, as it is written in Windows. Files are
@@ -102,6 +104,37 @@ impl Drop for Owned {
         // SAFETY: The handle came from a call that hands it over, and it is closed once.
         unsafe { CloseHandle(self.0) };
     }
+}
+
+impl Owned {
+    fn shared(self) -> OwnedHandle {
+        let handle = self.0;
+        std::mem::forget(self);
+        // SAFETY: The handle is open, and forgetting its former owner leaves this one alone to close it.
+        unsafe { OwnedHandle::from_raw_handle(handle) }
+    }
+}
+
+/// Makes Windows end the process `id`, and everything it starts from now on, when this program
+/// ends. That also holds when this program is killed or crashes.
+pub fn end_with_this_program(id: u32) -> io::Result<()> {
+    // WHY: Windows ends the processes once the last handle of the job is closed, so it stays open here.
+    static JOB: OnceLock<OwnedHandle> = OnceLock::new();
+    let job = match JOB.get() {
+        Some(job) => job,
+        None => {
+            let made = job()?.shared();
+            JOB.get_or_init(|| made)
+        }
+    };
+    // SAFETY: Only values are passed, and the answer is checked before it is used.
+    let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, id) };
+    if process.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let process = Owned(process);
+    // SAFETY: Both handles are open.
+    done(unsafe { AssignProcessToJobObject(job.as_raw_handle(), process.0) })
 }
 
 fn done(answer: i32) -> io::Result<()> {

@@ -246,9 +246,62 @@ async fn history_that_cannot_be_deleted_is_not_reported_as_cleared() {
         let (status, reply) = install.send(Method::DELETE, route, &json!({})).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{route} {reply}");
     }
+    let tool = "/tools/clear_history";
+    let (status, reply) = install.send(Method::POST, tool, &json!({})).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{tool} {reply}");
     conn.execute_batch("DROP TRIGGER keep_messages").unwrap();
     let (status, _) = install
         .send(Method::DELETE, "/history/conversations/c1", &json!({}))
         .await;
     assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_history_tool_answers_with_what_it_really_deleted() {
+    let install = Install::open();
+    let conn =
+        rusqlite::Connection::open(install.dir.path().join("knowledge_graph.sqlite")).unwrap();
+    for (at, who) in [ADMIN, ADMIN, ADMIN, "other@storage.test"]
+        .iter()
+        .enumerate()
+    {
+        conn.execute(
+            "INSERT INTO conversation_messages
+                 (message_hash, conversation_id, workspace_id, user_email, role, content, timestamp)
+                 VALUES (?1, 'c1', ?2, ?3, 'user', ?1, '2026-01-01')",
+            rusqlite::params![format!("m{at}"), "personal", who],
+        )
+        .unwrap();
+    }
+    let left = || -> Vec<String> {
+        let mut rows = conn
+            .prepare("SELECT content FROM conversation_messages ORDER BY id")
+            .unwrap();
+        let found = rows.query_map([], |row| row.get(0)).unwrap();
+        found.map(Result::unwrap).collect()
+    };
+    let tool = "/tools/clear_history";
+    for unclear in [json!({"keep_last": "all"}), json!([])] {
+        let (status, _) = install.send(Method::POST, tool, &unclear).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    assert_eq!(left().len(), 4);
+
+    let ask = json!({"keep_last": 1});
+    let (status, reply) = install.send(Method::POST, tool, &ask).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reply, json!({"status": "cleared", "removed": 2, "kept": 2}));
+    assert_eq!(left(), ["m2", "m3"]);
+
+    let mine = lattice_chat::PublicationGate::user_scope(Some(ADMIN));
+    let being_written = install.state.publication.permit(&[mine]).unwrap();
+    for removed in [1, 0] {
+        let (_, reply) = install.send(Method::POST, tool, &json!({})).await;
+        assert_eq!(reply["removed"], removed);
+    }
+    assert_eq!(left(), ["m3"], "the messages of others stay");
+    assert!(
+        being_written.check().is_err(),
+        "an answer still being written must not come back"
+    );
 }

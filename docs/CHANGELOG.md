@@ -27,7 +27,8 @@ existed at that release.
 - Every change that cannot be saved now returns HTTP 500 and keeps the earlier state. This covers accounts, invitations, permission requests, hooks, agents, MCP servers, plugins, workflows, workspaces, snapshots, project sessions, the review queue, chat history, folder watches and ingestion jobs. Before, many of them answered as if the change had been stored.
 - A restore that is cut off by a crash or power loss is undone at the next start. The databases, sidecar files and attachments return to the state before the restore.
 - Chat, agents and document answers work with MLX models in the full product. They asked the Python worker for routes that it does not serve, so only llama.cpp and vLLM models could answer. The first answer after loading a model no longer fails, because one thread now does all MLX work. Reasoning text of thinking models is left out of answers.
-- The Python worker ends by itself on macOS and Linux when the app is killed. Before, it stayed behind with the model in memory.
+- The Python worker ends when the app is killed. Before, it stayed behind with the model in memory. On macOS and Linux the worker watches its host. On Windows the system ends it through a job object; this has not yet run on a Windows computer.
+- `POST /tools/clear_history` deletes the saved messages of the person who asks, as `DELETE /history` does, and answers with the number it really deleted. Before, it deleted nothing and always answered `cleared`.
 - The memory screen no longer lets one card slide under the next at medium window widths. The setup screen names the folder where models are really stored.
 - The processor load on macOS is read from the counters of every core, which keep moving when they are read often.
 - CI runs the test of the PyPI file check.

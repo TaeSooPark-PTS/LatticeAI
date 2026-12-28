@@ -110,6 +110,40 @@ impl AuditSink for PlatformAudit {
     }
 }
 
+/// Deletes saved conversations for the tool surface, in the same way as `DELETE /history`.
+pub struct ChatRecords {
+    chat: lattice_chat::ChatState,
+}
+
+impl ChatRecords {
+    pub fn of(state: &super::onedoor::OneDoorState) -> Self {
+        let chat = lattice_chat::ChatState::new(
+            Arc::clone(&state.auth),
+            lattice_chat::ChatConfig::from_data_dir(&state.data_dir, &state.agent_root),
+        )
+        .with_workspace(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>)
+        .with_audit(Arc::new(PlatformAudit::new(&state.data_dir)))
+        .with_publication(Arc::clone(&state.publication));
+        Self {
+            chat: match state.answers.clone() {
+                Some(answers) => chat.with_answers(answers),
+                None => chat,
+            },
+        }
+    }
+}
+
+impl lattice_platform_agent::toolsurface::tools::SavedChats for ChatRecords {
+    fn clear(
+        &self,
+        identity: &lattice_auth::Identity,
+        keep_last: i64,
+        headers: &axum::http::HeaderMap,
+    ) -> axum::response::Response {
+        lattice_chat::history::clear_for(&self.chat, &identity.email, keep_last, headers)
+    }
+}
+
 pub struct PlatformAuthAudit {
     path: PathBuf,
 }

@@ -69,7 +69,7 @@ python3 scripts/build_llama_server.py --out "$HOME/.ltcai/engines/llama-server"
 
 Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 뒤에서 Apple Silicon용 MLX 모델을 실행한다. `config.json`에 `vision_config`, `vision_tower`, `image_token_index`, `image_token_id` 중 하나가 있거나 프로세서 설정 파일이 있으면 `mlx_vlm`으로, 아니면 `mlx_lm`으로 로드한다. 고른 로더가 실패하면 다른 로더를 시도한다. `/mlx/load`는 쓴 로더와 고른 이유를 보고한다.
 
-MLX는 배열을 만든 스레드에 묶으므로 스레드 하나가 모델 로드, 언로드, 실행을 모두 맡는다. 템플릿에는 생각하지 않도록 요청하고(`enable_thinking=False`), 그래도 모델이 쓴 추론 글은 답변에서 뺀다(`latticeai/mlx_thoughts.py`). 호스트는 `LATTICEAI_WORKER_HOST_PID`로 자신의 프로세스 번호를 넘긴다. macOS와 Linux에서 워커는 2초마다 부모를 확인하고, 호스트가 사라지면 끝난다.
+MLX는 배열을 만든 스레드에 묶으므로 스레드 하나가 모델 로드, 언로드, 실행을 모두 맡는다. 템플릿에는 생각하지 않도록 요청하고(`enable_thinking=False`), 그래도 모델이 쓴 추론 글은 답변에서 뺀다(`latticeai/mlx_thoughts.py`). 호스트는 `LATTICEAI_WORKER_HOST_PID`로 자신의 프로세스 번호를 넘긴다. macOS와 Linux에서 워커는 2초마다 부모를 확인하고, 호스트가 사라지면 끝난다. Windows에서는 호스트가 워커를 Job Object에 넣고, 호스트가 사라지면 Windows가 워커와 워커가 시작한 프로세스를 모두 끝낸다. 이 설정에 실패해도 워커는 시작하며 로그에 남긴다. Windows 부분은 아직 Windows 컴퓨터에서 실행해 보지 않았다.
 
 워커는 그 밖의 일을 하지 않는다. 불러온 모델 정보, 채팅, 에이전트 답변, 음성, 문서 분석은 호스트가 프로세스 안에서 직접 답한다(`runtime_api/in_process.rs`). 두 번째 호스트처럼 다른 종류의 워커에는 호스트에 모델이 없을 때만 묻는다.
 

@@ -452,9 +452,16 @@ pub async fn delete_history(
         },
         None => 0,
     };
-    let scope = history_scope(&state, &identity.email);
+    clear_for(&state, &identity.email, keep_last, &headers)
+}
+
+/// Deletes the messages this person can read, except the newest `keep_last`, and answers with what
+/// was really deleted.
+pub fn clear_for(state: &ChatState, email: &str, keep_last: i64, headers: &HeaderMap) -> Response {
+    let keep_last = keep_last.clamp(0, MAX_KEEP_LAST);
+    let scope = history_scope(state, email);
     if keep_last == 0 {
-        let everything = PublicationGate::user_scope(Some(&identity.email));
+        let everything = PublicationGate::user_scope(Some(email));
         state.publication.revoke(&everything);
     }
     state.forget_answers(scope.user_email.as_deref());
@@ -464,12 +471,12 @@ pub async fn delete_history(
     });
     let result = match cleared {
         Ok(result) => result,
-        Err(error) => return save_failed(&error, &headers),
+        Err(error) => return save_failed(&error, headers),
     };
     state.audit(
         "history_delete",
         &json!({
-            "user_email": identity.email,
+            "user_email": email,
             "keep_last": keep_last,
             "removed": result.get("removed").cloned().unwrap_or(json!(0)),
             "kept": result.get("kept").cloned().unwrap_or(json!(0)),

@@ -117,6 +117,12 @@ for extraction from chats and documents even when a model is loaded, because
 each text would need several generations. Set `LATTICEAI_LLM_EXTRACTION=true`
 to use the loaded on-device model.
 
+`POST /tools/clear_history` and `DELETE /history` delete the saved messages
+of the person who asks and record it in the audit log. `keep_last` keeps the
+newest messages, at most 20. `removed` is the number of deleted messages, and
+`kept` counts all messages still stored, including those of other people.
+Audit records and knowledge learned from chats stay.
+
 Every change that cannot be read or saved returns HTTP 500 and leaves the
 earlier state in place. This includes accounts, invitations, permission
 requests, hooks, agents, MCP servers, workspace snapshots, project sessions

@@ -315,7 +315,8 @@ fn platform_router_with_files(
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
         .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker))
-        .with_bench(state.loop_config.bench.clone());
+        .with_bench(state.loop_config.bench.clone())
+        .with_chats(Arc::new(super::sinks::ChatRecords::of(state)));
     let governance = state
         .governance
         .clone()
@@ -543,7 +544,8 @@ fn knowledge_router_with_files(
     .with_review(review)
     .with_egress(egress)
     .with_audit(audit)
-    .with_coverage(Arc::clone(&state.chat_coverage));
+    .with_coverage(Arc::clone(&state.chat_coverage))
+    .with_publication(Arc::clone(&state.publication));
     let chat = match state.answers.clone() {
         Some(answers) => chat.with_answers(answers),
         None => chat,

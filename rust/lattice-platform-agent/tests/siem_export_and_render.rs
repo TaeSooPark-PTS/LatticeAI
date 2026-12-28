@@ -112,6 +112,14 @@ async fn create_document_tools_render_all_four_formats_natively_without_worker()
     .build()
     .unwrap();
 
+    let cleared = client
+        .post(format!("{origin}/tools/clear_history"))
+        .json(&json!({}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cleared.status(), 503, "there is no chat history to delete");
+
     let docx = client
         .post(format!("{origin}/tools/create_docx"))
         .json(&json!({"title": "Spec", "body": "Native DOCX", "filename": "out"}))

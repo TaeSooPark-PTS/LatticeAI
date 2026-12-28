@@ -62,6 +62,8 @@ pub struct OneDoorState {
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
     pub kept_prompts: KeptPrompts,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
+    /// Shared by everything that writes or deletes chat answers.
+    pub publication: Arc<lattice_chat::PublicationGate>,
     pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
 }
 
@@ -346,6 +348,7 @@ impl OneDoorState {
             native_runtime,
             kept_prompts,
             chat_coverage: Arc::default(),
+            publication: Arc::default(),
             workspace_writer: shared_writer,
         })
     }
