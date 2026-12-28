@@ -226,6 +226,15 @@ and external caller imports directly from canonical paths (e.g.,
 
 Before starting a stream or consuming a resume approval, `surface/looproutes.rs` asks `CompletionTransport::for_run` to check the planning, execution and review models. On resume, the handler first applies any execution and review model changes to a copy of the saved request. It uses the same choices for the check and the restored run. The host binds the verified caller's network restrictions to that run. A fallback worker receives the local-only requirement too. A refusal leaves the approval available until it expires.
 
+Each pause gets a fresh run ID. After the checks, `AgentRunStore::delete`
+takes a nonblocking exclusive lock on that run's file and holds it through
+removal. This prevents two store instances from unlinking the same record
+concurrently. Approval, cancellation and expiry all use this operation.
+A missing or locked record returns 404. Other removal errors return 500.
+Only a successful removal with an unexpired approval can reach
+`Runtime::approve`. A failure after removal cannot restore the approval or
+guarantee that a tool finished.
+
 Record every completion, parse failure, recovery, repair, correction, tool outcome and retry in `kernel/trace.rs`. Return the loop summary even on failure. Keep `kernel/agentloop/verification.rs` fail-closed and send unverifiable results to review as `NEEDS_REVIEW`. In `kernel/workflow`, checkpoint before and after each step, replay by SHA-256 ledger key, compare approval tokens in constant time and restore pre-write snapshots on terminal failure.
 
 The executor frames bounded read-only, web, knowledge, MCP and command results as untrusted data through `lattice_text::untrusted`. The critic uses the same guard, also for the answer it judges, because that answer may quote a file. The guard recognizes frame tags and chat markers in any case, width and spacing and with invisible characters inside. A local file that gives the assistant orders counts as untrusted input, so the outbound proxy refuses requests made after reading it. Guided arguments, fallback findings, synthesis and verification frame bounded evidence before including it in prompts. Preserve structured transcripts for replay and grounding. Web redaction still runs before framing. Injection signals are advisory and never grant permissions.

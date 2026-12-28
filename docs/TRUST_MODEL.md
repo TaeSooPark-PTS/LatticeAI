@@ -78,6 +78,14 @@ their saved values. A stage with no model selected uses the current model.
 If the policy blocks a change, no model runs and you can retry with the
 same approval token until it expires.
 
+Resuming and cancelling share a single approval. If both requests pass
+their checks, only the one that removes the pending approval can proceed.
+A competing request or a later replay returns HTTP 404 without running
+the plan or calling the model. If the server cannot remove the approval
+because of a storage error, it returns HTTP 500 and stops. If the
+connection drops after execution starts, check the run history before
+starting a new plan.
+
 The host resolves the policy for the verified user and workspace, then
 checks the model again at generation.
 With a separate worker, the host first checks `external_models` in the

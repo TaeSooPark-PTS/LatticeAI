@@ -639,6 +639,25 @@ async fn body_json(response: Response) -> Value {
     serde_json::from_slice(&bytes).unwrap_or(Value::Null)
 }
 
+fn run_not_found() -> Response {
+    refuse(
+        StatusCode::NOT_FOUND,
+        json!("Agent run not found. It may have expired — start a new request."),
+    )
+}
+
+fn consume_approval(store: &AgentRunStore, run_id: &str) -> Result<(), Box<Response>> {
+    store.delete(run_id).map_err(|error| {
+        Box::new(match error.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::WouldBlock => run_not_found(),
+            _ => refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!("Could not remove the pending approval."),
+            ),
+        })
+    })
+}
+
 async fn resume(
     State(state): State<Arc<LoopState>>,
     exec: Option<Extension<ExecContext>>,
@@ -650,19 +669,11 @@ async fn resume(
     };
     let run_id = body.run_id.clone().unwrap_or_default();
     let Some(record) = state.store.load(&run_id) else {
-        return refuse(
-            StatusCode::NOT_FOUND,
-            json!("Agent run not found. It may have expired — start a new request."),
-        );
+        return run_not_found();
     };
     let mut stored_request: RunBody = match serde_json::from_value(record["req"].clone()) {
         Ok(request) => request,
-        Err(_) => {
-            return refuse(
-                StatusCode::NOT_FOUND,
-                json!("Agent run not found. It may have expired — start a new request."),
-            )
-        }
+        Err(_) => return run_not_found(),
     };
     let owner = record["user"].as_str().unwrap_or_default();
     if !owner.is_empty() && body.user_email.as_deref().unwrap_or_default() != owner {
@@ -671,12 +682,18 @@ async fn resume(
             json!("Agent run belongs to another user."),
         );
     }
-    if epoch_now() >= record["expires_epoch"].as_f64().unwrap_or(0.0) {
-        state.store.delete(&run_id);
-        return refuse(
+    let expires = record["expires_epoch"].as_f64().unwrap_or(0.0);
+    let expired = || {
+        refuse(
             StatusCode::GONE,
             approval_expired_payload(&stored_request.message),
-        );
+        )
+    };
+    if epoch_now() >= expires {
+        return match consume_approval(&state.store, &run_id) {
+            Ok(()) => expired(),
+            Err(response) => *response,
+        };
     }
     if !token_matches(
         record["token_hash"].as_str().unwrap_or_default(),
@@ -699,7 +716,9 @@ async fn resume(
         }
     }
     if !body.is_approved() {
-        state.store.delete(&run_id);
+        if let Err(response) = consume_approval(&state.store, &run_id) {
+            return *response;
+        }
         return Json(json!({
             "status": "cancelled",
             "run_id": run_id,
@@ -726,7 +745,12 @@ async fn resume(
         Ok(worker) => worker,
         Err(response) => return *response,
     };
-    state.store.delete(&run_id);
+    if let Err(response) = consume_approval(&state.store, &run_id) {
+        return *response;
+    }
+    if epoch_now() >= expires {
+        return expired();
+    }
     let deps = state.deps_with_workspace(&stored_request, workspace.clone(), worker);
     let file_create_actions = deps.file_create_actions.clone();
     let mut runtime = Runtime::new(deps);

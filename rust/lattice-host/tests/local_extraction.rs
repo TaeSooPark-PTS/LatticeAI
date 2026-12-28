@@ -131,18 +131,27 @@ impl Rig {
         self.requests.lock().unwrap().clear();
     }
 
-    async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+    fn agent_app(&self, direct: bool) -> (Router, String) {
         let (state, tokens) = product_controls::product_with_worker(
             self.dir.path(),
             &["owner@fixture.local"],
             &self.worker,
         );
-        let state = state.with_native_runtime(Arc::clone(&self.runtime));
+        let state = if direct {
+            state.with_native_runtime(Arc::clone(&self.runtime))
+        } else {
+            state
+        };
         let bind = AgentBindState::from_product(&state);
         let app = product_router(&state)
             .layer(axum::middleware::from_fn_with_state(bind, bind_agent_run));
+        (app, tokens[0].clone())
+    }
+
+    async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        let (app, token) = self.agent_app(true);
         let req = Request::post(path)
-            .header("authorization", format!("Bearer {}", tokens[0]))
+            .header("authorization", format!("Bearer {token}"))
             .header("content-type", "application/json")
             .body(Body::from(body.to_string()))
             .unwrap();
@@ -548,6 +557,110 @@ async fn agent_keeps_local_and_permitted_cloud_calls_available() {
     let (status, _) = rig.post("/agent", agent_request()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!rig.requests.lock().unwrap().is_empty());
+}
+
+async fn paused_local_run(rig: &Rig, app: &Router, token: &str) -> Value {
+    let mut request = agent_request();
+    request["network_mode"] = json!("local_only");
+    request["human_in_loop"] = json!(true);
+    let (status, _, paused) = product_controls::request(
+        app,
+        axum::http::Method::POST,
+        "/agent",
+        token,
+        None,
+        request,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{paused}");
+    let approval = json!({
+        "run_id": paused["run_id"].as_str().unwrap(),
+        "approval_token": paused["approval"]["token"].as_str().unwrap(),
+        "approved": true
+    });
+    rig.requests.lock().unwrap().clear();
+    approval
+}
+
+async fn resume_agent(app: &Router, token: &str, body: Value) -> (StatusCode, Value) {
+    let (status, _, result) = product_controls::request(
+        app,
+        axum::http::Method::POST,
+        "/agent/resume",
+        token,
+        None,
+        body,
+    )
+    .await;
+    (status, result)
+}
+
+async fn assert_single_resume(direct: bool) {
+    let rig = Rig::start(true).await;
+    let (app, token) = rig.agent_app(direct);
+    let single = paused_local_run(&rig, &app, &token).await;
+    assert_eq!(resume_agent(&app, &token, single).await.0, StatusCode::OK);
+    let single_calls = rig.requests.lock().unwrap().len();
+    assert_eq!(single_calls, 3);
+
+    let approval = paused_local_run(&rig, &app, &token).await;
+    let start = Arc::new(std::sync::Barrier::new(2));
+    let resume = || {
+        let (app, token, approval, start) = (
+            app.clone(),
+            token.clone(),
+            approval.clone(),
+            Arc::clone(&start),
+        );
+        tokio::task::spawn_blocking(move || {
+            let runtime = tokio::runtime::Handle::current();
+            start.wait();
+            runtime.block_on(resume_agent(&app, &token, approval)).0
+        })
+    };
+    let (first, second) = tokio::join!(resume(), resume());
+    let mut statuses = [first.unwrap(), second.unwrap()];
+    statuses.sort();
+    let calls = rig.requests.lock().unwrap().len();
+    assert_eq!(
+        (statuses, calls),
+        ([StatusCode::OK, StatusCode::NOT_FOUND], single_calls)
+    );
+    assert_eq!(
+        resume_agent(&app, &token, approval).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(rig.requests.lock().unwrap().len(), single_calls);
+}
+
+#[tokio::test]
+async fn concurrent_resumes_execute_once_with_direct_inference() {
+    assert_single_resume(true).await;
+}
+
+#[tokio::test]
+async fn concurrent_resumes_execute_once_with_a_separate_worker() {
+    assert_single_resume(false).await;
+}
+
+#[tokio::test]
+async fn concurrent_cancellation_wins_while_resume_checks_the_worker() {
+    let rig = Rig::start(true).await;
+    let (app, token) = rig.agent_app(false);
+    let approval = paused_local_run(&rig, &app, &token).await;
+    let mut cancel = approval.clone();
+    cancel["approved"] = json!(false);
+    let (resumed, cancelled) = tokio::join!(
+        biased;
+        resume_agent(&app, &token, approval),
+        resume_agent(&app, &token, cancel)
+    );
+    assert_eq!(cancelled.0, StatusCode::OK, "{cancelled:?}");
+    assert_eq!(cancelled.1["status"], "cancelled");
+    assert_eq!(
+        (resumed.0, rig.requests.lock().unwrap().len()),
+        (StatusCode::NOT_FOUND, 0)
+    );
 }
 
 async fn assert_resume_blocks_external_override(field: &str) {

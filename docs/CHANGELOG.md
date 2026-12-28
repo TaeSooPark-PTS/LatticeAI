@@ -8,6 +8,7 @@ existed at that release.
 
 ## Unreleased
 
+- If two requests resume the same agent plan at once, only one can start the plan. The other returns HTTP 404 without calling the model. If cancellation wins, the plan stays cancelled.
 - In local-only mode, switching to an external execution or review model when resuming an agent run returns HTTP 403 and keeps the approval valid for another attempt. Screen questions recheck that the model runs on this device before sending screen text.
 - LatticeAI checks Ollama's model listing before trusting a loopback model with private text. Local-only mode blocks external agent models before work starts or resumes and checks again when generating an answer.
 
