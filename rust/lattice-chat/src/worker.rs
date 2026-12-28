@@ -207,19 +207,16 @@ fn configured_endpoint() -> Option<LocalEndpoint> {
 
 impl ChatWorker {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
-        Ok(Self {
-            client: WorkerSeamClient::new(origin)?,
-            inference: None,
-            caller: ChatCaller::local(),
-            coverage: Arc::default(),
-            local_endpoint: None,
-            confirmed_ollama: None,
-        })
+        Ok(Self::with_seam(WorkerSeamClient::new(origin)?))
     }
 
     pub fn with_client(client: lattice_egress::Client, origin: impl AsRef<str>) -> Self {
+        Self::with_seam(WorkerSeamClient::with_client(client, origin))
+    }
+
+    pub fn with_seam(client: WorkerSeamClient) -> Self {
         Self {
-            client: WorkerSeamClient::with_client(client, origin),
+            client,
             inference: None,
             caller: ChatCaller::local(),
             coverage: Arc::default(),

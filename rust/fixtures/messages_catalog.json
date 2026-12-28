@@ -156,6 +156,10 @@
       "en": "The model download failed.",
       "ko": "모델 내려받기에 실패했습니다."
     },
+    "storage.save_failed": {
+      "en": "The change could not be saved. Check the free space and folder permissions, then try again.",
+      "ko": "변경 사항을 저장할 수 없습니다. 저장 공간과 폴더 권한을 확인한 뒤 다시 시도하세요."
+    },
     "taught.suggestion_unavailable": {
       "en": "The model could not propose rules. Check the model and try again.",
       "ko": "모델이 규칙을 제안하지 못했습니다. 모델 상태를 확인한 뒤 다시 시도하세요."

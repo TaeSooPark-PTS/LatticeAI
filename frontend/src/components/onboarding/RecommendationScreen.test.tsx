@@ -20,7 +20,7 @@ const supportedModel: RecommendedModel = {
   supported: true,
   downloadRequired: false,
   downloadSize: "",
-  storageLocation: "~/.latticeai/models",
+  storageLocation: "~/.ltcai/hf-models",
   externalHost: "",
   estimatedDownloadMinutes: 0,
   estimatedFirstResponseSeconds: 5,

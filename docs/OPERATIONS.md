@@ -44,6 +44,13 @@ restore increments the epoch, pooled connections opened under the previous
 generation are detected as stale on their next checkout and closed, and the
 next read immediately sees the restored bytes.
 
+If the app or the computer stops in the middle of a restore, the next start
+undoes it before anything reads the data folder: the databases, sidecar files
+and attachments return to the state before the restore. Run the restore again
+afterwards. If the undo itself fails, the host does not start and names the
+reason, so that no half-restored data is used. Free disk space or restore
+access to the data folder, then start again.
+
 Transient WAL/SHM sidecar files created alongside the live SQLite DB
 (`*.db-wal`, `*.db-shm`) and `/scratchpad/` verification outputs are excluded
 via `.gitignore` so they are never committed to the repository.

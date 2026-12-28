@@ -1,7 +1,7 @@
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::messages::detail_error;
+use lattice_auth::messages::{detail_error, save_failed};
 use lattice_auth::response::json_response;
 use lattice_auth::{workspace_scope_from_request, AuthState, Identity};
 use serde_json::Value;
@@ -32,19 +32,22 @@ pub fn internal_error() -> Response {
 pub const GRAPH_DISABLED: &str =
     "지식 그래프가 비활성화되어 있습니다. LATTICEAI_ENABLE_GRAPH=true 설정 후 다시 시도해 주세요.";
 
-pub fn map_store(error: StoreError, not_found_prefix: &str) -> Response {
+pub fn map_store(error: StoreError, not_found_prefix: &str, headers: &HeaderMap) -> Response {
     match error {
         StoreError::NotFound(id) => {
             detail(StatusCode::NOT_FOUND, &format!("{not_found_prefix}: {id}"))
         }
         StoreError::Permission(message) => detail(StatusCode::FORBIDDEN, &message),
         StoreError::Value(message) => detail(StatusCode::BAD_REQUEST, &message),
+        StoreError::Storage(message) => save_failed(&message, headers),
     }
 }
 
-pub fn uncaught(error: StoreError) -> Response {
-    drop(error);
-    internal_error()
+pub fn uncaught(error: StoreError, headers: &HeaderMap) -> Response {
+    match error {
+        StoreError::Storage(message) => save_failed(&message, headers),
+        _ => internal_error(),
+    }
 }
 
 pub fn user(auth: &AuthState, headers: &HeaderMap) -> Result<Identity, Response> {

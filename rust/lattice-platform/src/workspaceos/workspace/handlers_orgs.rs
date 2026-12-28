@@ -50,7 +50,7 @@ pub async fn activate(
         .set_active_workspace(parsed.str("workspace_id"), email_of(&identity))
     {
         Ok(workspace) => ok(&workspace),
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -89,7 +89,7 @@ pub async fn org_create(
             );
             ok(&json!({"workspace": workspace}))
         }
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -108,7 +108,7 @@ pub async fn org_get(
     {
         Ok(workspace) => ok(&json!({"workspace": workspace})),
         Err(StoreError::Permission(message)) => detail(StatusCode::FORBIDDEN, &message),
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -127,7 +127,7 @@ pub async fn org_summary(
     {
         Ok(summary) => ok(&summary),
         Err(StoreError::Permission(message)) => detail(StatusCode::FORBIDDEN, &message),
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -163,7 +163,7 @@ pub async fn org_update(
             );
             ok(&json!({"workspace": workspace}))
         }
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -194,7 +194,7 @@ pub async fn org_archive(
             audit(&state, "workspace_archived", &fields);
             ok(&json!({"workspace": workspace}))
         }
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -231,7 +231,7 @@ pub async fn org_add_member(
             audit(&state, "workspace_member_added", &fields);
             ok(&json!({"workspace": workspace}))
         }
-        Err(error) => map_store(error, "Workspace not found"),
+        Err(error) => map_store(error, "Workspace not found", &headers),
     }
 }
 
@@ -268,7 +268,7 @@ pub async fn org_update_member(
             audit(&state, "workspace_member_role_updated", &fields);
             ok(&json!({"workspace": workspace}))
         }
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -297,6 +297,6 @@ pub async fn org_remove_member(
             audit(&state, "workspace_member_removed", &fields);
             ok(&json!({"workspace": workspace}))
         }
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }

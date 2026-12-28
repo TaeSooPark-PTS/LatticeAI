@@ -151,7 +151,10 @@ pub fn commit_incremental_sync(
             supplied_pairs.push((chunk_id.clone(), cv.clone()));
         }
     }
-    let _ = writer.write_vectors_with(&outcome.node_id, &supplied_pairs);
+    let embedded = writer
+        .write_vectors_with(&outcome.node_id, &supplied_pairs)
+        .status
+        != "failed";
 
     let mut removed_chunks = 0usize;
     let mut previous_node_id = None;
@@ -165,7 +168,7 @@ pub fn commit_incremental_sync(
         removed_chunks = prev.chunk_hashes.difference(new_hash_set).count();
     }
 
-    let _ = writer.record_ingestion(&IngestionRecord {
+    writer.record_ingestion(&IngestionRecord {
         node_id: outcome.node_id.clone(),
         source_type: NOTE_SOURCE_TYPE.into(),
         pipeline: PIPELINE_NAME.into(),
@@ -176,14 +179,14 @@ pub fn commit_incremental_sync(
         workspace_id: req.workspace_id.clone(),
         captured_at: outcome.captured_at.clone(),
         modified_at: req.modified_at.clone(),
-        embedded: true,
+        embedded,
         linked,
         duplicate: outcome.duplicate,
         agent_used: None,
         chunk_count: outcome.chunk_count as i64,
         permissions: Map::new(),
         metadata: meta,
-    });
+    })?;
 
     Ok(IncrementalSyncReceipt {
         node_id: outcome.node_id,

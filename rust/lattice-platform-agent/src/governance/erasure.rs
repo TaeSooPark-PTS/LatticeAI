@@ -80,7 +80,7 @@ pub fn erase(governance: &GovernanceState, gone: Gone<'_>) -> Result<(), String>
     if erased.is_empty() {
         return Ok(());
     }
-    governance.update_state(|state| {
+    let cleared = governance.update_state(|state| {
         if let Some(items) = state.get_mut("review_items").and_then(Value::as_array_mut) {
             items.retain(|item| {
                 ["run_id", "procedure_id"].iter().all(|key| {
@@ -91,5 +91,5 @@ pub fn erase(governance: &GovernanceState, gone: Gone<'_>) -> Result<(), String>
             });
         }
     });
-    Ok(())
+    cleared.map_err(|error| error.to_string())
 }

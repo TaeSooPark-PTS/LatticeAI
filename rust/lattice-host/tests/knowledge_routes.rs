@@ -16,7 +16,7 @@ async fn hardening_reads_the_mounted_identity_and_local_backups() {
     let mut admin = users.get(email).unwrap().clone();
     admin.insert("role".into(), json!("admin"));
     users.insert(email, admin);
-    state.auth.users().save(&users);
+    state.auth.users().save(&users).unwrap();
     let router = product_router(&state);
     let exports = directory.path().join(state_files::WORKSPACE_EXPORTS);
     std::fs::create_dir_all(&exports).unwrap();

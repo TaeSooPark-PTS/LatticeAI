@@ -86,6 +86,7 @@ pub fn agent_loop_config(
         worker_origin: worker_origin.to_string(),
         runs_dir: lattice_agent::kernel::runs::default_runs_dir(),
         client: Some(client),
+        seam: None,
         proposals: None,
         hooks: None,
         external: None,

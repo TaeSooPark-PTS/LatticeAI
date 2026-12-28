@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
 use lattice_agent::tools::sandbox::{is_shared_workspace_id, Workspace};
+use lattice_auth::messages::save_failed;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity, WorkspaceResolver};
 use lattice_base::pyjson::OrderedMap;
@@ -734,7 +735,7 @@ async fn create_snapshot(
             .collect()
     });
     let scope = requested_scope(&headers, None);
-    let snapshot = state.store.create_memory_snapshot(
+    let snapshot = match state.store.create_memory_snapshot(
         label,
         reason,
         if identity.email.is_empty() {
@@ -744,7 +745,10 @@ async fn create_snapshot(
         },
         Some(&scope),
         ids.as_deref(),
-    );
+    ) {
+        Ok(snapshot) => snapshot,
+        Err(error) => return save_failed(&error, &headers),
+    };
     json_response(
         StatusCode::OK,
         &format!(

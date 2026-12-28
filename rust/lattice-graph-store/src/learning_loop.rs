@@ -2,6 +2,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::entity_resolution_ext::table_exists;
 use crate::graph_write::clock::{Clock, SystemClock};
 use lattice_base::runtime::sha256_text;
 use lattice_base::store::CoreError;
@@ -388,18 +389,22 @@ fn apply_correction_rows(
                     "UPDATE nodes SET title = ?2, summary = ?3, metadata_json = ?4 WHERE id = ?1",
                     params![target_id, new_title, new_summary, meta_str],
                 )?;
-                let _ = tx.execute(
-                    "UPDATE nodes_v2 SET label = ?2, summary = ?3, attrs = ?4, updated_at = ?5 WHERE id = ?1",
-                    params![target_id, new_title, new_summary, meta_str, now],
-                );
-                let _ = tx.execute(
-                    "DELETE FROM node_fts WHERE node_id = ?1",
-                    params![target_id],
-                );
-                let _ = tx.execute(
-                    "INSERT INTO node_fts(node_id, title, summary, metadata) VALUES (?1, ?2, ?3, ?4)",
-                    params![target_id, new_title, new_summary, meta_str],
-                );
+                if table_exists(tx, "nodes_v2")? {
+                    tx.execute(
+                        "UPDATE nodes_v2 SET label = ?2, summary = ?3, attrs = ?4, updated_at = ?5 WHERE id = ?1",
+                        params![target_id, new_title, new_summary, meta_str, now],
+                    )?;
+                }
+                if table_exists(tx, "node_fts")? {
+                    tx.execute(
+                        "DELETE FROM node_fts WHERE node_id = ?1",
+                        params![target_id],
+                    )?;
+                    tx.execute(
+                        "INSERT INTO node_fts(node_id, title, summary, metadata) VALUES (?1, ?2, ?3, ?4)",
+                        params![target_id, new_title, new_summary, meta_str],
+                    )?;
+                }
                 return Ok(true);
             }
             Ok(false)

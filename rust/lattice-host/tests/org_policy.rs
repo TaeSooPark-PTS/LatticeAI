@@ -64,7 +64,7 @@ async fn company(folder: &Path) -> Company {
     let mut admin = users.get(ADMIN).expect("admin").clone();
     admin.insert("role".into(), json!("admin"));
     users.insert(ADMIN, admin);
-    auth.users().save(&users);
+    auth.users().save(&users).unwrap();
     let provider = common::FixedProvider::new("http://127.0.0.1:1".into(), 1);
     let state = GatewayState::new(Arc::new(provider))
         .expect("gateway")

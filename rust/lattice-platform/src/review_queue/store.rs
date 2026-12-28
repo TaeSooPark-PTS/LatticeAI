@@ -1,3 +1,4 @@
+use crate::workspace::store::StoreError;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -14,6 +15,25 @@ pub enum ReviewError {
     Conflict(String),
     Failed(String),
     Invalid(String),
+    Storage(String),
+}
+
+impl std::fmt::Display for ReviewError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => formatter.write_str("not found"),
+            Self::Conflict(detail)
+            | Self::Failed(detail)
+            | Self::Invalid(detail)
+            | Self::Storage(detail) => formatter.write_str(detail),
+        }
+    }
+}
+
+impl From<StoreError> for ReviewError {
+    fn from(error: StoreError) -> Self {
+        Self::Storage(error.to_string())
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -27,58 +47,60 @@ pub fn create_review_item(
     provenance: Value,
     user_email: Option<&str>,
     workspace_id: Option<&str>,
-) -> Value {
+) -> Result<Value, ReviewError> {
     let now = now_iso();
     let resolved = workspace_id.unwrap_or(DEFAULT_WORKSPACE_ID).to_string();
-    state.update_state_with_review_event(REVIEW_ITEM_CREATED_EVENT, "create", |doc| {
-        let existing: Vec<String> = doc
-            .get("review_items")
-            .and_then(Value::as_array)
-            .map(|rows| {
-                rows.iter()
-                    .filter_map(|row| row.get("id").and_then(Value::as_str).map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut item_id = format!(
-            "review-{}",
-            &json_hash(&json!([title, source, kind, user_email, now]))[..16]
-        );
-        let mut seq = 0u32;
-        while existing.iter().any(|id| id == &item_id) {
-            seq += 1;
-            item_id = format!(
+    let created =
+        state.update_state_with_review_event(REVIEW_ITEM_CREATED_EVENT, "create", |doc| {
+            let existing: Vec<String> = doc
+                .get("review_items")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|row| row.get("id").and_then(Value::as_str).map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut item_id = format!(
                 "review-{}",
-                &json_hash(&json!([title, source, kind, user_email, now, seq]))[..16]
+                &json_hash(&json!([title, source, kind, user_email, now]))[..16]
             );
-        }
-        let mut item = json!({
-            "id": item_id,
-            "status": "pending",
-            "title": title,
-            "summary": summary,
-            "source": source,
-            "kind": kind,
-            "payload": null,
-            "provenance": null,
-            "snoozed_until": null,
-            "user_email": user_email,
-            "workspace_id": resolved,
-            "created_at": now,
-            "updated_at": now,
-        });
-        item["payload"] = payload;
-        item["provenance"] = provenance;
-        let list = doc
-            .as_object_mut()
-            .expect("state object")
-            .entry("review_items")
-            .or_insert_with(|| json!([]));
-        if let Some(rows) = list.as_array_mut() {
-            rows.push(item.clone());
-        }
-        item
-    })
+            let mut seq = 0u32;
+            while existing.iter().any(|id| id == &item_id) {
+                seq += 1;
+                item_id = format!(
+                    "review-{}",
+                    &json_hash(&json!([title, source, kind, user_email, now, seq]))[..16]
+                );
+            }
+            let mut item = json!({
+                "id": item_id,
+                "status": "pending",
+                "title": title,
+                "summary": summary,
+                "source": source,
+                "kind": kind,
+                "payload": null,
+                "provenance": null,
+                "snoozed_until": null,
+                "user_email": user_email,
+                "workspace_id": resolved,
+                "created_at": now,
+                "updated_at": now,
+            });
+            item["payload"] = payload;
+            item["provenance"] = provenance;
+            let list = doc
+                .as_object_mut()
+                .expect("state object")
+                .entry("review_items")
+                .or_insert_with(|| json!([]));
+            if let Some(rows) = list.as_array_mut() {
+                rows.push(item.clone());
+            }
+            item
+        })?;
+    Ok(created)
 }
 
 pub fn list_review_items(
@@ -259,7 +281,7 @@ pub fn transition_approve(
         .cloned()
         .unwrap_or_else(|| json!({}));
     if stored.get("source").and_then(Value::as_str) == Some("agent_followup") {
-        if let Some(promoted) = promote_agent_followup(state, &stored, workspace_id) {
+        if let Some(promoted) = promote_agent_followup(state, &stored, workspace_id)? {
             if let Some(obj) = payload.as_object_mut() {
                 obj.insert(
                     "promoted_workflow_id".into(),
@@ -289,7 +311,7 @@ pub fn promote_agent_followup(
     state: &GovernanceState,
     item: &Value,
     workspace_id: Option<&str>,
-) -> Option<Value> {
+) -> Result<Option<Value>, ReviewError> {
     let payload = item.get("payload").cloned().unwrap_or_else(|| json!({}));
     let followup = payload
         .get("followup")
@@ -300,7 +322,7 @@ pub fn promote_agent_followup(
         .unwrap_or("")
         .to_string();
     if followup.is_empty() {
-        return None;
+        return Ok(None);
     }
     let goal = payload
         .get("goal")
@@ -358,8 +380,8 @@ pub fn promote_agent_followup(
         if let Some(rows) = list.as_array_mut() {
             rows.push(workflow.clone());
         }
-    });
-    Some(workflow)
+    })?;
+    Ok(Some(workflow))
 }
 
 pub fn guard(action: &str, item: &Value) -> Result<(), String> {

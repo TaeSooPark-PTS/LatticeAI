@@ -3,6 +3,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{http::StatusCode, Router};
+use lattice_auth::messages::save_failed;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -141,6 +142,16 @@ async fn inspect_hook(
     }
 }
 
+fn refuse(error: HooksError, hook_id: &str, headers: &HeaderMap) -> Response {
+    match error {
+        HooksError::NotFound => {
+            http_detail(StatusCode::NOT_FOUND, &format!("Hook not found: {hook_id}"))
+        }
+        HooksError::BadRequest(detail) => http_detail(StatusCode::BAD_REQUEST, &detail),
+        HooksError::Storage(error) => save_failed(&error, headers),
+    }
+}
+
 async fn enable_hook(
     State(state): State<HooksState>,
     headers: HeaderMap,
@@ -154,17 +165,13 @@ async fn enable_hook(
         .get("enabled")
         .and_then(Value::as_bool)
         .unwrap_or(true);
-    match state.hooks.set_enabled(&hook_id, enabled) {
-        Some(hook) => {
-            let mut body = OrderedMap::new();
-            body.insert("hook", hook);
-            Ok(json_ok(&body))
-        }
-        None => Err(http_detail(
-            StatusCode::NOT_FOUND,
-            &format!("Hook not found: {hook_id}"),
-        )),
-    }
+    let hook = state
+        .hooks
+        .set_enabled(&hook_id, enabled)
+        .map_err(|error| refuse(error, &hook_id, &headers))?;
+    let mut body = OrderedMap::new();
+    body.insert("hook", hook);
+    Ok(json_ok(&body))
 }
 
 async fn disable_hook(
@@ -176,17 +183,13 @@ async fn disable_hook(
     let parsed = parse_object(&body)?;
     require_field(&parsed, "hook_id")?;
     let hook_id = string_field(&parsed, "hook_id");
-    match state.hooks.set_enabled(&hook_id, false) {
-        Some(hook) => {
-            let mut body = OrderedMap::new();
-            body.insert("hook", hook);
-            Ok(json_ok(&body))
-        }
-        None => Err(http_detail(
-            StatusCode::NOT_FOUND,
-            &format!("Hook not found: {hook_id}"),
-        )),
-    }
+    let hook = state
+        .hooks
+        .set_enabled(&hook_id, false)
+        .map_err(|error| refuse(error, &hook_id, &headers))?;
+    let mut body = OrderedMap::new();
+    body.insert("hook", hook);
+    Ok(json_ok(&body))
 }
 
 async fn reorder_hooks(
@@ -208,7 +211,11 @@ async fn reorder_hooks(
                 .collect()
         })
         .unwrap_or_default();
-    Ok(json_ok(&state.hooks.reorder(&kind, &ids)))
+    let listed = state
+        .hooks
+        .reorder(&kind, &ids)
+        .map_err(|error| refuse(error, "", &headers))?;
+    Ok(json_ok(&listed))
 }
 
 async fn register_hook(
@@ -239,7 +246,7 @@ async fn register_hook(
             body.insert("hook", entry);
             Ok(json_ok(&body))
         }
-        Err(msg) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
+        Err(error) => Err(refuse(error, &name, &headers)),
     }
 }
 
@@ -255,11 +262,7 @@ async fn remove_hook(
             body.insert("removed", json!(removed));
             Ok(json_ok(&body))
         }
-        Err(HooksError::NotFound) => Err(http_detail(
-            StatusCode::NOT_FOUND,
-            &format!("Hook not found: {hook_id}"),
-        )),
-        Err(HooksError::BadRequest(msg)) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
+        Err(error) => Err(refuse(error, &hook_id, &headers)),
     }
 }
 

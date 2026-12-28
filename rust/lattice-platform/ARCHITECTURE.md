@@ -9,7 +9,7 @@ In the 41-crate workspace this L3 crate combines agent-free routes, knowledge ex
 - `shell` serves the SPA and redirects. `workspaceos` handles invitations, permissions, features, sessions and realtime updates. Check membership before accessing workspace data.
 - `adminops` serves administration, security and metrics. Use `lattice_auth::org_policy` for organization policy and `lattice_auth::audit::append_audit_event` for audit records.
 - `modelops` owns model catalogs and setup. It reads host capabilities and the data volume fingerprint through `lattice-sys`. The catalog owns package discovery and connectivity checks.
-- `portability`, `network`, `network_boundary`, `multimodal` and `voice` handle archives, sharing and media. Keep boundary checks in `network_boundary_guard`. Apply organization policy before sharing and stage imports for review. Approved graph changes use the single `lattice-knowledge` GraphWriter. Invoke the host cache invalidation hook after database restore.
+- `portability`, `network`, `network_boundary`, `multimodal` and `voice` handle archives, sharing and media. Keep boundary checks in `network_boundary_guard`. Apply organization policy before sharing and stage imports for review. Approved graph changes use the single `lattice-knowledge` GraphWriter. Invoke the host cache invalidation hook after database restore. `portability::undo_interrupted_restore` undoes a restore that was cut off and has to run before anything opens the data folder. A state that cannot be saved is an error of the request (`lattice_auth::messages::save_failed`), never a log line behind a success.
 
 ## Shared state
 

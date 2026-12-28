@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use lattice_base::store::tables;
 use lattice_base::store::tables::state_files;
+use rusqlite::OptionalExtension;
 use serde_json::{json, Map, Value};
 
 use super::constants::{
@@ -25,16 +26,42 @@ pub enum StoreError {
     NotFound(String),
     Value(String),
     Permission(String),
+    Storage(String),
+}
+
+impl StoreError {
+    pub(crate) fn storage(error: impl std::fmt::Display) -> Self {
+        Self::Storage(error.to_string())
+    }
 }
 
 impl std::fmt::Display for StoreError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotFound(detail) | Self::Value(detail) | Self::Permission(detail) => {
-                formatter.write_str(detail)
-            }
+            Self::NotFound(detail)
+            | Self::Value(detail)
+            | Self::Permission(detail)
+            | Self::Storage(detail) => formatter.write_str(detail),
         }
     }
+}
+
+fn state_object(text: &str) -> Result<Value, StoreError> {
+    serde_json::from_str::<Value>(text)
+        .map_err(StoreError::storage)
+        .and_then(|state| {
+            state
+                .is_object()
+                .then_some(state)
+                .ok_or_else(|| StoreError::storage("the saved workspace state is not an object"))
+        })
+}
+
+fn completed(loaded: &Value) -> Value {
+    let mut state = deep_merge(&default_state(), Some(loaded));
+    state["version"] = json!(WORKSPACE_OS_VERSION);
+    migrate_workspaces(&mut state);
+    state
 }
 
 pub type EventSink = Arc<dyn Fn(&Value) + Send + Sync>;
@@ -118,21 +145,23 @@ impl WorkspaceOsStore {
         Ok(connection)
     }
 
-    fn load_sqlite_state(&self) -> Option<Value> {
-        let connection = self.connect().ok()?;
-        let stored: Option<String> = connection
+    fn load_sqlite_state(&self) -> Result<Option<Value>, StoreError> {
+        let connection = self.connect().map_err(StoreError::Storage)?;
+        connection
             .query_row(
                 "SELECT state_json FROM workspace_os_state WHERE id='current'",
                 [],
-                |row| row.get(0),
+                |row| row.get::<_, String>(0),
             )
-            .ok();
-        let parsed: Value = serde_json::from_str(&stored?).ok()?;
-        parsed.is_object().then_some(parsed)
+            .optional()
+            .map_err(StoreError::storage)?
+            .map(|text| state_object(&text))
+            .transpose()
     }
 
-    fn save_sqlite_state(&self, state: &Value) -> Result<(), StoreError> {
-        let connection = self.connect().map_err(StoreError::Value)?;
+    /// Writes the database row and its readable copy together. A failed copy undoes the row.
+    fn save_sqlite_state(&self, state: &Value, copy: &str) -> Result<(), StoreError> {
+        let mut connection = self.connect().map_err(StoreError::Storage)?;
         let payload =
             serde_json::to_string(state).map_err(|error| StoreError::Value(error.to_string()))?;
         let updated_at = state
@@ -141,28 +170,39 @@ impl WorkspaceOsStore {
             .filter(|value| !value.is_empty())
             .map(str::to_string)
             .unwrap_or_else(now_iso);
-        connection
+        let transaction = connection.transaction().map_err(StoreError::storage)?;
+        transaction
             .execute(
                 "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) \
              VALUES('current', ?1, ?2)",
                 rusqlite::params![payload, updated_at],
             )
-            .map_err(|error| StoreError::Value(error.to_string()))?;
-        Ok(())
+            .map_err(StoreError::storage)?;
+        lattice_auth::atomic::try_write_text(&self.state_path, copy)
+            .map_err(StoreError::storage)?;
+        transaction.commit().map_err(StoreError::storage)
     }
 
-    fn import_json_state_once(&self, default: &Value) -> Value {
-        let Ok(text) = lattice_vault::files::read_to_string(&self.state_path) else {
-            return default.clone();
-        };
-        let Ok(loaded) = serde_json::from_str::<Value>(&text) else {
-            return default.clone();
-        };
-        if !loaded.is_object() {
-            return default.clone();
+    fn load_json_state(&self) -> Result<Option<Value>, StoreError> {
+        match lattice_vault::files::read_to_string(&self.state_path) {
+            Ok(text) => state_object(&text).map(Some),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(StoreError::storage(error)),
         }
-        self.back_up_pre_sqlite_state();
-        deep_merge(default, Some(&loaded))
+    }
+
+    /// The saved state, and whether it still has to be written to the database. Fails when a state
+    /// was saved but none of its copies can be read.
+    fn load_saved(&self) -> Result<(Value, bool), StoreError> {
+        let stored = self.load_sqlite_state();
+        if let Ok(Some(state)) = stored {
+            return Ok((state, false));
+        }
+        if let Some(state) = self.load_json_state()? {
+            self.back_up_pre_sqlite_state();
+            return Ok((state, true));
+        }
+        stored.map(|_| (default_state(), true))
     }
 
     fn back_up_pre_sqlite_state(&self) {
@@ -180,20 +220,24 @@ impl WorkspaceOsStore {
             }
         }
         let stamp = now_iso().replace(':', "-");
-        let _ = std::fs::copy(
+        if let Err(error) = std::fs::copy(
             &self.state_path,
             parent.join(format!("{prefix}{stamp}.json")),
-        );
+        ) {
+            tracing::error!(%error, "the workspace state could not be backed up before its import");
+        }
     }
 
     pub fn load_state(&self) -> Value {
-        let default = default_state();
-        let loaded = self.load_sqlite_state();
-        let imported = loaded.is_none();
-        let loaded = loaded.unwrap_or_else(|| self.import_json_state_once(&default));
-        let mut state = deep_merge(&default, Some(&loaded));
-        state["version"] = json!(WORKSPACE_OS_VERSION);
-        migrate_workspaces(&mut state);
+        self.load_for_update().unwrap_or_else(|error| {
+            tracing::error!(%error, "the saved workspace state could not be read");
+            completed(&default_state())
+        })
+    }
+
+    fn load_for_update(&self) -> Result<Value, StoreError> {
+        let (loaded, imported) = self.load_saved()?;
+        let mut state = completed(&loaded);
         if imported {
             if let Err(error) = self.try_persist(&mut state) {
                 tracing::error!(
@@ -204,7 +248,7 @@ impl WorkspaceOsStore {
                 );
             }
         }
-        state
+        Ok(state)
     }
 
     pub fn save_state(&self, state: &mut Value) -> Result<(), StoreError> {
@@ -218,11 +262,8 @@ impl WorkspaceOsStore {
     fn try_persist(&self, state: &mut Value) -> Result<(), StoreError> {
         state["version"] = json!(WORKSPACE_OS_VERSION);
         state["updated_at"] = json!(now_iso());
-        self.save_sqlite_state(state)?;
-        let text = serde_json::to_string_pretty(state)
-            .map_err(|error| StoreError::Value(error.to_string()))?;
-        lattice_auth::atomic::try_write_text(&self.state_path, &text)
-            .map_err(|error| StoreError::Permission(error.to_string()))
+        let text = serde_json::to_string_pretty(state).map_err(StoreError::storage)?;
+        self.save_sqlite_state(state, &text)
     }
 
     pub fn try_mutate<T>(
@@ -233,7 +274,7 @@ impl WorkspaceOsStore {
             self.write_lock.clear_poison();
             error.into_inner()
         });
-        let mut state = self.load_state();
+        let mut state = self.load_for_update()?;
         let outcome = body(&mut state)?;
         self.try_persist(&mut state)?;
         drop(guard);
@@ -248,7 +289,7 @@ impl WorkspaceOsStore {
             self.write_lock.clear_poison();
             error.into_inner()
         });
-        let mut state = self.load_state();
+        let mut state = self.load_for_update()?;
         let outcome = body(&mut state)?;
         self.try_persist(&mut state)?;
         drop(guard);
@@ -275,7 +316,7 @@ impl WorkspaceOsStore {
                 .write_lock
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            let mut state = self.load_state();
+            let mut state = self.load_for_update()?;
             let entry = Self::append_timeline_to_state(
                 &mut state,
                 "workflow",
@@ -283,12 +324,7 @@ impl WorkspaceOsStore {
                 payload,
                 Some(workspace_id),
             );
-            state["updated_at"] = json!(now_iso());
-            self.save_sqlite_state(&state)?;
-            let text = serde_json::to_string_pretty(&state)
-                .map_err(|error| StoreError::Value(error.to_string()))?;
-            lattice_auth::atomic::try_write_text(&self.state_path, &text)
-                .map_err(|error| StoreError::Permission(error.to_string()))?;
+            self.try_persist(&mut state)?;
             entry
         };
         self.notify_timeline_entry(&entry);
@@ -518,13 +554,13 @@ mod tests {
         std::fs::create_dir(dir.path().join(STATE_FILE_NAME)).expect("block the state file");
         assert!(matches!(
             store.mutate(|_| Ok(())),
-            Err(StoreError::Permission(_))
+            Err(StoreError::Storage(_))
         ));
         let mut state = default_state();
         assert!(store.save_state(&mut state).is_err());
         assert!(matches!(
             store.record_durable_notification("personal", json!({"x": 1})),
-            Err(StoreError::Permission(_))
+            Err(StoreError::Storage(_))
         ));
         assert_eq!(
             store.record_timeline_event("workflow", "notification", json!({}), None),
@@ -598,6 +634,40 @@ mod tests {
         assert_eq!(backups(), 1);
         store.load_state();
         assert_eq!(backups(), 1);
+    }
+
+    #[test]
+    fn a_change_whose_copy_is_not_written_leaves_the_saved_state_alone() {
+        let (dir, store) = store();
+        store
+            .mutate(|state| {
+                state["identity"] = json!("before");
+                Ok(())
+            })
+            .unwrap();
+        let copy = dir.path().join(STATE_FILE_NAME);
+        std::fs::remove_file(&copy).unwrap();
+        std::fs::create_dir_all(copy.join("in-the-way")).unwrap();
+        let changed = store.mutate(|state| {
+            state["identity"] = json!("after");
+            Ok(())
+        });
+        assert!(matches!(changed, Err(StoreError::Storage(_))));
+        assert_eq!(store.load_state()["identity"], json!("before"));
+    }
+
+    #[test]
+    fn a_saved_state_that_cannot_be_read_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join(STATE_FILE_NAME);
+        std::fs::write(&copy, b"{not json").unwrap();
+        let store = WorkspaceOsStore::open(dir.path());
+        let changed = store.mutate(|state| {
+            state["identity"] = json!("after");
+            Ok(())
+        });
+        assert!(matches!(changed, Err(StoreError::Storage(_))));
+        assert_eq!(std::fs::read(&copy).unwrap(), b"{not json");
     }
 
     #[test]

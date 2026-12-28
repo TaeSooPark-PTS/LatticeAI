@@ -200,6 +200,22 @@ fn cpu_ticks_advance_and_yield_a_bounded_percentage() {
 }
 
 #[test]
+fn cpu_ticks_advance_even_when_they_are_read_often() {
+    if cpu_ticks().is_none() {
+        return;
+    }
+    for _ in 0..8 {
+        for _ in 0..39 {
+            cpu_ticks().unwrap();
+        }
+        let before = cpu_ticks().unwrap();
+        std::thread::sleep(Duration::from_millis(250));
+        let after = cpu_ticks().unwrap();
+        assert!(after.total > before.total, "{before:?} {after:?}");
+    }
+}
+
+#[test]
 fn busy_percentage_refuses_backwards_or_empty_intervals() {
     let earlier = CpuTicks {
         busy: 100,

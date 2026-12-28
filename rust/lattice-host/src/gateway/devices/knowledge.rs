@@ -234,7 +234,11 @@ pub fn review(
                 json!({"share": space.name}),
                 Some(space.owner.as_str()).filter(|owner| !owner.is_empty()),
                 Some(&space.workspace),
-            );
+            )
+            .map_err(|error| {
+                tracing::error!(%error, "a conflict between devices could not be put up for review");
+                Error::Storage
+            })?;
             let item = item["id"].as_str().unwrap_or_default();
             let kept = format!("{} {} {item}", hex_id(space.id), versions(conflict));
             ledger.once(NOTE, note, &kept)?;

@@ -523,7 +523,7 @@ fn knowledge_router_with_files(
         lattice_chat::ChatConfig::from_data_dir(&state.data_dir, &state.agent_root),
     )
     .with_worker(
-        lattice_chat::ChatWorker::with_client(state.client.clone(), state.seam.origin())
+        lattice_chat::ChatWorker::with_seam(state.seam.clone())
             .with_local_endpoint(chat_local_endpoint),
     )
     .with_model_context({

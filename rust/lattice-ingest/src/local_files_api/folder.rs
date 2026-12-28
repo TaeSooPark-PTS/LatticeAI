@@ -317,7 +317,7 @@ async fn checkpoint(
         .map(|file| file.relative_path.clone());
     let job_id = job_id.to_string();
     let now = now_stamp(state);
-    let _ = with_store(store, move |conn| {
+    let saved = with_store(store, move |conn| {
         jobs_checkpoint::save_cursor(
             conn,
             &job_id,
@@ -328,6 +328,9 @@ async fn checkpoint(
         )
     })
     .await;
+    if let Err(error) = saved {
+        tracing::error!(%error, "how far a folder was read could not be saved");
+    }
 }
 
 async fn collect_folder_join(
@@ -441,7 +444,7 @@ async fn ingest_one_folder_file(
     let bytes = std::fs::read(&file.path).map_err(|error| error.to_string())?;
     let sha = fingerprint::hash_bytes(&bytes);
     if stored.as_ref().is_some_and(|fp| fp.hash_matches(&sha)) {
-        let _ = fingerprint::restamp_scoped(
+        let restamped = fingerprint::restamp_scoped(
             ingestor.graph(),
             &uri,
             file.size,
@@ -450,6 +453,9 @@ async fn ingest_one_folder_file(
             owner,
             workspace_id,
         );
+        if !restamped {
+            tracing::warn!("an unchanged file could not be marked as read");
+        }
         return Ok(FileResult::Skipped);
     }
     let filename = Path::new(&file.relative_path)

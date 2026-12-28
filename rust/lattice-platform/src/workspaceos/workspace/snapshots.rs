@@ -75,7 +75,7 @@ pub fn create_snapshot(
     let path = store.snapshots_dir().join(format!("{snapshot_id}.json"));
     let rendered = serde_json::to_string_pretty(&body)
         .map_err(|error| StoreError::Value(format!("snapshot render failed: {error}")))?;
-    lattice_auth::atomic::write_text(&path, &rendered);
+    lattice_auth::atomic::try_write_text(&path, &rendered).map_err(StoreError::storage)?;
 
     let meta = json!({
         "id": snapshot_id,
@@ -91,12 +91,18 @@ pub fn create_snapshot(
         "indexed_folder_count": listify(local_sources.get("sources")).len(),
     });
     let stored = meta.clone();
-    store.mutate(|state| {
+    let recorded = store.mutate(|state| {
         let mut snapshots = listify(state.get("snapshots"));
         snapshots.push(stored);
         state["snapshots"] = Value::Array(snapshots);
         Ok(())
-    })?;
+    });
+    if let Err(error) = recorded {
+        if let Err(error) = std::fs::remove_file(&path) {
+            tracing::error!(%error, "an unlisted snapshot could not be removed");
+        }
+        return Err(error);
+    }
     store.record_timeline_event(
         "snapshot",
         "snapshot_saved",
@@ -194,7 +200,7 @@ pub fn export_snapshot(store: &WorkspaceOsStore, snapshot_id: &str) -> Result<Va
         .join(format!("{}.zip", safe_slug(snapshot_id)));
 
     let file = std::fs::File::create(&export_path)
-        .map_err(|error| StoreError::Value(format!("export failed: {error}")))?;
+        .map_err(|error| StoreError::storage(format!("export failed: {error}")))?;
     let mut archive = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
@@ -213,11 +219,11 @@ pub fn export_snapshot(store: &WorkspaceOsStore, snapshot_id: &str) -> Result<Va
         archive
             .start_file(member, options)
             .and_then(|()| archive.write_all(rendered.as_bytes()).map_err(Into::into))
-            .map_err(|error| StoreError::Value(format!("export write failed: {error}")))?;
+            .map_err(|error| StoreError::storage(format!("export write failed: {error}")))?;
     }
     archive
         .finish()
-        .map_err(|error| StoreError::Value(format!("export close failed: {error}")))?;
+        .map_err(|error| StoreError::storage(format!("export close failed: {error}")))?;
 
     let bytes = std::fs::metadata(&export_path)
         .map(|meta| meta.len())

@@ -2,6 +2,8 @@ mod preparation;
 use preparation::{prepare_model, prepare_model_stream};
 mod generation;
 use generation::{agent_llm, person_of, worker_llm_stream};
+mod in_process;
+pub use in_process::RuntimeRoutes;
 mod perception;
 use perception::{worker_asr, worker_extract, worker_parse};
 use std::convert::Infallible;

@@ -112,7 +112,7 @@ impl App {
         let mut admin = users.get(ADMIN).unwrap().clone();
         admin.insert("role".into(), json!("admin"));
         users.insert(ADMIN, admin);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         let screen = SyntheticScreen::new(seen.display, [9, 9, 9, 255])
             .with_window(NOTES, seen.display.logical);
         let seen_area = seen.display.logical;

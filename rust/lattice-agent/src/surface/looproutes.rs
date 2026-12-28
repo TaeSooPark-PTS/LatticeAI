@@ -35,6 +35,8 @@ pub struct LoopConfig {
     pub worker_origin: String,
     pub runs_dir: std::path::PathBuf,
     pub client: Option<lattice_egress::Client>,
+    /// The host's own way to its models and its worker, used before `client`.
+    pub seam: Option<lattice_egress::worker::WorkerSeamClient>,
     pub proposals: Option<Arc<dyn lattice_auth::governance::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
@@ -59,6 +61,7 @@ impl LoopConfig {
             worker_origin: worker_origin.into(),
             runs_dir: crate::kernel::runs::default_runs_dir(),
             client: None,
+            seam: None,
             proposals: None,
             hooks: None,
             external: None,
@@ -72,6 +75,11 @@ impl LoopConfig {
             journals: None,
             bench: None,
         }
+    }
+
+    pub fn with_seam(mut self, seam: lattice_egress::worker::WorkerSeamClient) -> Self {
+        self.seam = Some(seam);
+        self
     }
 
     pub fn with_bench(mut self, bench: Arc<crate::tools::bench::CodeBench>) -> Self {
@@ -134,9 +142,10 @@ impl LoopConfig {
     }
 
     pub fn worker(&self) -> WorkerClient {
-        let worker = match &self.client {
-            Some(client) => WorkerClient::with_client(&self.worker_origin, client.clone()),
-            None => WorkerClient::new(&self.worker_origin),
+        let worker = match (&self.seam, &self.client) {
+            (Some(seam), _) => WorkerClient::with_seam(seam.clone()),
+            (None, Some(client)) => WorkerClient::with_client(&self.worker_origin, client.clone()),
+            (None, None) => WorkerClient::new(&self.worker_origin),
         };
         match &self.completion {
             Some(completion) => worker.with_direct_completion(Arc::clone(completion)),

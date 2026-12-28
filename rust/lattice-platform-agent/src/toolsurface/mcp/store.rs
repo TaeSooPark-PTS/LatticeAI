@@ -24,13 +24,8 @@ impl PlatformStore {
         self.os.load_state()
     }
 
-    fn mutate<T>(&self, body: impl FnOnce(&mut Value) -> T) -> T {
-        let mut produced: Option<T> = None;
-        let _: Result<(), StoreError> = self.os.mutate(|state| {
-            produced = Some(body(state));
-            Ok(())
-        });
-        produced.expect("mutate always runs the body it was given")
+    fn mutate<T>(&self, body: impl FnOnce(&mut Value) -> T) -> Result<T, StoreError> {
+        self.os.mutate(|state| Ok(body(state)))
     }
 
     fn scope<'a>(&self, requested: Option<&'a str>) -> &'a str {
@@ -101,7 +96,7 @@ impl PlatformStore {
         user_email: Option<&str>,
         workspace_id: Option<&str>,
         memory_ids: Option<&[String]>,
-    ) -> Value {
+    ) -> Result<Value, StoreError> {
         self.mutate(|state| {
             let scope = self.scope(workspace_id).to_string();
             let memories: Vec<Value> = state
@@ -163,7 +158,7 @@ impl PlatformStore {
         metadata: Value,
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-    ) -> Value {
+    ) -> Result<Value, StoreError> {
         self.mutate(|state| {
             let scope = self.scope(workspace_id).to_string();
             let created = now_iso_seconds();
@@ -202,7 +197,11 @@ impl PlatformStore {
             .unwrap_or_default()
     }
 
-    pub(crate) fn set_plugin_enabled(&self, plugin_id: &str, enabled: bool) -> Value {
+    pub(crate) fn set_plugin_enabled(
+        &self,
+        plugin_id: &str,
+        enabled: bool,
+    ) -> Result<Value, StoreError> {
         self.mutate(|state| {
             let updated = now_iso_seconds();
             let entry = {
@@ -220,7 +219,7 @@ impl PlatformStore {
         })
     }
 
-    pub(crate) fn mark_plugin_uninstalled(&self, plugin_id: &str) -> Value {
+    pub(crate) fn mark_plugin_uninstalled(&self, plugin_id: &str) -> Result<Value, StoreError> {
         self.mutate(|state| {
             let updated = now_iso_seconds();
             let registry_entry = {
@@ -275,7 +274,7 @@ impl PlatformStore {
         version: &str,
         metadata: Value,
         workspace_id: Option<&str>,
-    ) -> Value {
+    ) -> Result<Value, StoreError> {
         self.mutate(|state| {
             let scope = self.scope(workspace_id).to_string();
             let key = if scope == "personal" {

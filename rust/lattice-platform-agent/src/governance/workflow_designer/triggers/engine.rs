@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 
 use lattice_platform::review_queue;
 use lattice_platform::review_queue::{GovernanceState, REVIEW_ITEM_CREATED_EVENT};
-use lattice_platform::workspace::store::WorkspaceOsStore;
+use lattice_platform::workspace::store::{StoreError, WorkspaceOsStore};
 
 use super::super::store::WorkflowStore;
 use super::super::time::{json_hash, now_epoch, now_iso};
@@ -81,7 +81,7 @@ impl TriggerEngine {
 
     pub fn sync_armed(&self, now: f64) -> usize {
         let mut changes = 0usize;
-        let _ = self.store.os.mutate(|doc| {
+        let saved = self.store.os.mutate(|doc| {
             let workflows = doc
                 .get("workflows")
                 .and_then(Value::as_array)
@@ -140,6 +140,10 @@ impl TriggerEngine {
             }
             Ok(())
         });
+        if let Err(error) = saved {
+            tracing::error!(%error, "armed automations could not be saved");
+            return 0;
+        }
         changes
     }
 
@@ -200,7 +204,7 @@ impl TriggerEngine {
         let mut report = TriggerTickReport::default();
         let mut due: Vec<DueAutomation> = Vec::new();
 
-        let _ = self.store.os.mutate(|doc| {
+        let saved = self.store.os.mutate(|doc| {
             let workflows = doc
                 .get("workflows")
                 .and_then(Value::as_array)
@@ -266,14 +270,37 @@ impl TriggerEngine {
             }
             Ok(())
         });
+        self.fire(saved, due, None, report)
+    }
 
+    /// Runs what is due once its claim is saved. Without that, nothing runs and it stays due.
+    fn fire(
+        &self,
+        saved: Result<(), StoreError>,
+        due: Vec<DueAutomation>,
+        event: Option<&BrainEventPayload>,
+        mut report: TriggerTickReport,
+    ) -> TriggerTickReport {
+        if let Err(error) = saved {
+            tracing::error!(%error, "automation triggers could not be saved, so none ran");
+            for item in &due {
+                self.release_in_flight(&item.automation.id);
+            }
+            return TriggerTickReport::default();
+        }
         for item in due {
-            let (run_id, review_id) = self.execute_due(&item, None);
+            let executed = self.execute_due(&item, event);
             self.release_in_flight(&item.automation.id);
-            report.fired += 1;
-            report.run_ids.push(run_id);
-            if let Some(rev) = review_id {
-                report.review_ids.push(rev);
+            match executed {
+                Ok((run_id, review_id)) => {
+                    report.fired += 1;
+                    report.run_ids.push(run_id);
+                    report.review_ids.extend(review_id);
+                }
+                Err(error) => {
+                    tracing::error!(%error, workflow = %item.automation.id, "an automation run could not be saved");
+                    report.skipped += 1;
+                }
             }
         }
         report
@@ -288,7 +315,7 @@ impl TriggerEngine {
             event.workspace_id.as_str()
         };
 
-        let _ = self.store.os.mutate(|doc| {
+        let saved = self.store.os.mutate(|doc| {
             let workflows = doc
                 .get("workflows")
                 .and_then(Value::as_array)
@@ -351,17 +378,7 @@ impl TriggerEngine {
             }
             Ok(())
         });
-
-        for item in due {
-            let (run_id, review_id) = self.execute_due(&item, Some(event));
-            self.release_in_flight(&item.automation.id);
-            report.fired += 1;
-            report.run_ids.push(run_id);
-            if let Some(rev) = review_id {
-                report.review_ids.push(rev);
-            }
-        }
-        report
+        self.fire(saved, due, Some(event), report)
     }
 
     pub fn spawn_loop<F>(self: Arc<Self>, shutdown: F) -> JoinHandle<()>
@@ -405,7 +422,7 @@ impl TriggerEngine {
         &self,
         due: &DueAutomation,
         event: Option<&BrainEventPayload>,
-    ) -> (String, Option<String>) {
+    ) -> Result<(String, Option<String>), StoreError> {
         let auto = &due.automation;
         let prompt = auto.prompt.as_deref().unwrap_or("");
         let trigger_mode = match auto.kind {
@@ -480,13 +497,13 @@ impl TriggerEngine {
             auto.user_email.as_deref(),
             &auto.workspace_id,
             None,
-        );
+        )?;
         let run_id = run
             .get("id")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let _ = self.store.update_workflow_run(
+        let marked = self.store.update_workflow_run(
             &run_id,
             &auto.workspace_id,
             &[
@@ -495,6 +512,9 @@ impl TriggerEngine {
                 ("completed_at", json!(now_iso())),
             ],
         );
+        if marked.is_err() {
+            tracing::error!(run_id, "an automation run could not be marked as triggered");
+        }
 
         let payload = json!({
             "workflow_id": auto.id,
@@ -514,7 +534,7 @@ impl TriggerEngine {
         });
         let review_id = self.enqueue_review_draft(auto, &draft_summary, payload, provenance);
         self.record_completion(&auto.id, &run_id, review_id.as_deref(), &draft_summary);
-        (run_id, review_id)
+        Ok((run_id, review_id))
     }
 
     fn enqueue_review_draft(
@@ -536,11 +556,16 @@ impl TriggerEngine {
                 auto.user_email.as_deref(),
                 Some(&auto.workspace_id),
             );
-            return item.get("id").and_then(Value::as_str).map(str::to_string);
+            return match item {
+                Ok(item) => item.get("id").and_then(Value::as_str).map(str::to_string),
+                Err(error) => {
+                    tracing::error!(%error, workflow = %auto.id, "an automation draft could not be put up for review");
+                    None
+                }
+            };
         }
         let now = now_iso();
-        let mut created_id: Option<String> = None;
-        let _ = self.store.os.mutate(|doc| {
+        let created = self.store.os.mutate(|doc| {
             let existing: Vec<String> = doc
                 .get("review_items")
                 .and_then(Value::as_array)
@@ -596,9 +621,13 @@ impl TriggerEngine {
                     rows.push(item);
                 }
             }
-            created_id = Some(item_id);
-            Ok(())
+            Ok(item_id)
         });
+        let created_id = created
+            .inspect_err(|error| {
+                tracing::error!(%error, workflow = %auto.id, "an automation draft could not be put up for review");
+            })
+            .ok();
         if let Some(id) = &created_id {
             self.store.os.record_timeline_event(
                 review_queue::REVIEW_TIMELINE_AREA,
@@ -624,7 +653,7 @@ impl TriggerEngine {
         summary: &str,
     ) {
         let now = now_iso();
-        let _ = self.store.os.mutate(|doc| {
+        let completed = self.store.os.mutate(|doc| {
             let mut states = trigger_state_map(doc);
             if let Some(state) = states.get_mut(workflow_id).and_then(Value::as_object_mut) {
                 state.insert("last_status".into(), json!("ok"));
@@ -660,6 +689,9 @@ impl TriggerEngine {
             }
             Ok(())
         });
+        if let Err(error) = completed {
+            tracing::error!(%error, workflow_id, run_id, "a finished automation could not be marked");
+        }
     }
 }
 

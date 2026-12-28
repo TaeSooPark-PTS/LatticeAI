@@ -101,6 +101,10 @@ pub fn spawn_worker(
         cmd.env(key, value);
     }
     cmd.env(crate::supervisor::WORKER_PORT_ENV, port.to_string());
+    cmd.env(
+        crate::supervisor::WORKER_HOST_PID_ENV,
+        std::process::id().to_string(),
+    );
     match token {
         Some(token) => {
             cmd.env(crate::supervisor::WORKER_TOKEN_ENV, token.expose());
@@ -211,6 +215,7 @@ mod tests {
             ],
             "gateway" => &["LATTICEAI_PORT", "LATTICEAI_CSRF_TRUSTED_ORIGINS"],
             "extra" => &["LATTICEAI_PORT", "LATTICEAI_EXTRA"],
+            "host" => &["LATTICEAI_WORKER_HOST_PID"],
             "logs" => {
                 println!("\nout");
                 eprintln!("err");
@@ -313,6 +318,14 @@ mod tests {
             )
             .await,
             "4900|yes"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_worker_is_told_which_process_it_belongs_to() {
+        assert_eq!(
+            worker_env_out("host", None, &[]).await,
+            std::process::id().to_string()
         );
     }
 

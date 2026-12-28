@@ -72,6 +72,7 @@ async fn harness(name: &str, completions: &[&str]) -> Harness {
             worker_origin: server.origin.clone(),
             runs_dir: runs_dir.clone(),
             client: None,
+            seam: None,
             proposals: Some(std::sync::Arc::new(
                 lattice_auth::governance::proposals::JsonProposalStore::new(dir.join("data")),
             )),
@@ -506,6 +507,7 @@ async fn an_unreachable_worker_ends_the_run_as_a_bad_gateway() {
             worker_origin: "http://127.0.0.1:1".into(),
             runs_dir: dir.join("rust_agent_runs"),
             client: None,
+            seam: None,
             proposals: Some(std::sync::Arc::new(
                 lattice_auth::governance::proposals::JsonProposalStore::new(dir.join("data")),
             )),

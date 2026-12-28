@@ -468,7 +468,7 @@ mod tests {
             record.insert("nickname".into(), json!("n"));
             users.insert(*email, record);
         }
-        state.users().save(&users);
+        state.users().save(&users).unwrap();
     }
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
@@ -571,7 +571,7 @@ mod tests {
         users.insert("first@x.y", Map::new());
         users.insert("boss@x.y", Map::new());
         users.insert("other@x.y", Map::new());
-        state.users().save(&users);
+        state.users().save(&users).unwrap();
         let users = state.users().load();
         assert_eq!(state.get_user_role("first@x.y", &users), "admin");
         assert_eq!(state.get_user_role("boss@x.y", &users), "admin");

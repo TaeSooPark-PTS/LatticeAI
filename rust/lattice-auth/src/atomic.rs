@@ -18,8 +18,34 @@ pub fn read_object_for_update(
     }
 }
 
-pub fn write_text(path: &Path, text: &str) {
-    let _ = try_write_text(path, text);
+/// Reads saved state before replacing it. Starts from `empty` only when nothing was saved, and
+/// refuses a file or a stored copy that is unreadable or is not of the same kind as `empty`.
+pub fn read_state_for_update(
+    path: &Path,
+    empty: serde_json::Value,
+) -> std::io::Result<serde_json::Value> {
+    let parsed = |read: std::io::Result<String>| match read {
+        Ok(text) => {
+            let value: serde_json::Value = serde_json::from_str(&text)?;
+            if std::mem::discriminant(&value) == std::mem::discriminant(&empty) {
+                Ok(Some(value))
+            } else {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("unexpected content in {}", path.display()),
+                ))
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+    parsed(lattice_vault::files::read_to_string(path))?;
+    Ok(parsed(lattice_base::store::local_state::read(path))?.unwrap_or(empty))
+}
+
+/// Saves local state together with its readable copy, or changes neither.
+pub fn save_state(path: &Path, text: &str) -> std::io::Result<()> {
+    lattice_base::store::local_state::write(path, text, try_write_text)
 }
 
 /// Preserve an edited file's permissions and the data directory's sealing policy.
@@ -75,12 +101,6 @@ pub fn ensure_private_dir(path: &Path) {
     }
 }
 
-pub fn write_state(path: &Path, text: &str) {
-    if let Err(error) = lattice_base::store::local_state::write(path, text, try_write_text) {
-        tracing::error!(%error, "local state transaction failed");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,10 +109,10 @@ mod tests {
     fn the_replacement_is_atomic_and_private() {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("nested").join("file.json");
-        write_text(&target, "{\"a\":1}");
+        try_write_text(&target, "{\"a\":1}").unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"a\":1}");
         assert!(!target.with_extension("json.tmp").exists());
-        write_text(&target, "{\"a\":2}");
+        try_write_text(&target, "{\"a\":2}").unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"a\":2}");
         #[cfg(unix)]
         {
@@ -127,12 +147,12 @@ mod tests {
     }
 
     #[test]
-    fn an_unwritable_target_is_swallowed() {
+    fn an_unwritable_target_is_reported() {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("as-a-dir");
         std::fs::create_dir(&target).unwrap();
         std::fs::create_dir(target.with_extension("tmp")).unwrap();
-        write_text(&target, "{}");
+        assert!(try_write_text(&target, "{}").is_err());
         assert!(target.is_dir());
     }
 

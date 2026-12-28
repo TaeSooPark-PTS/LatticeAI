@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use lattice_auth::messages::save_failed;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -649,10 +650,14 @@ pub(crate) async fn mcp_custom_add(
     entry.insert("source", json!("custom"));
     entry.insert("installed", json!(false));
     entry.insert("added_at", json!(now_iso_full()));
-    let mut items = state.load_custom();
-    items.retain(|e| e.get("id").and_then(Value::as_str) != Some(&id));
-    items.push(serde_json::to_value(&entry).unwrap_or(json!({})));
-    state.save_custom(&items);
+    let saved = state.change_custom(|items| {
+        items.retain(|e| e.get("id").and_then(Value::as_str) != Some(&id));
+        items.push(serde_json::to_value(&entry).unwrap_or(json!({})));
+        true
+    });
+    if let Err(error) = saved {
+        return save_failed(&error, &headers);
+    }
     let text = format!(
         "{{\"status\":\"ok\",\"entry\":{}}}",
         serde_json::to_string(&entry).unwrap_or_else(|_| "{}".into())
@@ -668,12 +673,14 @@ pub(crate) async fn mcp_custom_delete(
     if let Err(resp) = require_admin(&state.auth, &headers) {
         return resp;
     }
-    let mut items = state.load_custom();
-    let before = items.len();
-    items.retain(|e| e.get("id").and_then(Value::as_str) != Some(mcp_id.as_str()));
-    if items.len() == before {
-        return localized(404, "mcp.item_not_found", &headers);
+    let removed = state.change_custom(|items| {
+        let before = items.len();
+        items.retain(|e| e.get("id").and_then(Value::as_str) != Some(mcp_id.as_str()));
+        items.len() != before
+    });
+    match removed {
+        Ok(true) => json_text(StatusCode::OK, "{\"status\":\"ok\"}"),
+        Ok(false) => localized(404, "mcp.item_not_found", &headers),
+        Err(error) => save_failed(&error, &headers),
     }
-    state.save_custom(&items);
-    json_text(StatusCode::OK, "{\"status\":\"ok\"}")
 }

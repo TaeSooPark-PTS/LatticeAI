@@ -43,6 +43,7 @@ async fn product_gateway(name: &str) -> (TestGateway, PathBuf, PathBuf) {
         worker_origin: worker.origin(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: Some(Arc::new(
             lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),

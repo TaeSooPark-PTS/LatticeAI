@@ -25,7 +25,7 @@ describe("DownloadConsentPanel", () => {
     expect(screen.getByRole("region", { name: t("ko", "flow.consent.title") })).toBeTruthy();
     expect(screen.getByText("4.6GB")).toBeTruthy();
     expect(screen.getByText("huggingface")).toBeTruthy();
-    expect(screen.getByText("~/.latticeai/models")).toBeTruthy();
+    expect(screen.getByText("~/.ltcai/hf-models")).toBeTruthy();
     expect(screen.getByText(t("ko", "flow.consent.body"))).toBeTruthy();
   });
 

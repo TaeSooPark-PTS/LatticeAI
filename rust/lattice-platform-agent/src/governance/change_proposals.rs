@@ -4,6 +4,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_auth::messages::save_failed;
 use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
@@ -39,6 +40,7 @@ pub enum ProposalConflict {
     Conflict(Value),
     BadRequest(String),
     Unavailable(String),
+    Storage(String),
 }
 
 pub fn router(state: GovernanceState) -> Router {
@@ -148,6 +150,7 @@ async fn approve_proposal(
         Err(ProposalConflict::Unavailable(msg)) => {
             Err(http_detail(StatusCode::SERVICE_UNAVAILABLE, &msg))
         }
+        Err(ProposalConflict::Storage(msg)) => Err(save_failed(&msg, &headers)),
     }
 }
 
@@ -173,7 +176,7 @@ async fn reject_proposal(
         .chars()
         .take(500)
         .collect::<String>();
-    let dismissed = reject_dismiss(&state, &item_id, scope.as_deref(), &reason)?;
+    let dismissed = reject_dismiss(&state, &headers, &item_id, scope.as_deref(), &reason)?;
     let mut body = OrderedMap::new();
     body.insert("item", dismissed);
     body.insert("applied", json!(false));
@@ -183,6 +186,7 @@ async fn reject_proposal(
 
 fn reject_dismiss(
     state: &GovernanceState,
+    headers: &HeaderMap,
     item_id: &str,
     scope: Option<&str>,
     reason: &str,
@@ -199,6 +203,7 @@ fn reject_dismiss(
         ReviewError::Conflict(detail) => http_detail(StatusCode::CONFLICT, &detail),
         ReviewError::Invalid(detail) => http_detail(StatusCode::UNPROCESSABLE_ENTITY, &detail),
         ReviewError::Failed(detail) => http_detail(StatusCode::BAD_REQUEST, &detail),
+        ReviewError::Storage(detail) => save_failed(&detail, headers),
     })?;
     Ok(review_queue::into_value(review_item_raw_view(&updated)))
 }
@@ -372,7 +377,7 @@ fn stage_reorganization_undo(
         root.as_str()
     };
     let count = reverse_moves.len();
-    let undo_item = create_review_item(
+    let undo_item = match create_review_item(
         state,
         &format!("폴더 재구성 되돌리기: {label}"),
         &format!("이동된 파일 {count}개를 원래 위치로 되돌립니다."),
@@ -390,7 +395,14 @@ fn stage_reorganization_undo(
         }),
         Some(user.email.as_str()),
         scope,
-    );
+    ) {
+        Ok(item) => item,
+        Err(error) => {
+            tracing::error!(%error, "the undo of a folder reorganization could not be saved");
+            report["undo_unavailable"] = json!(true);
+            return None;
+        }
+    };
     let undo_id = undo_item.get("id").and_then(Value::as_str)?.to_string();
     report["undo_proposal_id"] = json!(undo_id);
     Some(undo_id)
@@ -418,6 +430,7 @@ fn mark_approved(
         ReviewError::Conflict(detail)
         | ReviewError::Invalid(detail)
         | ReviewError::Failed(detail) => ProposalConflict::BadRequest(detail),
+        ReviewError::Storage(detail) => ProposalConflict::Storage(detail),
         ReviewError::NotFound => ProposalConflict::NotFound(item_id.to_string()),
     })
 }

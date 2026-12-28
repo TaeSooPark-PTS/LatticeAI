@@ -492,7 +492,8 @@ impl Services for AppServices {
                     .filter(|user| !user.is_empty())
                     .map(String::as_str),
                 Some(&caller.workspace),
-            );
+            )
+            .map_err(unavailable)?;
         }
         Ok(())
     }

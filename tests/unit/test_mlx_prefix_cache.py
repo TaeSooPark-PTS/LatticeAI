@@ -106,7 +106,10 @@ def fake_mlx_vlm(monkeypatch: pytest.MonkeyPatch) -> dict:
         yield Piece(text="o", prompt_tokens=len(tokens))
         yield Piece(text="k", prompt_tokens=len(tokens), finish_reason="stop")
 
-    def apply_chat_template(processor, config, messages, num_images=0):
+    def apply_chat_template(
+        processor, config, messages, num_images=0, enable_thinking=True
+    ):
+        assert not enable_thinking
         return (
             "".join(f"<{item['role']}>{item['content']}" for item in messages) + "<a>"
         )

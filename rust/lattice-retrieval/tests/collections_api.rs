@@ -52,7 +52,7 @@ impl Install {
         for email in [ALICE, BOB] {
             users.insert(email, json!({"email": email, "id": lattice_auth::stable_user_id(email), "role": "user", "disabled": false}).as_object().unwrap().clone());
         }
-        auth.users().save(&users);
+        auth.users().save(&users).unwrap();
         let token = auth
             .sessions()
             .create(&lattice_auth::stable_user_id(ALICE), Some(ALICE));

@@ -401,7 +401,7 @@ function ModelRuntimeSummary({
   const loadedRaw = String(current?.id || currentId || "");
   const loadedName = String(current?.name || "") || (loadedRaw ? humanizeModelId(loadedRaw) : "");
   const engine = String(current?.engine || current?.recommended_engine || latestProgress?.engine || "local_mlx");
-  const cachePath = String(current?.local_path || current?.storage_location || recommendation.cache_path || recommendation.storage_location || "~/.cache/huggingface / ~/.latticeai/models");
+  const cachePath = String(current?.local_path || current?.storage_location || recommendation.cache_path || recommendation.storage_location || "~/.cache/huggingface / ~/.ltcai/hf-models");
   const progressStage = String(latestProgress?.stage || lastResult?.stage || (loadedName ? t(language, "library.value.ready") : t(language, "library.value.idle")));
   const fitPlan = runPlanExplanation(lastResult, language);
   const basic = mode === "basic";

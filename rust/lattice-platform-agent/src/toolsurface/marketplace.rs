@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_auth::messages::save_failed;
 use lattice_auth::AuthState;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
@@ -286,7 +287,7 @@ async fn install_template(
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or(name);
-        let workflow = state.store.create_workflow(
+        let workflow = match state.store.create_workflow(
             wf_name,
             steps,
             nodes,
@@ -297,19 +298,25 @@ async fn install_template(
                 Some(identity.email.as_str())
             },
             Some(&scope),
-        );
+        ) {
+            Ok(workflow) => workflow,
+            Err(error) => return save_failed(&error, &headers),
+        };
         installed.insert(
             "workflow_id",
             workflow.get("id").cloned().unwrap_or(json!("")),
         );
     }
-    let registry = state.store.mark_template_installed(
+    let registry = match state.store.mark_template_installed(
         kind,
         template_id,
         version,
         imported.get("metadata").cloned().unwrap_or(json!({})),
         Some(&scope),
-    );
+    ) {
+        Ok(registry) => registry,
+        Err(error) => return save_failed(&error, &headers),
+    };
     installed.insert("registry", registry);
     let text = format!(
         "{{\"installed\":{}}}",

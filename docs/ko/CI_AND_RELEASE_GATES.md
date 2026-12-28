@@ -37,6 +37,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - `node scripts/check_release_evidence_bound.mjs`, `npm run check:max-file-lines`
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
+- `node --test …`: 릴리스 도구 시험. PyPI에 wheel과 tar.gz가 모두 있을 때만 업로드를 건너뛰는지 보는 `tests/pypi-release.test.mjs`도 포함
 - `node --test tests/ltcai-launcher.test.cjs && npm run test:browser-extension && npm run test:vscode-extension`
 - `npm run test:frontend:coverage`(전체 프론트엔드 테스트 스위트 4개 지표 모두 100% 하한)
 

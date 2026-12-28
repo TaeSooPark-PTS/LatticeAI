@@ -53,7 +53,7 @@ impl Host {
         let mut admin = users.get(ADMIN).unwrap().clone();
         admin.insert("role".into(), json!("admin"));
         users.insert(ADMIN, admin);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         if let Some(models) = models {
             state.text_models = models.clone();
             state.devices = Arc::new(Devices::new(Parts {

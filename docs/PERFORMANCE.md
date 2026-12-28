@@ -73,6 +73,10 @@ Speculative decoding follows the D7 measurements in the inference guide above. F
 
 The Python worker (`latticeai/worker_app.py`) runs MLX models on Apple Silicon behind the same six allow-listed routes. Loading picks `mlx_vlm` when `config.json` declares `vision_config`, `vision_tower`, `image_token_index` or `image_token_id`, or when a processor config file is present, and `mlx_lm` otherwise. If the chosen loader fails, the worker tries the other one. `/mlx/load` reports the loader and the reason it was chosen.
 
+One thread loads, unloads and runs every model, because MLX ties arrays to the thread that made them. Templates are asked not to think (`enable_thinking=False`), and reasoning that a model writes anyway (`latticeai/mlx_thoughts.py`) is left out of the answer. The host passes its process id in `LATTICEAI_WORKER_HOST_PID`. On macOS and Linux the worker checks its parent every two seconds and ends when the host is gone.
+
+The worker serves nothing else. The host answers its own questions about the loaded model, chat, agent answers, speech and document parsing inside its process (`runtime_api/in_process.rs`) and asks a worker of another kind, such as a second host, only when it has no model itself.
+
 Before an MLX load reaches the worker, the host reads the safetensors headers in the model directory and runs the same fit planner with the MLX engine: every layer on the GPU, an F16 cache and one slot. A model whose weights and cache exceed the memory budget is refused with the same HTTP 422 `model_too_large` body and MLX catalog alternatives, instead of failing later with an out-of-memory error. A load that fits returns `fit_plan` and `explanation` with its result. A directory whose headers cannot be read is loaded as before.
 
 Each loaded text model keeps a prompt cache (`latticeai/mlx_prompt_cache.py`). A request reuses the longest cached token prefix it shares with an earlier request and prefills only the rest. At least one token is always fed to the model. The cache holds up to four entries per model and evicts the least recently used one when it exceeds its byte budget. The budget is an eighth of physical memory, between 0.5 GiB and 4 GiB. `LATTICEAI_MLX_PROMPT_CACHE_BYTES` overrides it, and `0` turns the cache off. A request can also send `"prompt_cache": false`. On a 3B 4-bit model with a 2,565-token prompt that shares 2,552 tokens with the previous one, the median time to first token fell from 1,240 ms to about 127 ms. Greedy outputs with and without the cache were identical in all five cases tried.
@@ -311,6 +315,25 @@ Measured with `latticeai/worker_app.py` (`/opt/homebrew/bin/python3.11`, `mlx 0.
 | `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV layers) | `q4` | 6/6 | 9/27 | 9/27 | 6 (`q-006`, `q-037`) | 5.47 GB |
 
 On MLX, `q8` matched `f16` byte-for-byte (0/33 changed) but raised peak Metal memory (`6.09 -> 6.42 GB`), supporting `f16` as the MLX default; `q4` regressed RAG (`12/27 -> 9/27`) and stays pressure-only. On `llama-server` 9270 with `Qwen3.6-35B-A3B-Q4_K_M`, both `q8_0` and `q4_0` showed zero regressions.
+
+### Answer accuracy per model (16.1.2)
+
+The same 80 of the 320 questions in `datasets/rag_eval_v1.json`, temperature `0`, at most 256 tokens. "Answer", "Sources" and "Both" count replies that follow the required JSON form. The last column also accepts JSON inside a code fence.
+
+| Model | Engine | Answer | Sources | Both | Answer, fences accepted |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `Gemma-4-e2b-4bit` | MLX | 55 | 56 | 46 | 72% |
+| `Llama-3.2-3B-Instruct-4bit` | MLX | 52 | 46 | 29 | 65% |
+| `Qwen3.5-9B-Q4_K_M` | llama.cpp | 56 | 38 | 28 | 70% |
+| `Qwen3.6-35B-A3B-Q4_K_M` | llama.cpp | 56 | 36 | 24 | 70% |
+| `Qwen2.5-0.5B-Instruct` | llama.cpp | 40 | 16 | 16 | 50% |
+| `Gemma-4-26b-4bit` | MLX | 4 | 4 | 4 | 80% |
+
+Search found the evidence for 75 of the 80 questions, so no model can reach 100%. `Gemma-4-26b-4bit` wrapped 76 of 80 replies in code fences, which the strict form rejects. On all 320 questions `Gemma-4-e2b-4bit` answered 206 (73% with fences) and `Llama-3.2-3B-Instruct-4bit` 177 (56%). One run per model on one computer: small differences mean nothing.
+
+### Vector writes of large documents (16.1.2)
+
+`write_vectors_with`, 384 dimensions, development build, two runs each: 1,000 chunks took 22.1 and 22.0 ms before and 21.7 and 20.9 ms after the change, which is no real difference. 10,000 chunks took 293.8 and 291.9 ms before and 229.7 and 238.1 ms after, about 20% less. The time to compute the embeddings is not included.
 
 ### 25-task adaptive harness matrix (WP1.1, WP1.2, WP2.4)
 

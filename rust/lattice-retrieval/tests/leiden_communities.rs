@@ -262,7 +262,7 @@ async fn serve(brain: &Brain) -> (String, String, String, tokio::task::JoinHandl
         let row = json!({"email": email, "id": lattice_auth::stable_user_id(email), "role": "user", "disabled": false});
         users.insert(email, row.as_object().unwrap().clone());
     }
-    auth.users().save(&users);
+    auth.users().save(&users).unwrap();
     let alice = auth
         .sessions()
         .create(&lattice_auth::stable_user_id(ALICE), Some(ALICE));

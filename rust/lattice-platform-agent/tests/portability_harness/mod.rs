@@ -129,7 +129,7 @@ impl Install {
                 "user",
             ),
         );
-        auth.users().save(&users);
+        auth.users().save(&users).unwrap();
         let owner_token = auth.sessions().create(
             &stable_user_id("owner@lattice.test"),
             Some("owner@lattice.test"),

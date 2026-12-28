@@ -8,7 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::body::{optional, parse_model, required};
-use lattice_auth::messages::detail_error;
+use lattice_auth::messages::{detail_error, save_failed};
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
 use lattice_base::messages;
@@ -257,7 +257,17 @@ async fn set_api_key(
             &headers,
         ));
     }
-    persist_user_api_key(&state.data_dir, &target, provider, parsed.str("key").trim());
+    match persist_user_api_key(&state.data_dir, &target, provider, parsed.str("key").trim()) {
+        Ok(true) => {}
+        Ok(false) => {
+            return Err(localized(
+                StatusCode::NOT_FOUND,
+                "auth.user_not_found",
+                &headers,
+            ))
+        }
+        Err(error) => return Err(save_failed(&error, &headers)),
+    }
     let mut body = OrderedMap::new();
     body.insert("ok", json!(true));
     body.insert("provider", json!(provider));
@@ -279,47 +289,35 @@ fn store_migrated_key(data_dir: &Path, reference: &Value, key: &str) -> bool {
         .is_ok()
 }
 
-fn persist_user_api_key(data_dir: &Path, email: &str, provider: &str, key: &str) {
-    let path = data_dir.join("users.json");
-    let Ok(text) = lattice_vault::files::read_to_string(&path) else {
-        return;
-    };
-    let Ok(mut users) = serde_json::from_str::<OrderedMap>(&text) else {
-        return;
-    };
-    let Some(record) = users.get(email).cloned() else {
-        return;
-    };
-    let mut record = match record {
-        Value::Object(map) => {
-            let mut ordered = OrderedMap::new();
-            for (k, v) in map {
-                ordered.insert(k, v);
-            }
-            ordered
-        }
-        _ => return,
+/// Saves a provider key for an account. Answers false when there is no such account.
+fn persist_user_api_key(
+    data_dir: &Path,
+    email: &str,
+    provider: &str,
+    key: &str,
+) -> std::io::Result<bool> {
+    let store = lattice_auth::users::UserStore::new(data_dir);
+    let email = lattice_auth::users::normalize_email(email);
+    let mut users = store.load_for_update()?;
+    let Some(mut record) = users.get(&email).cloned() else {
+        return Ok(false);
     };
     if let Some(reference) = record
         .get("api_key_refs")
         .and_then(|refs| refs.get(provider))
-        .cloned()
     {
-        if store_migrated_key(data_dir, &reference, key) {
-            return;
+        if store_migrated_key(data_dir, reference, key) {
+            return Ok(true);
         }
     }
-    let mut keys = record
-        .get("api_keys")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    keys.insert(provider.to_string(), json!(key));
-    record.insert("api_keys", Value::Object(keys));
-    users.insert(email, serde_json::to_value(record).unwrap_or(json!({})));
-    if let Ok(text) = lattice_base::pyjson::dumps_indent2(&users) {
-        lattice_auth::atomic::write_text(&path, &text);
+    let keys = record.entry("api_keys").or_insert_with(|| json!({}));
+    if !keys.is_object() {
+        *keys = json!({});
     }
+    keys[provider] = json!(key);
+    users.insert(email, record);
+    store.save(&users)?;
+    Ok(true)
 }
 
 async fn runtime_features(
@@ -484,9 +482,9 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        persist_user_api_key(dir.path(), "a@x", "openai", "k1");
-        persist_user_api_key(dir.path(), "b@x", "openai", "k2");
-        persist_user_api_key(dir.path(), "missing@x", "openai", "k3");
+        assert!(persist_user_api_key(dir.path(), "A@x", "openai", "k1").unwrap());
+        assert!(persist_user_api_key(dir.path(), "b@x", "openai", "k2").unwrap());
+        assert!(!persist_user_api_key(dir.path(), "missing@x", "openai", "k3").unwrap());
         let users: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.path().join("users.json")).unwrap())
                 .unwrap();

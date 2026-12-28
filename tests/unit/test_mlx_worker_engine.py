@@ -251,7 +251,14 @@ class Response:
 class Tokenizer:
     bos_token = None
 
-    def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
+    def apply_chat_template(
+        self,
+        messages,
+        tokenize=False,
+        add_generation_prompt=True,
+        enable_thinking=True,
+    ):
+        assert not enable_thinking
         return (
             "".join(f"<{item['role']}>{item['content']}" for item in messages) + "<a>"
         )

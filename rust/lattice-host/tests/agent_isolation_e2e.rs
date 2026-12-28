@@ -102,7 +102,7 @@ fn seed_users(data_dir: &std::path::Path) {
         rec.insert("name".into(), json!(email));
         users.insert(email, rec);
     }
-    lattice_auth::UserStore::new(data_dir).save(&users);
+    lattice_auth::UserStore::new(data_dir).save(&users).unwrap();
 }
 
 #[tokio::test]
@@ -138,6 +138,7 @@ async fn multi_user_gateway_isolates_agent_tools_mcp_skills_cu_automation_and_te
         worker_origin: worker_origin.clone(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: Some(Arc::new(
             lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
@@ -514,6 +515,7 @@ async fn multi_agent_runs_are_bound_to_their_verified_owner_and_workspace() {
         worker_origin: worker_origin.clone(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: Some(Arc::new(
             lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),

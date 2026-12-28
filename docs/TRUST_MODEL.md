@@ -111,8 +111,17 @@ Optional profile refinement uses the local model ID reported by
 HTTP 503 if that ID no longer matches the current on-device model. When
 refinement is unavailable, the profile keeps its rule-based results.
 
-Changes to paired devices, permission mode, feature switches, VPC and SSO
-settings return HTTP 500 when the store cannot be read or saved. After a
+The host answers these questions itself when it has a model. The shipped
+Python worker only runs MLX models. By default the host uses built-in rules
+for extraction from chats and documents even when a model is loaded, because
+each text would need several generations. Set `LATTICEAI_LLM_EXTRACTION=true`
+to use the loaded on-device model.
+
+Every change that cannot be read or saved returns HTTP 500 and leaves the
+earlier state in place. This includes accounts, invitations, permission
+requests, hooks, agents, MCP servers, workspace snapshots, project sessions
+and folder watches, as well as paired devices, permission mode, feature
+switches, VPC and SSO settings. After a
 failed `DELETE /network/peers/{peer_id}`, treat the device as paired.
 Restore access to the store, check `GET /network/peers` and retry removal
 if the device is still listed.

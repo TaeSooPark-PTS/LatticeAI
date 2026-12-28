@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from typing import Callable, Iterator, Optional
 
@@ -151,7 +152,7 @@ class RecordingRuntime(MlxRuntime):
         super().__init__()
         self.prompts: list[object] = []
 
-    def _raw_pieces(self, handle, req, metrics):
+    def _raw_pieces(self, handle, req, prompt, metrics):
         self.prompts.append(self._messages(req))
         metrics["seen"] = True
         yield "one "
@@ -291,3 +292,53 @@ def test_the_worker_port_is_separate_from_the_host_port() -> None:
         4899,
     )
     assert worker_bind({"LATTICEAI_WORKER_PORT": "99999"})[1] == WORKER_DEFAULT_PORT
+
+
+class ThreadRecordingRuntime(FakeMlxRuntime):
+    def __init__(self) -> None:
+        super().__init__()
+        self.threads: list[tuple[str, int]] = []
+
+    def _here(self, work: str) -> None:
+        self.threads.append((work, threading.get_ident()))
+
+    def load(self, model_id: str, path: str, draft_path: Optional[str] = None) -> str:
+        self._here("load")
+        return super().load(model_id, path, draft_path)
+
+    def unload(self, model_id: str) -> bool:
+        self._here("unload")
+        return super().unload(model_id)
+
+    def generate(self, req: GenerateRequest, metrics: Optional[dict] = None) -> str:
+        self._here("generate")
+        return super().generate(req, metrics)
+
+    def stream(
+        self,
+        req: GenerateRequest,
+        cancelled: Optional[Callable[[], bool]] = None,
+        metrics: Optional[dict] = None,
+    ) -> Iterator[str]:
+        self._here("stream")
+        yield from super().stream(req, cancelled, metrics)
+
+
+def test_one_thread_does_all_the_work_on_models(tmp_path: Path) -> None:
+    runtime = ThreadRecordingRuntime()
+    env = {"HOME": str(tmp_path), "LATTICEAI_MODEL_DIRS": str(tmp_path)}
+    app = create_worker_app(runtime=runtime, token="t", env=env)
+    headers = {"x-lattice-worker-token": "t"}
+    question = {"model_id": "m", "message": "hi"}
+    with TestClient(app, headers=headers) as client:
+        for _ in range(3):
+            loaded = client.post(
+                "/mlx/load", json={"model_id": "m", "path": str(tmp_path)}
+            )
+            assert loaded.status_code == 200, loaded.text
+            assert client.post("/mlx/stream", json=question).status_code == 200
+            assert client.post("/mlx/generate", json=question).status_code == 200
+            assert client.get("/mlx/sysinfo").status_code == 200
+            assert client.post("/mlx/unload", json={"model_id": "m"}).status_code == 200
+    assert len(runtime.threads) == 12
+    assert len({thread for _, thread in runtime.threads}) == 1

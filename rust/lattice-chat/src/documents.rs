@@ -211,7 +211,9 @@ impl DocumentSessions {
                         return;
                     }
                 }
-                lattice_auth::atomic::write_text(path, &serialized);
+                if let Err(error) = lattice_auth::atomic::try_write_text(path, &serialized) {
+                    tracing::error!(%error, "the document session could not be saved");
+                }
             }
             Err(err) => {
                 tracing::error!("failed to serialize document sessions: {err}");

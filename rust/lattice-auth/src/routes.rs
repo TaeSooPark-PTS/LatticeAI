@@ -9,7 +9,7 @@ use axum::Router;
 use serde_json::{json, Map, Value};
 
 use crate::body::{optional, parse_model, required, Field};
-use crate::messages::{detail_error, http_error, resolve_language};
+use crate::messages::{detail_error, http_error, resolve_language, save_failed};
 use crate::password::{hash_password, stored_is_hashed, verify_password};
 use crate::ratelimit::{LOGIN_LIMIT, REGISTER_LIMIT};
 use crate::response::json_response;
@@ -106,7 +106,10 @@ async fn register(State(state): State<Arc<AuthState>>, request: Request) -> Resp
     }
 
     let email = normalize_email(body.str("email"));
-    let mut users = state.users().load();
+    let mut users = match state.users().load_for_update() {
+        Ok(users) => users,
+        Err(error) => return save_failed(&error, &headers),
+    };
     if users.contains(&email) {
         return http_error(StatusCode::BAD_REQUEST, "auth.email_taken", language);
     }
@@ -128,7 +131,9 @@ async fn register(State(state): State<Arc<AuthState>>, request: Request) -> Resp
     record.insert("disabled".into(), json!(false));
     ensure_user_identity(&email, &mut record);
     users.insert(email, record);
-    state.users().save(&users);
+    if let Err(error) = state.users().save(&users) {
+        return save_failed(&error, &headers);
+    }
 
     let message = if role == "admin" {
         "회원가입 성공! 첫 번째 사용자로 관리자 권한이 부여되었습니다."
@@ -158,7 +163,10 @@ async fn login(State(state): State<Arc<AuthState>>, request: Request) -> Respons
     }
 
     let email = normalize_email(body.str("email"));
-    let mut users = state.users().load();
+    let mut users = state
+        .users()
+        .load_for_update()
+        .unwrap_or_else(|_| state.users().load());
     let stored = account(&users, &email)
         .map(|record| text_of(record, "password").to_string())
         .unwrap_or_default();
@@ -265,7 +273,10 @@ async fn change_password(State(state): State<Arc<AuthState>>, request: Request) 
     if let Err(refusal) = enforce_password_policy(body.str("new_password"), language) {
         return refusal;
     }
-    let mut users = state.users().load();
+    let mut users = match state.users().load_for_update() {
+        Ok(users) => users,
+        Err(error) => return save_failed(&error, &headers),
+    };
     let Some(stored) =
         account(&users, &email).map(|record| text_of(record, "password").to_string())
     else {
@@ -296,7 +307,9 @@ async fn change_password(State(state): State<Arc<AuthState>>, request: Request) 
     let mut record = users.get(&email).cloned().unwrap_or_default();
     record.insert("password".into(), json!(new_hash));
     users.insert(email, record);
-    state.users().save(&users);
+    if let Err(error) = state.users().save(&users) {
+        return save_failed(&error, &headers);
+    }
     ok(vec![
         ("status", json!("ok")),
         ("message", json!("비밀번호가 변경되었습니다.")),
@@ -328,7 +341,10 @@ async fn update_profile(State(state): State<Arc<AuthState>>, request: Request) -
             return http_error(StatusCode::BAD_REQUEST, "auth.nickname_required", language);
         }
     }
-    let mut users = state.users().load();
+    let mut users = match state.users().load_for_update() {
+        Ok(users) => users,
+        Err(error) => return save_failed(&error, &headers),
+    };
     let Some(mut record) = account(&users, &email).cloned() else {
         return http_error(StatusCode::NOT_FOUND, "auth.user_not_found", language);
     };
@@ -339,7 +355,9 @@ async fn update_profile(State(state): State<Arc<AuthState>>, request: Request) -
         record.insert("nickname".into(), json!(nickname.trim()));
     }
     users.insert(email, record.clone());
-    state.users().save(&users);
+    if let Err(error) = state.users().save(&users) {
+        return save_failed(&error, &headers);
+    }
     ok(vec![
         ("status", json!("ok")),
         ("name", json!(text_of(&record, "name"))),
@@ -424,11 +442,15 @@ fn verify_and_migrate(
             if let Ok(hashed) = hash_password(plain) {
                 record.insert("password".into(), json!(hashed));
                 users.insert(email, record);
-                state.users().save(users);
-                state.record_audit(
-                    "auth.password.migrated_from_plaintext",
-                    json!({"email": email}),
-                );
+                match state.users().save(users) {
+                    Ok(()) => state.record_audit(
+                        "auth.password.migrated_from_plaintext",
+                        json!({"email": email}),
+                    ),
+                    Err(error) => {
+                        tracing::error!(%error, "a password hash could not be saved")
+                    }
+                }
             }
         }
         return true;

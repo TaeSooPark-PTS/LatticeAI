@@ -6,7 +6,7 @@ use axum::routing::{delete, get, post};
 use axum::Router;
 use lattice_auth::AuthState;
 use lattice_base::store::tables::state_files;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 include!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -138,6 +138,7 @@ pub struct McpState {
     pub skills_market: Arc<Mutex<Vec<Value>>>,
     pub plugin_directory: Arc<Mutex<Vec<Value>>>,
     pub tools: Option<tools::ToolsState>,
+    custom_lock: Arc<Mutex<()>>,
 }
 
 impl McpState {
@@ -152,6 +153,7 @@ impl McpState {
             skills_market: Arc::new(Mutex::new(parse_arr(CANNED_SKILLS))),
             plugin_directory: Arc::new(Mutex::new(parse_arr(CANNED_PLUGINS))),
             tools: None,
+            custom_lock: Arc::default(),
         }
     }
 
@@ -196,15 +198,25 @@ impl McpState {
             .unwrap_or_default()
     }
 
-    pub(crate) fn save_custom(&self, items: &[Value]) {
+    /// Saves the custom servers when `edit` says they changed, and answers whether they did.
+    pub(crate) fn change_custom(
+        &self,
+        edit: impl FnOnce(&mut Vec<Value>) -> bool,
+    ) -> std::io::Result<bool> {
+        let _guard = self
+            .custom_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let path = self.custom_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let mut items = match lattice_auth::atomic::read_state_for_update(&path, json!([]))? {
+            Value::Array(items) => items,
+            _ => Vec::new(),
+        };
+        if !edit(&mut items) {
+            return Ok(false);
         }
-        lattice_auth::atomic::write_state(
-            &path,
-            &serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".into()),
-        );
+        lattice_auth::atomic::save_state(&path, &serde_json::to_string_pretty(&items)?)?;
+        Ok(true)
     }
 
     pub(crate) fn combined(&self) -> Vec<Value> {

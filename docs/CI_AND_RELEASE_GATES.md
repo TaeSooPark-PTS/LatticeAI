@@ -42,6 +42,7 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `node scripts/check_release_evidence_bound.mjs`, `npm run check:max-file-lines`
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
+- `node --test …` for the release tools, including `tests/pypi-release.test.mjs`, which checks that a PyPI upload is skipped only when both the wheel and the tar.gz exist
 - `node --test tests/ltcai-launcher.test.cjs && npm run test:browser-extension && npm run test:vscode-extension`
 - `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 

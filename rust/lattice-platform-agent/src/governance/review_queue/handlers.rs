@@ -1,6 +1,7 @@
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use lattice_auth::messages::save_failed;
 use lattice_auth::Identity;
 use lattice_base::messages;
 use lattice_base::pyjson::OrderedMap;
@@ -94,7 +95,8 @@ pub(crate) async fn create_item(
         provenance,
         Some(&user.email),
         scope.as_deref(),
-    );
+    )
+    .map_err(|error| save_failed(&error, &headers))?;
     Ok(json_ok(&review_item_view(&item, None)))
 }
 
@@ -218,6 +220,7 @@ pub(crate) async fn dismiss_item(
         Err(ReviewError::Conflict(msg)) => Err(http_detail(StatusCode::CONFLICT, &msg)),
         Err(ReviewError::Invalid(msg)) => Err(http_detail(StatusCode::UNPROCESSABLE_ENTITY, &msg)),
         Err(ReviewError::Failed(msg)) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
+        Err(ReviewError::Storage(msg)) => Err(save_failed(&msg, &headers)),
     }
 }
 
@@ -240,6 +243,7 @@ pub(crate) async fn snooze_item(
         Err(ReviewError::Conflict(msg)) => Err(http_detail(StatusCode::CONFLICT, &msg)),
         Err(ReviewError::Invalid(msg)) => Err(http_detail(StatusCode::UNPROCESSABLE_ENTITY, &msg)),
         Err(ReviewError::Failed(msg)) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
+        Err(ReviewError::Storage(msg)) => Err(save_failed(&msg, &headers)),
     }
 }
 
@@ -261,6 +265,7 @@ pub(crate) async fn unsnooze_item(
         Err(ReviewError::Conflict(msg)) => Err(http_detail(StatusCode::CONFLICT, &msg)),
         Err(ReviewError::Invalid(msg)) => Err(http_detail(StatusCode::UNPROCESSABLE_ENTITY, &msg)),
         Err(ReviewError::Failed(msg)) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
+        Err(ReviewError::Storage(msg)) => Err(save_failed(&msg, &headers)),
     }
 }
 
@@ -469,7 +474,7 @@ pub(crate) async fn bulk_one(
             row.insert("item_status", Value::Null);
             row.insert("detail", json!(msg));
         }
-        Err(ReviewError::Failed(msg)) => {
+        Err(ReviewError::Failed(msg) | ReviewError::Storage(msg)) => {
             row.insert("status", json!("failed"));
             row.insert("item_status", Value::Null);
             row.insert("detail", json!(msg));
@@ -505,6 +510,7 @@ pub(crate) async fn approve_one(
         }
         Err(ReviewError::Invalid(msg)) => Err(http_detail(StatusCode::UNPROCESSABLE_ENTITY, &msg)),
         Err(ReviewError::Failed(msg)) => Err(http_detail(StatusCode::BAD_REQUEST, &msg)),
+        Err(ReviewError::Storage(msg)) => Err(save_failed(&msg, headers)),
     }
 }
 
@@ -535,6 +541,7 @@ pub(crate) async fn approve_one_result(
             Err(ProposalConflict::BadRequest(msg) | ProposalConflict::Unavailable(msg)) => {
                 Err(ReviewError::Failed(msg))
             }
+            Err(ProposalConflict::Storage(msg)) => Err(ReviewError::Storage(msg)),
         }
     } else if stored.get("source").and_then(Value::as_str)
         == Some(learned_procedures::REVIEW_SOURCE)

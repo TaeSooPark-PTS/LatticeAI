@@ -94,6 +94,7 @@ impl PortabilityState {
 mod archive;
 mod archive_blobs;
 mod archive_merge;
+mod archive_recovery;
 mod archive_restore;
 mod archive_sidecars;
 mod archive_tables;
@@ -112,6 +113,7 @@ mod x25519;
 use archive::{
     archive_import, archive_inspect, archive_restore, archive_verify, encrypted_archive,
 };
+pub use archive_recovery::undo_interrupted_restore;
 use graph::{backup_graph, export_graph, export_graph_file, import_graph, restore_graph};
 use postgres::{migrate_postgres, postgres_docker};
 use share::{

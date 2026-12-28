@@ -327,20 +327,18 @@ fn stamp_fact_rows(txn: &Connection, fact: &TemporalFact<'_>) -> Result<(), Core
         "UPDATE nodes SET metadata_json = ?1 WHERE id = ?2",
         params![meta_json_str, node_id],
     )?;
-    let has_v2: bool = txn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes_v2')",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or(false);
-    if has_v2 {
-        let _ = txn.execute(
+    let v2_cols: Vec<String> = txn
+        .prepare("PRAGMA table_info(nodes_v2)")?
+        .query_map([], |r| r.get(1))?
+        .collect::<Result<_, _>>()?;
+    let v2_has = |name: &str| v2_cols.iter().any(|column| column == name);
+    if v2_has("valid_from") {
+        txn.execute(
             "UPDATE nodes_v2
              SET valid_from = ?1, valid_to = COALESCE(?2, valid_to), attrs = ?3, updated_at = ?4
              WHERE id = ?5",
             params![valid_from, valid_until, meta_json_str, recorded_at, node_id],
-        );
+        )?;
     }
 
     if let Some(old_id) = supersedes_node_id.map(str::trim).filter(|s| !s.is_empty()) {
@@ -375,38 +373,26 @@ fn stamp_fact_rows(txn: &Connection, fact: &TemporalFact<'_>) -> Result<(), Core
                 old_id
             ],
         )?;
-        let has_v2: bool = txn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes_v2')",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
-        if has_v2 {
-            let v2_cols: Vec<String> = txn
-                .prepare("PRAGMA table_info(nodes_v2)")?
-                .query_map([], |r| r.get::<_, String>(1))?
-                .filter_map(Result::ok)
-                .collect();
-            if v2_cols.iter().any(|c| c == "lifecycle_status") {
-                let _ = txn.execute(
+        if v2_has("superseded_by") {
+            if v2_has("lifecycle_status") {
+                txn.execute(
                     "UPDATE nodes_v2
                      SET superseded_by = ?1, lifecycle_status = 'superseded'
                      WHERE id = ?2",
                     params![node_id, old_id],
-                );
-            } else if v2_cols.iter().any(|c| c == "valid_to") {
-                let _ = txn.execute(
+                )?;
+            } else if v2_has("valid_to") {
+                txn.execute(
                     "UPDATE nodes_v2
                      SET superseded_by = ?1, valid_to = COALESCE(valid_to, ?2)
                      WHERE id = ?3",
                     params![node_id, valid_from, old_id],
-                );
+                )?;
             } else {
-                let _ = txn.execute(
+                txn.execute(
                     "UPDATE nodes_v2 SET superseded_by = ?1 WHERE id = ?2",
                     params![node_id, old_id],
-                );
+                )?;
             }
         }
         let edge_id = format!("temporal_supersedes:{node_id}->{old_id}");

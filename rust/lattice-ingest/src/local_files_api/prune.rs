@@ -288,7 +288,7 @@ pub(super) fn prune_with_options(
     metadata.insert("files".into(), json!(plan.files));
     metadata.insert("would_remove".into(), plan.to_json());
     metadata.insert("removed_nodes".into(), json!(removed_nodes));
-    let _ = graph.record_ingestion(&IngestionRecord {
+    let recorded = graph.record_ingestion(&IngestionRecord {
         node_id: format!("prune:{}", sha256_text(&root.display().to_string())),
         source_type: "prune".into(),
         pipeline: "folder-prune".into(),
@@ -297,6 +297,9 @@ pub(super) fn prune_with_options(
         metadata,
         ..Default::default()
     });
+    if let Err(error) = recorded {
+        tracing::error!(%error, "removing deleted files could not be recorded");
+    }
 
     let dangling = store
         .with_read_conn(|conn| Ok(dangling_edge_count(conn)))

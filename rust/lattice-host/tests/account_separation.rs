@@ -52,7 +52,7 @@ impl House {
             let mut record = users.get(OWNER).unwrap().clone();
             record.insert("role".into(), json!("admin"));
             users.insert(OWNER, record);
-            product.auth.users().save(&users);
+            product.auth.users().save(&users).unwrap();
         }
         product.brain_dir = dir.path().join("brain");
         let organization = product

@@ -3,6 +3,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_auth::messages::save_failed;
 use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
 use lattice_platform::review_queue;
@@ -145,7 +146,8 @@ async fn automation_install(
             .unwrap_or_else(|| json!({})),
         Some(&user.email),
         scope.as_deref(),
-    );
+    )
+    .map_err(|error| save_failed(&error, &headers))?;
     let mut body = OrderedMap::new();
     body.insert("workflow", workflow);
     body.insert("suggestion", json!({"id": suggestion_id}));
@@ -197,12 +199,8 @@ async fn automation_run_now(
             report.get("summary").and_then(Value::as_str).unwrap_or(""),
             None,
         );
-        let _ = update_workflow_metadata(
-            &state,
-            &workflow_id,
-            json!({"last_execution": last_execution}),
-            scope.as_deref(),
-        );
+        let last_execution =
+            record_execution(&state, &workflow_id, last_execution, scope.as_deref());
         let mut body = OrderedMap::new();
         body.insert("workflow_id", json!(workflow_id));
         body.insert("dry_run", json!(true));
@@ -228,12 +226,7 @@ async fn automation_run_now(
         .map(|steps| format!("{} step(s) executed", steps.len()))
         .unwrap_or_else(|| "workflow run finished".to_string());
     let last_execution = build_last_execution("live", &status, &summary, run_id.as_deref());
-    let _ = update_workflow_metadata(
-        &state,
-        &workflow_id,
-        json!({"last_execution": last_execution}),
-        scope.as_deref(),
-    );
+    let last_execution = record_execution(&state, &workflow_id, last_execution, scope.as_deref());
     let mut body = OrderedMap::new();
     body.insert("workflow_id", json!(workflow_id));
     body.insert("dry_run", json!(false));
@@ -242,6 +235,23 @@ async fn automation_run_now(
     body.insert("run", run);
     body.insert("last_execution", last_execution);
     Ok(json_ok(&body))
+}
+
+/// What was kept as the last execution of a workflow. Null when it could not be saved.
+fn record_execution(
+    state: &GovernanceState,
+    workflow_id: &str,
+    execution: Value,
+    scope: Option<&str>,
+) -> Value {
+    let patch = json!({"last_execution": execution});
+    match update_workflow_metadata(state, workflow_id, patch, scope) {
+        Ok(_) => execution,
+        Err(error) => {
+            tracing::error!(%error, workflow_id, "the last execution could not be saved");
+            Value::Null
+        }
+    }
 }
 
 fn run_workflow_now(

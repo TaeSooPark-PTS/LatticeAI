@@ -213,18 +213,24 @@ impl Install {
     }
 
     fn seed_approvals(&mut self) {
-        let first = self.permissions.request(
-            &self.data_dir.join("fixture-notes.txt").to_string_lossy(),
-            "read",
-            "owner@lattice.test",
-            "",
-        );
-        let second = self.permissions.request(
-            &self.data_dir.join("fixture-second.txt").to_string_lossy(),
-            "read",
-            "owner@lattice.test",
-            "",
-        );
+        let first = self
+            .permissions
+            .request(
+                &self.data_dir.join("fixture-notes.txt").to_string_lossy(),
+                "read",
+                "owner@lattice.test",
+                "",
+            )
+            .unwrap();
+        let second = self
+            .permissions
+            .request(
+                &self.data_dir.join("fixture-second.txt").to_string_lossy(),
+                "read",
+                "owner@lattice.test",
+                "",
+            )
+            .unwrap();
         if let Some(token) = first.get("approval_token").and_then(Value::as_str) {
             self.symbols
                 .insert("$approval_token".into(), token.to_string());

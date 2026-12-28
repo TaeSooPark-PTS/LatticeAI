@@ -134,7 +134,7 @@ impl ActionRecoveryLedger {
             .chain(&run.report.outside)
             .map(String::as_str)
             .collect();
-        create_review_item(
+        let asked = create_review_item(
             &self.governance,
             &run.request,
             &messages::text(
@@ -149,6 +149,9 @@ impl ActionRecoveryLedger {
             (!owner.email.is_empty()).then_some(owner.email.as_str()),
             Some(&owner.workspace),
         );
+        if let Err(error) = asked {
+            tracing::error!(%error, run = %run.id, "changes left behind could not be put up for review");
+        }
     }
 }
 

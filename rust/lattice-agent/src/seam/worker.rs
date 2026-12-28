@@ -337,19 +337,21 @@ pub struct WorkerClient {
 
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
-        Self {
-            transport: lattice_egress::worker::WorkerSeamClient::new(origin)
+        Self::with_seam(
+            lattice_egress::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
-            stream: None,
-            direct: None,
-            exec: None,
-            ticket: None,
-        }
+        )
     }
 
     pub fn with_client(origin: impl AsRef<str>, client: lattice_egress::Client) -> Self {
+        Self::with_seam(lattice_egress::worker::WorkerSeamClient::with_client(
+            client, origin,
+        ))
+    }
+
+    pub fn with_seam(transport: lattice_egress::worker::WorkerSeamClient) -> Self {
         Self {
-            transport: lattice_egress::worker::WorkerSeamClient::with_client(client, origin),
+            transport,
             stream: None,
             direct: None,
             exec: None,

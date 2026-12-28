@@ -18,7 +18,7 @@ fn only_a_change_of_rights_starts_a_new_policy_epoch() {
     users.insert("c@d.com", user("user", "Cy"));
     let mut seen = epoch::policy();
     let mut moved = |store: &UserStore, users: &Users| {
-        store.save(users);
+        store.save(users).unwrap();
         let now = epoch::policy();
         let moved = now != seen;
         seen = now;

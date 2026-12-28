@@ -102,13 +102,12 @@ pub(crate) async fn todo_write(
         }));
     }
     let target = state.workspace.root().join(".lattice/todos.json");
-    if let Some(parent) = target.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    let saved = serde_json::to_string_pretty(&cleaned)
+        .map_err(std::io::Error::from)
+        .and_then(|text| lattice_auth::atomic::try_write_text(&target, &text));
+    if let Err(error) = saved {
+        return lattice_auth::messages::save_failed(&error, &headers);
     }
-    let _ = std::fs::write(
-        &target,
-        serde_json::to_string_pretty(&cleaned).unwrap_or_else(|_| "[]".into()),
-    );
     let warning = if in_progress > 1 {
         Value::String("More than one todo is in_progress; keep only one active at a time.".into())
     } else {

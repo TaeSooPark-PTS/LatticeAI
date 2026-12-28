@@ -136,6 +136,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         worker_origin: "http://127.0.0.1:1".into(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: Some(std::sync::Arc::new(
             lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),

@@ -158,7 +158,7 @@ pub async fn agents_run(
         None,
     ) {
         Ok(run) => ok(&json!({"run": run})),
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -221,7 +221,7 @@ pub async fn computer_config(
             ok(&json!({"computer_memory": config}))
         }
         Err(StoreError::Permission(message)) => detail(StatusCode::FORBIDDEN, &message),
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -255,7 +255,7 @@ pub async fn computer_activity(
     };
     match computer::record_activity(&state.store, record, graph) {
         Ok(result) => ok(&result),
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -322,7 +322,7 @@ pub async fn workflows_create(
     };
     match runs::commit_workflow(&state.store, planned, graph) {
         Ok(workflow) => ok(&json!({"workflow": workflow})),
-        Err(error) => map_store(error, "Workflow not found"),
+        Err(error) => map_store(error, "Workflow not found", &headers),
     }
 }
 
@@ -346,7 +346,7 @@ pub async fn workflows_event(
             .authorize_record_write(&workflow, email_of(&identity))
     });
     if let Err(error) = allowed {
-        return map_store(error, "Workflow not found");
+        return map_store(error, "Workflow not found", &headers);
     }
     match runs::record_workflow_event(
         &state.store,
@@ -355,7 +355,7 @@ pub async fn workflows_event(
         &parsed.dict("payload"),
     ) {
         Ok(workflow) => ok(&json!({"workflow": workflow})),
-        Err(error) => map_store(error, "Workflow not found"),
+        Err(error) => map_store(error, "Workflow not found", &headers),
     }
 }
 
@@ -370,7 +370,7 @@ pub async fn skills_list(State(state): State<WorkspaceState>, headers: HeaderMap
         &marketplace,
     ) {
         Ok(listing) => ok(&listing),
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -429,7 +429,7 @@ pub async fn skills_install(
             );
             ok(&json!({"skill": entry, "install": result}))
         }
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -466,7 +466,7 @@ pub async fn skills_uninstall(
             );
             ok(&json!({"skill": entry, "removal": removal}))
         }
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -484,7 +484,7 @@ pub async fn skills_enable(
     };
     match skills::set_enabled(&state.store, parsed.str("skill"), true) {
         Ok(entry) => ok(&json!({"skill": entry})),
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -502,7 +502,7 @@ pub async fn skills_disable(
     };
     match skills::set_enabled(&state.store, parsed.str("skill"), false) {
         Ok(entry) => ok(&json!({"skill": entry})),
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -550,7 +550,7 @@ pub async fn skills_update(
             );
             ok(&json!({"skill": entry, "update": result}))
         }
-        Err(error) => map_store(error, "Not found"),
+        Err(error) => map_store(error, "Not found", &headers),
     }
 }
 
@@ -667,7 +667,7 @@ pub async fn vscode_send(
     };
     let workflow = match runs::commit_workflow(&state.store, planned, graph) {
         Ok(workflow) => workflow,
-        Err(error) => return map_store(error, "Not found"),
+        Err(error) => return map_store(error, "Not found", &headers),
     };
     if state.deps.seam.is_available() && !content.is_empty() {
         let event = IngestEvent {

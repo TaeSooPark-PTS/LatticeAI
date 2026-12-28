@@ -233,7 +233,7 @@ describe("toRecommendedModel", () => {
     expect(model.estimatedDownloadMinutes).toBe(0);
     expect(model.estimatedFirstResponseSeconds).toBe(8);
     expect(model.parameterBillions).toBeNull();
-    expect(model.storageLocation).toBe("~/.latticeai/models");
+    expect(model.storageLocation).toBe("~/.ltcai/hf-models");
   });
 
   it("prefers each id, load id, engine and storage source in order", () => {

@@ -280,17 +280,24 @@ fn collect_returning(
 }
 
 fn recover_stale_running(conn: &rusqlite::Connection) {
+    // WHY: a new store gets this table with its first job.
+    if conn.prepare("SELECT 1 FROM vector_jobs LIMIT 0").is_err() {
+        return;
+    }
     let clock = SystemClock;
     let cutoff_unix = (clock.unix_time() as i64)
         .saturating_sub(crate::jobs::drain::STALE_RUNNING_SECS as i64)
         .max(0) as u64;
     let now = clock.now_iso();
     let cutoff = stale_iso_cutoff(&now, cutoff_unix, clock.unix_time() as u64);
-    let _ = conn.execute(
+    let recovered = conn.execute(
         "UPDATE vector_jobs SET status='pending' \
          WHERE status='running' AND updated_at < ?1",
         [&cutoff],
     );
+    if let Err(error) = recovered {
+        tracing::error!(%error, "stopped vector jobs could not be put back in the queue");
+    }
 }
 
 fn stale_iso_cutoff(now_iso: &str, cutoff_unix: u64, now_unix: u64) -> String {

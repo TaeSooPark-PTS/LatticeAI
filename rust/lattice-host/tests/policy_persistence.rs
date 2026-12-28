@@ -79,7 +79,7 @@ async fn reject_broken_setting(file: &str, method: Method, route: &str, body: Va
         let mut admin = users.get(email).unwrap().clone();
         admin.insert("role".into(), json!("admin"));
         users.insert(email, admin);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         let router = product_router(&state);
         let path = dir.path().join(file);
         match damaged {

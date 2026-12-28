@@ -57,7 +57,7 @@ impl Install {
             let mut users = Users::new();
             users.insert(ADMIN, account(ADMIN, "admin"));
             users.insert(MEMBER, account(MEMBER, "user"));
-            auth.users().save(&users);
+            auth.users().save(&users).unwrap();
             let token = auth.sessions().create(&stable_user_id(ADMIN), Some(ADMIN));
             format!("session_token={token}")
         });

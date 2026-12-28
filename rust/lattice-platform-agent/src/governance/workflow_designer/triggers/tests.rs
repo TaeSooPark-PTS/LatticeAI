@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use crate::governance::workflow_designer::recipes::{build_recipe_workflow, RECIPES};
 use crate::governance::workflow_designer::store::WorkflowStore;
 
-use super::{BrainEventPayload, TriggerEngine};
+use super::{BrainEventPayload, TriggerEngine, TriggerTickReport};
 
 fn open_engine() -> (tempfile::TempDir, Arc<WorkflowStore>, Arc<TriggerEngine>) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -34,7 +34,11 @@ fn install_recipe_workflow(
         workspace,
         None,
     );
-    wf.get("id").and_then(Value::as_str).unwrap().to_string()
+    wf.unwrap()
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_string()
 }
 
 #[test]
@@ -119,6 +123,25 @@ fn brain_event_dispatches_only_to_matching_workspace() {
 }
 
 #[test]
+fn an_automation_whose_claim_is_not_saved_does_not_run_and_stays_due() {
+    let (dir, store, engine) = open_engine();
+    install_recipe_workflow(&store, "daily-memory-digest", true, "personal");
+    let armed_at = 1_700_000_000.0;
+    engine.tick_once(armed_at);
+
+    let state = dir.path().join("workspace_os.json");
+    let saved = std::fs::read(&state).unwrap();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir_all(state.join("in-the-way")).unwrap();
+    let due_at = armed_at + 86_400.0;
+    assert_eq!(engine.tick_once(due_at), TriggerTickReport::default());
+
+    std::fs::remove_dir_all(&state).unwrap();
+    std::fs::write(&state, saved).unwrap();
+    assert_eq!(engine.tick_once(due_at).fired, 1);
+}
+
+#[test]
 fn unsupported_unattended_nodes_are_skipped_with_reason() {
     let (_dir, store, engine) = open_engine();
     let wf = store.create_workflow(
@@ -134,7 +157,12 @@ fn unsupported_unattended_nodes_are_skipped_with_reason() {
         "personal",
         None,
     );
-    let wf_id = wf.get("id").and_then(Value::as_str).unwrap().to_string();
+    let wf_id = wf
+        .unwrap()
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_string();
 
     let report = engine.tick_once(1_700_000_000.0);
     assert_eq!(report.fired, 0);
@@ -171,7 +199,11 @@ fn brain_event_workflow(
         workspace,
         None,
     );
-    wf.get("id").and_then(Value::as_str).unwrap().to_string()
+    wf.unwrap()
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_string()
 }
 
 fn event(

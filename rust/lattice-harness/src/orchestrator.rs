@@ -633,7 +633,7 @@ impl Orchestrator {
                     success: report.is_ok(),
                 })
                 .collect();
-            let _ = memory
+            let recorded = memory
                 .record_episode(Episode {
                     run_id: request.run_id.clone(),
                     session: request.session.clone(),
@@ -647,6 +647,9 @@ impl Orchestrator {
                     duration_ms,
                 })
                 .await;
+            if let Err(error) = recorded {
+                tracing::error!(%error, "what a run did could not be remembered");
+            }
         }
         recorder.emit(TrajectoryEvent::RunFinished {
             status: finish.status,

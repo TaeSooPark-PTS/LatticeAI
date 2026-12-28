@@ -88,7 +88,7 @@ impl Desk {
         let mut admin = users.get(ADMIN).unwrap().clone();
         admin.insert("role".into(), json!("admin"));
         users.insert(ADMIN, admin);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         let signer = Ed25519Signer::from_seed(&[5; 32]);
         let shipped = folder.path().join("shipped");
         std::fs::create_dir_all(shipped.join("memo")).unwrap();

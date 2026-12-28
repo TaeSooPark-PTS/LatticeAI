@@ -22,7 +22,7 @@ async fn a_full_audit_queue_refuses_the_change_until_it_can_be_recorded() {
     let mut admin = users.get(ADMIN).expect("admin").clone();
     admin.insert("role".into(), json!("admin"));
     users.insert(ADMIN, admin);
-    state.auth.users().save(&users);
+    state.auth.users().save(&users).unwrap();
     let router = product_router(&state);
     let path = format!("/admin/users/{TARGET}");
     record_in_chain(home.path(), "login", Map::new(), AuditRisk::High).expect("chain");

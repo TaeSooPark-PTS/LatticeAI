@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::Method;
-use axum::routing::{get, post};
+use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::org::{OrgKey, OrgPolicy, SignedPolicy};
 use lattice_backends::runtime::providers::Endpoint;
@@ -65,31 +65,35 @@ impl Model {
     }
 }
 
+/// The person a question names, because a model server is never told who asks.
+fn asker_in(body: &Value) -> String {
+    let turns = body["messages"].as_array().expect("messages");
+    let question = turns.last().expect("question")["content"].to_string();
+    let people = [RED, RED_TEAM[1], RED_TEAM[2], BLUE, GREEN];
+    let named = people.into_iter().find(|person| question.contains(person));
+    named.unwrap_or("somebody").to_owned()
+}
+
 async fn model(pace: Arc<Semaphore>) -> (String, Arc<Mutex<Model>>) {
     let seen = Arc::new(Mutex::new(Model::default()));
     let model = Arc::clone(&seen);
-    let router = Router::new()
-        .route(
-            "/worker/llm/stream",
-            post(move |Json(body): Json<Value>| {
-                let (model, pace) = (Arc::clone(&model), Arc::clone(&pace));
-                async move {
-                    let person = body["asker"]["person"].as_str().expect("person").to_owned();
-                    model.lock().expect("model").start(&person);
-                    pace.acquire().await.expect("open").forget();
-                    model.lock().expect("model").end(&person);
-                    let text = json!({"text": format!("for {person}")});
-                    (
-                        [("content-type", "text/event-stream")],
-                        format!("data: {text}\n\ndata: [DONE]\n\n"),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/models",
-            get(|| async { Json(json!({"loaded": ["demo"], "current": "demo"})) }),
-        );
+    let router = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let (model, pace) = (Arc::clone(&model), Arc::clone(&pace));
+            async move {
+                let person = asker_in(&body);
+                model.lock().expect("model").start(&person);
+                pace.acquire().await.expect("open").forget();
+                model.lock().expect("model").end(&person);
+                let frame = json!({"choices": [{"delta": {"content": format!("for {person}")}}]});
+                (
+                    [("content-type", "text/event-stream")],
+                    format!("data: {frame}\n\ndata: [DONE]\n\n"),
+                )
+            }
+        }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("port");
@@ -162,7 +166,7 @@ async fn company(folder: &Path, shares: Value) -> Company {
     let mut admin = users.get(ADMIN).expect("admin").clone();
     admin.insert("role".into(), json!("admin"));
     users.insert(ADMIN, admin);
-    auth.users().save(&users);
+    auth.users().save(&users).unwrap();
     let provider = common::FixedProvider::new(origin, 1);
     let state = GatewayState::new(Arc::new(provider))
         .expect("gateway")
@@ -207,7 +211,7 @@ impl Company {
 
     async fn ask(&self, who: &str, number: usize) -> String {
         let body = json!({
-            "message": format!("say hello number {number}"),
+            "message": format!("say hello number {number} to {who}"),
             "stream": false,
             "model": "demo",
             "conversation_id": format!("{who}-{number}"),
@@ -349,17 +353,15 @@ async fn an_answer_stays_with_the_tenant_it_was_written_for() {
         }
     };
     assert!(!ask(RED, 1).await);
+    assert_eq!(company.started(), 1);
     assert!(!ask(BLUE, 2).await, "another tenant asks the model itself");
-    assert_eq!(
-        company.seen.lock().expect("model").started,
-        [RED, BLUE],
-        "each on a cache key of its own"
-    );
+    assert_eq!(company.started(), 2, "each on a cache key of its own");
     let mut users = company.auth.users().load();
     let mut moved = users.get(RED).expect("red").clone();
     moved.insert("tenant_id".into(), json!("blue"));
     users.insert(RED, moved);
-    company.auth.users().save(&users);
+    company.auth.users().save(&users).unwrap();
     assert_eq!(tenants::tenant_of(RED), "blue");
     assert!(!ask(RED, 3).await, "a person who moved starts afresh");
+    assert_eq!(company.started(), 3);
 }

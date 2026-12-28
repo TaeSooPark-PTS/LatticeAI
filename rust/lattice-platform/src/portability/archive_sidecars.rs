@@ -69,6 +69,13 @@ pub(super) struct StagedSidecar {
     path: PathBuf,
 }
 
+#[cfg(test)]
+impl StagedSidecar {
+    pub(super) fn new(file_name: &'static str, path: PathBuf) -> Self {
+        Self { file_name, path }
+    }
+}
+
 pub(super) fn stage<R: Read + Seek>(
     archive: &mut zip::ZipArchive<R>,
     names: &[String],
@@ -144,6 +151,14 @@ pub(super) fn prepare<'a>(
 }
 
 impl Replacement<'_> {
+    pub(super) fn live(&self) -> &Path {
+        &self.live
+    }
+
+    pub(super) fn backup(&self) -> Option<&Path> {
+        self.backup.as_deref()
+    }
+
     fn install(&self) -> Result<(), String> {
         if self.backup.is_some() {
             lattice_base::store::restore_database(&self.incoming.path, &self.live)

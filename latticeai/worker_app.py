@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional
 
@@ -16,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from latticeai import __version__
+from latticeai.host_watch import leave_with_the_host
 from latticeai.mlx_options import (
     MemoryPlan,
     lm_sampling_kwargs,
@@ -29,6 +31,7 @@ from latticeai.mlx_options import (
 from latticeai.mlx_prefix_cache import VlmPrefixCaches
 from latticeai.mlx_prompt_cache import MlxCacheOps, PromptCacheStore
 from latticeai.mlx_stream import bounded_stream
+from latticeai.mlx_thoughts import open_thought, until_cancelled, without_thoughts
 
 WORKER_TOKEN_HEADER = "x-lattice-worker-token"
 WORKER_TOKEN_ENV = "LATTICEAI_WORKER_TOKEN"
@@ -307,13 +310,20 @@ class MlxRuntime:
 
             images = [req.image_path] if req.image_path else []
             prompt = apply_chat_template(
-                handle.processor, handle.config, messages, num_images=len(images)
+                handle.processor,
+                handle.config,
+                messages,
+                num_images=len(images),
+                enable_thinking=False,
             )
         else:
             tokenizer = handle.processor
             if hasattr(tokenizer, "apply_chat_template"):
                 prompt = tokenizer.apply_chat_template(
-                    messages, tokenize=False, add_generation_prompt=True
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    enable_thinking=False,
                 )
             else:
                 prompt = f"{req.system}\n\n{req.message}".strip()
@@ -329,9 +339,12 @@ class MlxRuntime:
         return store
 
     def _raw_pieces(
-        self, handle: LoadedHandle, req: GenerateRequest, metrics: Dict[str, Any]
+        self,
+        handle: LoadedHandle,
+        req: GenerateRequest,
+        prompt: str,
+        metrics: Dict[str, Any],
     ) -> Iterator[str]:
-        prompt = self._build_prompt(handle, req)
         seed_generator(req.seed)
         if handle.loader_kind != "mlx_vlm":
             yield from self._lm_pieces(handle, req, prompt, metrics)
@@ -439,13 +452,18 @@ class MlxRuntime:
             relieved = self._relieve_if_pressured()
             if relieved is not None:
                 sink["memory_relief"] = relieved
-            pieces = self._raw_pieces(handle, req, sink)
+            prompt = self._build_prompt(handle, req)
+            pieces = self._raw_pieces(handle, req, prompt, sink)
+            answer = without_thoughts(
+                until_cancelled(pieces, cancelled), open_thought(prompt)
+            )
             try:
-                for text in apply_stops(pieces, req.stop):
+                for text in apply_stops(answer, req.stop):
                     if cancelled is not None and cancelled():
-                        sink["cancelled"] = True
-                        return
+                        break
                     yield text
+                if cancelled is not None and cancelled():
+                    sink["cancelled"] = True
             finally:
                 close = getattr(pieces, "close", None)
                 if close is not None:
@@ -565,6 +583,13 @@ def create_worker_app(
     insecure = _insecure_opt_out(source)
     model_roots = allowed_model_roots(source)
     bind_host, _ = worker_bind(source)
+    leave_with_the_host(source)
+    # WHY: MLX ties a model's arrays to the thread that made them, so one thread does all the work.
+    models = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-models")
+
+    async def on_models(work: Callable[..., Any], *args: Any) -> Any:
+        return await asyncio.get_running_loop().run_in_executor(models, work, *args)
+
     app = FastAPI(title="LatticeAI MLX Worker", version=__version__)
 
     def guard(request: Request) -> None:
@@ -604,11 +629,9 @@ def create_worker_app(
         }
         path = resolve_model_path(req.path, model_roots) or ""
         draft_path = resolve_model_path(req.draft_path, model_roots)
-        memory = await asyncio.to_thread(mlx.apply_memory_plan, limits)
+        memory = await on_models(mlx.apply_memory_plan, limits)
         try:
-            loader_kind = await asyncio.to_thread(
-                mlx.load, req.model_id, path, draft_path
-            )
+            loader_kind = await on_models(mlx.load, req.model_id, path, draft_path)
         except Exception as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {
@@ -622,7 +645,7 @@ def create_worker_app(
     @app.post("/mlx/unload")
     async def mlx_unload(req: UnloadRequest, request: Request) -> Dict[str, Any]:
         guard(request)
-        removed = await asyncio.to_thread(mlx.unload, req.model_id)
+        removed = await on_models(mlx.unload, req.model_id)
         return {"status": "ok", "model_id": req.model_id, "unloaded": removed}
 
     @app.post("/mlx/generate")
@@ -631,7 +654,7 @@ def create_worker_app(
         req.cache_scope = request.headers.get("x-lattice-cache-scope", "")
         metrics: Dict[str, Any] = {}
         try:
-            text = await asyncio.to_thread(mlx.generate, req, metrics)
+            text = await on_models(mlx.generate, req, metrics)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Exception as exc:
@@ -646,7 +669,7 @@ def create_worker_app(
 
         async def _frames():
             stream = bounded_stream(
-                lambda cancelled: mlx.stream(req, cancelled, metrics)
+                lambda cancelled: mlx.stream(req, cancelled, metrics), executor=models
             )
             try:
                 async for piece in stream:

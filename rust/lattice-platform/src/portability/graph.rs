@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 use lattice_auth::http_reply;
 use lattice_auth::http_reply::{detail, json_ok, parse_json_object};
+use lattice_auth::messages::save_failed;
 
 use super::archive::ArchiveMode;
 use super::archive_restore::PreparedRestore;
@@ -194,10 +195,14 @@ pub(crate) async fn export_graph_file(
     }
     let artifact = export_artifact(&state);
     let dir = state.exports_dir();
-    let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(format!("kg-export-{}.json", unique_stamp()));
-    let text = serde_json::to_string_pretty(&artifact).unwrap_or_else(|_| "{}".into());
-    let _ = std::fs::write(&path, &text);
+    let text = match serde_json::to_string_pretty(&artifact) {
+        Ok(text) => text,
+        Err(error) => return save_failed(&error, &headers),
+    };
+    if let Err(error) = lattice_auth::atomic::try_write_text(&path, &text) {
+        return save_failed(&error, &headers);
+    }
     let mut map = OrderedMap::new();
     map.insert("path", json!(path.to_string_lossy().to_string()));
     map.insert(

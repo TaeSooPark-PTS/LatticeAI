@@ -5,6 +5,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use fancy_regex::Regex;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_auth::messages::save_failed;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_base::pyjson::OrderedMap;
@@ -181,9 +182,9 @@ pub async fn clear(
     state.publication.revoke(&cleared);
     let identity_email = effective_email.unwrap_or("");
     let scope = history_scope(state, identity_email);
-    let result = match state.write_conn() {
+    let cleared = state.write_conn().and_then(|conn| match conn {
         Some(conn) => {
-            if command == "/clear_all" || req.conversation_id.is_none() {
+            let cleared = if command == "/clear_all" || req.conversation_id.is_none() {
                 clear_all(&conn, 0, &scope)
             } else {
                 clear_conversation(
@@ -192,9 +193,14 @@ pub async fn clear(
                     None,
                     &scope,
                 )
-            }
+            };
+            cleared.map_err(|error| error.to_string())
         }
-        None => json!({"status": "cleared", "removed": 0, "kept": 0}),
+        None => Ok(json!({"status": "cleared", "removed": 0, "kept": 0})),
+    });
+    let result = match cleared {
+        Ok(result) => result,
+        Err(error) => return save_failed(&error, headers),
     };
     let prefix = if command != "/clear_all" && req.conversation_id.is_some() {
         "현재 대화방 채팅창을 정리했습니다."
@@ -221,7 +227,6 @@ pub async fn clear(
     );
     state.notify("user", &req.message, req.source.as_deref());
     state.notify("assistant", &answer, req.source.as_deref());
-    let _ = headers;
     single_answer_response(req.stream, &answer, "history")
 }
 
@@ -416,7 +421,7 @@ pub(crate) async fn ingest_generated(
         let embedded = native_agrees
             && !outcome.node_id.is_empty()
             && graph.write_vectors(&outcome.node_id).status != "failed";
-        let _ = graph.record_ingestion(&IngestionRecord {
+        let recorded = graph.record_ingestion(&IngestionRecord {
             node_id: outcome.node_id.clone(),
             source_type: "file".into(),
             pipeline: "unified-ingestion".into(),
@@ -432,6 +437,9 @@ pub(crate) async fn ingest_generated(
             metadata,
             ..Default::default()
         });
+        if let Err(error) = recorded {
+            tracing::error!(%error, "reading a file into the graph could not be recorded");
+        }
         Ok::<_, lattice_base::store::CoreError>(outcome)
     })
     .await;
@@ -493,7 +501,7 @@ pub async fn persist_exchange(
 }
 
 pub async fn persist_entry(state: &ChatState, role: &str, message: &str, meta: &HistoryMeta<'_>) {
-    let _ = crate::turn::write_chat_turn(state, role, message, meta).await;
+    crate::turn::write_chat_turn(state, role, message, meta).await;
 }
 
 #[cfg(test)]

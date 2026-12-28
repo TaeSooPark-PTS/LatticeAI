@@ -10,6 +10,7 @@ mod separation;
 pub use candidates::{evaluate_merge_candidates, normalized_levenshtein};
 pub use merge::execute_audited_entity_merge;
 pub use rollback::{list_entity_merges, rollback_entity_merge, rollback_entity_merge_in_workspace};
+pub(crate) use separation::table_exists;
 pub use separation::{
     list_rejected_pairs, reject_entity_pair, withdraw_entity_rejection, RejectedPair, Separations,
 };

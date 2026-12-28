@@ -38,6 +38,7 @@ pub fn product_with_worker(
             worker_origin: origin.into(),
             runs_dir: directory.join("agent_runs"),
             client: None,
+            seam: None,
             proposals: None,
             hooks: None,
             external: None,
@@ -64,7 +65,7 @@ pub fn product_with_worker(
             json!({"email": email, "id": stable_user_id(email), "role": "user", "disabled": false});
         users.insert(*email, user.as_object().unwrap().clone());
     }
-    state.auth.users().save(&users);
+    state.auth.users().save(&users).unwrap();
     let tokens = emails
         .iter()
         .map(|email| {

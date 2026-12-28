@@ -93,7 +93,15 @@ fn open_answers(store: &Arc<Store>, data_dir: &Path) -> Option<Arc<AnswerCache>>
 /// Has to come before anything reads the data folder, its settings included.
 fn open_data_folder(config: &RuntimeConfig) -> Result<(), GatewayError> {
     super::vault::start::prepare(config.data_dir())
-        .map_err(|error| GatewayError::State(error.to_string()))
+        .map_err(|error| GatewayError::State(error.to_string()))?;
+    let undone = lattice_platform::portability::undo_interrupted_restore(config.data_dir())
+        .map_err(|error| {
+            GatewayError::State(format!("cannot undo an interrupted restore: {error}"))
+        })?;
+    if undone {
+        tracing::warn!("a restore that was cut off has been undone");
+    }
+    Ok(())
 }
 
 impl OneDoorState {
@@ -302,7 +310,8 @@ impl OneDoorState {
             Arc::new(|| false),
         ));
         kept_prompts.serve(&native_runtime);
-        let loop_config = loop_config.with_completion(
+        super::runtime_api::RuntimeRoutes::serve(&seam, &native_runtime);
+        let loop_config = loop_config.with_seam(seam.clone()).with_completion(
             super::agent_inference::RuntimeCompletion::shared(&native_runtime.models, &data_dir),
         );
 
@@ -349,6 +358,7 @@ impl OneDoorState {
                     &self.data_dir,
                 ));
         self.kept_prompts.serve(&runtime);
+        super::runtime_api::RuntimeRoutes::serve(&self.seam, &runtime);
         self.native_runtime = runtime;
         self
     }

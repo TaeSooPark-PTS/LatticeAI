@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use lattice_auth::messages::save_failed;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_base::pyjson::OrderedMap;
@@ -108,11 +109,18 @@ fn scope_sql(scope: &HistoryScope) -> (String, Vec<String>) {
     (clauses.join(" AND "), params)
 }
 
-fn count_rows(conn: &Connection) -> i64 {
+fn count_rows(conn: &Connection) -> rusqlite::Result<i64> {
     conn.query_row("SELECT COUNT(*) FROM conversation_messages", [], |row| {
         row.get(0)
     })
-    .unwrap_or(0)
+}
+
+fn has_messages(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'conversation_messages')",
+        [],
+        |row| row.get(0),
+    )
 }
 
 fn as_sql(params: &[String]) -> Vec<&dyn rusqlite::ToSql> {
@@ -122,9 +130,17 @@ fn as_sql(params: &[String]) -> Vec<&dyn rusqlite::ToSql> {
         .collect()
 }
 
-pub fn clear_all(conn: &Connection, keep_last: i64, scope: &HistoryScope) -> Value {
+pub fn clear_all(
+    conn: &Connection,
+    keep_last: i64,
+    scope: &HistoryScope,
+) -> rusqlite::Result<Value> {
     let keep_last = keep_last.clamp(0, MAX_KEEP_LAST);
-    let total = count_rows(conn);
+    if !has_messages(conn)? {
+        return Ok(json!({"status": "cleared", "removed": 0, "kept": 0}));
+    }
+    let conn = conn.unchecked_transaction()?;
+    let total = count_rows(&conn)?;
     let (scope_sql, params) = scope_sql(scope);
     let scope_where = if scope_sql.is_empty() {
         String::new()
@@ -142,17 +158,18 @@ pub fn clear_all(conn: &Connection, keep_last: i64, scope: &HistoryScope) -> Val
         let mut bound: Vec<String> = params.clone();
         bound.extend(params.clone());
         bound.push(keep_last.to_string());
-        let _ = conn.execute(&sql, as_sql(&bound).as_slice());
+        conn.execute(&sql, as_sql(&bound).as_slice())?;
     } else {
         let sql = format!("DELETE FROM conversation_messages{scope_where}");
-        let _ = conn.execute(&sql, as_sql(&params).as_slice());
+        conn.execute(&sql, as_sql(&params).as_slice())?;
     }
-    let kept = count_rows(conn);
+    let kept = count_rows(&conn)?;
+    conn.commit()?;
     let mut body = OrderedMap::new();
     body.insert("status", json!("cleared"));
     body.insert("removed", json!((total - kept).max(0)));
     body.insert("kept", json!(kept));
-    serde_json::to_value(body).unwrap_or(Value::Null)
+    Ok(json!(body))
 }
 
 pub fn clear_conversation(
@@ -160,8 +177,15 @@ pub fn clear_conversation(
     conversation_id: &str,
     started_at: Option<&str>,
     scope: &HistoryScope,
-) -> Value {
-    let total = count_rows(conn);
+) -> rusqlite::Result<Value> {
+    if !has_messages(conn)? {
+        return Ok(json!({
+            "status": "cleared", "conversation_id": conversation_id,
+            "removed": 0, "kept": 0,
+        }));
+    }
+    let conn = conn.unchecked_transaction()?;
+    let total = count_rows(&conn)?;
     let (scope_sql, params) = scope_sql(scope);
     let scoped = if scope_sql.is_empty() {
         String::new()
@@ -171,12 +195,12 @@ pub fn clear_conversation(
     if conversation_id == lattice_search::history::LEGACY_CONVERSATION_ID {
         let sql =
             format!("DELETE FROM conversation_messages WHERE conversation_id IS NULL{scoped}");
-        let _ = conn.execute(&sql, as_sql(&params).as_slice());
+        conn.execute(&sql, as_sql(&params).as_slice())?;
     } else {
         let sql = format!("DELETE FROM conversation_messages WHERE conversation_id = ?{scoped}");
         let mut bound = vec![conversation_id.to_string()];
         bound.extend(params.clone());
-        let _ = conn.execute(&sql, as_sql(&bound).as_slice());
+        conn.execute(&sql, as_sql(&bound).as_slice())?;
         if let Some(started_at) = started_at.filter(|value| !value.is_empty()) {
             let sql = format!(
                 "DELETE FROM conversation_messages \
@@ -184,16 +208,17 @@ pub fn clear_conversation(
             );
             let mut bound = vec![started_at.to_string()];
             bound.extend(params.clone());
-            let _ = conn.execute(&sql, as_sql(&bound).as_slice());
+            conn.execute(&sql, as_sql(&bound).as_slice())?;
         }
     }
-    let kept = count_rows(conn);
+    let kept = count_rows(&conn)?;
+    conn.commit()?;
     let mut body = OrderedMap::new();
     body.insert("status", json!("cleared"));
     body.insert("conversation_id", json!(conversation_id));
     body.insert("removed", json!((total - kept).max(0)));
     body.insert("kept", json!(kept));
-    serde_json::to_value(body).unwrap_or(Value::Null)
+    Ok(json!(body))
 }
 
 impl ChatState {
@@ -210,8 +235,14 @@ impl ChatState {
         lattice_base::store::open_read_only(self.config.graph()?).ok()
     }
 
-    pub(crate) fn write_conn(&self) -> Option<Connection> {
-        lattice_base::store::open_read_write(self.config.graph()?).ok()
+    /// The saved conversations, or nothing when none were ever saved.
+    pub(crate) fn write_conn(&self) -> Result<Option<Connection>, String> {
+        match self.config.graph().filter(|path| path.exists()) {
+            Some(path) => lattice_base::store::open_read_write(path)
+                .map(Some)
+                .map_err(|error| error.to_string()),
+            None => Ok(None),
+        }
     }
 }
 
@@ -365,12 +396,17 @@ pub async fn delete_conversation(
     let spoken = PublicationGate::conversation_scope(Some(&identity.email), &conversation_id);
     state.publication.revoke(&spoken);
     state.forget_answers(scope.user_email.as_deref());
-    let result = match state.write_conn() {
-        Some(conn) => clear_conversation(&conn, &conversation_id, started_at.as_deref(), &scope),
-        None => json!({
+    let cleared = state.write_conn().and_then(|conn| match conn {
+        Some(conn) => clear_conversation(&conn, &conversation_id, started_at.as_deref(), &scope)
+            .map_err(|error| error.to_string()),
+        None => Ok(json!({
             "status": "cleared", "conversation_id": conversation_id,
             "removed": 0, "kept": 0,
-        }),
+        })),
+    });
+    let result = match cleared {
+        Ok(result) => result,
+        Err(error) => return save_failed(&error, &headers),
     };
     state.audit(
         "conversation_delete",
@@ -422,9 +458,13 @@ pub async fn delete_history(
         state.publication.revoke(&everything);
     }
     state.forget_answers(scope.user_email.as_deref());
-    let result = match state.write_conn() {
-        Some(conn) => clear_all(&conn, keep_last, &scope),
-        None => json!({"status": "cleared", "removed": 0, "kept": 0}),
+    let cleared = state.write_conn().and_then(|conn| match conn {
+        Some(conn) => clear_all(&conn, keep_last, &scope).map_err(|error| error.to_string()),
+        None => Ok(json!({"status": "cleared", "removed": 0, "kept": 0})),
+    });
+    let result = match cleared {
+        Ok(result) => result,
+        Err(error) => return save_failed(&error, &headers),
     };
     state.audit(
         "history_delete",
@@ -531,7 +571,7 @@ mod tests {
     #[test]
     fn clearing_everything_reports_removed_and_kept() {
         let (_dir, conn) = store();
-        let cleared = clear_all(&conn, 0, &HistoryScope::owner());
+        let cleared = clear_all(&conn, 0, &HistoryScope::owner()).unwrap();
         assert_eq!(cleared["status"], "cleared");
         assert_eq!(cleared["removed"], 4);
         assert_eq!(cleared["kept"], 0);
@@ -540,13 +580,19 @@ mod tests {
     #[test]
     fn keep_last_keeps_the_newest_rows_and_is_capped() {
         let (_dir, conn) = store();
-        let cleared = clear_all(&conn, 2, &HistoryScope::owner());
+        let cleared = clear_all(&conn, 2, &HistoryScope::owner()).unwrap();
         assert_eq!(cleared["removed"], 2);
         assert_eq!(cleared["kept"], 2);
         let (_dir, conn) = store();
-        assert_eq!(clear_all(&conn, 99, &HistoryScope::owner())["removed"], 0);
+        assert_eq!(
+            clear_all(&conn, 99, &HistoryScope::owner()).unwrap()["removed"],
+            0
+        );
         let (_dir, conn) = store();
-        assert_eq!(clear_all(&conn, -5, &HistoryScope::owner())["removed"], 4);
+        assert_eq!(
+            clear_all(&conn, -5, &HistoryScope::owner()).unwrap()["removed"],
+            4
+        );
     }
 
     #[test]
@@ -557,7 +603,7 @@ mod tests {
             allowed_workspaces: None,
             include_legacy_global: false,
         };
-        let cleared = clear_all(&conn, 0, &scope);
+        let cleared = clear_all(&conn, 0, &scope).unwrap();
         assert_eq!(cleared["removed"], 2);
         assert_eq!(cleared["kept"], 2);
     }
@@ -570,14 +616,17 @@ mod tests {
             allowed_workspaces: Some(Vec::new()),
             include_legacy_global: false,
         };
-        assert_eq!(clear_all(&conn, 0, &scope)["removed"], 0);
-        assert_eq!(clear_conversation(&conn, "c1", None, &scope)["removed"], 0);
+        assert_eq!(clear_all(&conn, 0, &scope).unwrap()["removed"], 0);
+        assert_eq!(
+            clear_conversation(&conn, "c1", None, &scope).unwrap()["removed"],
+            0
+        );
     }
 
     #[test]
     fn clearing_one_conversation_leaves_the_others() {
         let (_dir, conn) = store();
-        let cleared = clear_conversation(&conn, "c1", None, &HistoryScope::owner());
+        let cleared = clear_conversation(&conn, "c1", None, &HistoryScope::owner()).unwrap();
         assert_eq!(cleared["conversation_id"], "c1");
         assert_eq!(cleared["removed"], 2);
         assert_eq!(cleared["kept"], 2);
@@ -591,14 +640,16 @@ mod tests {
             lattice_search::history::LEGACY_CONVERSATION_ID,
             None,
             &HistoryScope::owner(),
-        );
+        )
+        .unwrap();
         assert_eq!(cleared["removed"], 1);
         let (_dir, conn) = store();
-        let cleared = clear_conversation(&conn, "c1", Some("2026-01-01"), &HistoryScope::owner());
+        let cleared =
+            clear_conversation(&conn, "c1", Some("2026-01-01"), &HistoryScope::owner()).unwrap();
         assert_eq!(cleared["removed"], 3);
         let (_dir, conn) = store();
         assert_eq!(
-            clear_conversation(&conn, "c1", Some(""), &HistoryScope::owner())["removed"],
+            clear_conversation(&conn, "c1", Some(""), &HistoryScope::owner()).unwrap()["removed"],
             2,
             "an empty started_at is no started_at"
         );

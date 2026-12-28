@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::archive::{ArchiveMode, GRAPH_EXPORT_ENTRY, SQLITE_ENTRY};
 use super::archive_blobs::{BlobChange, StagedBlobs};
 use super::archive_merge::MergeReport;
+use super::archive_recovery::{self, BlobPlan};
 use super::archive_sidecars::{self, StagedSidecar};
 use super::archive_tables::{
     check_sqlite_integrity, query_live_counts, restore_tables_transactionally,
@@ -247,8 +248,9 @@ impl PreparedRestore {
             return Ok(result);
         }
 
+        let _turn = archive_recovery::turn(state.config.data_dir())?;
         let old_db = self.stage.path().join("pre-restore.sqlite");
-        snapshot_live_db(&live, &old_db)?;
+        let had_graph = snapshot_live_db(&live, &old_db)?;
         let backup = write_backup_snapshot(state, None, Some(&old_db), "kg-pre-restore")?;
         result.backup = backup
             .get("path")
@@ -257,6 +259,17 @@ impl PreparedRestore {
         let plan = archive_sidecars::prepare(state.config.data_dir(), sidecars)?;
         let mut changes = BlobChange::default();
         let previous_blobs = self.stage.path().join("previous-attachments");
+        let recorded = archive_recovery::record(
+            state.config.data_dir(),
+            self.stage.path(),
+            had_graph.then_some(old_db.as_path()),
+            if replace {
+                BlobPlan::Replace(&previous_blobs)
+            } else {
+                BlobPlan::Add(&to_add)
+            },
+            &plan,
+        )?;
         let apply = if replace {
             self.blobs
                 .apply_replace(&dest, &previous_blobs, &mut changes)
@@ -282,28 +295,37 @@ impl PreparedRestore {
                 )),
             },
         });
-        if let Err(err) = apply {
-            if let Err(rollback) = changes.rollback(&dest) {
-                let recovery = if previous_blobs.exists() {
-                    let target = state.config.data_dir().join(format!(
-                        "knowledge_graph_blobs.recovery-{}",
-                        super::bounded_io::unique_stamp()
-                    ));
-                    if std::fs::rename(&previous_blobs, &target).is_ok() {
-                        format!(" Preserved previous attachments at {}.", target.display())
-                    } else {
-                        String::new()
-                    }
+        let apply = apply.map_err(|err| {
+            let Err(rollback) = changes.rollback(&dest) else {
+                return err;
+            };
+            let recovery = if previous_blobs.exists() {
+                let target = state.config.data_dir().join(format!(
+                    "knowledge_graph_blobs.recovery-{}",
+                    super::bounded_io::unique_stamp()
+                ));
+                if std::fs::rename(&previous_blobs, &target).is_ok() {
+                    format!(" Preserved previous attachments at {}.", target.display())
                 } else {
                     String::new()
-                };
-                return Err(format!(
-                    "Archive restore failed: {err}. Attachment rollback failed: {rollback}.{recovery} Backup: {}",
-                    result.backup.as_deref().unwrap_or_default()
-                ));
-            }
-            return Err(err);
+                }
+            } else {
+                String::new()
+            };
+            format!(
+                "Archive restore failed: {err}. Attachment rollback failed: {rollback}.{recovery} Backup: {}",
+                result.backup.as_deref().unwrap_or_default()
+            )
+        });
+        if let Err(err) = recorded.finish() {
+            let _kept = self.stage.keep();
+            apply?;
+            return Err(format!(
+                "The restore could not be concluded and is undone at the next start: {err}. Backup: {}",
+                result.backup.as_deref().unwrap_or_default()
+            ));
         }
+        apply?;
         if let Some(hook) = &state.on_database_restored {
             hook(&live);
         }

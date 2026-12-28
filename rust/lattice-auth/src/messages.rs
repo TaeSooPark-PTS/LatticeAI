@@ -28,6 +28,16 @@ pub fn http_error(status: StatusCode, key: &str, language: &str) -> Response {
     detail_error(status, &translate(key, language))
 }
 
+/// Answers a request whose change did not reach the disk.
+pub fn save_failed(error: &dyn std::fmt::Display, headers: &HeaderMap) -> Response {
+    tracing::error!(%error, "a change could not be saved");
+    http_error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "storage.save_failed",
+        resolve_language(headers),
+    )
+}
+
 pub fn detail_error(status: StatusCode, detail: &str) -> Response {
     json_response(status, &json!({ "detail": detail }).to_string(), None)
 }

@@ -118,7 +118,14 @@ pub(super) fn save_note(
     let root = knowledge_root(&state.brain_dir, workspace_id, email)?;
     let folder = "00_Raw";
     let target_dir = root.join(folder);
-    let _ = std::fs::create_dir_all(&target_dir);
+    let unsaved = |error: std::io::Error| {
+        tracing::error!(%error, "a note could not be saved");
+        crate::toolsurface::mcp::detail(
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "The note could not be saved.",
+        )
+    };
+    std::fs::create_dir_all(&target_dir).map_err(unsaved)?;
     let mut safe = title.map(str::to_string).unwrap_or_else(|| {
         content
             .trim()
@@ -146,7 +153,7 @@ pub(super) fn save_note(
         target = target_dir.join(format!("{safe}_{counter}.md"));
         counter += 1;
     }
-    let _ = std::fs::write(&target, content);
+    std::fs::write(&target, content).map_err(unsaved)?;
     let mut result = json!({
         "folder": folder,
         "filename": target.file_name().unwrap_or_default().to_string_lossy(),

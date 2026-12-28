@@ -312,7 +312,7 @@ impl GraphWriter {
             .map(str::trim)
             .filter(|s| !s.is_empty() && *s != node_id.trim())
         {
-            let _ = self.set_node_lifecycle(
+            self.set_node_lifecycle(
                 other,
                 &KnowledgeLifecycleUpdate {
                     state: Some(KnowledgeLifecycleState::Disputed),
@@ -321,7 +321,7 @@ impl GraphWriter {
                     reason: reason.map(str::to_string),
                     ..Default::default()
                 },
-            );
+            )?;
         }
         Ok(result)
     }

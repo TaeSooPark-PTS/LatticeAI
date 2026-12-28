@@ -4,6 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
+use lattice_auth::messages::save_failed;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -537,6 +538,9 @@ pub(super) async fn watch_enable(
         &user,
         workspace_id.as_deref(),
     );
+    if enabled["status"] != "ok" {
+        return save_failed(&enabled["detail"], &headers);
+    }
     ensure_poller(&state);
     ok(&enabled)
 }
@@ -571,8 +575,9 @@ pub(super) async fn watch_disable(
         &path,
         Some((&user, scope)),
     ) {
-        Some(result) => ok(&result),
-        None => http_error(404, "ingestion.watch_not_found", lang),
+        Ok(Some(result)) => ok(&result),
+        Ok(None) => http_error(404, "ingestion.watch_not_found", lang),
+        Err(error) => save_failed(&error, &headers),
     }
 }
 
