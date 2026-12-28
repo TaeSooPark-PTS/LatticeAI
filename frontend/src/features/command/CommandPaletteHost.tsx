@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Language } from "@/i18n";
-import { commandIsWaiting, setCommandWaiting } from "./waiting";
+import { asksForCommand, commandIsWaiting, takeWaitingCommand } from "./waiting";
 
 const CommandPalette = React.lazy(() =>
   import("./CommandPalette").then((module) => ({ default: module.CommandPalette })),
@@ -9,13 +9,15 @@ const CommandPalette = React.lazy(() =>
 export function CommandPaletteHost({ language }: { language: Language }) {
   const [activated, setActivated] = React.useState(commandIsWaiting);
 
-  React.useEffect(() => setCommandWaiting(false), []);
+  React.useEffect(() => {
+    if (takeWaitingCommand()) setActivated(true);
+  }, []);
 
   React.useEffect(() => {
     if (activated) return;
     const activate = () => setActivated(true);
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (asksForCommand(event)) {
         event.preventDefault();
         activate();
       }

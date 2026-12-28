@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { latticeApi } from "@/api/client";
 import { CommandPaletteHost } from "./CommandPaletteHost";
+import { commandIsWaiting, listenBeforeTheApp } from "./waiting";
 
 beforeEach(() => {
   vi.spyOn(latticeApi, "commandBriefing").mockResolvedValue({
@@ -36,6 +37,19 @@ describe("CommandPaletteHost", () => {
     renderHost();
     await userEvent.keyboard("{Control>}k{/Control}");
     expect(await screen.findByTestId("command-palette")).toBeTruthy();
+  });
+
+  it("opens for a Ctrl+K pressed before the app was on the page, once", async () => {
+    listenBeforeTheApp();
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(commandIsWaiting()).toBe(false);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    renderHost();
+    expect(await screen.findByTestId("command-palette")).toBeTruthy();
+    expect(commandIsWaiting()).toBe(false);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(screen.queryByTestId("command-palette")).toBeNull();
+    expect(commandIsWaiting()).toBe(false);
   });
 
   it("opens on the custom open event, from anywhere in the app", async () => {

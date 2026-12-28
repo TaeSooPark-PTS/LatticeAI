@@ -7,8 +7,10 @@ import "./styles/experience.css";
 import { clearScopedClientState, queryClient } from "@/queryClient";
 import { useAppStore } from "@/store/appStore";
 import { startAppearance } from "@/features/theme/appearance";
+import { listenBeforeTheApp } from "@/features/command/waiting";
 
 startAppearance();
+listenBeforeTheApp();
 
 useAppStore.subscribe((state, previousState) => {
   if (state.workspaceId !== previousState.workspaceId) {

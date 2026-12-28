@@ -556,22 +556,53 @@ mod tests {
         let caps: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/default.json"))
                 .expect("valid capabilities/default.json");
-        let urls: Vec<&str> = caps["remote"]["urls"]
+        let permissions = caps["permissions"].as_array().expect("permissions array");
+        assert!(
+            permissions
+                .iter()
+                .all(|name| name.as_str().is_some_and(|name| {
+                    name == "core:event:default" || name.contains(":allow-internal-toggle-")
+                })),
+            "the page must not reach the tray, menus or window commands: {permissions:?}"
+        );
+        let urls = caps["remote"]["urls"]
             .as_array()
-            .expect("remote.urls array")
-            .iter()
-            .filter_map(|v| v.as_str())
-            .collect();
+            .expect("remote.urls array");
+        // WHY: tauri compiles every entry again for each command, about 12 MB of memory per entry.
+        assert_eq!(urls.len(), 1, "keep all origins in one pattern: {urls:?}");
+        let pattern: tauri::utils::url::UrlPattern = urls[0]
+            .as_str()
+            .and_then(|url| url.parse().ok())
+            .expect("a valid remote.urls pattern");
+        let allows = |url: &str| pattern.test(&url.parse().expect("a valid test address"));
         for port in PINNED_PRODUCTION_PORT..PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN {
             let origin = format!("http://127.0.0.1:{port}");
             assert!(
                 csp.contains(&origin),
                 "tauri.conf.json CSP must allow {origin}, got: {csp}"
             );
-            assert!(
-                urls.contains(&origin.as_str()),
-                "capabilities/default.json must allow {origin}, got: {urls:?}"
-            );
+            for host in ["127.0.0.1", "localhost"] {
+                assert!(allows(&format!("http://{host}:{port}/app?a=b#/brain")));
+            }
+            for other in [
+                format!("https://127.0.0.1:{port}/app"),
+                format!("http://127a0b0c1:{port}/app"),
+                format!("http://127.0.0.1.example.com:{port}/app"),
+                format!("http://example.com:{port}/app"),
+                format!("http://notlocalhost:{port}/app"),
+                format!("http://192.168.0.2:{port}/app"),
+            ] {
+                assert!(!allows(&other), "{other} must not reach the shell");
+            }
+        }
+        let last = PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN;
+        for port in (1..PINNED_PRODUCTION_PORT).chain(last..=u16::MAX) {
+            for host in ["127.0.0.1", "localhost"] {
+                assert!(
+                    !allows(&format!("http://{host}:{port}/app")),
+                    "{host}:{port}"
+                );
+            }
         }
     }
 }

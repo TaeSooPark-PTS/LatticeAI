@@ -107,7 +107,45 @@ Measured on one M5 Mac with macOS, a temporary data folder and no model loaded. 
 | Closed for 25 seconds | 439 MB | 308 MB |
 | Opened again | 522 MB | 510 MB |
 
-The page process, 124 MB while hidden, is gone. The app process (about 288 MB) and the shared WebKit GPU and network processes (about 22 MB) remain. A new window shows about 40 ms after opening, the page loads in 58 to 71 ms, and the draft is back in the input about 0.45 seconds after opening (three runs). Windows (WebView2) and Linux (WebKitGTK) use the same code but have been neither compiled nor measured for this change.
+The page process, 124 MB while hidden, is gone. A new window shows about 40 ms after opening, the page loads in 58 to 71 ms, and the draft is back in the input about 0.45 seconds after opening (three runs). Windows (WebView2) and Linux (WebKitGTK) use the same code but have been neither compiled nor measured for this change.
+
+## Desktop app memory
+
+After the page was gone, the app process itself still held about 288 MB. Two causes made up most of it:
+
+- Tauri compiles every address in `src-tauri/capabilities/default.json` again for every command the page is allowed to call. Twenty addresses for about 90 commands held about 230 MB of regular expressions. One pattern now matches exactly the same addresses (`127.0.0.1` and `localhost`, ports 4825 to 4834), and the page keeps only the commands it can use: events and the two shell toggles. A test checks all 65,535 ports, other hosts and other schemes with the matcher of Tauri itself.
+- Loading a model measures memory bandwidth once with 200 MB of buffers. The macOS allocator kept them after they were freed and counted them against the app. `rust/lattice-sys/src/scratch.rs` now maps these buffers and unmaps them after the measurement. The size and method of the measurement are the same.
+
+Measured on the same Mac with the same temporary data, once per state. The values include the WebKit processes.
+
+| State | Before, total | After, total | Before, app only | After, app only |
+| --- | ---: | ---: | ---: | ---: |
+| Window open | 558 MB | 330 MB | 293 MB | 61 MB |
+| Closed for 25 seconds | 318 MB | 82 MB | 293 MB | 57 MB |
+| Opened again | 552 MB | 316 MB | 295 MB | 55 MB |
+| After a model load and two answers | not measured | not measured | 510 MB | 73 to 76 MB |
+
+| Time | Before | After |
+| --- | ---: | ---: |
+| App start until the server answers | 900 to 951 ms | 228 to 281 ms |
+| Model load (Llama 3.2 3B, MLX) | 1.47 to 1.58 s | 1.48 to 1.57 s |
+| First words of the first answer | 321 to 347 ms | 323 to 353 ms |
+| First words of the second answer | 160 to 172 ms | 156 to 174 ms |
+
+Times come from three to six starts of each build. The very first start of a newly built app took 1.8 seconds and is left out. The figures are from local test builds without link-time optimization. The memory of the Python worker and the model is not included.
+
+What remains with the window closed, and why:
+
+| Part | About | Why it stays |
+| --- | ---: | --- |
+| Word and pattern matchers for Korean search, redaction and extraction | 14 MB | Building them again for each request would slow answers down. |
+| Objects of macOS frameworks for the tray, menu and window | 12 MB | Owned by the system libraries. |
+| Data pages of system libraries, thread stacks and page tables | 10 MB | Every app that uses AppKit and WebKit has them. |
+| Routes, settings and other state of the server | 8 MB | The server keeps running in the tray. |
+| SQLite page caches | 7 MB | Smaller caches would slow search down. |
+| Shared WebKit GPU and network processes | 25 MB | macOS starts them for the app and keeps them while it runs. |
+
+The rest is space the allocator holds between live blocks. The parts come from a separate profiling run, so they do not add up exactly.
 
 ## Current Rust Retrieval Architecture (`lattice-retrieval` & `lattice-knowledge`)
 

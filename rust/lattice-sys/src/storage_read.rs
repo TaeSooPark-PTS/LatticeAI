@@ -45,7 +45,7 @@ pub fn measure_uncached_read(path: &Path, plan: &ReadPlan) -> io::Result<Storage
         ));
     }
     let half = plan.budget / 2;
-    let mut storage = vec![0u8; SEQ_CHUNK.max(block) + ALIGN];
+    let mut storage = crate::scratch::Scratch::<u8>::zeroed(SEQ_CHUNK.max(block) + ALIGN);
     let start = storage.as_ptr().align_offset(ALIGN).min(ALIGN);
     let sequential_limit = align_down_u64(length.min(plan.sequential_bytes));
     let (seq_bytes, seq_elapsed) = {
