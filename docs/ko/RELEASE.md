@@ -29,6 +29,24 @@
 
 Dependency Audit에서 Python과 npm 외에 호스트, 데스크톱 앱, 팩의 Cargo 잠금 파일과 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
 
+## v16.1.2 — Trusted Local Workspace (2026-12-29)
+
+Lattice AI 16.1.2는 로컬 작업공간의 보호와 메모리 사용량을 개선합니다. 작업공간 상태를 SQLite의 개별 레코드로 읽고 쓰고, 검토 건수는 한 스냅샷을 사용하며 검색의 중복 점수 버퍼를 줄입니다. 파일 제안은 정확한 원본과 작업공간 소유권을 확인하고, 클라우드 요청은 저장된 로컬 전용 정책을 완화할 수 없으며, 중단된 복원은 복구 자료를 보존합니다. 한국어 키워드 분석, 모델 수명 주기, 채팅 문맥 제한과 데스크톱 입력·트레이 동작도 개선했습니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+
+Linux 데스크톱의 단일 인스턴스 플러그인은 `zbus`와 `zbus_macros`를 5.19.0에서 5.19.1로 올려 RUSTSEC-2026-0724를 해결합니다. 네이티브 Linux 데스크톱과 비밀 저장소는 이미 수정된 `zbus` 6.9.0을 사용합니다. 두 경로 모두 유지합니다.
+
+```text
+dist/ltcai-16.1.2-py3-none-any.whl
+dist/ltcai-16.1.2.tar.gz
+dist/ltcai-16.1.2.vsix
+ltcai-16.1.2.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.2_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.2_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.2_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.1.2.md).
+
 ## v16.1.1 — Trusted Local Workspace (2026-12-27)
 
 Lattice AI 16.1.1은 **Trusted Local Workspace** 계열의 보안 릴리스입니다. 서명, JSON, 글꼴 라이브러리를 알려진 취약점이 없는 버전으로 올립니다. 한 컴퓨터에서 여러 계정을 쓸 때 각 계정의 기록도 서로 분리합니다. 기기 키, 서명, 저장된 데이터는 그대로 쓸 수 있고 Brain 저장소도 `KG_DB_FORMAT_VERSION = 5` 그대로입니다. 16.1.0의 기능은 모두 그대로 있습니다. [16.1.0 릴리스 노트](releases/RELEASE_NOTES_v16.1.0.md)를 보세요. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.

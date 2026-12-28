@@ -6,7 +6,11 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
-## Unreleased
+## [16.1.2] - 2026-12-29
+
+- The Linux desktop single-instance plugin now resolves `zbus` and `zbus_macros` 5.19.1 rather than 5.19.0, addressing RUSTSEC-2026-0724. Native Linux desktop and vault paths already use patched `zbus` 6.9.0. Both paths remain enabled.
+
+- In a model-free synthetic benchmark on an Apple M5 Mac with 32 GiB, the median host physical footprint three seconds after search with 40 pending 200,000-byte proposals fell from 552.9 M to 61.9 M (88.8%). Three runs per build; the empty control was 27.2 M versus 26.8 M. This is not a whole-app, GPU, or low-memory-device measurement.
 
 - Workspace reads and writes process individual SQLite members. Review counts borrow a single snapshot. The hidden page checks connected controls and releases references to detached forms.
 - File proposals and pack output use the verified workspace. Text edits require an intact base, show the full result and claim approval before writing. Watched moves honor exclusions and size limits. Interrupted restores retain recovery material.

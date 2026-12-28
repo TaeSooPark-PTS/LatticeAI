@@ -2,7 +2,7 @@
 
 # Lattice AI in your first 30 minutes
 
-Current release: **16.1.1 — Trusted Local Workspace**.
+Current release: **16.1.2 — Trusted Local Workspace**.
 
 **Goal.** In 30 minutes you have a host that finds your file, Web Studio in the browser, one passing test, and a map of the code. The first Rust build takes the longest, so start it first and read [the five ideas](#five-ideas-to-know) while it runs.
 

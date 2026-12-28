@@ -16,9 +16,11 @@ Changing servers clears the previous authorization while the extension looks up 
 
 ## Current Release
 
-**16.1.1 — Trusted Local Workspace**
+**16.1.2 — Trusted Local Workspace**
 
-Lattice AI 16.1.1 moves the libraries for signatures, JSON and fonts to versions without known vulnerabilities. The **Trusted Local Workspace** line makes what the app stores, runs and sends easier to check. Agent runs can be taken back and each changing step is proven in the audit chain. The Library lists 47 signed packs that run in a sandbox on macOS and Linux. Voice conversations and meeting notes run on the computer. A decision ledger, questions about a past day and what-if branches keep the evidence as it was. The data folder can be encrypted and two of your own computers can be paired. The Brain store moves to `KG_DB_FORMAT_VERSION = 5`: an older store is copied and the copy verified before the upgrade, and 16.0.0 cannot open an upgraded store. The extension checks open files as soon as the editor starts, has a sidebar of its own, and can tell the app which file is in front, without its text, once you turn that on. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The extension rechecks credentials on connection and prevents unapproved or interrupted operations from reporting success. The host owns the saved network and workspace policies.
+
+Lattice AI 16.1.1 moved the libraries for signatures, JSON and fonts to versions without known vulnerabilities. The **Trusted Local Workspace** line makes what the app stores, runs and sends easier to check. Agent runs can be taken back and each changing step is proven in the audit chain. The Library lists 47 signed packs that run in a sandbox on macOS and Linux. Voice conversations and meeting notes run on the computer. A decision ledger, questions about a past day and what-if branches keep the evidence as it was. The data folder can be encrypted and two of your own computers can be paired. The Brain store moves to `KG_DB_FORMAT_VERSION = 5`: an older store is copied and the copy verified before the upgrade, and 16.0.0 cannot open an upgraded store. The extension checks open files as soon as the editor starts, has a sidebar of its own, and can tell the app which file is in front, without its text, once you turn that on. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

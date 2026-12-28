@@ -2,13 +2,15 @@
 
 # Lattice AI architecture
 
-Current release: **16.1.1 — Trusted Local Workspace**.
+Current release: **16.1.2 — Trusted Local Workspace**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio (including the Three.js PBR 3D Knowledge Explorer and Blender-authored `.glb` spatial assets) and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, spatial bookmarks and export ledgers, source metadata, and conversation state. The host runs local `llama.cpp` inference natively and can start a Python worker on loopback for optional Apple Silicon MLX compute.
 
 For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**41-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
 
-## 16.1.1 implementation boundaries
+## 16.1.2 implementation boundaries
+
+Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
 The Rust workspace contains 41 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
 

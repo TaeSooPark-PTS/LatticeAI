@@ -12,7 +12,7 @@ POST /chat의 비스트리밍 생성이 실패하면 HTTP 502를 반환합니다
 
 하이브리드 채팅에서는 공급자의 완료 신호를 확인합니다. Anthropic은 `message_stop`을 보내고 Gemini는 비어 있지 않은 `finishReason`을 보냅니다. Gemini에서 같은 이벤트에 담긴 마지막 글도 전달합니다. 응답이 중단되면 지식 제안을 만들지 않습니다.
 
-현재 릴리스: **16.1.1 — Trusted Local Workspace**.
+현재 릴리스: **16.1.2 — Trusted Local Workspace**.
 
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.
 

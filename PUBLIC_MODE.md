@@ -2,7 +2,7 @@
 
 # Lattice AI Local / Public Mode
 
-Current release: **16.1.1 — Trusted Local Workspace**.
+Current release: **16.1.2 — Trusted Local Workspace**.
 
 The `ltcai` launcher starts the Rust host (`lattice-host`) and configures a loopback-only Python MLX worker on Apple Silicon when required. Choose the runtime mode before starting the host.
 

@@ -18,8 +18,8 @@
 
 | Apple Silicon Mac | Windows x64 | Command line |
 | --- | --- | --- |
-| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.1/Lattice.AI_16.1.1_x64_en-US.msi) | `npm install -g ltcai` |
-| `Lattice AI_16.1.1_aarch64.dmg` | `Lattice AI_16.1.1_x64-setup.exe` · `Lattice AI_16.1.1_x64_en-US.msi` | Node.js launcher, same app |
+| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.2/Lattice.AI_16.1.2_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.2/Lattice.AI_16.1.2_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.2/Lattice.AI_16.1.2_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.1.2_aarch64.dmg` | `Lattice AI_16.1.2_x64-setup.exe` · `Lattice AI_16.1.2_x64_en-US.msi` | Node.js launcher, same app |
 
 New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 
@@ -39,7 +39,7 @@ New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 | --- | --- | --- |
 | ![The 3D knowledge explorer](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/explorer.jpg) | ![The Chronicle screen](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/chronicle.jpg) | ![The Review Center](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/review.jpg) |
 
-What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.1.1/SCREENSHOT_INDEX.md).
+What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.1.2/SCREENSHOT_INDEX.md).
 
 ## Developer Quick Start
 
@@ -48,7 +48,7 @@ You need Git, Rust 1.100.0 and your platform's build tools, on macOS or Linux.
 **1. Start the host**
 
 ```bash
-git clone --branch v16.1.1 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v16.1.2 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -83,6 +83,8 @@ The npm launcher ignores the current project's `.env` file. To select a host, se
 
 ## Current Release
 
-Current release: **16.1.1 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.1.1.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
+Current release: **16.1.2 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.1.2.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
 
-> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.1.1.md#data-compatibility--rollback)
+Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading. In a model-free synthetic benchmark on an Apple M5 Mac with 32 GiB, the median host physical footprint three seconds after search with 40 pending 200,000-byte proposals fell from 552.9 M to 61.9 M (88.8%). Three runs per build; the empty control was 27.2 M versus 26.8 M. This is not a whole-app, GPU, or low-memory-device measurement.
+
+> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.1.2.md#data-compatibility--rollback)
