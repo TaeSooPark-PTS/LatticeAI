@@ -45,6 +45,9 @@ Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace
 - The chat input keeps its hint and buttons in shape at every window width from the smallest window to wide screens, in English and Korean. Between about 1,100 and 1,400 pixels the hint used to run down the page one letter at a time and the buttons left the input.
 - With the window closed, the app uses about 82 MB in place of 318 MB on the measured Mac, and it starts in about 0.24 seconds in place of 0.9. Loading a model no longer leaves another 200 MB behind. The page may no longer call Tauri commands for the tray, menus or window, none of which it used. See [Desktop app memory](../PERFORMANCE.md#desktop-app-memory). Not measured on Windows or Linux.
 - Pressing the command palette shortcut while the app is still starting opens the palette as soon as the app is ready. Before, the key press was lost.
+- Drawing a large memory graph takes less time. Links are painted in one opaque color that matches their earlier look, so each arrowhead is drawn once instead of twice.
+- A paired device that is asked for help while it still works on another request now lets the new one wait up to five seconds. Before, it refused at once and the work stayed on the slower device.
+- Hardware and setup scans look for package managers and developer tools at the same time and give each three seconds. Before, one tool that did not answer kept the page waiting without end.
 
 ## Data Compatibility & Rollback
 
