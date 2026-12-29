@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 
 #[path = "probe_sysinfo.rs"]
 mod sysinfo;
-pub use sysinfo::{command_exists, parse_meminfo_total, read_ram_bytes};
+pub use sysinfo::{commands_exist, parse_meminfo_total, read_ram_bytes};
 use sysinfo::{detect_internet, detect_package_manager, disk_free_bytes};
 
 #[derive(Debug, Clone)]

@@ -47,6 +47,7 @@ existed at that release.
 - Pressing the command palette shortcut while the app is still starting opens the palette as soon as the app is ready. Before, the key press was lost.
 - Drawing a large memory graph takes less time. Links are painted in one opaque color that matches their earlier look, so each arrowhead is drawn once instead of twice.
 - A paired device that is asked for help while it still works on another request now lets the new one wait up to five seconds. Before, it refused at once and the work stayed on the slower device.
+- Hardware and setup scans look for package managers and developer tools at the same time and give each three seconds. Before, one tool that did not answer kept the page waiting without end.
 
 ## [16.1.1] - 2026-12-27
 
