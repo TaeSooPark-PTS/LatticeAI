@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileWarning, RotateCcw } from "lucide-react";
 
 import { t, type Language } from "@/i18n";
-import { canRebase, rebaseProposal, type RebaseOutcome } from "./proposalRebase";
+import { PendingRejection, canRebase, rebaseProposal, type RebaseOutcome } from "./proposalRebase";
 
 export function ProposalConflictNote({
   language,
@@ -18,9 +18,14 @@ export function ProposalConflictNote({
 }) {
   const qc = useQueryClient();
   const [outcome, setOutcome] = React.useState<RebaseOutcome | null>(null);
+  const pending = React.useRef<PendingRejection | null>(null);
   const rebase = useMutation({
-    mutationFn: () => rebaseProposal(itemId),
+    mutationFn: () => pending.current?.original === itemId ? pending.current.retry() : rebaseProposal(itemId),
+    onError: (error) => {
+      if (error instanceof PendingRejection) pending.current = error;
+    },
     onSuccess: async (result) => {
+      pending.current = null;
       setOutcome(result);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["pendingProposals"] }),
@@ -53,12 +58,12 @@ export function ProposalConflictNote({
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           {rebase.isPending
             ? t(language, "proposals.conflict.rebasing")
-            : t(language, "proposals.conflict.rebase")}
+            : t(language, rebase.error instanceof PendingRejection ? "proposals.conflict.retryClose" : "proposals.conflict.rebase")}
         </button>
       )}
       {rebase.isError ? (
         <small className="proposal-conflict-error">
-          {t(language, "proposals.conflict.failed", {
+          {t(language, rebase.error instanceof PendingRejection ? "proposals.conflict.closeFailed" : "proposals.conflict.failed", {
             reason: rebase.error instanceof Error ? rebase.error.message : String(rebase.error),
           })}
         </small>

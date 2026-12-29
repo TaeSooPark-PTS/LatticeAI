@@ -317,6 +317,12 @@ async fn an_unsupported_records_question_abstains_both_ways_and_stays_abstaining
         };
         assert_eq!(verdict["abstention"]["abstained"], true, "{verdict}");
         assert_eq!(verdict["grounding"]["status"], "no_context", "{verdict}");
+        let gate = &verdict["trace"]["context_assembly"]["self_rag"];
+        assert_eq!(gate["attempts"], 2, "{gate}");
+        assert!(
+            gate["first"]["term_coverage"].as_f64().unwrap()
+                <= gate["verdict"]["term_coverage"].as_f64().unwrap()
+        );
     }
     assert!(rig.local.lock().unwrap().is_empty());
 }
@@ -467,4 +473,43 @@ async fn follow_up_turns_send_prior_turns_as_messages_and_keep_retrieval_in_the_
     assert_eq!(roles, ["user", "assistant"], "{history:?}");
     assert_eq!(history[0]["content"], "Phoenix deployment plan");
     assert_eq!(history[1]["content"], "ok");
+}
+
+#[tokio::test]
+async fn the_cloud_rechecks_the_source_after_a_sensitivity_change() {
+    let rig = Rig::start(None, true).await;
+    let id = rig.seed(
+        "Phoenix tariff",
+        &["Phoenix tariff violet crates"],
+        json!({}),
+    );
+    rig.seed(
+        "Phoenix public",
+        &["Phoenix tariff public notice"],
+        json!({}),
+    );
+    rig.graph
+        .upsert_nodes(&[lattice_store_api::graph::NodeSpec {
+            id: "section:tariff".into(),
+            node_type: "Section".into(),
+            title: "Phoenix tariff indigo".into(),
+            summary: "Phoenix tariff indigo section".into(),
+            metadata: json!({"source_node": id}).as_object().unwrap().clone(),
+            ..Default::default()
+        }])
+        .unwrap();
+    for marked in [false, true, false] {
+        rig.graph.set_node_sensitivity(&id, marked, None).unwrap();
+        let body = rig
+            .json(json!({"message":"Phoenix tariff","stream":false}))
+            .await;
+        let sent = rig.cloud_messages();
+        assert!(sent.contains("public notice"), "{sent}");
+        for word in ["violet", "indigo"] {
+            assert_eq!(sent.contains(word), !marked, "{sent}");
+        }
+        let ids = body["sent_node_ids"].as_array().unwrap();
+        assert_eq!(ids.iter().any(|n| n == &id), !marked, "{body}");
+        assert_eq!(ids.iter().any(|n| n == "section:tariff"), !marked, "{body}");
+    }
 }

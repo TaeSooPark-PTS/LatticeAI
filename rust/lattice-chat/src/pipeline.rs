@@ -25,6 +25,7 @@ use crate::state::ChatState;
 use lattice_harness_api::exec::ExecContext;
 
 mod abstain;
+mod allocation;
 mod answers;
 pub(crate) mod model;
 mod pieces;
@@ -35,6 +36,16 @@ mod spatial;
 
 use model::run_model_turn;
 use publish::TurnAccess;
+
+fn external_refusal() -> Response {
+    json_body(
+        StatusCode::FORBIDDEN,
+        &json!({
+            "code":"external_model_blocked",
+            "detail":"The network policy does not permit this request to an external model."
+        }),
+    )
+}
 
 pub async fn chat(
     State(state): State<ChatState>,
@@ -63,7 +74,7 @@ pub async fn chat(
 }
 
 async fn respond(
-    state: ChatState,
+    mut state: ChatState,
     headers: HeaderMap,
     query: Option<String>,
     req: crate::contracts::ChatRequest,
@@ -133,8 +144,23 @@ async fn respond(
             return error_body(404, "chat.model_not_loaded", &headers, &[("model", &model)]);
         }
     };
+    if let (Some(worker), Some(model)) = (&mut state.worker, selected.as_deref()) {
+        worker.confirm_ollama(model).await;
+    }
     let file_intent = is_file_action_request(&req.message);
     if file_intent {
+        if selected
+            .as_deref()
+            .is_some_and(|id| state.model_profile(id).off_device)
+            && request_network_mode(
+                req.network_mode.as_deref(),
+                &state.config.data_dir,
+                effective_email.as_deref(),
+                workspace.as_deref(),
+            ) == NetworkMode::LocalOnly
+        {
+            return external_refusal();
+        }
         state.funnel_increment("file_requests");
         if let Some(response) = direct_file_action(
             &state,

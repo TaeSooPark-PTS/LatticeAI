@@ -141,10 +141,11 @@ impl AgentRunStore {
         Ok(())
     }
 
-    pub fn delete(&self, run_id: &str) {
-        if let Some(path) = self.path_for(run_id) {
-            let _ = std::fs::remove_file(path);
-        }
+    pub fn delete(&self, run_id: &str) -> std::io::Result<()> {
+        let path = self.path_for(run_id).ok_or(std::io::ErrorKind::NotFound)?;
+        let pending = std::fs::File::open(&path)?;
+        pending.try_lock()?;
+        std::fs::remove_file(path)
     }
 
     pub fn load(&self, run_id: &str) -> Option<Value> {
@@ -345,8 +346,58 @@ mod tests {
                 "{bad}"
             );
             assert_eq!(store.load(bad), None, "{bad}");
-            store.delete(bad);
+            assert_eq!(
+                store.delete(bad).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound
+            );
         }
+    }
+
+    #[test]
+    fn independent_stores_can_only_consume_a_shared_approval_once() {
+        let (_dir, store) = store();
+        let other = AgentRunStore::new(store.root());
+        let id = "run-abcdefgh";
+        assert!(store.save(&paused(id, "t", epoch_now() + 600.0), &context()));
+        assert!(store.load(id).is_some());
+        assert!(other.load(id).is_some());
+        let start = std::sync::Barrier::new(2);
+        let consume = |store: &AgentRunStore| {
+            start.wait();
+            store.delete(id).map_err(|error| error.kind())
+        };
+        let outcomes = std::thread::scope(|scope| {
+            let first = scope.spawn(|| consume(&store));
+            let second = consume(&other);
+            [first.join().unwrap(), second]
+        });
+        assert_eq!(
+            outcomes.iter().filter(|result| result.is_ok()).count(),
+            1,
+            "{outcomes:?}"
+        );
+        assert!(
+            outcomes.contains(&Err(std::io::ErrorKind::NotFound))
+                || outcomes.contains(&Err(std::io::ErrorKind::WouldBlock))
+        );
+        assert!(store.load(id).is_none());
+    }
+
+    #[test]
+    fn only_the_holder_of_the_file_lock_can_remove_a_pending_approval() {
+        let (_dir, store) = store();
+        let id = "run-abcdefgh";
+        assert!(store.save(&paused(id, "t", epoch_now() + 600.0), &context()));
+        let pending = std::fs::File::open(store.path_for(id).unwrap()).unwrap();
+        pending.try_lock().unwrap();
+        assert_eq!(
+            store.delete(id).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        drop(pending);
+        assert!(store.load(id).is_some());
+        store.delete(id).unwrap();
+        assert!(store.load(id).is_none());
     }
 
     #[test]

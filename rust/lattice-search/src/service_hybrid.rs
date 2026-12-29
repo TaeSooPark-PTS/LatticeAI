@@ -200,6 +200,16 @@ pub fn service_hybrid_search(
     query: &str,
     options: &ServiceHybridOptions,
 ) -> Result<Value, CoreError> {
+    search_for_turn(conn, model, query, options, false)
+}
+
+pub(crate) fn search_for_turn(
+    conn: &Connection,
+    model: &LocalEmbeddingModel,
+    query: &str,
+    options: &ServiceHybridOptions,
+    adaptive: bool,
+) -> Result<Value, CoreError> {
     let mut query_class: Option<String> = None;
     let mut search_query = query.to_string();
     let mut rewrite_rules: Vec<String> = Vec::new();
@@ -387,11 +397,23 @@ pub fn service_hybrid_search(
         }
     }
 
-    let use_bm25_graphrag = crate::bm25::bm25f_graphrag_enabled();
-    let rescue_empty = !use_bm25_graphrag && order.is_empty() && !search_query.trim().is_empty();
+    let explicit_graph = crate::bm25::bm25f_graphrag_enabled();
+    let use_bm25_graphrag = explicit_graph
+        || (adaptive
+            && options.weights.is_none()
+            && std::env::var_os(crate::bm25::BM25F_ENV).is_none()
+            && std::env::var_os("LATTICEAI_FUSION_STRATEGY").is_none()
+            && (choice
+                .as_ref()
+                .is_some_and(|choice| choice.route == crate::route::Route::Kag)
+                || crate::route::asks_for_links(query)));
+    let rescue_empty = order.is_empty() && !search_query.trim().is_empty();
     if use_bm25_graphrag || rescue_empty {
         let bm25_params = crate::bm25::Bm25fParams::default();
-        let graph_cfg = crate::bm25::GraphRagConfig::default();
+        let graph_cfg = crate::bm25::GraphRagConfig {
+            include_historical: options.include_historical,
+            ..Default::default()
+        };
         let clean_q = lattice_base::pytext::clean_text(&search_query);
         if !clean_q.is_empty() {
             let take = options.keyword_limit.max(1) as usize;
@@ -409,6 +431,11 @@ pub fn service_hybrid_search(
                      entries: Vec<(&lattice_graph_store::NodeRow, f64)>| {
                         let max_raw = entries.first().map(|(_, s)| *s).unwrap_or(1.0).max(1e-6);
                         for (rank, (node, raw_score)) in entries.into_iter().enumerate() {
+                            if options.leave_out.as_ref().is_some_and(|skip| {
+                                skip.picks(&Value::Object(node_row_to_item(node)))
+                            }) {
+                                continue;
+                            }
                             let key = node.id.clone();
                             let norm = (raw_score / max_raw).clamp(0.0, 1.0);
                             let pos = *index.entry(key).or_insert_with(|| {
@@ -423,6 +450,9 @@ pub fn service_hybrid_search(
                                 order.len() - 1
                             });
                             let fused = &mut order[pos];
+                            if !explicit_graph && !rescue_empty {
+                                fused.score = fused.score.max(weight * norm);
+                            }
                             fused.ranks.push(rank + 1);
                             if !fused.sources.iter().any(|s| s == channel) {
                                 fused.sources.push(channel.to_string());
@@ -445,7 +475,7 @@ pub fn service_hybrid_search(
             }
         }
     }
-    let use_rrf = rrf_enabled() || use_bm25_graphrag || (rescue_empty && !order.is_empty());
+    let use_rrf = rrf_enabled() || explicit_graph || (rescue_empty && !order.is_empty());
     if use_rrf {
         let ranks: BTreeMap<String, Vec<usize>> = order
             .iter()
@@ -620,6 +650,44 @@ mod tests {
         )
         .unwrap();
         (dir, conn, model)
+    }
+
+    #[test]
+    fn hybrid_turn_follows_a_scoped_two_hop_graph_and_flags_conflicting_evidence() {
+        let (_dir, conn, model) = graph();
+        conn.execute_batch(
+        "INSERT INTO nodes VALUES ('c','Document','Record','obsolete plan','{}','2026-02-03'),('s','Document','Private','undisclosed','{}','2026-02-03');
+         INSERT INTO nodes_v2 VALUES ('c','w1'),('s','w2');
+         INSERT INTO edges VALUES ('e2','b','c','CONTRADICTS',1.0,'{}','2026-02-03'),('e3','b','s','USES',1.0,'{}','2026-02-03');"
+        ).unwrap();
+        let request = crate::ContextRequest {
+            query: "Alpha ranking dependencies".into(),
+            knowledge: true,
+            knowledge_limit: 8,
+            workspace_id: Some("w1".into()),
+            density_aware: true,
+            annotate_temporal: true,
+            temporal: Some(crate::temporal::TemporalRanking::default()),
+            budget: 1200,
+            ..Default::default()
+        };
+        let found = crate::context::knowledge_search(&conn, &model, &request).unwrap();
+        let items = found["matches"].as_array().unwrap();
+        assert!(
+            items
+                .iter()
+                .any(|item| item["id"] == "c" && item["sources"].to_string().contains("graph_rag")),
+            "{items:?}"
+        );
+        assert!(!items.iter().any(|item| item["id"] == "s"));
+        let out = crate::assemble_context(&conn, &model, &request).unwrap();
+        let text = out["text"].as_str().unwrap();
+        assert!(
+            text.contains("Beta ranking --CONTRADICTS--> Record"),
+            "{text}"
+        );
+        assert_eq!(out["trace"]["hybrid"]["conflicts"], 1);
+        assert!(!text.contains("Private"));
     }
 
     #[test]

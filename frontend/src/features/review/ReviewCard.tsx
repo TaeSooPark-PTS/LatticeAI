@@ -37,18 +37,25 @@ type ReviewCardProps = {
 
 const DIFF_PREVIEW_LINES = 24;
 
+export function proposalContent(kind: string | undefined, payload: Record<string, unknown>) {
+  return kind === "file_delete" ? payload.deleted_content : payload.new_content;
+}
+
 export function ProposalDiff({
   language,
   diff,
+  content,
   path,
   className = "",
 }: {
   language: Language;
   diff: string[];
+  content?: unknown;
   path?: string;
   className?: string;
 }) {
-  if (!diff.length) return null;
+  const [expanded, setExpanded] = React.useState(false);
+  if (!diff.length && typeof content !== "string") return null;
   const visible = diff.slice(0, DIFF_PREVIEW_LINES);
   const hidden = diff.length - visible.length;
   return (
@@ -68,6 +75,12 @@ export function ProposalDiff({
         <small className="text-xs text-muted-foreground">
           {t(language, "proposals.diff.more", { count: hidden })}
         </small>
+      ) : null}
+      {typeof content === "string" ? (
+        <details onToggle={event => setExpanded(event.currentTarget.open)}>
+          <summary>{t(language, "proposals.diff.full")}</summary>
+          {expanded ? <pre className="pending-proposal-diff">{content}</pre> : null}
+        </details>
       ) : null}
     </figure>
   );
@@ -92,6 +105,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
   const isProposal = item.source === "change_proposal";
   const isLearned = item.source === "skill_distillation";
   const canRunNow = item.source !== "chat_followup" && item.source !== "agent_followup" && item.source !== "device_sync" && !isLearned && !isProposal;
+  const content = proposalContent(item.kind, payload);
   const diff = Array.isArray(payload.diff) ? (payload.diff as string[]) : [];
   const proposalTier = String(payload.tier || "small");
   const diffPath = typeof payload.path === "string" && payload.path.trim() ? payload.path : undefined;
@@ -109,7 +123,7 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
   const proposedBy = typeof provenance.proposed_by === "string" && provenance.proposed_by.trim() ? provenance.proposed_by : "";
   const showTechnical = mode !== "basic";
   const hasEvidence = Boolean(
-    (isProposal && diff.length > 0) || isLearned || snoozed || riskLabel || changeLabel || toolName || proposedBy || showTechnical,
+    (isProposal && (diff.length > 0 || typeof content === "string")) || isLearned || snoozed || riskLabel || changeLabel || toolName || proposedBy || showTechnical,
   );
 
   return (
@@ -139,9 +153,9 @@ export function ReviewCard({ item, feedback, onAction }: ReviewCardProps) {
 
       <div className={`grid items-start gap-5 ${hasEvidence ? "md:grid-cols-12" : ""}`}>
         <div className={hasEvidence ? "md:col-span-7 space-y-3" : "hidden"}>
-          {isProposal && diff.length > 0 ? (
+          {isProposal && (diff.length > 0 || typeof content === "string") ? (
             <div className="rounded-lg border border-border/60 bg-muted/20 p-3">
-              <ProposalDiff language={language} diff={diff} path={diffPath} />
+              <ProposalDiff language={language} diff={diff} content={content} path={diffPath} />
             </div>
           ) : null}
           {isLearned ? <LearnedProcedureDraft language={language} payload={payload} /> : null}

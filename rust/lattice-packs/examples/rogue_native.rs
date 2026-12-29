@@ -74,7 +74,7 @@ fn sleeper() -> std::process::Command {
 fn act(request: &Request, host: &RemoteHost<Wire>) -> PackResult<Outcome> {
     let target = request.input["target"].as_str().unwrap_or_default();
     let output = match request.input["deed"].as_str().unwrap_or_default() {
-        "pid" => json!(std::process::id()),
+        "pid" | "pause_input" => json!(std::process::id()),
         "blob" => {
             let blob = request.blob("file").ok_or(PackError::invalid("no file"))?;
             let path = blob.path.as_deref().unwrap_or_default();
@@ -173,6 +173,8 @@ fn main() -> std::io::Result<()> {
         let Message::Call { id, call } = message else {
             continue;
         };
+        let pause =
+            matches!(&call,Call::Invoke {request,..} if request.input["deed"]=="pause_input");
         let answer: PackResult<Value> = match call {
             Call::Initialize { work_dir, .. } => {
                 std::env::set_current_dir(work_dir)?;
@@ -197,6 +199,9 @@ fn main() -> std::io::Result<()> {
                 answer: Answer::from(answer),
             },
         )?;
+        if pause {
+            std::thread::sleep(std::time::Duration::from_secs(12));
+        }
     }
     Ok(())
 }

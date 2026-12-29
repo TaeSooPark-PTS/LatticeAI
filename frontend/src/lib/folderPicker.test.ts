@@ -156,3 +156,13 @@ describe("isAbortError", () => {
     expect(isAbortError(null)).toBe(false);
   });
 });
+
+it("uses an invoke bridge on a loopback desktop page", () => {
+  vi.stubGlobal("location", new URL("http://127.0.0.1:4829/app"));
+  shell().__TAURI_INTERNALS__ = { invoke: vi.fn() };
+  expect(hasDesktopFolderPicker()).toBe(true);
+  vi.stubGlobal("location", new URL("https://untrusted.invalid/app"));
+  expect(hasDesktopFolderPicker()).toBe(false);
+  vi.unstubAllGlobals();
+  clearShell();
+});

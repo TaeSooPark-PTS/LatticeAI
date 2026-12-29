@@ -59,15 +59,16 @@ pub(super) async fn sources(
     State(state): State<Arc<LocalFilesState>>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let scope = match SourceScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let lang = language(&headers);
     let store = match state.require_graph(lang) {
         Ok(store) => store.clone(),
         Err(refusal) => return refusal,
     };
-    match store.read(load_sources).await {
+    match store.read(move |conn| load_sources(conn, &scope)).await {
         Ok(mut payload) => {
             if let Some(Value::Array(list)) = payload.get_mut("sources") {
                 for source in list {
@@ -91,19 +92,11 @@ pub(super) async fn health(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    let user = match state.require_user(&headers) {
-        Ok(user) => user,
+    let scope = match SourceScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
         Err(refusal) => return refusal,
     };
-    let requested = lattice_auth::workspace_scope_from_request(&headers, None);
-    let workspace = if let Some(resolver) = state.workspaces.as_ref() {
-        match resolver.resolve_read_scope(requested.as_deref(), Some(&user)) {
-            Ok(workspace) => workspace,
-            Err(error) => return detail(403, &error),
-        }
-    } else {
-        requested
-    };
+    let lookup = scope.clone();
     let lang = language(&headers);
     let store = match state.require_graph(lang) {
         Ok(store) => store.clone(),
@@ -113,7 +106,10 @@ pub(super) async fn health(
         Ok(value) => value.clamp(0, 20),
         Err(refusal) => return refusal,
     };
-    match store.read(move |conn| source_health(conn, samples)).await {
+    match store
+        .read(move |conn| source_health(conn, samples, &lookup))
+        .await
+    {
         Ok(mut payload) => {
             if let Some(Value::Array(folders)) = payload.get_mut("folders") {
                 for folder in folders {
@@ -127,7 +123,16 @@ pub(super) async fn health(
                         let deleted = if root.is_empty() {
                             Vec::new()
                         } else {
-                            super::prune::deleted_files(&store, Path::new(&root))
+                            super::prune::scoped_deleted_files(
+                                &store,
+                                Path::new(&root),
+                                false,
+                                super::prune::PruneScope {
+                                    owner: Some(&scope.user),
+                                    workspace_id: Some(&scope.workspace),
+                                },
+                            )
+                            .unwrap_or_default()
                         };
                         if let Some(Value::Object(files)) = object.get_mut("files") {
                             files.insert("deleted".into(), json!(deleted.len()));
@@ -136,12 +141,7 @@ pub(super) async fn health(
                     }
                 }
             }
-            attach_watch_deletions(
-                &state,
-                &user,
-                workspace.as_deref().unwrap_or("personal"),
-                &mut payload,
-            );
+            attach_watch_deletions(&state, &scope.user, &scope.workspace, &mut payload);
             if let Some(object) = payload.as_object_mut() {
                 object.insert(
                     "vector_freshness_global".into(),
@@ -336,6 +336,14 @@ pub(super) async fn index(
                     owner.as_deref().unwrap_or_default(),
                     workspace_id.as_deref(),
                 );
+                if watch["status"] != "ok" {
+                    return detail(
+                        500,
+                        watch["detail"]
+                            .as_str()
+                            .unwrap_or("Could not save the folder watch"),
+                    );
+                }
                 super::watch_bridge::ensure_poller(&state);
                 value["source_id"] = watch["watch"]["id"].clone();
             }
@@ -410,7 +418,42 @@ fn hostname() -> String {
         .unwrap_or_else(|| "local".into())
 }
 
-fn load_sources(conn: &rusqlite::Connection) -> Result<Value, CoreError> {
+#[derive(Clone)]
+struct SourceScope {
+    user: String,
+    workspace: String,
+    single_user: bool,
+}
+
+impl SourceScope {
+    fn resolve(state: &LocalFilesState, headers: &HeaderMap) -> Result<Self, Response> {
+        let user = state.require_user(headers)?;
+        let requested = lattice_auth::workspace_scope_from_request(headers, None);
+        let workspace = if let Some(resolver) = state.workspaces.as_ref() {
+            resolver
+                .resolve_read_scope(requested.as_deref(), Some(&user))
+                .map_err(|error| detail(403, &error))?
+        } else {
+            requested
+        };
+        Ok(Self {
+            user,
+            workspace: workspace.unwrap_or_else(|| "personal".into()),
+            single_user: !state.auth.effective_require_auth(),
+        })
+    }
+
+    fn allows(&self, consent: &Value) -> bool {
+        let owner = consent
+            .get("owner")
+            .or_else(|| consent.get("user_email"))
+            .and_then(Value::as_str);
+        let workspace = consent["workspace_id"].as_str().unwrap_or("personal");
+        workspace == self.workspace && (self.single_user || owner == Some(self.user.as_str()))
+    }
+}
+
+fn load_sources(conn: &rusqlite::Connection, scope: &SourceScope) -> Result<Value, CoreError> {
     let mut statement = match conn.prepare(
         "SELECT id, root_path, os_type, drive_id, label, status, include_ocr, \
                 watch_enabled, consent_json, created_at, updated_at, last_scanned_at \
@@ -436,7 +479,10 @@ fn load_sources(conn: &rusqlite::Connection) -> Result<Value, CoreError> {
             "last_scanned_at": row.get::<_, Option<String>>(11)?.unwrap_or_default(),
         }))
     })?;
-    let mut sources: Vec<Value> = rows.filter_map(Result::ok).collect();
+    let mut sources: Vec<Value> = rows
+        .filter_map(Result::ok)
+        .filter(|source| scope.allows(&source["consent"]))
+        .collect();
     let mut counts: std::collections::BTreeMap<String, serde_json::Map<String, Value>> =
         std::collections::BTreeMap::new();
     if let Ok(mut statement) = conn.prepare(
@@ -471,8 +517,12 @@ fn load_sources(conn: &rusqlite::Connection) -> Result<Value, CoreError> {
     Ok(json!({"sources": sources}))
 }
 
-fn source_health(conn: &rusqlite::Connection, samples: i64) -> Result<Value, CoreError> {
-    let payload = load_sources(conn)?;
+fn source_health(
+    conn: &rusqlite::Connection,
+    samples: i64,
+    scope: &SourceScope,
+) -> Result<Value, CoreError> {
+    let payload = load_sources(conn, scope)?;
     let sources = payload
         .get("sources")
         .and_then(Value::as_array)

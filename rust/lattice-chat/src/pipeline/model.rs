@@ -6,7 +6,6 @@ use axum::response::Response;
 use lattice_base::chat_layout::HistoryMessage;
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
-use lattice_text::units::check_answer;
 use serde_json::{json, Value};
 
 use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
@@ -31,16 +30,16 @@ use super::publish::{
     revoked_answer, revoked_response, revoked_trace, NumericEvidence, Publisher, Stopped,
     TurnAccess, TurnBarrier,
 };
-use super::retrieval::{
-    prior_user_messages, retrieve_gated, without_echoes, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER,
-};
+use super::retrieval::{prior_user_messages, retrieve_gated, without_echoes, IMAGE_MARKER};
 use super::reuse::{self, Reader, Reuse};
 use super::{file_path_count, now_secs, recent_context, recent_messages};
+
+const INCOMPLETE: &str = "The model stream ended before the answer was complete.";
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_model_turn(
     state: ChatState,
-    req: ChatRequest,
+    mut req: ChatRequest,
     edges: &mut Vec<Value>,
     access: TurnAccess,
     model_id: String,
@@ -55,8 +54,31 @@ pub(crate) async fn run_model_turn(
         effective_email.as_deref(),
         workspace_id.as_deref(),
     );
-    let noticed = noticed::find(&state, &req.message, &model_id, effective_email.as_deref()).await;
-    let fence = reuse::begin(&state).filter(|_| noticed.is_empty());
+    let profile = state.model_profile(&model_id);
+    let export = if profile.off_device {
+        if mode == NetworkMode::LocalOnly {
+            return super::external_refusal();
+        }
+        let Some(policy) = crate::boundary::export_policy(
+            &state.config.data_dir,
+            effective_email.as_deref(),
+            workspace_id.as_deref(),
+        ) else {
+            return super::external_refusal();
+        };
+        if req.image_data.is_some() && !policy.allow_multimodal {
+            return super::external_refusal();
+        }
+        Some(policy)
+    } else {
+        None
+    };
+    let noticed = if profile.off_device {
+        Vec::new()
+    } else {
+        noticed::find(&state, &req.message, &model_id, effective_email.as_deref()).await
+    };
+    let fence = reuse::begin(&state).filter(|_| !profile.off_device && noticed.is_empty());
     let language = detect_language(&req.message);
     let mut prompt_context = format!(
         "[LANGUAGE: {}]\n{}",
@@ -105,7 +127,61 @@ pub(crate) async fn run_model_turn(
     let mut deps = ContextDeps::new(allowed.clone());
     let mut context_trace = None;
     let mut knowledge = String::new();
-    let context_budget = lattice_search::context_budget::ContextBudget::from_env(req.max_tokens);
+    let turn_layout = !lattice_base::chat_layout::legacy_layout_from_env();
+    let mut history = (turn_layout && !profile.off_device).then(|| {
+        recent_messages(
+            &state,
+            "",
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            req.image_data.is_none() || req.stream,
+        )
+    });
+    let recent = if turn_layout || profile.off_device {
+        String::new()
+    } else {
+        recent_context(
+            &state,
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            if req.stream {
+                10
+            } else if req.image_data.is_some() {
+                6
+            } else {
+                10
+            },
+            req.image_data.is_none() || req.stream,
+        )
+    };
+    let told = noticed::part(&noticed);
+    let Some(context_budget) = super::allocation::plan(
+        &profile,
+        req.max_tokens,
+        &[
+            &req.message,
+            &prompt_context,
+            &recent,
+            told.as_ref().map_or("", |(part, _)| part.as_str()),
+        ],
+        history.as_mut(),
+    ) else {
+        return json_body(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            &json!({
+                "code":"context_window_exceeded",
+                "detail":"The input is too long for this model. Shorten it to leave room for an answer."
+            }),
+        );
+    };
+    if req.max_tokens > 0 {
+        req.max_tokens = context_budget.reply_tokens as i64;
+    }
+    let multiple = !query_plan.sub_queries.is_empty()
+        || lattice_search::route::asks_for_links(&query_plan.standalone);
+    let mut conflicts = false;
     let mut context_request = lattice_search::ContextRequest {
         query: query_plan.standalone.clone(),
         sub_queries: query_plan.sub_queries.clone(),
@@ -113,7 +189,7 @@ pub(crate) async fn run_model_turn(
         budget: context_budget.budget_tokens as i64,
         density_aware: true,
         knowledge: true,
-        knowledge_limit: CHAT_KNOWLEDGE_LIMIT,
+        knowledge_limit: context_budget.knowledge_limit(multiple),
         user_email: effective_email.clone(),
         conversation_id: req.conversation_id.clone(),
         workspace_id: workspace_id.clone(),
@@ -128,7 +204,14 @@ pub(crate) async fn run_model_turn(
         }),
         ..Default::default()
     };
-    let gated = retrieve_gated(&state, &query_plan, &context_request, graph_has_to_know).await;
+    let mut gated = retrieve_gated(
+        &state,
+        &query_plan,
+        &context_request,
+        graph_has_to_know,
+        export.as_ref(),
+    )
+    .await;
     let cloud_plan = gated.plan_for(&query_plan);
     let historical = gated.found.as_ref().is_some_and(|found| found.historical);
     let mut diversity = Value::Null;
@@ -153,6 +236,9 @@ pub(crate) async fn run_model_turn(
             .map_or(0, |matches| matches.len() as i64);
         context_request.knowledge_payload = Some(found.payload);
     }
+    if profile.off_device && context_request.knowledge_payload.is_none() {
+        context_request.knowledge = false;
+    }
     if let Some(conn) = state.read_conn() {
         let request = context_request;
         if let Ok(assembled) =
@@ -163,6 +249,18 @@ pub(crate) async fn run_model_turn(
                     object.insert(
                         "context_window_tokens".into(),
                         json!(context_budget.window_tokens),
+                    );
+                    conflicts = object
+                        .get("hybrid")
+                        .and_then(|value| value["conflicts"].as_u64())
+                        .is_some_and(|count| count > 0);
+                    object.insert(
+                        "knowledge_limit".into(),
+                        json!(context_budget.knowledge_limit(multiple)),
+                    );
+                    object.insert(
+                        "reply_reserve_tokens".into(),
+                        json!(context_budget.reply_tokens),
                     );
                     object.insert("query_plan".into(), query_plan.as_json());
                     object.insert("diversity".into(), diversity.clone());
@@ -180,18 +278,23 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let prepared = if let Some(conn) = state.read_conn() {
-        documents::prepare_for(
-            Some(&conn),
-            &req.message,
-            &prompt_context,
-            workspace_id.as_deref(),
-            viewer.as_deref(),
-            now_secs(),
-        )
+    if graph_has_to_know && knowledge.is_empty() && gated.abstention.is_none() {
+        gated.abstention = Some(super::retrieval::unavailable(&query_plan));
+        gated.report["insufficient_context"] = json!(true);
+        if let Some(trace) = context_trace.as_mut() {
+            trace["self_rag"] = gated.report.clone();
+        }
+    }
+    let prepared = if profile.off_device {
+        documents::DocumentPreparation {
+            is_document: documents::detect_document_intent(&req.message),
+            context: prompt_context,
+            retrieval: Some(json!({"context_markdown": knowledge})),
+            off_device: true,
+        }
     } else {
         documents::prepare_for(
-            None,
+            state.read_conn().as_ref(),
             &req.message,
             &prompt_context,
             workspace_id.as_deref(),
@@ -211,7 +314,6 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let told = noticed::part(&noticed);
     if let Some((part, _)) = told.as_ref() {
         prompt_context.push_str("\n\n");
         prompt_context.push_str(part);
@@ -348,7 +450,7 @@ pub(crate) async fn run_model_turn(
         .await;
     }
 
-    if mode == NetworkMode::CloudAllowed {
+    if !profile.off_device && mode == NetworkMode::CloudAllowed {
         let policy = crate::boundary::resolve_hybrid_policy(
             &state.config.data_dir,
             effective_email.as_deref(),
@@ -406,35 +508,6 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let turn_layout = !lattice_base::chat_layout::legacy_layout_from_env();
-    let history = turn_layout.then(|| {
-        recent_messages(
-            &state,
-            &history_message,
-            effective_email.as_deref(),
-            req.conversation_id.as_deref(),
-            workspace_id.as_deref(),
-            req.image_data.is_none() || req.stream,
-        )
-    });
-    let recent = if turn_layout {
-        String::new()
-    } else {
-        recent_context(
-            &state,
-            effective_email.as_deref(),
-            req.conversation_id.as_deref(),
-            workspace_id.as_deref(),
-            if req.stream {
-                10
-            } else if req.image_data.is_some() {
-                6
-            } else {
-                10
-            },
-            req.image_data.is_none() || req.stream,
-        )
-    };
     let stream_context = if recent.is_empty() {
         prompt_context.clone()
     } else if req.stream || req.image_data.is_some() {
@@ -449,7 +522,7 @@ pub(crate) async fn run_model_turn(
 
     let reuse = Reuse::new(
         &state,
-        fence.filter(|_| req.image_data.is_none()),
+        fence.filter(|_| req.image_data.is_none() && !conflicts && !knowledge.is_empty()),
         &req,
         &Reader {
             workspace: workspace_id.as_deref(),
@@ -458,6 +531,8 @@ pub(crate) async fn run_model_turn(
         },
         question_vector,
         reuse::Prompt {
+            model_digest: profile.digest.as_deref(),
+            window: context_budget.window_tokens,
             model_id: &model_id,
             context: &stream_context,
             knowledge: &knowledge,
@@ -465,21 +540,14 @@ pub(crate) async fn run_model_turn(
             history: history.as_deref(),
         },
     );
+    let evidence = if grounding_required {
+        let turns = history.iter().flatten().map(|turn| turn.content.as_str());
+        let context = [req.message.as_str(), stream_context.as_str()];
+        NumericEvidence::required(context.into_iter().chain(turns))
+    } else {
+        NumericEvidence::default()
+    };
     if req.stream {
-        let evidence = if grounding_required {
-            NumericEvidence::required(
-                [req.message.as_str(), stream_context.as_str()]
-                    .into_iter()
-                    .chain(
-                        history
-                            .iter()
-                            .flatten()
-                            .map(|message| message.content.as_str()),
-                    ),
-            )
-        } else {
-            NumericEvidence::default()
-        };
         return stream_model_turn(
             state,
             req,
@@ -539,11 +607,17 @@ pub(crate) async fn run_model_turn(
         .await;
         return revoked_response(reason);
     }
-    if let Some(reuse) = reuse.as_ref().filter(|_| completion.may_be_kept()) {
+    let (answer, calculations, may_cache) = evidence.complete(
+        barrier.mode(mode == NetworkMode::LocalOnly),
+        &completion.text,
+    );
+    if let Some(reuse) = reuse
+        .as_ref()
+        .filter(|_| may_cache && completion.may_be_kept())
+    {
         reuse.keep(&completion.text);
     }
     let stream_error = completion.error;
-    let (answer, calculations) = check_answer(&completion.text);
     let mut persisted = answer.clone();
     if let Some(error) = stream_error.as_ref() {
         persisted = if persisted.is_empty() {
@@ -581,10 +655,14 @@ pub(crate) async fn run_model_turn(
     if let Some(earlier) = earlier.as_ref() {
         body.insert("answer_cache", reuse::notice(earlier));
     }
-    json_body(
-        StatusCode::OK,
-        &serde_json::to_value(body).unwrap_or(Value::Null),
-    )
+    let status = if let Some(error) = stream_error {
+        body.insert("error", json!(error));
+        body.insert("detail", json!(error));
+        StatusCode::BAD_GATEWAY
+    } else {
+        StatusCode::OK
+    };
+    json_body(status, &serde_json::to_value(body).unwrap_or(Value::Null))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -696,9 +774,17 @@ pub(crate) fn stream_model_turn(
                             }
                         }
                         if stopped.is_none() {
-                            if let Some(LlmFrame::Text(text)) = reader.finish() {
-                                answer.text.push_str(&text);
-                                stopped = publisher.push(&text).await.err();
+                            match reader.finish() {
+                                Some(LlmFrame::Text(text)) => {
+                                    answer.text.push_str(&text);
+                                    stopped = publisher.push(&text).await.err();
+                                }
+                                Some(LlmFrame::Error(error)) => stream_error = Some(error),
+                                Some(LlmFrame::Done) => answer.complete = true,
+                                None => {}
+                            }
+                            if !answer.complete && stream_error.is_none() {
+                                stream_error = Some(INCOMPLETE.into());
                             }
                         }
                         if stopped.is_none() {
@@ -750,10 +836,11 @@ pub(crate) fn stream_model_turn(
                 None => {}
             }
             answer.error.clone_from(&stream_error);
-            if let Some(reuse) = reuse
-                .as_ref()
-                .filter(|_| answer.may_be_kept() && publisher.withheld() == 0)
-            {
+            if let Some(reuse) = reuse.as_ref().filter(|_| {
+                answer.may_be_kept()
+                    && publisher.withheld() == 0
+                    && !publisher.published().is_empty()
+            }) {
                 reuse.keep(&answer.text);
             }
             let full = publisher.published().to_string();
@@ -894,8 +981,14 @@ pub(crate) async fn collect_completion(
             }
         }
     }
-    if let Some(LlmFrame::Text(text)) = reader.finish() {
-        full.text.push_str(&text);
+    match reader.finish() {
+        Some(LlmFrame::Text(text)) => full.text.push_str(&text),
+        Some(LlmFrame::Error(error)) => full.error = Some(error),
+        Some(LlmFrame::Done) => full.complete = true,
+        None => {}
+    }
+    if !full.complete && full.error.is_none() {
+        full.error = Some(INCOMPLETE.into());
     }
     full
 }

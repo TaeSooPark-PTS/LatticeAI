@@ -71,7 +71,7 @@ test("sidecar filters cover runtime and worker changes", () => {
   const pattern = new RegExp(workflow("e2e-sidecar").match(/if grep -E '([^']+)'/)[1]);
   for (const path of ["rust/lattice-host/src/supervisor/mod.rs", "rust/lattice-host/src/worker_gateway/allowlist.rs",
     "rust/lattice-egress/src/worker.rs", "rust/fixtures/worker_allowlist.json",
-    "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py",
+    "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py", "latticeai/host_watch.py", "latticeai/mlx_thoughts.py",
     "rust/lattice-ingest/src/api.rs", "rust/lattice-ingest-pipeline/src/lib.rs",
     "rust/lattice-retrieval/src/lib.rs", "rust/lattice-search/src/state/wsos.rs",
     "rust/lattice-chat/src/turn.rs", "rust/lattice-chat/src/worker.rs",
@@ -135,6 +135,7 @@ test("the joined jobs still check every desktop, proof and Windows step", async 
   }
   assert.match(jobs["rust-runtime"], /node --test tests\/ltcai-search\.test\.cjs/);
   assert.match(jobs.frontend, /node --test tests\/ltcai-launcher\.test\.cjs/);
+  assert.match(jobs.frontend, /node --test [^\n]*tests\/pypi-release\.test\.mjs/);
   assert.equal(require("../package.json").scripts["test:cli"], "node --test tests/ltcai-launcher.test.cjs tests/ltcai-search.test.cjs");
 });
 

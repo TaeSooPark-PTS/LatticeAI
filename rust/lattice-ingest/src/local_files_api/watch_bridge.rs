@@ -27,18 +27,26 @@ fn watch_state_path(data_dir: &Path) -> PathBuf {
 }
 
 fn read_watch_state(data_dir: &Path) -> Map<String, Value> {
-    lattice_vault::files::read_to_string(watch_state_path(data_dir))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default()
+    load_watch_state(data_dir).unwrap_or_default()
 }
 
-fn write_watch_state(data_dir: &Path, state: &Map<String, Value>) {
-    let _ = std::fs::create_dir_all(data_dir);
-    let text =
-        serde_json::to_string_pretty(&Value::Object(state.clone())).unwrap_or_else(|_| "{}".into());
-    lattice_auth::atomic::write_text(&watch_state_path(data_dir), &text);
+/// What earlier scans found. Damaged contents start over, since the next scan finds it again.
+fn load_watch_state(data_dir: &Path) -> Result<Map<String, Value>, String> {
+    let raw = match lattice_vault::files::read_to_string(watch_state_path(data_dir)) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(serde_json::from_str(&raw).unwrap_or_else(|error| {
+        tracing::warn!(%error, "the folder watch state is damaged and starts over");
+        Map::new()
+    }))
+}
+
+fn write_watch_state(data_dir: &Path, state: &Map<String, Value>) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(state).map_err(|error| error.to_string())?;
+    lattice_auth::atomic::try_write_text(&watch_state_path(data_dir), &text)
+        .map_err(|error| error.to_string())
 }
 
 fn load_watch_catalog(data_dir: &Path) -> Result<Value, String> {
@@ -81,7 +89,7 @@ pub(super) fn workspace(entry: &Value) -> &str {
 }
 
 pub(super) fn authorized(entry: &Value, user: &str, scope: &str) -> bool {
-    !user.is_empty() && workspace(entry) == scope && entry["owner"].as_str() == Some(user)
+    workspace(entry) == scope && entry["owner"].as_str().unwrap_or_default() == user
 }
 
 pub(super) fn desired(entry: &Value) -> bool {
@@ -183,16 +191,17 @@ fn merged_watch(entry: &Value, state: &Map<String, Value>) -> Value {
     serde_json::to_value(merged).unwrap_or(Value::Null)
 }
 
-pub(super) fn read_watch_file(data_dir: &Path) -> Value {
+pub(super) fn read_watch_file(data_dir: &Path, user: &str, scope: &str) -> Value {
     let state = read_watch_state(data_dir);
     let watches: Vec<Value> = stored_watches(data_dir)
         .iter()
+        .filter(|entry| authorized(entry, user, scope))
         .map(|entry| merged_watch(entry, &state))
         .collect();
     let enabled = watches.iter().filter(|watch| desired(watch)).count();
     json!({
         "enabled_count": enabled,
-        "polling": polling_now(data_dir),
+        "polling": enabled > 0 && polling_now(data_dir),
         "interval_seconds": interval_from_env().as_secs_f64(),
         "watches": watches,
         "kinds": ["folder", "vault"],
@@ -230,7 +239,10 @@ pub(super) fn enable_watch(
         Ok(stored) => stored,
         Err(detail) => return json!({"status": "error", "detail": detail}),
     };
-    let mut runtime = read_watch_state(&data_dir);
+    let mut runtime = match load_watch_state(&data_dir) {
+        Ok(runtime) => runtime,
+        Err(detail) => return json!({"status": "error", "detail": detail}),
+    };
     let existing_idx = stored
         .get("watches")
         .and_then(Value::as_array)
@@ -253,12 +265,13 @@ pub(super) fn enable_watch(
         entry["enabled"] = json!(true);
         entry["paused"] = json!(false);
         let updated = entry.clone();
-        if let Err(detail) = save_watch_catalog(&data_dir, &stored) {
-            return json!({"status": "error", "detail": detail});
-        }
         if let Some(id) = updated.get("id").and_then(Value::as_str) {
             record_baseline(&mut runtime, id, path, recursive);
-            write_watch_state(&data_dir, &runtime);
+        }
+        let saved = write_watch_state(&data_dir, &runtime)
+            .and_then(|()| save_watch_catalog(&data_dir, &stored));
+        if let Err(detail) = saved {
+            return json!({"status": "error", "detail": detail});
         }
         return json!({
             "status": "ok",
@@ -282,11 +295,12 @@ pub(super) fn enable_watch(
     } else {
         stored = json!({"watches": [entry.clone()]});
     }
-    if let Err(detail) = save_watch_catalog(&data_dir, &stored) {
+    record_baseline(&mut runtime, &id, path, recursive);
+    let saved = write_watch_state(&data_dir, &runtime)
+        .and_then(|()| save_watch_catalog(&data_dir, &stored));
+    if let Err(detail) = saved {
         return json!({"status": "error", "detail": detail});
     }
-    record_baseline(&mut runtime, &id, path, recursive);
-    write_watch_state(&data_dir, &runtime);
     json!({
         "status": "ok",
         "watch": merged_watch(&entry, &runtime),
@@ -321,42 +335,59 @@ fn watch_config(recursive: bool) -> WatchConfig {
     }
 }
 
-pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Option<Value> {
+pub(super) fn disable_watch(
+    data_dir: &Path,
+    watch_id: &str,
+    path: &str,
+    caller: Option<(&str, &str)>,
+) -> Result<Option<Value>, String> {
     let _guard = catalog_lock();
-    let mut stored = load_watch_catalog(data_dir).ok()?;
+    let mut stored = load_watch_catalog(data_dir)?;
     let runtime = read_watch_state(data_dir);
-    let watches = stored.get_mut("watches")?.as_array_mut()?;
+    let Some(watches) = stored.get_mut("watches").and_then(Value::as_array_mut) else {
+        return Ok(None);
+    };
     let hit = |watch: &Value| {
         let id_hit =
             !watch_id.is_empty() && watch.get("id").and_then(Value::as_str) == Some(watch_id);
         let path_hit = !path.is_empty() && watch.get("path").and_then(Value::as_str) == Some(path);
-        id_hit || path_hit
+        (id_hit || (watch_id.is_empty() && path_hit))
+            && caller.is_none_or(|(user, scope)| authorized(watch, user, scope))
     };
-    let removed = watches.iter().find(|watch| hit(watch)).cloned()?;
+    let Some(removed) = watches.iter().find(|watch| hit(watch)).cloned() else {
+        return Ok(None);
+    };
     watches.retain(|watch| !hit(watch));
-    save_watch_catalog(data_dir, &stored).ok()?;
+    save_watch_catalog(data_dir, &stored)?;
     let mut state = runtime.clone();
     if let Some(id) = removed.get("id").and_then(Value::as_str) {
         state.remove(id);
     }
-    write_watch_state(data_dir, &state);
+    if let Err(error) = write_watch_state(data_dir, &state) {
+        tracing::warn!(%error, "what a removed folder watch had found could not be cleared");
+    }
     if stored_watches(data_dir).is_empty() {
         stop_poller(data_dir);
     } else {
         wake_poller(data_dir);
     }
-    Some(json!({"status": "ok", "watch": merged_watch(&removed, &runtime)}))
+    Ok(Some(
+        json!({"status": "ok", "watch": merged_watch(&removed, &runtime)}),
+    ))
 }
 
 /// Ends watching for a workspace that is erased, or its files would come back.
 pub fn forget_watches(data_dir: &Path, workspace_id: &str) -> Result<(), String> {
-    let gone: Vec<String> = stored_watches(data_dir)
-        .iter()
+    let catalog = load_watch_catalog(data_dir)?;
+    let gone: Vec<String> = catalog["watches"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .filter(|entry| workspace(entry) == workspace_id)
         .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
         .collect();
     for id in gone {
-        disable_watch(data_dir, &id, "").ok_or("a watched folder could not be forgotten")?;
+        disable_watch(data_dir, &id, "", None)?.ok_or("a watched folder could not be forgotten")?;
     }
     Ok(())
 }
@@ -452,7 +483,10 @@ pub async fn scan_watches(state: &Arc<LocalFilesState>) -> Value {
     if let Some(seam) = state.seam() {
         ingestor = ingestor.with_seam(seam.clone());
     }
-    let mut runtime = read_watch_state(&data_dir);
+    let mut runtime = match load_watch_state(&data_dir) {
+        Ok(runtime) => runtime,
+        Err(detail) => return unsaved_scan(&detail, Vec::new()),
+    };
     let mut reports = Vec::new();
     for entry in stored_watches(&data_dir) {
         if !scheduled(&data_dir, &entry) {
@@ -462,7 +496,10 @@ pub async fn scan_watches(state: &Arc<LocalFilesState>) -> Value {
         reports.push(report);
     }
     let _guard = catalog_lock();
-    let mut latest = read_watch_state(&data_dir);
+    let mut latest = match load_watch_state(&data_dir) {
+        Ok(latest) => latest,
+        Err(detail) => return unsaved_scan(&detail, reports),
+    };
     for report in &reports {
         if let Some(id) = report.get("id").and_then(Value::as_str) {
             if stored_watches(&data_dir)
@@ -475,8 +512,18 @@ pub async fn scan_watches(state: &Arc<LocalFilesState>) -> Value {
             }
         }
     }
-    write_watch_state(&data_dir, &latest);
-    json!({"status": "ok", "watches": reports})
+    match write_watch_state(&data_dir, &latest) {
+        Ok(()) => json!({"status": "ok", "watches": reports}),
+        Err(detail) => unsaved_scan(&detail, reports),
+    }
+}
+
+fn unsaved_scan(detail: &str, reports: Vec<Value>) -> Value {
+    tracing::error!(
+        detail,
+        "what the folder watch found could not be read or saved"
+    );
+    json!({"status": "error", "detail": detail, "watches": reports})
 }
 
 async fn scan_one_watch(
@@ -595,7 +642,7 @@ async fn scan_one_watch(
     let pruned = if diff.removed.is_empty() || !allow_prune {
         json!({"status": "ok", "files": [], "removed": {"nodes": 0}})
     } else {
-        let scope = super::prune::PruneScope::Watch {
+        let scope = super::prune::PruneScope {
             owner: owner.filter(|value| !value.is_empty()),
             workspace_id: workspace_id.filter(|value| !value.is_empty()),
         };
@@ -610,8 +657,34 @@ async fn scan_one_watch(
         "failed"
     };
     let mut next_snapshot = scanner.snapshot().clone();
-    let completed: std::collections::HashSet<_> =
+    let mut completed: std::collections::HashSet<_> =
         diff.pending.iter().take(scheduled_count).collect();
+    let mut retries = runtime
+        .get(&id)
+        .and_then(|v| v.get("retries"))
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    retries.retain(|path, _| next_snapshot.contains_key(path));
+    let failed: std::collections::HashSet<_> = errors
+        .iter()
+        .map(|v| v["path"].as_str().unwrap_or_default())
+        .collect();
+    for path in diff.pending.iter().take(scheduled_count) {
+        let previous = retries.remove(path);
+        if !failed.contains("") && !failed.contains(path.as_str()) {
+            continue;
+        }
+        let stamp = json!(next_snapshot.get(path));
+        let count = previous
+            .filter(|r| r["stamp"] == stamp)
+            .and_then(|r| r["count"].as_u64())
+            .unwrap_or(0);
+        if count < 3 {
+            completed.remove(path);
+            retries.insert(path.clone(), json!({"stamp":stamp,"count":count+1}));
+        }
+    }
     let deferred_changes = diff
         .added
         .iter()
@@ -640,6 +713,9 @@ async fn scan_one_watch(
         "truncated": diff.truncated,
     });
     record_report(runtime, &id, &next_snapshot, now, &report, &errors);
+    if let Some(entry) = runtime.get_mut(&id).and_then(Value::as_object_mut) {
+        entry.insert("retries".into(), Value::Object(retries));
+    }
     report
 }
 

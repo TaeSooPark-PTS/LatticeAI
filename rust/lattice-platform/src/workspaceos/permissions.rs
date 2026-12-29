@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,7 +10,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::atomic;
-use lattice_auth::messages::detail_error;
+use lattice_auth::messages::{detail_error, save_failed};
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
 use lattice_base::pyjson::dumps_indent2;
@@ -100,7 +101,13 @@ impl PermissionGateway {
             .into_owned()
     }
 
-    pub fn request(&self, path: &str, action: &str, user_email: &str, content: &str) -> Value {
+    pub fn request(
+        &self,
+        path: &str,
+        action: &str,
+        user_email: &str,
+        content: &str,
+    ) -> io::Result<Value> {
         let normalized = Self::normalize_path(path);
         let token = token_urlsafe(24);
         let mut record = Map::new();
@@ -115,13 +122,13 @@ impl PermissionGateway {
         let hint = Self::token_hint(&token);
         record.insert("token_hint".into(), json!(hint));
         let key = Self::token_hash(&token);
+        self.queue_write(&key, &record)?;
         self.approvals
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(key.clone(), record.clone());
-        self.queue_write(&key, &record);
+            .insert(key, record);
         let label = action_label(action);
-        json!({
+        Ok(json!({
             "permission_required": true,
             "path": path,
             "action": action,
@@ -130,12 +137,12 @@ impl PermissionGateway {
             "expires_in": TTL_SECONDS as i64,
             "message": format!("AI가 '{path}' 에 대한 {label} 권한을 요청합니다."),
             "check_status_url": format!("/permissions/status/{token}"),
-        })
+        }))
     }
 
-    fn queue_write(&self, key: &str, record: &Map<String, Value>) {
+    fn queue_write(&self, key: &str, record: &Map<String, Value>) -> io::Result<()> {
         let _guard = self.queue_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut queue = self.read_queue();
+        let mut queue = self.read_queue()?;
         let mut stored = record.clone();
         stored.insert(
             "token_hint".into(),
@@ -146,30 +153,27 @@ impl PermissionGateway {
         );
         stored.insert("notified".into(), json!(false));
         queue.insert(key.to_string(), Value::Object(stored));
-        self.write_queue(&queue);
+        self.write_queue(queue)
     }
 
-    fn queue_remove(&self, key: &str) {
+    fn queue_remove(&self, key: &str) -> io::Result<()> {
         let _guard = self.queue_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut queue = self.read_queue();
-        queue.remove(key);
-        self.write_queue(&queue);
+        let mut queue = self.read_queue()?;
+        if queue.remove(key).is_none() {
+            return Ok(());
+        }
+        self.write_queue(queue)
     }
 
-    fn read_queue(&self) -> Map<String, Value> {
-        let Ok(text) = lattice_base::store::local_state::read(&self.queue_file) else {
-            return Map::new();
-        };
-        match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(map)) => map,
-            _ => Map::new(),
+    fn read_queue(&self) -> io::Result<Map<String, Value>> {
+        match atomic::read_state_for_update(&self.queue_file, json!({}))? {
+            Value::Object(map) => Ok(map),
+            _ => Ok(Map::new()),
         }
     }
 
-    fn write_queue(&self, queue: &Map<String, Value>) {
-        if let Ok(text) = dumps_indent2(&Value::Object(queue.clone())) {
-            atomic::write_state(&self.queue_file, &text);
-        }
+    fn write_queue(&self, queue: Map<String, Value>) -> io::Result<()> {
+        atomic::save_state(&self.queue_file, &dumps_indent2(&Value::Object(queue))?)
     }
 
     pub fn resolve_key(&self, token_or_hint: &str) -> Result<String, Response> {
@@ -415,17 +419,20 @@ async fn approve(
         .unwrap_or(0.0)
         < now_secs()
     {
+        if let Err(error) = state.gateway.queue_remove(&key) {
+            return save_failed(&error, &headers);
+        }
         approvals.remove(&key);
-        drop(approvals);
-        state.gateway.queue_remove(&key);
         return detail_error(StatusCode::GONE, "토큰이 만료되었습니다.");
+    }
+    if let Err(error) = state.gateway.queue_remove(&key) {
+        return save_failed(&error, &headers);
     }
     record.insert("approved".into(), json!(true));
     let path = record.get("path").cloned();
     let action = record.get("action").cloned();
     let user_email = record.get("user_email").cloned();
     drop(approvals);
-    state.gateway.queue_remove(&key);
     ok(&json!({
         "ok": true,
         "token_hint": PermissionGateway::token_hint(&token),
@@ -447,14 +454,21 @@ async fn deny(
         Ok(key) => key,
         Err(refusal) => return refusal,
     };
-    let record = state
+    let mut approvals = state
         .gateway
         .approvals
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .remove(&key);
-    state.gateway.queue_remove(&key);
-    let Some(record) = record else {
+        .unwrap_or_else(|error| error.into_inner());
+    if let Some(record) = approvals.get_mut(&key) {
+        record.insert("approved".into(), json!(false));
+    }
+    if approvals.contains_key(&key) {
+        if let Err(error) = state.gateway.queue_remove(&key) {
+            return save_failed(&error, &headers);
+        }
+    }
+    let Some(record) = approvals.remove(&key) else {
+        drop(approvals);
         if let Some(table) = &state.local_tokens {
             if let Some(snap) = table.deny_record(&token) {
                 return ok(&json!({
@@ -465,6 +479,9 @@ async fn deny(
                     "action": snap.action,
                 }));
             }
+        }
+        if let Err(error) = state.gateway.queue_remove(&key) {
+            return save_failed(&error, &headers);
         }
         return detail_error(StatusCode::NOT_FOUND, "토큰이 없거나 이미 처리되었습니다.");
     };
@@ -623,6 +640,29 @@ mod tests {
                 })
                 .collect()
         }
+    }
+
+    #[test]
+    fn a_request_that_is_not_saved_is_not_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = PermissionGateway::open(dir.path());
+        let ask = || gateway.request("/tmp/notes", "read", "a@x", "");
+        std::fs::create_dir_all(gateway.queue_file.join("in-the-way")).unwrap();
+        assert!(ask().is_err());
+        assert!(gateway.approvals.lock().unwrap().is_empty());
+        std::fs::remove_dir_all(&gateway.queue_file).unwrap();
+
+        std::fs::write(&gateway.queue_file, "{").unwrap();
+        assert!(ask().is_err());
+        assert_eq!(std::fs::read_to_string(&gateway.queue_file).unwrap(), "{");
+        std::fs::remove_file(&gateway.queue_file).unwrap();
+
+        let token = ask().unwrap()["approval_token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let key = PermissionGateway::token_hash(&token);
+        assert!(gateway.read_queue().unwrap().contains_key(&key));
     }
 
     #[test]

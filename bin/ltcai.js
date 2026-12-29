@@ -13,18 +13,6 @@ const managedPython = process.platform === "win32"
   : path.join(managedVenv, "bin", "python");
 const hostName = process.platform === "win32" ? "lattice-host.exe" : "lattice-host";
 const WORKER_MODULE = "latticeai.worker_app";
-function loadDotEnv(file) {
-  if (!fs.existsSync(file)) return;
-  for (const rawLine of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#") || !line.includes("=")) continue;
-    const index = line.indexOf("=");
-    const key = line.slice(0, index).trim();
-    const value = line.slice(index + 1).trim().replace(/^["']|["']$/g, "");
-    if (key && process.env[key] === undefined) process.env[key] = value;
-  }
-}
-
 function applyExtraPath() {
   const extra = process.env.LATTICEAI_EXTRA_PATH;
   if (!extra) return;
@@ -224,7 +212,6 @@ async function run(args) {
       return 1;
     }
   }
-  loadDotEnv(path.join(process.cwd(), ".env"));
   applyExtraPath();
   return launchHost(args);
 }

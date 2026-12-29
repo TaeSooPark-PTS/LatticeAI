@@ -643,6 +643,7 @@ describe("preparing a model", () => {
     await userEvent.click(await screen.findByRole("button", { name: t("ko", "library.btn.validateLoad") }));
 
     expect(await screen.findByText(t("ko", "library.model.setupAttention"))).toBeTruthy();
+    expect(screen.getByTestId("model-recovery").textContent).toContain("실패");
   });
 
   it("unloads the model the row names", async () => {

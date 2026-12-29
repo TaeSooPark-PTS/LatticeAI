@@ -7,6 +7,20 @@ async fn next(stream: &mut FrameStream) -> Option<Result<String, Infallible>> {
     std::future::poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
 }
 
+#[test]
+fn a_storage_error_is_distinct_from_an_already_consumed_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = AgentRunStore::new(dir.path());
+    let consume = || {
+        consume_approval(&store, "run-abcdefgh")
+            .unwrap_err()
+            .status()
+    };
+    assert_eq!(consume(), StatusCode::NOT_FOUND);
+    std::fs::create_dir(dir.path().join("run-abcdefgh.json")).unwrap();
+    assert_eq!(consume(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
 #[tokio::test(start_paused = true)]
 async fn idle_streams_emit_keepalives_and_finish_when_the_producer_drops() {
     let (sender, receiver) = mpsc::channel(2);
@@ -57,7 +71,10 @@ async fn a_full_step_queue_is_counted_on_the_approval_checkpoint() {
         &state,
         &body,
         &body.to_request(),
-        run_exec(None, &body),
+        state
+            .worker_for(&body, run_exec(None, &body))
+            .await
+            .unwrap(),
         Some((sender, dropped.clone())),
     )
     .await;
@@ -107,7 +124,10 @@ async fn closing_the_stream_cancels_a_planning_wait() {
             &state,
             &body,
             &body.to_request(),
-            run_exec(None, &body),
+            state
+                .worker_for(&body, run_exec(None, &body))
+                .await
+                .unwrap(),
             Some((sender, Arc::new(AtomicU64::new(0)))),
         )
         .await
@@ -195,7 +215,10 @@ async fn a_disconnect_lets_an_in_flight_mutation_finish_and_stops_later_steps() 
             &state,
             &body,
             &body.to_request(),
-            run_exec(None, &body),
+            state
+                .worker_for(&body, run_exec(None, &body))
+                .await
+                .unwrap(),
             Some((sender, Arc::new(AtomicU64::new(0)))),
         )
         .await

@@ -238,6 +238,7 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
             worker_origin: origin,
             runs_dir,
             client: None,
+            seam: None,
             proposals: None,
             hooks: None,
             external: None,

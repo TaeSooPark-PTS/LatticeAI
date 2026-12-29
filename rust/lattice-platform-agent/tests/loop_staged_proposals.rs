@@ -29,6 +29,8 @@ async fn a_loop_staged_proposal_is_listed_and_applied_by_the_review_center() {
     let workspace = Workspace::new(&install.agent_root).expect("workspace");
     std::fs::write(workspace.root().join("loop-staged.md"), "before\n").expect("seed");
 
+    let other = install.gov.agent_root.join("loop-staged.md");
+    std::fs::write(&other, "before\n").unwrap();
     let verdict = Governor {
         workspace: &workspace,
         store: &install.gov,
@@ -96,6 +98,26 @@ async fn a_loop_staged_proposal_is_listed_and_applied_by_the_review_center() {
         std::fs::read_to_string(workspace.root().join("loop-staged.md")).expect("read"),
         "after\n"
     );
+
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "before\n");
+    std::fs::write(&other, "after\n").unwrap();
+    let delete = install.gov.create(&NewReviewItem {
+        title:"delete".into(),summary:"delete".into(),source:"change_proposal".into(),kind:"file_delete".into(),
+        payload:json!({"path":"loop-staged.md","base_exists":true,"base_sha256":lattice_base::runtime::sha256_text("after\n")}),
+        provenance:json!({}),user_email:Some("owner@lattice.test".into()),workspace_id:Some("personal".into())
+    }).unwrap();
+    let id = delete["id"].as_str().unwrap();
+    let deleted = install
+        .issue(
+            "POST",
+            &format!("/api/proposals/{id}/approve"),
+            None,
+            "session:owner",
+        )
+        .await;
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(!workspace.root().join("loop-staged.md").exists());
+    assert_eq!(std::fs::read_to_string(other).unwrap(), "after\n");
 
     let again = install
         .issue(
@@ -338,4 +360,23 @@ async fn a_spoken_approval_applies_a_text_change_and_leaves_the_rest_for_a_press
     let text = |name: &str| std::fs::read_to_string(workspace.root().join(name)).expect("read");
     assert_eq!(text("spoken.md"), "after\n");
     assert_eq!(text("pressed.md"), "before\n");
+}
+
+#[test]
+fn a_legacy_clipped_hash_cannot_authorize_replacement() {
+    use lattice_platform_agent::governance::change_proposals::{
+        apply_staged_change, ProposalConflict,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::new(dir.path().join("work")).unwrap();
+    let prefix = "a".repeat(lattice_auth::governance::proposals::MAX_STAGED_BYTES);
+    let path = workspace.root().join("memo.txt");
+    let all = format!("{prefix}tail");
+    std::fs::write(&path, &all).unwrap();
+    let payload = json!({"new_content":"replacement", "base_exists":true, "base_sha256":lattice_base::runtime::sha256_text(&prefix)});
+    assert!(matches!(
+        apply_staged_change(&workspace, &payload, "memo.txt", "file_update"),
+        Err(ProposalConflict::Conflict(_))
+    ));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), all);
 }

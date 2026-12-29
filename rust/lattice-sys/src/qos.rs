@@ -42,7 +42,7 @@ pub fn trim_allocator_memory() -> bool {
 /// Left alone, glibc raises its limit for handing a block straight back each time a large block is
 /// freed, up to 32 MiB, and gives eight pools to every core. Each pool then keeps the large buffers
 /// of the last backup that ran on it, and `malloc_trim` cannot reach the end of a pool. Other
-/// platforms return large blocks by themselves, so there this does nothing and answers `false`.
+/// platforms have no such setting, so there this does nothing and answers `false`.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn return_large_allocations() -> bool {
     const LARGEST_POOLED_BYTES: libc::c_int = 1024 * 1024;

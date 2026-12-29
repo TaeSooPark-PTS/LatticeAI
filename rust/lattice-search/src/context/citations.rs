@@ -110,97 +110,93 @@ pub(super) fn artifacts_section(payload: &Value) -> Section {
     }
 }
 
+pub(super) struct Passage<'a> {
+    pub item: &'a Value,
+    pub title: String,
+    pub body: &'a str,
+    pub record: Value,
+}
+
+pub(super) fn passages<'a>(
+    payload: &'a Value,
+    limit: i64,
+    parents: &'a BTreeMap<String, ChunkParentRow>,
+) -> Vec<Passage<'a>> {
+    let mut rows: Vec<Passage<'_>> = Vec::new();
+    let mut emitted = BTreeMap::<&str, usize>::new();
+    for item in payload["matches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(limit.max(0) as usize)
+    {
+        let parent = crate::context_parents::parent_id_of(item).and_then(|id| parents.get(id));
+        let mut record =
+            serde_json::json!({"id":item["id"],"score":item["score"],"sources":item["sources"]});
+        let body = if let Some(row) = parent {
+            if let Some(&slot) = emitted.get(row.id.as_str()) {
+                if let Some(children) = rows[slot].record["children"].as_array_mut() {
+                    children.push(item["id"].clone());
+                }
+                continue;
+            }
+            emitted.insert(&row.id, rows.len());
+            record["parent_id"] = Value::from(row.id.as_str());
+            record["children"] = serde_json::json!([item["id"]]);
+            row.text.trim()
+        } else {
+            item["summary"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .or_else(|| item["snippet"].as_str())
+                .unwrap_or_default()
+        };
+        let title = item
+            .get("title")
+            .filter(|v| truthy(v))
+            .or_else(|| item.get("id").filter(|v| truthy(v)))
+            .map(string_of_ref)
+            .unwrap_or_else(|| "item".into());
+        rows.push(Passage {
+            item,
+            title,
+            body,
+            record,
+        });
+    }
+    rows
+}
+
 pub(super) fn knowledge_section(
     payload: &Value,
     limit: i64,
     parents: &BTreeMap<String, ChunkParentRow>,
     annotate: bool,
 ) -> Section {
-    let label = |item: &Value| {
-        if annotate {
-            format!("{} ", evidence_label(item))
+    let rows = passages(payload, limit, parents);
+    let mut lines = Vec::new();
+    let mut provenance = Vec::new();
+    if annotate && !rows.is_empty() {
+        lines.push(EVIDENCE_RULES.to_string());
+    }
+    for row in rows {
+        let label = if annotate {
+            format!("{} ", evidence_label(row.item))
         } else {
             String::new()
-        }
-    };
-    let empty: Vec<Value> = Vec::new();
-    let matches = payload
-        .get("matches")
-        .and_then(Value::as_array)
-        .unwrap_or(&empty);
-    let mut lines = Vec::new();
-    let mut provenance: Vec<Value> = Vec::new();
-    let mut emitted_parents: BTreeMap<String, usize> = BTreeMap::new();
-    for item in matches.iter().take(limit.max(0) as usize) {
-        let parent = crate::context_parents::parent_id_of(item)
-            .and_then(|id| parents.get(id).map(|row| (id.to_string(), row)));
-        if let Some((parent_id, row)) = parent {
-            if let Some(slot) = emitted_parents.get(&parent_id) {
-                if let Some(Value::Object(record)) = provenance.get_mut(*slot) {
-                    if let Some(Value::Array(children)) = record.get_mut("children") {
-                        children.push(item.get("id").cloned().unwrap_or(Value::Null));
-                    }
-                }
-                continue;
-            }
-            let title = item
-                .get("title")
-                .filter(|value| truthy(value))
-                .or_else(|| item.get("id").filter(|value| truthy(value)))
-                .map(string_of_ref)
-                .unwrap_or_else(|| "item".to_string());
-            let body =
-                truncate_to_tokens(row.text.trim(), crate::context_parents::MAX_PARENT_TOKENS);
-            lines.push(format!("- {}{title}: {body}", label(item)));
-            let mut record = Map::new();
-            record.insert("id".into(), item.get("id").cloned().unwrap_or(Value::Null));
-            record.insert(
-                "score".into(),
-                item.get("score").cloned().unwrap_or(Value::Null),
-            );
-            record.insert(
-                "sources".into(),
-                item.get("sources").cloned().unwrap_or(Value::Null),
-            );
-            record.insert("parent_id".into(), Value::String(parent_id.clone()));
-            record.insert(
-                "children".into(),
-                Value::Array(vec![item.get("id").cloned().unwrap_or(Value::Null)]),
-            );
-            emitted_parents.insert(parent_id, provenance.len());
-            provenance.push(Value::Object(record));
-            continue;
-        }
-        let title = item
-            .get("title")
-            .filter(|value| truthy(value))
-            .or_else(|| item.get("id").filter(|value| truthy(value)))
-            .map(string_of_ref)
-            .unwrap_or_else(|| "item".to_string());
-        let body_source = item
-            .get("summary")
-            .filter(|value| truthy(value))
-            .or_else(|| item.get("snippet").filter(|value| truthy(value)));
-        let body = truncate_chars(&body_source.map(string_of_ref).unwrap_or_default(), 400);
-        lines.push(if body.is_empty() {
-            format!("- {}{title}", label(item))
+        };
+        let body = if row.record["parent_id"].is_string() {
+            truncate_to_tokens(row.body, crate::context_parents::MAX_PARENT_TOKENS)
         } else {
-            format!("- {}{title}: {body}", label(item))
-        });
-        let mut record = Map::new();
-        record.insert("id".into(), item.get("id").cloned().unwrap_or(Value::Null));
-        record.insert(
-            "score".into(),
-            item.get("score").cloned().unwrap_or(Value::Null),
-        );
-        record.insert(
-            "sources".into(),
-            item.get("sources").cloned().unwrap_or(Value::Null),
-        );
-        provenance.push(Value::Object(record));
-    }
-    if annotate && !lines.is_empty() {
-        lines.insert(0, EVIDENCE_RULES.to_string());
+            truncate_chars(row.body, 400)
+        };
+        let mut line = format!("- {label}{}", row.title);
+        if !body.is_empty() {
+            line.push_str(": ");
+            line.push_str(&body);
+        }
+        lines.push(line);
+        provenance.push(row.record);
     }
     Section {
         name: "Knowledge",

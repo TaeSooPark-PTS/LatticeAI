@@ -190,7 +190,7 @@ impl Scene {
         let mut owner = users.get(OWNER).unwrap().clone();
         owner.insert("role".into(), json!("admin"));
         users.insert(OWNER, owner);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         let said = format!("열쇠는 {SECRET} 에 있어");
         state
             .graph

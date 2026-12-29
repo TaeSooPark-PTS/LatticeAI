@@ -55,7 +55,7 @@ pub fn create_workflow(
     metadata: Value,
     user_email: Option<&str>,
     workspace_id: Option<&str>,
-) -> Value {
+) -> Result<Value, ReviewError> {
     let now = now_iso();
     let resolved = workspace_id.unwrap_or(DEFAULT_WORKSPACE_ID);
     let workflow_id = format!(
@@ -86,8 +86,8 @@ pub fn create_workflow(
         if let Some(rows) = list.as_array_mut() {
             rows.push(workflow.clone());
         }
-    });
-    workflow
+    })?;
+    Ok(workflow)
 }
 
 pub fn update_workflow_metadata(
@@ -118,7 +118,7 @@ pub fn update_workflow_metadata(
         item["metadata"] = metadata;
         item["updated_at"] = json!(now_iso());
         Ok(item.clone())
-    })
+    })?
 }
 
 pub fn list_agent_runs(

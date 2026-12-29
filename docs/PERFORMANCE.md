@@ -9,6 +9,21 @@
 > are preserved strictly as dated cross-era reference baselines and are **not**
 > runnable benchmarks today.
 
+## Model-free host comparison
+
+Three alternating runs per build on macOS 27.2.1, Apple M5, 32 GiB. Both used offline dev builds with debug symbols disabled. Start a fresh loopback host for each run with temporary home, agent, Brain and data folders, no jobs, no worker and no model. Seed `workspace_os.json` with 40 pending file updates of 200,000 ASCII bytes each, or leave it absent. After health and two idle seconds, use `ltcai ingest` on one synthetic Markdown file and `ltcai search --mode keyword Aurora`. Verify the hit and stop only that host. Values below are medians from `vmmap -summary` on the host PID, in its displayed M units.
+
+| Host measurement | Base `3e677f1c` | Changed |
+| --- | ---: | ---: |
+| Pending updates, before ingest | 17.7 | 17.8 |
+| Pending updates, three seconds after search | 552.9 | 61.9 |
+| Pending updates, lifetime peak at that point | 667.7 | 62.0 |
+| Empty control, three seconds after search | 27.2 | 26.8 |
+
+Reading and writing workspace members separately avoids repeated SQLite reconstruction of the full JSON payload. These figures cover a large first import. The small difference in the control overlaps run-to-run variation. The shell owns the gateway, and can supervise a child host or attach to an external one. Measure shell, WebContent, GPU and network processes separately. The desktop tables below are earlier measurements.
+
+The independent `allocator_system` dev benchmark used three alternating runs per size and two seconds to settle. Median live `macos_phys_footprint` in bytes changed from 139,395,888 to 132,809,448 for 500 documents and 293,159,896 to 226,820,960 for 1,000. Two seconds after release the same metric increased from 46,498,536 to 67,814,096 and 19,465,056 to 44,319,536 respectively. Fewer live copies do not guarantee prompt return of allocator pages. No model, GUI or lower-memory device was measured in this comparison.
+
 ## Measuring local inference
 
 Build the host example and run it against an installed GGUF and a local llama.cpp server binary. Supply the digest from the model publisher. The runner verifies the file before starting the engine on a temporary loopback port with a per-run API key. The `schema` command prints the machine-readable report contract.
@@ -73,6 +88,10 @@ Speculative decoding follows the D7 measurements in the inference guide above. F
 
 The Python worker (`latticeai/worker_app.py`) runs MLX models on Apple Silicon behind the same six allow-listed routes. Loading picks `mlx_vlm` when `config.json` declares `vision_config`, `vision_tower`, `image_token_index` or `image_token_id`, or when a processor config file is present, and `mlx_lm` otherwise. If the chosen loader fails, the worker tries the other one. `/mlx/load` reports the loader and the reason it was chosen.
 
+One thread loads, unloads and runs every model, because MLX ties arrays to the thread that made them. Templates are asked not to think (`enable_thinking=False`), and reasoning that a model writes anyway (`latticeai/mlx_thoughts.py`) is left out of the answer. The host passes its process id in `LATTICEAI_WORKER_HOST_PID`. On macOS and Linux the worker checks its parent every two seconds and ends when the host is gone. On Windows the host puts the worker into a job object, and Windows ends the worker and everything it started once the host is gone. If that cannot be set up, the worker still starts and the log says so. A test of the Windows part passes on a Windows computer in CI, with a stand-in process in place of the Python worker.
+
+The worker serves nothing else. The host answers its own questions about the loaded model, chat, agent answers, speech and document parsing inside its process (`runtime_api/in_process.rs`) and asks a worker of another kind, such as a second host, only when it has no model itself.
+
 Before an MLX load reaches the worker, the host reads the safetensors headers in the model directory and runs the same fit planner with the MLX engine: every layer on the GPU, an F16 cache and one slot. A model whose weights and cache exceed the memory budget is refused with the same HTTP 422 `model_too_large` body and MLX catalog alternatives, instead of failing later with an out-of-memory error. A load that fits returns `fit_plan` and `explanation` with its result. A directory whose headers cannot be read is loaded as before.
 
 Each loaded text model keeps a prompt cache (`latticeai/mlx_prompt_cache.py`). A request reuses the longest cached token prefix it shares with an earlier request and prefills only the rest. At least one token is always fed to the model. The cache holds up to four entries per model and evicts the least recently used one when it exceeds its byte budget. The budget is an eighth of physical memory, between 0.5 GiB and 4 GiB. `LATTICEAI_MLX_PROMPT_CACHE_BYTES` overrides it, and `0` turns the cache off. A request can also send `"prompt_cache": false`. On a 3B 4-bit model with a 2,565-token prompt that shares 2,552 tokens with the previous one, the median time to first token fell from 1,240 ms to about 127 ms. Greedy outputs with and without the cache were identical in all five cases tried.
@@ -81,15 +100,79 @@ Before each generation the worker reads the macOS memory pressure level (`kern.m
 
 Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_context_size`, `presence_penalty`, `frequency_penalty` and `seed`. Text models receive them through `mlx_lm`'s sampler and logits processors; vision models receive only the parameters their `stream_generate` accepts. `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES` and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`, or the same fields in a `/mlx/load` body, set MLX memory limits. The wired limit is capped at the device's recommended working set. `/mlx/generate` returns `metrics` with prompt, cached and prefilled token counts, prompt and generation speed, peak memory and the finish reason. `/mlx/stream` sends the same object as a `metrics` event before `[DONE]`.
 
+## Desktop page memory
+
+The page tracks edited fields in a weak set. When the shell asks to hide the page, it checks connected controls for unsaved edits. Removing a form no longer leaves a strong reference in the tracker. Reattaching the same edited control still prevents suspension. Tests cover refocus, removal, reattachment and scroll restoration interrupted by user input. This change has no separate WebView footprint measurement.
+
+Closing the window hides it at once. After 5 seconds, and then every 15 seconds, the shell (`src-tauri/src/rest.rs`) asks the page (`frontend/src/features/shell/rest.ts`) whether it may go. If it may, the page hands over its state and the shell destroys the window, which ends the page process. The app, tray, backend, Python worker and shortcuts keep running. The next opening makes a new window and gives the state back: route, conversation, draft, attached image, graph focus, scroll position, window size and place.
+
+The page stays while any of these holds:
+
+- An answer streams, a voice talk or meeting is on, a recording or transfer runs, or a request that changes data is open.
+- A dialog is open, onboarding is not complete, or a field holds input that cannot be brought back. Then the memory is returned only after that input is saved or cleared.
+- The page does not answer, for example on the sign-in screen.
+
+The emergency stop and the screen and microphone switch live in the shell and the host, so they work without a page.
+
+The state and the session cookie stay in the memory of the app and are never written to disk. Quitting the app discards them.
+
+Measured on one M5 Mac with macOS, a temporary data folder and no model loaded. The values are the memory footprint of the app process and its WebKit processes, taken once per state.
+
+| State | Before | After |
+| --- | ---: | ---: |
+| Window open | 523 MB | 515 MB |
+| Closed for 25 seconds | 439 MB | 308 MB |
+| Opened again | 522 MB | 510 MB |
+
+The page process, 124 MB while hidden, is gone. A new window shows about 40 ms after opening, the page loads in 58 to 71 ms, and the draft is back in the input about 0.45 seconds after opening (three runs). Windows (WebView2) and Linux (WebKitGTK) use the same code but have been neither compiled nor measured for this change.
+
+## Desktop app memory
+
+After the page was gone, the app process itself still held about 288 MB. Two causes made up most of it:
+
+- Earlier builds compiled remote URL patterns for every permission. The current shell constructs a single remote capability for the selected backend origin at startup. The static capability covers local content. The page uses events, two shell toggles and the host status, origin and folder selection commands. The table below records earlier measurements.
+- Loading a model measures memory bandwidth once with 200 MB of buffers. The macOS allocator kept them after they were freed and counted them against the app. `rust/lattice-sys/src/scratch.rs` now maps these buffers and unmaps them after the measurement. The size and method of the measurement are the same.
+
+Measured on the same Mac with the same temporary data, once per state. The values include the WebKit processes.
+
+| State | Before, total | After, total | Before, app only | After, app only |
+| --- | ---: | ---: | ---: | ---: |
+| Window open | 558 MB | 330 MB | 293 MB | 61 MB |
+| Closed for 25 seconds | 318 MB | 82 MB | 293 MB | 57 MB |
+| Opened again | 552 MB | 316 MB | 295 MB | 55 MB |
+| After a model load and two answers | not measured | not measured | 510 MB | 72 to 76 MB |
+
+| Time | Before | After |
+| --- | ---: | ---: |
+| App start until the server answers | 900 to 951 ms | 228 to 281 ms |
+| Model load (Llama 3.2 3B, MLX) | 1.47 to 1.58 s | 1.48 to 1.57 s |
+| First words of the first answer | 321 to 347 ms | 323 to 353 ms |
+| First words of the second answer | 160 to 172 ms | 156 to 174 ms |
+
+Times come from three to six starts of each build. The very first start of a newly built app took 1.8 seconds and is left out. The figures are from local test builds without link-time optimization. The memory of the Python worker and the model is not included.
+
+What remains with the window closed, and why:
+
+| Part | About | Why it stays |
+| --- | ---: | --- |
+| Word and pattern matchers for Korean search, redaction and extraction | 14 MB | Building them again for each request would slow answers down. |
+| Objects of macOS frameworks for the tray, menu and window | 12 MB | Owned by the system libraries. |
+| Data pages of system libraries, thread stacks and page tables | 10 MB | Every app that uses AppKit and WebKit has them. |
+| Routes, settings and other state of the server | 8 MB | The server keeps running in the tray. |
+| SQLite page caches | 7 MB | Smaller caches would slow search down. |
+| Shared WebKit GPU and network processes | 25 MB | macOS starts them for the app and keeps them while it runs. |
+
+The rest is space the allocator holds between live blocks. The parts come from a separate profiling run, so they do not add up exactly.
+
 ## Current Rust Retrieval Architecture (`lattice-retrieval` & `lattice-knowledge`)
 
 ### 1. Pre-Tokenized BM25F Sidecar (`Bm25SidecarIndex` & `bm25_node_stats`)
 
 - **Pre-tokenized inverted posting lists** (`rust/lattice-search/src/bm25/sidecar.rs`):
-  `Bm25SidecarIndex` maintains inverted posting lists (`term -> Vec<PostingEntry>`),
+  `Bm25SidecarIndex` maintains inverted posting lists (`term -> TermPostings`),
   O(1) document frequency `df(t)` lookups, pre-aggregated average field lengths
   (`avgdl_title`, `avgdl_tags`, `avgdl_body`, `avgdl_meta`), and cached wikilink,
-  hashtag, title, and edge adjacency maps (`MAX_CACHED_EDGES = 50_000`).
+  hashtag, title, and edge adjacency maps (`MAX_CACHED_EDGES = 50_000`). Scoring uses a document index and four frequencies per row. The public posting API constructs node identifiers on first access and drops that view on mutation. Reconciliation takes ownership of stored statistics for changed records.
 - **Persistent field-stat hydration (`bm25_node_stats`)**: When the
   `bm25_node_stats` table is present, the sidecar hydrates pre-tokenized node
   field stats directly; on read-only golden fixtures without `bm25_node_stats`,
@@ -311,6 +394,25 @@ Measured with `latticeai/worker_app.py` (`/opt/homebrew/bin/python3.11`, `mlx 0.
 | `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV layers) | `q4` | 6/6 | 9/27 | 9/27 | 6 (`q-006`, `q-037`) | 5.47 GB |
 
 On MLX, `q8` matched `f16` byte-for-byte (0/33 changed) but raised peak Metal memory (`6.09 -> 6.42 GB`), supporting `f16` as the MLX default; `q4` regressed RAG (`12/27 -> 9/27`) and stays pressure-only. On `llama-server` 9270 with `Qwen3.6-35B-A3B-Q4_K_M`, both `q8_0` and `q4_0` showed zero regressions.
+
+### Answer accuracy per model (16.1.2)
+
+The same 80 of the 320 questions in `datasets/rag_eval_v1.json`, temperature `0`, at most 256 tokens. "Answer", "Sources" and "Both" count replies that follow the required JSON form. The last column also accepts JSON inside a code fence.
+
+| Model | Engine | Answer | Sources | Both | Answer, fences accepted |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `Gemma-4-e2b-4bit` | MLX | 55 | 56 | 46 | 72% |
+| `Llama-3.2-3B-Instruct-4bit` | MLX | 52 | 46 | 29 | 65% |
+| `Qwen3.5-9B-Q4_K_M` | llama.cpp | 56 | 38 | 28 | 70% |
+| `Qwen3.6-35B-A3B-Q4_K_M` | llama.cpp | 56 | 36 | 24 | 70% |
+| `Qwen2.5-0.5B-Instruct` | llama.cpp | 40 | 16 | 16 | 50% |
+| `Gemma-4-26b-4bit` | MLX | 4 | 4 | 4 | 80% |
+
+Search found the evidence for 75 of the 80 questions, so no model can reach 100%. `Gemma-4-26b-4bit` wrapped 76 of 80 replies in code fences, which the strict form rejects. On all 320 questions `Gemma-4-e2b-4bit` answered 206 (73% with fences) and `Llama-3.2-3B-Instruct-4bit` 177 (56%). One run per model on one computer: small differences mean nothing.
+
+### Vector writes of large documents (16.1.2)
+
+`write_vectors_with`, 384 dimensions, development build, two runs each: 1,000 chunks took 22.1 and 22.0 ms before and 21.7 and 20.9 ms after the change, which is no real difference. 10,000 chunks took 293.8 and 291.9 ms before and 229.7 and 238.1 ms after, about 20% less. The time to compute the embeddings is not included.
 
 ### 25-task adaptive harness matrix (WP1.1, WP1.2, WP2.4)
 

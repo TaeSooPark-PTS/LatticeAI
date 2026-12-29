@@ -233,6 +233,12 @@ impl Install {
     }
 
     async fn enable(&self, vault: &Path) -> Value {
+        let (status, body) = self.try_enable(vault).await;
+        assert_eq!(status, 200, "{body}");
+        body
+    }
+
+    async fn try_enable(&self, vault: &Path) -> (u16, Value) {
         let path = vault.to_string_lossy().into_owned();
         let probe = client()
             .post(format!("{}/api/ingestion/watch", self.origin))
@@ -263,8 +269,7 @@ impl Install {
             .send()
             .await
             .expect("enable");
-        assert_eq!(response.status().as_u16(), 200);
-        json_of(response).await
+        (response.status().as_u16(), json_of(response).await)
     }
 
     fn documents(&self) -> Vec<(String, String)> {
@@ -755,4 +760,43 @@ async fn pause_preserves_the_baseline_and_resume_reconciles_changes() {
     }
     local_files_api::scan_watches(&install.state).await;
     assert_eq!(install.documents().len(), 1);
+}
+
+#[tokio::test]
+async fn retry_a_bad_watch_file_three_times_then_reset_when_changed() {
+    let data = tempfile::tempdir().unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    let install = boot(data.path()).await;
+    install.enable(vault.path()).await;
+    let path = vault.path().join("retry.md");
+    std::fs::write(&path, "  ").unwrap();
+    for expected in [1, 1, 1, 1, 0] {
+        let scan = local_files_api::scan_watches(&install.state).await;
+        assert_eq!(scan["watches"][0]["failed"], expected, "{scan}");
+    }
+    std::fs::write(&path, "fixed after several failures").unwrap();
+    let scan = local_files_api::scan_watches(&install.state).await;
+    assert_eq!(scan["watches"][0]["ingested"], 1, "{scan}");
+}
+
+#[tokio::test]
+async fn a_watch_whose_state_is_not_saved_is_not_reported_as_on() {
+    let data = tempfile::tempdir().unwrap();
+    let vault = tempfile::tempdir().unwrap();
+    std::fs::write(vault.path().join("a.md"), "one\n").unwrap();
+    let install = boot(data.path()).await;
+    let state = data.path().join("folder_watch_state.json");
+
+    std::fs::create_dir_all(state.join("in-the-way")).unwrap();
+    let (status, reply) = install.try_enable(vault.path()).await;
+    assert_eq!(status, 500, "{reply}");
+    assert_eq!(install.get_watch().await["enabled_count"], 0);
+
+    std::fs::remove_dir_all(&state).unwrap();
+    install.enable(vault.path()).await;
+    std::fs::write(vault.path().join("b.md"), "two\n").unwrap();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir_all(state.join("in-the-way")).unwrap();
+    let scan = local_files_api::scan_watches(&install.state).await;
+    assert_eq!(scan["status"], "error", "{scan}");
 }

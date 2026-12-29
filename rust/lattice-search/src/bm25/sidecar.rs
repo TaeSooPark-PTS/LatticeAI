@@ -107,7 +107,7 @@ pub struct Bm25SidecarIndex {
     avgdl_body: f64,
     avgdl_meta: f64,
     pub(crate) term_symbols: SymbolTable,
-    pub(crate) postings: Vec<Vec<PostingEntry>>,
+    pub(crate) postings: Vec<TermPostings>,
     pub(crate) df: Vec<usize>,
     active_unique_terms: usize,
     title_to_doc_idxs: HashMap<String, Vec<usize>>,
@@ -141,7 +141,7 @@ fn node_content_hash(row: &NodeRow) -> u64 {
 
 fn build_sidecar_doc(
     row: &NodeRow,
-    precomputed: Option<&NodeBm25Stats>,
+    precomputed: Option<NodeBm25Stats>,
     scoped_meta: Option<(KnowledgeLifecycleStatus, Option<f64>, Option<String>)>,
 ) -> (SidecarDoc, Vec<String>, bool) {
     let updated_at = row.updated_at.clone().unwrap_or_default();
@@ -157,7 +157,7 @@ fn build_sidecar_doc(
                 row.summary.as_deref(),
                 row.metadata_json.as_deref(),
             );
-            (st.clone(), fields, true)
+            (st, fields, true)
         }
         _ => {
             let (st, fields) = compute_node_bm25_stats_from_row(row);
@@ -343,7 +343,25 @@ impl Bm25SidecarIndex {
     pub fn postings_by_id(&self, sym: Symbol) -> &[PostingEntry] {
         self.postings
             .get(sym.as_usize())
-            .map(Vec::as_slice)
+            .map(|list| {
+                list.export
+                    .get_or_init(|| {
+                        list.rows
+                            .iter()
+                            .filter_map(|p| {
+                                Some(PostingEntry {
+                                    node_id: self.doc_at(p.doc_idx)?.node.id.clone(),
+                                    doc_idx: p.doc_idx,
+                                    tf_title: p.tf_title,
+                                    tf_tags: p.tf_tags,
+                                    tf_body: p.tf_body,
+                                    tf_meta: p.tf_meta,
+                                })
+                            })
+                            .collect()
+                    })
+                    .as_slice()
+            })
             .unwrap_or(&[])
     }
 
@@ -459,7 +477,8 @@ impl Bm25SidecarIndex {
         for &sym in &doc.all_term_ids {
             let idx = sym.as_usize();
             if let Some(list) = self.postings.get_mut(idx) {
-                list.retain(|entry| entry.doc_idx != doc_idx);
+                list.export.take();
+                list.rows.retain(|entry| entry.doc_idx != doc_idx);
             }
             if let Some(cnt) = self.df.get_mut(idx) {
                 if *cnt > 0 {
@@ -515,18 +534,18 @@ impl Bm25SidecarIndex {
             let sym = self.term_symbols.intern(term);
             let idx = sym.as_usize();
             if idx >= self.postings.len() {
-                self.postings.resize_with(idx + 1, Vec::new);
+                self.postings.resize_with(idx + 1, TermPostings::default);
                 self.df.resize(idx + 1, 0);
             }
-            let entry = PostingEntry {
+            let entry = TermRow {
                 doc_idx,
-                node_id: doc.node.id.clone(),
                 tf_title: *doc.tf_title.get(term).unwrap_or(&0),
                 tf_tags: *doc.tf_tags.get(term).unwrap_or(&0),
                 tf_body: *doc.tf_body.get(term).unwrap_or(&0),
                 tf_meta: *doc.tf_meta.get(term).unwrap_or(&0),
             };
-            self.postings[idx].push(entry);
+            self.postings[idx].export.take();
+            self.postings[idx].rows.push(entry);
             if self.df[idx] == 0 {
                 self.active_unique_terms += 1;
             }
@@ -575,6 +594,14 @@ impl Bm25SidecarIndex {
         records: &[ScopedNodeRecord],
         precomputed: Option<&HashMap<String, NodeBm25Stats>>,
     ) {
+        self.sync_records(records, |id| precomputed.and_then(|m| m.get(id)).cloned());
+    }
+
+    fn sync_records(
+        &mut self,
+        records: &[ScopedNodeRecord],
+        mut take_stats: impl FnMut(&str) -> Option<NodeBm25Stats>,
+    ) {
         self.applied_seq = 0;
         self.last_sync_token = None;
         let incoming_ids: HashSet<&str> = records.iter().map(|r| r.node.id.as_str()).collect();
@@ -611,7 +638,7 @@ impl Bm25SidecarIndex {
                 continue;
             }
             changed = true;
-            let pre = precomputed.and_then(|m| m.get(&row.id));
+            let pre = take_stats(&row.id);
             let (doc, raw_terms, used_table) = build_sidecar_doc(
                 row,
                 pre,
@@ -691,14 +718,14 @@ impl Bm25SidecarIndex {
                 .update(conn, scope, &options, Some(since), &mut ids)?;
             let records =
                 super::scoring::load_records_by_id(conn, scope, &options, Some(&selected))?;
-            let precomputed = load_bm25_node_stats(conn, &ids);
+            let mut precomputed = load_bm25_node_stats(conn, &ids);
             for id in &ids {
                 self.remove_doc_by_id(id);
             }
             for rec in records {
                 let (doc, terms, hit) = build_sidecar_doc(
                     &rec.node,
-                    precomputed.get(&rec.node.id),
+                    precomputed.remove(&rec.node.id),
                     Some((rec.lifecycle_status, rec.importance_score, rec.visibility)),
                 );
                 if hit {
@@ -748,14 +775,14 @@ impl Bm25SidecarIndex {
             self.stats.cache_misses += 1;
         }
 
-        let precomputed = if stale_or_missing_ids.is_empty() {
+        let mut precomputed = if stale_or_missing_ids.is_empty() {
             HashMap::new()
         } else {
             load_bm25_node_stats(conn, &stale_or_missing_ids)
         };
         let had_updates = !stale_or_missing_ids.is_empty() || records.len() != self.active_docs;
         if had_updates {
-            self.sync_from_scoped_records(&records, Some(&precomputed));
+            self.sync_records(&records, |id| precomputed.remove(id));
         } else {
             self.stats.cache_hits += 1;
         }
@@ -778,3 +805,18 @@ impl Bm25SidecarIndex {
 
 #[path = "sidecar_subword.rs"]
 mod sidecar_subword;
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TermPostings {
+    pub(super) rows: Vec<TermRow>,
+    pub(super) export: std::sync::OnceLock<Vec<PostingEntry>>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct TermRow {
+    pub doc_idx: usize,
+    pub tf_title: usize,
+    pub tf_tags: usize,
+    pub tf_body: usize,
+    pub tf_meta: usize,
+}

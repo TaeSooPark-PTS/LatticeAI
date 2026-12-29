@@ -516,9 +516,15 @@
 }
 
 
+@media (min-width: 761px) {
+  .brain-composer-actions {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+}
+
 .brain-composer-actions > .brain-composer-hint {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 1 1 8rem;
   max-width: 9.5rem;
   margin-left: auto;
   line-height: 1.3;

@@ -224,6 +224,17 @@ and external caller imports directly from canonical paths (e.g.,
 
 ## Run invariants
 
+Before starting a stream or consuming a resume approval, `surface/looproutes.rs` asks `CompletionTransport::for_run` to check the planning, execution and review models. On resume, the handler first applies any execution and review model changes to a copy of the saved request. It uses the same choices for the check and the restored run. The host binds the verified caller's network restrictions to that run. A fallback worker receives the local-only requirement too. A refusal leaves the approval available until it expires.
+
+Each pause gets a fresh run ID. After the checks, `AgentRunStore::delete`
+takes a nonblocking exclusive lock on that run's file and holds it through
+removal. This prevents two store instances from unlinking the same record
+concurrently. Approval, cancellation and expiry all use this operation.
+A missing or locked record returns 404. Other removal errors return 500.
+Only a successful removal with an unexpired approval can reach
+`Runtime::approve`. A failure after removal cannot restore the approval or
+guarantee that a tool finished.
+
 Record every completion, parse failure, recovery, repair, correction, tool outcome and retry in `kernel/trace.rs`. Return the loop summary even on failure. Keep `kernel/agentloop/verification.rs` fail-closed and send unverifiable results to review as `NEEDS_REVIEW`. In `kernel/workflow`, checkpoint before and after each step, replay by SHA-256 ledger key, compare approval tokens in constant time and restore pre-write snapshots on terminal failure.
 
 The executor frames bounded read-only, web, knowledge, MCP and command results as untrusted data through `lattice_text::untrusted`. The critic uses the same guard, also for the answer it judges, because that answer may quote a file. The guard recognizes frame tags and chat markers in any case, width and spacing and with invisible characters inside. A local file that gives the assistant orders counts as untrusted input, so the outbound proxy refuses requests made after reading it. Guided arguments, fallback findings, synthesis and verification frame bounded evidence before including it in prompts. Preserve structured transcripts for replay and grounding. Web redaction still runs before framing. Injection signals are advisory and never grant permissions.
@@ -245,3 +256,7 @@ The executor frames bounded read-only, web, knowledge, MCP and command results a
 `tools/proof.rs` leaves two records in the audit chain for each call of tier A3 or A4: one before it runs and one with how it ended. The first holds the policy, who allowed the call, hashes of its arguments and of the request and steps it rests on, and the state of its file. The second holds the state afterwards and whether what the call was for is really there. `lattice_auth::step_proof` links the records of a run and checks them. A call whose first record cannot be stored does not run. If the second cannot be stored, nothing more is changed and the run ends as `NEEDS_REVIEW`. Changing MCP calls and workflow steps leave the same records, but without the state of a file.
 
 `GET /api/agent/changes/{run_id}/proof` and `GET /workflows/api/runs/{run_id}/proof` return the records. To check them elsewhere, take each `proof` without `proof_hash`, write it as JSON with sorted keys and no spaces and compare its SHA-256 with `proof_hash`. `prev` must be the hash of the record before it. The records do not carry a signature, so whoever can rewrite the whole audit store can also make a new chain. Keep the `head` of the chain elsewhere to notice that.
+
+## Execution ownership
+
+Reading a checkpoint has no recovery side effects. A serial or parallel executor first acquires the workflow's file lock beside its database. Only that executor may recover abandoned steps and use their receipts. Closing its handle releases the lock, including after a process exit. The governor records a digest of the resolved root with each staged edit. Relative paths still belong to that root when reviewed.

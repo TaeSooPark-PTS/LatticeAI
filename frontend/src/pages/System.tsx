@@ -1,3 +1,4 @@
+import { useKeptState } from "@/lib/keptState";
 import { SpatialSettingsPanel } from "@/features/system/SpatialSettingsPanel";
 import * as React from "react";
 import "@/i18n/workspace";
@@ -46,7 +47,7 @@ export function SystemPage({ initialTab }: { initialTab?: string }) {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
   const [tab, setTab] = React.useState<SystemTab>((initialTab as SystemTab) || "account");
-  const [section, setSection] = React.useState<SettingsSection>("general");
+  const [section, setSection] = useKeptState<SettingsSection>("settings.section", "general");
   React.useEffect(() => {
     if (tabs.some((item) => item.id === initialTab)) setTab(initialTab as SystemTab);
   }, [initialTab]);

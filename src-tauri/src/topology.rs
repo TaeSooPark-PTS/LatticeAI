@@ -165,7 +165,7 @@ pub fn resolve_port_with_policy(probe: &dyn HostProbe, policy: PortPolicy) -> Re
             Some(port) if is_allowed_production_port(port) => Ok(port),
             Some(port) => Err(format!(
                 "{PORT_ENV}={port} conflicts with production desktop security policy: \
-                 tauri.conf.json CSP and capabilities/default.json allow http://127.0.0.1:{PINNED_PRODUCTION_PORT}..={}. \
+                 tauri.conf.json CSP and the desktop origin policy allow http://127.0.0.1:{PINNED_PRODUCTION_PORT}..={}. \
                  Unset {PORT_ENV} or choose a port in that loopback range.",
                 PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN - 1
             )),
@@ -230,7 +230,7 @@ pub fn resolve_with_policy(probe: &dyn HostProbe, policy: PortPolicy) -> Result<
             if policy == PortPolicy::PinnedProduction && !is_pinned_production_origin(&origin) {
                 return Err(format!(
                     "{ORIGIN_ENV}={origin:?} conflicts with production desktop security policy: \
-                     tauri.conf.json CSP and capabilities/default.json pin http://127.0.0.1:{PINNED_PRODUCTION_PORT}. \
+                     tauri.conf.json CSP and the desktop origin policy pin http://127.0.0.1:{PINNED_PRODUCTION_PORT}. \
                      Point {ORIGIN_ENV} at http://127.0.0.1:{PINNED_PRODUCTION_PORT}."
                 ));
             }
@@ -294,6 +294,33 @@ pub fn resolve(probe: &dyn HostProbe) -> Plan {
 
 #[cfg(test)]
 pub(crate) static PORT_4825_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub fn page_capability(origin: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let mut capability: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/default.json"))?;
+    let url = tauri::Url::parse(origin)?;
+    if !is_pinned_production_origin(origin) && !cfg!(debug_assertions) {
+        return Err("Untrusted desktop origin".into());
+    }
+    if validate_external_origin(origin).is_none() {
+        return Err("Expected loopback origin".into());
+    }
+    capability["identifier"] = serde_json::json!("selected-backend");
+    capability["local"] = serde_json::json!(false);
+    capability["remote"] = serde_json::json!({"urls":[url.origin().ascii_serialization()]});
+    Ok(serde_json::to_string(&capability)?)
+}
+
+pub fn navigation_allowed(origin: &str, url: &tauri::Url) -> bool {
+    (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        || matches!(
+            url.origin().ascii_serialization().as_str(),
+            "http://tauri.localhost" | "https://tauri.localhost"
+        )
+        || (cfg!(debug_assertions) && url.origin().ascii_serialization() == "http://127.0.0.1:5173")
+        || (matches!(url.scheme(), "http" | "https")
+            && tauri::Url::parse(origin).is_ok_and(|trusted| trusted.origin() == url.origin()))
+}
 
 #[cfg(test)]
 mod tests {
@@ -556,22 +583,60 @@ mod tests {
         let caps: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/default.json"))
                 .expect("valid capabilities/default.json");
-        let urls: Vec<&str> = caps["remote"]["urls"]
-            .as_array()
-            .expect("remote.urls array")
-            .iter()
-            .filter_map(|v| v.as_str())
-            .collect();
+        let permissions = caps["permissions"].as_array().expect("permissions array");
+        assert!(
+            permissions
+                .iter()
+                .all(|name| name.as_str().is_some_and(|name| {
+                    name == "core:event:default" || name.contains(":allow-internal-toggle-")
+                })),
+            "the page must not reach the tray, menus or window commands: {permissions:?}"
+        );
+        assert!(caps.get("remote").is_none());
+        let chosen = format!("http://127.0.0.1:{PINNED_PRODUCTION_PORT}");
+        let dynamic: serde_json::Value =
+            serde_json::from_str(&page_capability(&chosen).unwrap()).unwrap();
+        let urls = dynamic["remote"]["urls"].as_array().unwrap();
+        assert_eq!(urls.len(), 1);
+        let pattern: tauri::utils::url::UrlPattern = urls[0].as_str().unwrap().parse().unwrap();
+        let allows = |url: &str| pattern.test(&url.parse().unwrap());
         for port in PINNED_PRODUCTION_PORT..PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN {
             let origin = format!("http://127.0.0.1:{port}");
             assert!(
                 csp.contains(&origin),
                 "tauri.conf.json CSP must allow {origin}, got: {csp}"
             );
-            assert!(
-                urls.contains(&origin.as_str()),
-                "capabilities/default.json must allow {origin}, got: {urls:?}"
-            );
+            for host in ["127.0.0.1", "localhost"] {
+                let target = format!("http://{host}:{port}/app?a=b#/brain");
+                let expected = host == "127.0.0.1" && port == PINNED_PRODUCTION_PORT;
+                assert_eq!(allows(&target), expected);
+                assert_eq!(
+                    navigation_allowed(&chosen, &target.parse().unwrap()),
+                    expected
+                );
+                let selected: serde_json::Value =
+                    serde_json::from_str(&page_capability(&origin).unwrap()).unwrap();
+                assert_eq!(selected["remote"]["urls"][0], origin);
+            }
+            for other in [
+                format!("https://127.0.0.1:{port}/app"),
+                format!("http://127a0b0c1:{port}/app"),
+                format!("http://127.0.0.1.example.com:{port}/app"),
+                format!("http://example.com:{port}/app"),
+                format!("http://notlocalhost:{port}/app"),
+                format!("http://192.168.0.2:{port}/app"),
+            ] {
+                assert!(!allows(&other), "{other} must not reach the shell");
+            }
+        }
+        let last = PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN;
+        for port in (1..PINNED_PRODUCTION_PORT).chain(last..=u16::MAX) {
+            for host in ["127.0.0.1", "localhost"] {
+                assert!(
+                    !allows(&format!("http://{host}:{port}/app")),
+                    "{host}:{port}"
+                );
+            }
         }
     }
 }

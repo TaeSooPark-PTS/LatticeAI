@@ -64,17 +64,7 @@ export type BrowserDirectoryPickerWindow = Window & {
   showDirectoryPicker?: () => Promise<BrowserDirectoryHandle>;
 };
 
-type DesktopFolderPickerWindow = Window & {
-  __TAURI_INTERNALS__?: unknown;
-  __TAURI__?: {
-    core?: {
-      invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
-    };
-  };
-  latticeDesktop?: {
-    selectFolder?: () => Promise<string | null>;
-  };
-};
+export { hasDesktopFolderPicker } from "@/lib/folderPicker";
 
 export const browserDirectoryInputProps: React.InputHTMLAttributes<HTMLInputElement> & {
   webkitdirectory: string;
@@ -91,11 +81,6 @@ export function displayFileName(file: File) {
 export function browserFolderNameFromFiles(files: File[]) {
   const firstPath = (files[0] as (File & { webkitRelativePath?: string }) | undefined)?.webkitRelativePath || "";
   return firstPath.split("/").filter(Boolean)[0] || "";
-}
-
-export function hasDesktopFolderPicker() {
-  const shell = window as DesktopFolderPickerWindow;
-  return Boolean(shell.__TAURI__?.core?.invoke || shell.latticeDesktop?.selectFolder || (shell.__TAURI_INTERNALS__ && window.location.protocol === "tauri:"));
 }
 
 export function isAbortError(error: unknown) {

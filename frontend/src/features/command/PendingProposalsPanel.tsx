@@ -4,7 +4,7 @@ import { Check, ChevronDown, GitPullRequestArrow, X } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { ProposalDocumentNotes } from "@/features/review/ProposalDocumentNotes";
 import { ProposalConflictNote } from "@/features/review/ProposalConflictNote";
-import { ProposalDiff } from "@/features/review/ReviewCard";
+import { ProposalDiff, proposalContent } from "@/features/review/ReviewCard";
 import { asArray } from "@/lib/utils";
 import { t, type Language } from "@/i18n";
 
@@ -117,9 +117,7 @@ export function PendingProposalsPanel({ language }: { language: Language }) {
                       </span>
                     </header>
                     <p className="brain-care-note">{item.summary}</p>
-                    {diff.length > 0 ? (
-                      <ProposalDiff language={language} diff={diff} />
-                    ) : null}
+                    <ProposalDiff language={language} diff={diff} content={proposalContent(item.kind, payload)} />
                     <ProposalDocumentNotes language={language} notes={payload.notes} />
                     {conflictIds[item.id] ? (
                       <ProposalConflictNote language={language} itemId={item.id} kind={item.kind} />

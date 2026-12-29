@@ -2,6 +2,7 @@ mod backend;
 mod deeplink;
 mod folder;
 mod light;
+mod rest;
 mod shortcuts;
 mod topology;
 mod tray;
@@ -20,17 +21,6 @@ fn backend_origin(state: State<'_, Arc<DesktopBackend>>) -> String {
 async fn backend_status(app: tauri::AppHandle) -> BackendStatus {
     let state = Arc::clone(&app.state::<Arc<DesktopBackend>>());
     state.status().await
-}
-
-#[tauri::command]
-async fn restart_backend(state: State<'_, Arc<DesktopBackend>>) -> Result<BackendStatus, String> {
-    state.restart().await
-}
-
-#[tauri::command]
-async fn shutdown_backend(app: tauri::AppHandle) -> BackendStatus {
-    let state = Arc::clone(&app.state::<Arc<DesktopBackend>>());
-    state.stop().await
 }
 
 #[tauri::command]
@@ -101,23 +91,33 @@ fn main() {
         }
     );
 
+    let origin = shell.origin().to_string();
     tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<_>::new("navigation")
+                .on_navigation(move |webview, url| {
+                    webview.label() == rest::MAIN && topology::navigation_allowed(&origin, url)
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            tray::raise(app);
+            rest::open(app, rest::Wish::default());
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
         .manage(deeplink::Routes::default())
         .manage(tray::TrayState::default())
+        .manage(rest::Rest::default())
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
             backend_origin,
             backend_status,
-            restart_backend,
-            shutdown_backend,
             select_folder
         ])
         .setup(|app| {
+            app.add_capability(topology::page_capability(
+                app.state::<Arc<DesktopBackend>>().origin(),
+            )?)?;
             deeplink::install(app.handle());
             if let Err(error) = shortcuts::install(app.handle()) {
                 tracing::warn!("global shortcut unavailable: {error}");
@@ -130,17 +130,25 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && tray::resident(window.app_handle()) {
+                let app = window.app_handle();
+                if window.label() == rest::MAIN && tray::resident(app) {
                     api.prevent_close();
-                    let _ = window.hide();
+                    rest::close(app);
                 }
             }
         })
         .build(tauri::generate_context!())
         .expect("failed to build Lattice AI desktop shell")
-        .run(|app_handle, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                stop_worker(app_handle);
-            }
+        .run(|app_handle, event| match event {
+            tauri::RunEvent::Exit => stop_worker(app_handle),
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if tray::resident(app_handle) => api.prevent_exit(),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => rest::open(app_handle, rest::Wish::default()),
+            _ => {}
         });
 }

@@ -7,6 +7,8 @@ This document is the single checklist and canonical release ledger for building,
 > **CI-gated automatic Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
 > `main` is PR-gated with every core CI check required and the branch up to date. Full CI runs on PRs and manual dispatch, not every `main` push. A `main` push starts `release.yml`, which verifies the merged PR's full green CI and identical tree, checks version consistency and bilingual release docs, tags and builds exact-version assets (core packages, macOS Apple Silicon DMG, and Windows x64 NSIS/MSI installers), then chains `publish.yml` for npm, PyPI, Marketplace, and Open VSX. CD verifies the tagged tree independently. Automatic releases skip `[skip release]` / `[no release]` and already-published versions. Tag pushes and manual runs still require a verified PR or a dispatched full CI run on the exact `main` commit.
 
+Release runs `cargo xtask bump-version --check` before building. Both Release and CD invoke the dependency audit for the exact verified commit. Failed or cancelled audits block tag creation, GitHub Release, asset attachment and registry publication. Manual runs require the same checks. Preserve the evidence of an existing tag when testing a different tree locally.
+
 > **Exact-version artifact publishing only (never use wildcards)**:
 > Manual fallback commands must always name exact-version files:
 > - PyPI: `twine upload dist/ltcai-X.Y.Z-py3-none-any.whl dist/ltcai-X.Y.Z.tar.gz`
@@ -26,6 +28,24 @@ Provision the release job with the secrets `WINDOWS_PFX_BASE64` and `WINDOWS_PFX
 The Windows job builds without bundling, signs the application, bundles the signed executable and verifies both signed installers before staging hashes. SignTool and Authenticode check the trust chain, timestamp and pinned publisher. The temporary PFX and imported keys are cleaned up on exit. Before promotion, exercise install, upgrade and removal for both formats on clean VMs with a disposable user profile and compare its data before and after removal.
 
 Dependency Audit publishes CycloneDX inventories for the Cargo lockfiles of the host, the desktop app and the packs and for the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
+
+## v16.1.2 — Trusted Local Workspace (2026-12-29)
+
+Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+
+The Linux desktop single-instance plugin now resolves `zbus` and `zbus_macros` 5.19.1 rather than 5.19.0, addressing RUSTSEC-2026-0724. Native Linux desktop and vault paths already use patched `zbus` 6.9.0. Both paths remain enabled.
+
+```text
+dist/ltcai-16.1.2-py3-none-any.whl
+dist/ltcai-16.1.2.tar.gz
+dist/ltcai-16.1.2.vsix
+ltcai-16.1.2.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.2_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.2_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.2_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.1.2.md).
 
 ## v16.1.1 — Trusted Local Workspace (2026-12-27)
 

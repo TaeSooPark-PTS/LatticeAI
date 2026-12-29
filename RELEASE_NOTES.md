@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v16.1.2 - Trusted Local Workspace] (2026-12-29)
+
+Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+
+The Linux desktop single-instance plugin now resolves `zbus` and `zbus_macros` 5.19.1 rather than 5.19.0, addressing RUSTSEC-2026-0724. Native Linux desktop and vault paths already use patched `zbus` 6.9.0. Both paths remain enabled.
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.1.2.md).
+
 # [v16.1.1 - Trusted Local Workspace] (2026-12-27)
 
 Lattice AI 16.1.1 is a security release of the **Trusted Local Workspace** line. It moves the libraries for signatures, JSON and fonts to versions without known vulnerabilities. It also keeps the records of several accounts on one computer apart. Device keys, signatures and stored data stay valid, and the Brain store stays on `KG_DB_FORMAT_VERSION = 5`. Everything of 16.1.0 is still in the app; see its [release notes](docs/releases/RELEASE_NOTES_v16.1.0.md).
@@ -328,10 +336,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 16.1.1** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `16.x`, `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 16.1.2** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `16.x`, `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v16.1.2 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.1.2.md)
 - [v16.1.1 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.1.1.md)
 - [v16.1.0 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.1.0.md)
 - [v16.0.0 - Spatial Intelligence Studio](docs/releases/RELEASE_NOTES_v16.0.0.md)

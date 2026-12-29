@@ -25,6 +25,7 @@ pub use scoring::{
     load_scoped_corpus_records, load_scoped_corpus_with_options, Bm25fParams, Bm25fScoredNode,
     CorpusLoadOptions, KnowledgeLifecycleStatus, ScopedNodeRecord,
 };
+pub(crate) use sidecar::detect_edge_columns;
 pub use sidecar::{Bm25SidecarIndex, PostingEntry, SidecarCacheStats};
 pub use sidecar_cache::{
     cached_sidecar_stats, global_bm25_sidecar_pool, with_bm25_sidecar,

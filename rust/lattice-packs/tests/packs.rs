@@ -530,3 +530,15 @@ fn a_new_program_brings_its_packs_along() {
     assert_eq!(known.manifest.version, "1.0.0");
     assert_eq!(known.update.as_deref(), Some("1.1.0"));
 }
+
+#[test]
+fn a_full_input_pipe_times_out_and_releases_the_worker() {
+    let bench = Bench::new(&json!({}));
+    let old = bench.run(json!({"deed":"pause_input"})).unwrap();
+    let start = Instant::now();
+    let answer = bench.run(json!({"deed":"pid","target":"x".repeat(512*1024)}));
+    assert_eq!(code(answer), ErrorCode::TimedOut);
+    assert!(start.elapsed() < Duration::from_secs(9));
+    let new = bench.run(json!({"deed":"pid"})).unwrap();
+    assert_ne!(old, new);
+}

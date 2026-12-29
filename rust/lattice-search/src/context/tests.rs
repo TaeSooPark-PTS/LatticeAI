@@ -330,3 +330,90 @@ fn sub_query_matches_merge_by_id_with_a_discount() {
     assert_eq!(primary["matches"][1]["score"], json!(0.5));
     assert_eq!(primary["matches"].as_array().map(Vec::len), Some(2));
 }
+
+fn hybrid_prompt(matches: Value, budget: i64, query: &str) -> Value {
+    let conn = Connection::open_in_memory().unwrap();
+    let request = ContextRequest {
+        query: query.into(),
+        budget,
+        knowledge: true,
+        knowledge_limit: 8,
+        knowledge_payload: Some(json!({"matches":matches})),
+        annotate_temporal: true,
+        density_aware: true,
+        ..Default::default()
+    };
+    assemble_context(&conn, &LocalEmbeddingModel::default(), &request).unwrap()
+}
+
+#[test]
+fn hybrid_retains_answer_spans_in_both_comparison_sources() {
+    let mut hits = 0;
+    let mut cases = 0;
+    for (query, filler, term) in [
+        (
+            "오로라와 은하의 복구시간 비교",
+            "배경 설명 문구입니다. ",
+            "복구시간",
+        ),
+        (
+            "compare recovery for Aurora and Galaxy",
+            "ordinary background text. ",
+            "recovery",
+        ),
+    ] {
+        for budget in [260, 512, 2048] {
+            let matches = json!([
+                {"id":"a","title":"Aurora","summary":format!("{} {term} A=173 {}",filler.repeat(220),filler.repeat(80))},
+                {"id":"b","title":"Galaxy","summary":format!("{} {term} B=265",filler.repeat(240))},
+            ]);
+            let out = hybrid_prompt(matches, budget, query);
+            let text = out["text"].as_str().unwrap();
+            hits += ["A=173", "B=265"]
+                .iter()
+                .filter(|mark| text.contains(**mark))
+                .count();
+            cases += 2;
+            assert!(estimate_tokens(text) <= budget as usize);
+        }
+    }
+    assert_eq!(hits, cases, "retained {hits}/{cases} answer spans");
+}
+
+#[test]
+fn hybrid_includes_a_directed_link_only_when_both_sources_survive() {
+    let link = json!({"relationship":{"id":"e1","type":"MAINTAINS","from":"a","to":"b"}});
+    let a = json!({"id":"a","title":"Alex","summary":"operator","graph_context":[link,{"relationship":{"id":"e2","type":"HIDDEN","from":"a","to":"secret"}}]});
+    let b = json!({"id":"b","title":"Atlas","summary":"service","graph_context":[link]});
+    let out = hybrid_prompt(json!([a, b]), 500, "Who maintains Atlas?");
+    let text = out["text"].as_str().unwrap();
+    assert_eq!(
+        text.matches("Alex --MAINTAINS--> Atlas").count(),
+        1,
+        "{text}"
+    );
+    assert!(!text.contains("HIDDEN"));
+    assert!(
+        !hybrid_prompt(json!([a]), 500, "Who maintains Atlas?")["text"]
+            .as_str()
+            .unwrap()
+            .contains("MAINTAINS")
+    );
+}
+
+#[test]
+fn hybrid_never_cites_material_outside_the_context_window() {
+    let out = hybrid_prompt(
+        json!([{"id":"a","summary":"large".repeat(1000)},{"id":"b","summary":"second"}]),
+        32,
+        "second",
+    );
+    let text = out["text"].as_str().unwrap();
+    assert!(estimate_tokens(text) <= 32);
+    assert!(!text.ends_with("status"));
+    assert!(out["trace"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|section| section["provenance"].as_array().unwrap().is_empty()));
+}

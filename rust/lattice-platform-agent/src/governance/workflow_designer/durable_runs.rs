@@ -261,7 +261,7 @@ pub(crate) fn start_run(
             "invalid_definition": true,
         });
     }
-    let run = match store.try_record_workflow_run(
+    let run = match store.record_workflow_run(
         workflow_id,
         name,
         "queued",

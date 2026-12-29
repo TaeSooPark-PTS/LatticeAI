@@ -35,26 +35,14 @@ impl WorkflowStore {
         serde_json::from_value::<OrderedMap>(state.clone()).unwrap_or_default()
     }
 
-    fn try_mutate<T>(&self, body: impl FnOnce(&mut OrderedMap) -> T) -> Result<T, StoreError> {
-        let mut produced: Option<T> = None;
-        self.os.try_mutate(|state| {
+    fn mutate<T>(&self, body: impl FnOnce(&mut OrderedMap) -> T) -> Result<T, StoreError> {
+        self.os.mutate(|state| {
             let mut doc = Self::as_ordered(state);
-            produced = Some(body(&mut doc));
-            *state = serde_json::to_value(&doc).unwrap_or_else(|_| state.clone());
-            Ok(())
-        })?;
-        Ok(produced.expect("mutate always runs the body it was given"))
-    }
-
-    fn mutate<T>(&self, body: impl FnOnce(&mut OrderedMap) -> T) -> T {
-        let mut produced: Option<T> = None;
-        let _: Result<(), StoreError> = self.os.mutate(|state| {
-            let mut doc = Self::as_ordered(state);
-            produced = Some(body(&mut doc));
-            *state = serde_json::to_value(&doc).unwrap_or_else(|_| state.clone());
-            Ok(())
-        });
-        produced.expect("mutate always runs the body it was given")
+            let produced = body(&mut doc);
+            *state = serde_json::to_value(&doc)
+                .map_err(|error| StoreError::Storage(error.to_string()))?;
+            Ok(produced)
+        })
     }
 
     fn listify(doc: &OrderedMap, key: &str) -> Vec<Value> {
@@ -87,7 +75,7 @@ impl WorkflowStore {
         user_email: Option<&str>,
         workspace_id: &str,
         graph_node_id: Option<String>,
-    ) -> OrderedMap {
+    ) -> Result<OrderedMap, StoreError> {
         self.mutate(|doc| {
             let now = now_iso();
             let id = format!(
@@ -150,7 +138,7 @@ impl WorkflowStore {
         name: Option<&str>,
         nodes: Option<Vec<Value>>,
         metadata: Option<Value>,
-    ) -> Result<Value, ()> {
+    ) -> Result<Value, StoreError> {
         self.mutate(|doc| {
             let mut workflows = Self::listify(doc, "workflows");
             let now = now_iso();
@@ -200,10 +188,10 @@ impl WorkflowStore {
                 found = Some(item.clone());
                 break;
             }
-            let found = found.ok_or(())?;
+            let found = found.ok_or_else(|| StoreError::NotFound(workflow_id.to_string()))?;
             doc.insert("workflows", json!(workflows));
             Ok(found)
-        })
+        })?
     }
 
     pub(crate) fn list_workflows(
@@ -236,33 +224,6 @@ impl WorkflowStore {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn try_record_workflow_run(
-        &self,
-        workflow_id: &str,
-        name: &str,
-        status: &str,
-        timeline: Vec<Value>,
-        outputs: Value,
-        user_email: Option<&str>,
-        workspace_id: &str,
-        pause: Option<Value>,
-    ) -> Result<OrderedMap, StoreError> {
-        self.try_mutate(|doc| {
-            Self::insert_workflow_run(
-                doc,
-                workflow_id,
-                name,
-                status,
-                timeline,
-                outputs,
-                user_email,
-                workspace_id,
-                pause,
-            )
-        })
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn record_workflow_run(
         &self,
         workflow_id: &str,
@@ -273,7 +234,7 @@ impl WorkflowStore {
         user_email: Option<&str>,
         workspace_id: &str,
         pause: Option<Value>,
-    ) -> OrderedMap {
+    ) -> Result<OrderedMap, StoreError> {
         self.mutate(|doc| {
             Self::insert_workflow_run(
                 doc,
@@ -369,7 +330,7 @@ impl WorkflowStore {
 
     /// Adds a run that began on another device. It tells whether the run is here now.
     pub(crate) fn adopt_workflow_run(&self, run: Value) -> bool {
-        self.try_mutate(|doc| {
+        self.mutate(|doc| {
             let mut runs = Self::listify(doc, "workflow_runs");
             if !runs.iter().any(|item| item["id"] == run["id"]) {
                 runs.push(run.clone());
@@ -385,7 +346,7 @@ impl WorkflowStore {
         workspace_id: &str,
         patch: &[(&str, Value)],
     ) -> Result<OrderedMap, ()> {
-        self.try_mutate(|doc| {
+        self.mutate(|doc| {
             let mut runs = Self::listify(doc, "workflow_runs");
             let now = now_iso();
             let mut found_idx = None;

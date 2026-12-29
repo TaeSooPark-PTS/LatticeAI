@@ -1,7 +1,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildExplorerModel, graphGroupColor, graphInkColor, nodeDisplayLabels, parseGraph, resolveTokenColor, type GraphEdge, type GraphNode, type ParsedGraph } from "./graphExplorer";
+import { buildExplorerModel, drawnOver, graphGroupColor, graphInkColor, nodeDisplayLabels, parseGraph, resolveTokenColor, type GraphEdge, type GraphNode, type ParsedGraph } from "./graphExplorer";
 
 const NO_COLLAPSE = new Set<string>();
 
@@ -506,6 +506,21 @@ describe("resolveTokenColor", () => {
     expect(resolveTokenColor("--knowledge", "168 48% 58%")).toBe("hsl(168, 48%, 58%)");
     expect(resolveTokenColor("--knowledge", "also-bad")).toBe("hsl(205, 55%, 66%)");
     document.documentElement.style.removeProperty("--knowledge");
+  });
+});
+
+describe("drawnOver", () => {
+  it("gives the color a see-through line would show, for every format a theme may use", () => {
+    expect(drawnOver("rgb(200, 100, 0)", "rgb(0, 100, 200)", 0.75)).toBe("rgb(150, 100, 50)");
+    expect(drawnOver("#fff", "#000000", 0.72)).toBe("rgb(184, 184, 184)");
+    expect(drawnOver("#ff8000", "hsl(120, 100%, 50%)", 1)).toBe("rgb(255, 128, 0)");
+    expect(drawnOver("hsl(-120, 100%, 50%)", "#000", 1)).toBe("rgb(0, 0, 255)");
+    expect(drawnOver("hsl(222, 18%, 30%)", "#000", 1)).toBe("rgb(63, 71, 90)");
+  });
+
+  it("keeps the color when one of the two cannot be mixed", () => {
+    expect(drawnOver("rgba(1, 2, 3, 0.5)", "#000", 0.72)).toBe("rgba(1, 2, 3, 0.5)");
+    expect(drawnOver("#fff", "transparent", 0.72)).toBe("#fff");
   });
 });
 

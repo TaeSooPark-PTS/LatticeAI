@@ -15,6 +15,7 @@ use crate::shape::truthy;
 
 mod assemble;
 mod citations;
+mod evidence;
 mod window;
 
 pub use assemble::*;

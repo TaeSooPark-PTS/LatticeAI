@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderPage } from "@/test/renderPage";
 import { ProposalConflictNote } from "./ProposalConflictNote";
-import { rebaseProposal } from "./proposalRebase";
+import { PendingRejection, rebaseProposal } from "./proposalRebase";
 
 vi.mock("./proposalRebase", async (original) => ({
   ...(await original<typeof import("./proposalRebase")>()),
@@ -80,6 +80,19 @@ describe("ProposalConflictNote", () => {
 
     gate.settle("rebased");
     await screen.findByRole("status");
+  });
+
+  it("keeps the new id and only retries closing the original proposal", async () => {
+    const partial = new PendingRejection("rev-9", "rebased_to:rev-10", "rev-10", "offline");
+    const retry = vi.spyOn(partial, "retry").mockResolvedValue("rebased");
+    rebase.mockRejectedValueOnce(partial);
+    render();
+    await userEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText(/rev-10 · offline/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "기존 제안 종료 다시 시도" }));
+    await screen.findByRole("status");
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(rebase).toHaveBeenCalledTimes(1);
   });
 
   it("reports why the re-apply failed, for an Error and for anything else", async () => {

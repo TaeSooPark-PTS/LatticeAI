@@ -18,19 +18,15 @@ type BrowserDirectoryPickerWindow = Window & {
   showDirectoryPicker?: () => Promise<BrowserDirectoryHandle>;
 };
 
-type DesktopFolderPickerWindow = Window & {
-  __TAURI_INTERNALS__?: unknown;
-  __TAURI__?: { core?: { invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T> } };
-  latticeDesktop?: { selectFolder?: () => Promise<string | null> };
-};
-
 export function hasDesktopFolderPicker() {
-  const shell = window as DesktopFolderPickerWindow;
-  return Boolean(
-    shell.__TAURI__?.core?.invoke
-      || shell.latticeDesktop?.selectFolder
-      || (shell.__TAURI_INTERNALS__ && window.location.protocol === "tauri:"),
+  const internals = window.__TAURI_INTERNALS__ as { invoke?: unknown } | undefined;
+  const page = window.location;
+  const desktopOrigin = page.protocol === "tauri:" || (
+    page.protocol === "http:" && page.hostname === "127.0.0.1" && /^(482[5-9]|483[0-4])$/.test(page.port)
   );
+  return typeof window.latticeDesktop?.selectFolder === "function"
+    || typeof window.__TAURI__?.core?.invoke === "function"
+    || (desktopOrigin && typeof internals?.invoke === "function");
 }
 
 export function isAbortError(error: unknown) {

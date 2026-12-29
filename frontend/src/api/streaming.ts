@@ -1,11 +1,14 @@
+import { holding } from "@/lib/held";
 import {
   apiBase,
   type ApiResult,
   friendlyCaughtError,
   friendlyError,
   signedFetch,
+  uiLanguage,
   workspaceHeaders,
 } from "./base";
+import { t } from "@/i18n";
 import { readEventStream } from "./eventStream";
 
 type ChatCreatedFile = {
@@ -60,7 +63,7 @@ export type ModelPrepareHandlers = {
   signal?: AbortSignal;
 };
 
-export async function streamModelPrepare(
+export const streamModelPrepare = holding(async function streamModelPrepare(
   body: { model: string; engine?: string; allow_download?: boolean },
   handlers: ModelPrepareHandlers = {},
 ) {
@@ -83,7 +86,6 @@ export async function streamModelPrepare(
     handlers.onError?.({ status: "error", user_message: message, ...(detail || {}) });
     return { source: "live" as const, ok: false, status: res.status, data: detail || {}, error: message, malformedFrames: 0 };
   }
-  let finalData: Record<string, unknown> = {};
   let malformedFrames = 0;
   for await (const frame of readEventStream(res.body)) {
     if (frame.malformed) {
@@ -99,14 +101,17 @@ export async function streamModelPrepare(
       return { source: "live" as const, ok: false, status, data: detail, error: friendlyError({ detail }, "Model setup failed"), malformedFrames };
     }
     if (frame.event === "done" || frame.event === "complete") {
-      finalData = data;
       handlers.onDone?.(data);
+      return { source: "live" as const, ok: true, status: res.status, data, malformedFrames };
     }
   }
-  return { source: "live" as const, ok: true, status: 200, data: finalData, malformedFrames };
-}
+  const error = t(uiLanguage(), "api.error.prepareInterrupted");
+  const data = { user_message: error };
+  if (!handlers.signal?.aborted) handlers.onError?.(data);
+  return { source: "live" as const, ok: false, status: 502, data, error, malformedFrames };
+});
 
-export async function streamChat(body: Record<string, unknown>, handlers: ChatEventHandlers = {}) {
+export const streamChat = holding(async function streamChat(body: Record<string, unknown>, handlers: ChatEventHandlers = {}) {
   const base = await apiBase();
   const res = await fetch(`${base}/chat`, {
     method: "POST",
@@ -121,7 +126,7 @@ export async function streamChat(body: Record<string, unknown>, handlers: ChatEv
   });
   if (!res.ok || !res.body || !(res.headers.get("content-type") || "").includes("text/event-stream")) {
     const payload = await res.json().catch(() => null);
-    return { source: "live", text: "", trace: null, error: payload?.error || payload?.detail || res.statusText, malformedFrames: 0 };
+    return { source: "live", text: typeof payload?.response === "string" ? payload.response : "", trace: payload?.trace ?? null, agent: null, grounding: null, contextQuality: null, hybridContext: null, hybridDone: null, error: payload?.error || payload?.detail || res.statusText || t(uiLanguage(), "api.error.interrupted"), malformedFrames: 0 };
   }
   let text = "";
   let trace: unknown = null;
@@ -131,62 +136,78 @@ export async function streamChat(body: Record<string, unknown>, handlers: ChatEv
   let hybridContext: unknown = null;
   let hybridDone: unknown = null;
   let malformedFrames = 0;
-  for await (const frame of readEventStream(res.body)) {
-    if (frame.event === "message" && frame.raw === "[DONE]") {
-      return { source: "live", text, trace, agent, contextQuality, grounding, hybridContext, hybridDone, malformedFrames };
+  const result = (error?: string) => ({ source: "live", text, trace, agent, contextQuality, grounding, hybridContext, hybridDone, malformedFrames, error });
+  const interrupted = () => t(uiLanguage(), "api.error.interrupted");
+  try {
+    for await (const frame of readEventStream(res.body)) {
+      if (frame.event === "message" && frame.raw === "[DONE]") {
+        return result();
+      }
+      if (frame.malformed) {
+        malformedFrames += 1;
+        continue;
+      }
+      if (frame.event === "agent_step") {
+        if (frame.data) handlers.onAgentStep?.(frame.data);
+        continue;
+      }
+      const data = frame.data;
+      const frameType = frame.event !== "message"
+        ? frame.event
+        : typeof data?.type === "string" ? data.type : "";
+      if (frameType === "error" || data?.error) {
+        const partial = data?.chunk ?? data?.text;
+        if (typeof partial === "string" && partial) {
+          text += partial;
+          handlers.onChunk?.(partial, text);
+        }
+        trace = data?.trace ?? trace;
+        return result(friendlyError(data, interrupted()));
+      }
+      if (frameType === "retrieval_edges") {
+        trace = data;
+        handlers.onTrace?.(trace);
+        continue;
+      }
+      if (frameType === "hybrid_context" && data) {
+        hybridContext = data;
+        handlers.onHybridContext?.(data);
+        continue;
+      }
+      if (frameType === "hybrid_done" && data) {
+        hybridDone = data;
+        if (typeof data.answer === "string" && data.answer) text = data.answer;
+        handlers.onHybridDone?.(data);
+        continue;
+      }
+      if (frame.event !== "message") continue;
+      if (!data) continue;
+      const delta = (data.chunk || data.text || "") as string;
+      if (delta) {
+        text += delta;
+        handlers.onChunk?.(delta, text);
+      }
+      if (data.trace) {
+        trace = data.trace;
+        handlers.onTrace?.(trace);
+      }
+      if (data.context_quality && typeof data.context_quality === "object") {
+        contextQuality = data.context_quality;
+      }
+      if (data.grounding && typeof data.grounding === "object") {
+        grounding = data.grounding;
+      }
+      if (data.agent && typeof data.agent === "object") {
+        agent = data.agent as ChatAgentPayload;
+        handlers.onAgent?.(agent);
+      }
     }
-    if (frame.malformed) {
-      malformedFrames += 1;
-      continue;
-    }
-    if (frame.event === "agent_step") {
-      if (frame.data) handlers.onAgentStep?.(frame.data);
-      continue;
-    }
-    const data = frame.data;
-    const frameType = frame.event !== "message"
-      ? frame.event
-      : typeof data?.type === "string" ? data.type : "";
-    if (frameType === "retrieval_edges") {
-      trace = data;
-      handlers.onTrace?.(trace);
-      continue;
-    }
-    if (frameType === "hybrid_context" && data) {
-      hybridContext = data;
-      handlers.onHybridContext?.(data);
-      continue;
-    }
-    if (frameType === "hybrid_done" && data) {
-      hybridDone = data;
-      if (typeof data.answer === "string" && data.answer) text = data.answer;
-      handlers.onHybridDone?.(data);
-      continue;
-    }
-    if (frame.event !== "message") continue;
-    if (!data) continue;
-    const delta = (data.chunk || data.text || "") as string;
-    if (delta) {
-      text += delta;
-      handlers.onChunk?.(delta, text);
-    }
-    if (data.trace) {
-      trace = data.trace;
-      handlers.onTrace?.(trace);
-    }
-    if (data.context_quality && typeof data.context_quality === "object") {
-      contextQuality = data.context_quality;
-    }
-    if (data.grounding && typeof data.grounding === "object") {
-      grounding = data.grounding;
-    }
-    if (data.agent && typeof data.agent === "object") {
-      agent = data.agent as ChatAgentPayload;
-      handlers.onAgent?.(agent);
-    }
+  } catch (error) {
+    if (handlers.signal?.aborted) return result();
+    return result(friendlyCaughtError(error, interrupted()));
   }
-  return { source: "live", text, trace, agent, contextQuality, grounding, hybridContext, hybridDone, malformedFrames };
-}
+  return result(handlers.signal?.aborted ? undefined : interrupted());
+});
 
 export type AgentResumeBody = {
   run_id: string;
@@ -196,7 +217,7 @@ export type AgentResumeBody = {
   by_voice?: boolean;
 };
 
-export async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiResult<Record<string, unknown>>> {
+export const resumeAgentApproval = holding(async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiResult<Record<string, unknown>>> {
   const base = await apiBase();
   try {
     const res = await signedFetch(`${base}/agent/resume`, {
@@ -220,4 +241,4 @@ export async function resumeAgentApproval(body: AgentResumeBody): Promise<ApiRes
   } catch (err) {
     return { ok: false, status: 0, data: {}, source: "unavailable", error: friendlyCaughtError(err, "unreachable") };
   }
-}
+});

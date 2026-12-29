@@ -85,6 +85,7 @@ pub type ProgressSink = Arc<dyn Fn(Value) + Send + Sync>;
 struct BoardState {
     snapshots: BTreeMap<String, Value>,
     cancelled: BTreeSet<String>,
+    loading: BTreeSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -110,7 +111,55 @@ pub fn cancel_key(model_id: &str) -> String {
     }
 }
 
+pub(super) struct LoadGuard<'a> {
+    board: &'a DownloadBoard,
+    keys: BTreeSet<String>,
+}
+
+impl Drop for LoadGuard<'_> {
+    fn drop(&mut self) {
+        let mut state = self.board.lock();
+        for key in &self.keys {
+            state.loading.remove(key);
+        }
+    }
+}
+
 impl DownloadBoard {
+    pub(super) fn begin_model_load(
+        &self,
+        requested: &[&str],
+        mirrors: &[String],
+        draft: Option<&str>,
+    ) -> Option<LoadGuard<'_>> {
+        let mut ids = requested.to_vec();
+        ids.extend(mirrors.iter().map(String::as_str));
+        let combined: Vec<_> = draft
+            .into_iter()
+            .flat_map(|draft| ids.iter().map(move |id| format!("{id}_{draft}")))
+            .collect();
+        ids.extend(combined.iter().map(String::as_str));
+        self.begin_load(&ids)
+    }
+
+    fn begin_load(&self, ids: &[&str]) -> Option<LoadGuard<'_>> {
+        let keys: BTreeSet<_> = ids
+            .iter()
+            .map(|id| cancel_key(id))
+            .filter(|key| !key.is_empty())
+            .collect();
+        let mut state = self.lock();
+        if !state.loading.is_disjoint(&keys) {
+            return None;
+        }
+        state.cancelled.remove("*");
+        for key in &keys {
+            state.cancelled.remove(key);
+            state.loading.insert(key.clone());
+        }
+        Some(LoadGuard { board: self, keys })
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, BoardState> {
         self.state
             .lock()
@@ -146,31 +195,39 @@ impl DownloadBoard {
     pub fn request_cancel(&self, model_id: &str) {
         let mut state = self.lock();
         let key = cancel_key(model_id);
-        state
-            .cancelled
-            .insert(if key.is_empty() { "*".into() } else { key });
-        state.cancelled.insert(model_id.trim().to_ascii_lowercase());
+        if key.is_empty() || key == "*" {
+            let loading = state.loading.clone();
+            state.cancelled.extend(loading);
+            state.cancelled.insert("*".into());
+        } else {
+            state.cancelled.insert(key);
+        }
     }
 
     pub fn clear_cancel(&self, model_id: &str) {
         let mut state = self.lock();
-        state.cancelled.remove(&cancel_key(model_id));
-        state
-            .cancelled
-            .remove(&model_id.trim().to_ascii_lowercase());
+        let key = cancel_key(model_id);
+        if !state.loading.contains(&key) {
+            state.cancelled.remove(&key);
+        }
         state.cancelled.remove("*");
     }
 
     pub fn is_cancelled(&self, candidates: &[&str]) -> bool {
+        !self.unless_cancelled(candidates, || {})
+    }
+
+    pub(super) fn unless_cancelled(&self, candidates: &[&str], commit: impl FnOnce()) -> bool {
         let state = self.lock();
-        if state.cancelled.contains("*") {
-            return true;
+        if state.cancelled.contains("*")
+            || candidates
+                .iter()
+                .any(|item| state.cancelled.contains(&cancel_key(item)))
+        {
+            return false;
         }
-        candidates.iter().any(|item| {
-            !item.trim().is_empty()
-                && (state.cancelled.contains(&item.trim().to_ascii_lowercase())
-                    || state.cancelled.contains(&cancel_key(item)))
-        })
+        commit();
+        true
     }
 
     pub fn sink(&self, model_id: String, forward: Option<ProgressSink>) -> ProgressSink {
@@ -206,6 +263,24 @@ mod tests {
         assert_eq!(value["eta_seconds"], json!(4.0));
         assert_eq!(value["current_file"], "a.bin");
         assert!(value.get("detail").is_none());
+    }
+
+    #[test]
+    fn concurrent_loads_cannot_clear_a_pending_cancellation() {
+        let board = DownloadBoard::default();
+        let active = board.begin_load(&["mlx:org/a", "alias"]).unwrap();
+        board.request_cancel("local_mlx:ORG/A");
+        assert!(board.begin_load(&["org/a"]).is_none());
+        assert!(board.begin_load(&["alias"]).is_none());
+        board.clear_cancel("org/a");
+        assert!(board.is_cancelled(&["org/a"]));
+        board.request_cancel("");
+        let _second = board.begin_load(&["org/b"]).unwrap();
+        assert!(board.is_cancelled(&["org/a"]));
+        assert!(!board.is_cancelled(&["org/b"]));
+        drop(active);
+        let _retry = board.begin_load(&["org/a", "alias"]).unwrap();
+        assert!(!board.is_cancelled(&["alias", "org/a"]));
     }
 
     #[test]

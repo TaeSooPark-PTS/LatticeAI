@@ -6,6 +6,10 @@
 
 [Developer Quick Start](../../README.ko.md#developer-quick-start)에서 파일 등록과 검색을 먼저 확인하세요. 앱을 이미 띄웠다면 [아키텍처의 코드 지도](ARCHITECTURE.md#수정할-코드-찾기)에서 수정하려는 기능이 어디에 있는지 찾을 수 있습니다.
 
+## 격리 검증
+
+테스트 호스트마다 빈 데이터 폴더와 별도 홈, 사용하지 않는 루프백 포트를 준비하세요. 선택한 포트를 넣어 `serve --bind 127.0.0.1 --port 14825 --worker-mode disabled --no-jobs`를 실행합니다. 합성 파일만 가져옵니다. `/health`와 키워드 검색을 확인한 뒤 직접 시작한 프로세스만 종료합니다. 할당기를 비교할 때 두 빌드의 `rust`에서 `cargo run -p lattice-bench --example allocator_system -- --documents 500 --settle-seconds 2`를 실행합니다. 사용 중과 해제 후의 물리 메모리를 구분하고 페이지, 셸, 호스트 프로세스도 따로 측정하세요.
+
 ## 크레이트 이동 검증
 
 수집 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-ingest-pipeline -p lattice-ingest -p lattice-code-grammar -p lattice-rag`를 실행합니다. 파이프라인 시험은 파싱과 변경 사항 대조를, 라우트 시험은 기존 공개 경로와 권한 검사, 그래프 쓰기를 검증합니다. 수집과 RAG는 `lattice_code_grammar::ast`에서 코드 분할을 공유합니다. CI에서 `cargo xtask layers`로 수집 의존성을 검사합니다. 수집 크레이트 중 하나를 RAG의 의존성에 다시 추가하면 검사가 실패합니다.

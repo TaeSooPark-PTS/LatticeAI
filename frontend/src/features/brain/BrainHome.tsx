@@ -1,3 +1,4 @@
+import { FolderConsent } from "@/components/FolderConsent";
 import * as React from "react";
 import "@/i18n/brain";
 import "@/i18n/workspace";
@@ -173,6 +174,7 @@ export function BrainHome({
 
   return (
     <main className="brain-home" aria-label={t(language, "brain.aria.home")}>
+      <FolderConsent consent={ingestion.consent} />
       {draggingFiles ? (
         <div className="brain-drop-overlay" role="status" data-testid="brain-drop-overlay">
           <div className="brain-drop-overlay-card">

@@ -115,6 +115,41 @@ pub fn deep_merge(default: &Value, loaded: Option<&Value>) -> Value {
     }
 }
 
+/// Applies the same defaults as deep_merge while moving stored arrays and strings intact.
+pub fn merge_owned(mut defaults: Value, loaded: Value) -> Value {
+    if loaded.is_null() {
+        return defaults;
+    }
+    let Value::Object(base) = &mut defaults else {
+        return loaded;
+    };
+    let Value::Object(over) = loaded else {
+        return loaded;
+    };
+    for (key, value) in over {
+        if let Some(previous) = base.get_mut(&key) {
+            *previous = merge_owned(previous.take(), value);
+        } else {
+            base.insert(key, value);
+        }
+    }
+    defaults
+}
+
+#[test]
+fn owned_merge_keeps_payload_storage_and_the_same_default_order() {
+    let defaults = serde_json::json!({"missing":3,"nested":{"x":true,"y":[1]},"review_items":[]});
+    let input = serde_json::json!({"nested":{"extra":null,"x":null},"review_items":["abc".repeat(300)],"other":false});
+    let expected = deep_merge(&defaults, Some(&input));
+    let storage = input["review_items"][0].as_str().unwrap().as_ptr();
+    let merged = merge_owned(defaults, input);
+    assert_eq!(expected.to_string(), merged.to_string());
+    assert_eq!(
+        merged["review_items"][0].as_str().unwrap().as_ptr(),
+        storage
+    );
+}
+
 pub fn listify(value: Option<&Value>) -> Vec<Value> {
     match value {
         Some(Value::Array(items)) => items.clone(),

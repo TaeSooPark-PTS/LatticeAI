@@ -1,3 +1,4 @@
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -8,7 +9,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::atomic;
-use lattice_auth::messages::detail_error;
+use lattice_auth::messages::{detail_error, save_failed};
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
 use lattice_base::pyjson::dumps_indent2;
@@ -49,29 +50,30 @@ impl InvitationStore {
         }
     }
 
-    fn load(&self) -> Value {
-        let Ok(text) = lattice_base::store::local_state::read(&self.path) else {
-            return json!({"version": 1, "invitations": []});
-        };
-        match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(mut map)) => {
-                map.entry("invitations").or_insert_with(|| json!([]));
-                Value::Object(map)
-            }
-            _ => json!({"version": 1, "invitations": []}),
+    fn load(&self) -> io::Result<Value> {
+        let mut data =
+            atomic::read_state_for_update(&self.path, json!({"version": 1, "invitations": []}))?;
+        let items = &mut data["invitations"];
+        if items.is_null() {
+            *items = json!([]);
         }
+        if !items.is_array() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invitations is not a list",
+            ));
+        }
+        Ok(data)
     }
 
-    fn save(&self, mut data: Value) {
+    fn save(&self, mut data: Value) -> io::Result<()> {
         data["version"] = json!(1);
-        if let Ok(text) = dumps_indent2(&data) {
-            atomic::write_state(&self.path, &text);
-        }
+        atomic::save_state(&self.path, &dumps_indent2(&data)?)
     }
 
-    pub fn list(&self) -> Vec<Value> {
+    pub fn list(&self) -> io::Result<Vec<Value>> {
         let _guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());
-        let mut data = self.load();
+        let mut data = self.load()?;
         let mut changed = false;
         let mut records = Vec::new();
         if let Some(items) = data.get_mut("invitations").and_then(Value::as_array_mut) {
@@ -83,9 +85,11 @@ impl InvitationStore {
             }
         }
         if changed {
-            self.save(data);
+            if let Err(error) = self.save(data) {
+                tracing::error!(%error, "expired invitations could not be saved");
+            }
         }
-        records
+        Ok(records)
     }
 
     pub fn create(
@@ -95,7 +99,7 @@ impl InvitationStore {
         role: &str,
         created_by: Option<&str>,
         expires_hours: i64,
-    ) -> Value {
+    ) -> io::Result<Value> {
         let token = token_urlsafe(32);
         let now = now_iso();
         let hours = expires_hours.clamp(1, 24 * 30);
@@ -118,14 +122,14 @@ impl InvitationStore {
             "accepted_at": Value::Null,
         });
         let _guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());
-        let mut data = self.load();
+        let mut data = self.load()?;
         if let Some(items) = data.get_mut("invitations").and_then(Value::as_array_mut) {
             items.push(record.clone());
         }
-        self.save(data);
+        self.save(data)?;
         let mut published = public(&record);
         published["token"] = json!(token);
-        published
+        Ok(published)
     }
 
     pub fn accept(
@@ -136,20 +140,21 @@ impl InvitationStore {
     ) -> Result<Value, StoreError> {
         let token_hash = sha256_text(token);
         let _guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());
-        let mut data = self.load();
+        let mut data = self.load().map_err(StoreError::storage)?;
         let items = data
             .get_mut("invitations")
             .and_then(Value::as_array_mut)
             .cloned()
             .unwrap_or_default();
         let mut found = None;
-        let mut updated = Vec::new();
-        for mut record in items {
+        let mut updated = items;
+        for record in &mut updated {
             if record.get("token_hash").and_then(Value::as_str) == Some(token_hash.as_str()) {
-                if expire_if_needed(&mut record) {
-                    updated.push(record);
+                if expire_if_needed(record) {
                     data["invitations"] = Value::Array(updated);
-                    self.save(data);
+                    if let Err(error) = self.save(data) {
+                        tracing::error!(%error, "an expired invitation could not be saved");
+                    }
                     return Err(StoreError::Permission("invitation expired".into()));
                 }
                 let status = record
@@ -174,16 +179,29 @@ impl InvitationStore {
                 record["status"] = json!("accepted");
                 record["accepted_by"] = json!(accepted_by);
                 record["accepted_at"] = json!(now_iso());
-                found = Some(public(&record));
+                found = Some(public(record));
             }
-            updated.push(record);
         }
         let Some(accepted) = found else {
             return Err(StoreError::NotFound("invitation not found".into()));
         };
         data["invitations"] = Value::Array(updated);
-        self.save(data);
+        self.save(data).map_err(StoreError::storage)?;
         Ok(accepted)
+    }
+
+    /// Lets an accepted invitation be used again when the membership it grants was not saved.
+    fn reopen(&self, invitation_id: &Value) -> io::Result<()> {
+        let _guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());
+        let mut data = self.load()?;
+        for record in data["invitations"].as_array_mut().into_iter().flatten() {
+            if record.get("id") == Some(invitation_id) && record["status"] == "accepted" {
+                record["status"] = json!("pending");
+                record["accepted_by"] = Value::Null;
+                record["accepted_at"] = Value::Null;
+            }
+        }
+        self.save(data)
     }
 }
 
@@ -312,7 +330,10 @@ async fn list_invitations(State(state): State<InvitationsState>, headers: Header
     if let Err(refusal) = state.auth.require_admin(&headers) {
         return refusal;
     }
-    ok(&json!({"invitations": state.store.list()}))
+    match state.store.list() {
+        Ok(invitations) => ok(&json!({"invitations": invitations})),
+        Err(error) => save_failed(&error, &headers),
+    }
 }
 
 async fn create_invitation(
@@ -381,18 +402,22 @@ async fn create_invitation(
                     &format!("Workspace not found: {workspace_id}"),
                 );
             }
+            Err(StoreError::Storage(message)) => return save_failed(&message, &headers),
         }
     }
     if !ROLES.contains(&parsed.str("role")) {
         return detail_error(StatusCode::BAD_REQUEST, "unknown invitation role");
     }
-    let invitation = state.store.create(
+    let invitation = match state.store.create(
         parsed.opt_str("email"),
         parsed.opt_str("workspace_id"),
         parsed.str("role"),
         actor_id.as_deref(),
         parsed.int("expires_hours"),
-    );
+    ) {
+        Ok(invitation) => invitation,
+        Err(error) => return save_failed(&error, &headers),
+    };
     let mut payload = Map::new();
     payload.insert("user_email".into(), json!(identity.email));
     payload.insert(
@@ -451,6 +476,7 @@ async fn accept_invitation(
         Err(StoreError::Value(message)) => {
             return detail_error(StatusCode::BAD_REQUEST, &message);
         }
+        Err(StoreError::Storage(message)) => return save_failed(&message, &headers),
     };
     if let Some(workspace_id) = invitation
         .get("workspace_id")
@@ -466,7 +492,13 @@ async fn accept_invitation(
             .workspace
             .add_member(workspace_id, &user_id, role, actor)
         {
-            return detail_error(StatusCode::CONFLICT, &error.to_string());
+            if let Err(error) = state.store.reopen(&invitation["id"]) {
+                tracing::error!(%error, "an invitation without a membership could not be reopened");
+            }
+            return match error {
+                StoreError::Storage(message) => save_failed(&message, &headers),
+                other => detail_error(StatusCode::CONFLICT, &other.to_string()),
+            };
         }
     }
     let mut payload = Map::new();

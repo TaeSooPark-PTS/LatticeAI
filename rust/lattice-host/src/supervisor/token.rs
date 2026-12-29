@@ -5,6 +5,7 @@ use super::command::HostProbe;
 
 pub const WORKER_TOKEN_ENV: &str = "LATTICEAI_WORKER_TOKEN";
 pub const WORKER_PORT_ENV: &str = "LATTICEAI_WORKER_PORT";
+pub const WORKER_HOST_PID_ENV: &str = "LATTICEAI_WORKER_HOST_PID";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WorkerToken(Arc<str>);

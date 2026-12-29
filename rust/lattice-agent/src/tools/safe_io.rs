@@ -594,8 +594,18 @@ pub fn safe_read_bytes(
     if meta.len() > max_bytes {
         return Err(ToolError::tool("File is too large to read."));
     }
-    let mut buf = Vec::with_capacity(meta.len() as usize);
-    file.read_to_end(&mut buf).map_err(map_safe_io_err)?;
+    let mut buf = Vec::new();
+    let size =
+        usize::try_from(meta.len()).map_err(|_| ToolError::tool("File is too large to read."))?;
+    buf.try_reserve_exact(size)
+        .map_err(|_| ToolError::tool("File is too large to read."))?;
+    std::io::Read::by_ref(&mut file)
+        .take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(map_safe_io_err)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(ToolError::tool("File is too large to read."));
+    }
     Ok(buf)
 }
 

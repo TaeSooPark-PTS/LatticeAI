@@ -56,6 +56,7 @@ export function SpatialShell({
           <div
             ref={menuPanelRef}
             id="brain-more-popover"
+            data-kept
             className="brain-more-popover"
             role="dialog"
             aria-label={t(language, "shell.menu.title")}

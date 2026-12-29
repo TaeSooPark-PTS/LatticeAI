@@ -201,26 +201,26 @@ impl FeatureService {
         self.data_dir.join(STORE_FILENAME)
     }
 
-    fn read(&self) -> Map<String, Value> {
-        let Ok(text) = std::fs::read_to_string(self.path()) else {
-            return Map::new();
-        };
-        let Ok(data) = serde_json::from_str::<Value>(&text) else {
-            return Map::new();
-        };
-        data.get("features")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default()
+    fn read(&self) -> std::io::Result<Map<String, Value>> {
+        let mut root = lattice_auth::atomic::read_object_for_update(&self.path())?;
+        match root.remove("features") {
+            Some(Value::Object(features)) => Ok(features),
+            None if root.is_empty() => Ok(Map::new()),
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Invalid feature settings",
+            )),
+        }
     }
 
-    fn write(&self, features: &Map<String, Value>) {
+    fn write(&self, features: &Map<String, Value>) -> std::io::Result<()> {
         let mut root = OrderedMap::new();
         root.insert("version", json!(STORE_VERSION));
         root.insert("features", Value::Object(features.clone()));
-        if let Ok(text) = lattice_base::pyjson::dumps_indent2(&root) {
-            lattice_auth::atomic::write_text(&self.path(), &text);
-        }
+        lattice_auth::atomic::try_write_text(
+            &self.path(),
+            &lattice_base::pyjson::dumps_indent2(&root)?,
+        )
     }
 
     fn definition(id: &str) -> Option<&'static Definition> {
@@ -387,7 +387,7 @@ impl FeatureService {
 
     pub fn catalog(&self, language: &str) -> OrderedMap {
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let stored = self.read();
+        let stored = self.read().unwrap_or_default();
         drop(_g);
         let features: Vec<Value> = CATALOG
             .iter()
@@ -432,7 +432,7 @@ impl FeatureService {
             }
         }
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut stored = self.read();
+        let mut stored = self.read().map_err(FeatureError::Storage)?;
         let previous = Self::resolve(def, &stored).0;
         let mut started = Map::new();
         started.insert("feature".into(), json!(def.id));
@@ -442,7 +442,7 @@ impl FeatureService {
         lattice_auth::audit::begin_action(data_dir, "feature_toggle_changed", started)
             .map_err(FeatureError::Unrecorded)?;
         stored.insert(def.id.to_string(), coerced.clone());
-        self.write(&stored);
+        self.write(&stored).map_err(FeatureError::Storage)?;
         drop(_g);
         let rendered = self.render(def, &stored, language);
         let mut payload = Map::new();
@@ -472,6 +472,7 @@ fn value_as_display(value: &Value) -> String {
 }
 
 pub enum FeatureError {
+    Storage(std::io::Error),
     Unknown,
     Invalid(String),
     /// The change could not be audited, so it was not made.
@@ -544,6 +545,13 @@ async fn set_feature(
             let mut body = OrderedMap::new();
             body.insert("detail", json!(detail));
             Err(admin::json_status(StatusCode::BAD_REQUEST, &body))
+        }
+        Err(FeatureError::Storage(error)) => {
+            tracing::error!(%error, "feature settings storage failed");
+            Err(lattice_auth::http_reply::detail(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not save feature settings.",
+            ))
         }
         Err(FeatureError::Unrecorded(error)) => {
             tracing::error!(target: "lattice_audit", %error, "feature change refused");

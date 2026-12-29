@@ -35,7 +35,7 @@ impl Desk {
         let mut admin = users.get(ADMIN).unwrap().clone();
         admin.insert("role".into(), json!("admin"));
         users.insert(ADMIN, admin);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         Self {
             router: product_router(&state),
             tokens,

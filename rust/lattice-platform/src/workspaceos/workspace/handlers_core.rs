@@ -109,7 +109,7 @@ pub async fn onboarding_step(
         &state.deps.graph_stats_safe(),
     ) {
         Ok(payload) => ok(&payload),
-        Err(error) => uncaught(error),
+        Err(error) => uncaught(error, &headers),
     }
 }
 
@@ -146,7 +146,7 @@ pub async fn onboarding_complete(
         &state.deps.graph_stats_safe(),
     ) {
         Ok(payload) => ok(&payload),
-        Err(error) => uncaught(error),
+        Err(error) => uncaught(error, &headers),
     }
 }
 
@@ -212,7 +212,7 @@ pub async fn onboarding_hardware(
     let payload = hardware_payload(&state);
     let held = accounts(&state);
     let refs = account_refs(&held);
-    let _ = onboarding::update_step(
+    let recorded = onboarding::update_step(
         &state.store,
         "hardware",
         "complete",
@@ -222,6 +222,9 @@ pub async fn onboarding_hardware(
         &refs,
         &state.deps.graph_stats_safe(),
     );
+    if let Err(error) = recorded {
+        tracing::error!(%error, "an onboarding step could not be recorded");
+    }
     ok(&payload)
 }
 
@@ -243,7 +246,7 @@ pub async fn onboarding_models(
     });
     let held = accounts(&state);
     let refs = account_refs(&held);
-    let _ = onboarding::update_step(
+    let recorded = onboarding::update_step(
         &state.store,
         "model_recommendation",
         "complete",
@@ -253,6 +256,9 @@ pub async fn onboarding_models(
         &refs,
         &state.deps.graph_stats_safe(),
     );
+    if let Err(error) = recorded {
+        tracing::error!(%error, "an onboarding step could not be recorded");
+    }
     ok(&payload)
 }
 

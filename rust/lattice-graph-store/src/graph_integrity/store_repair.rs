@@ -53,13 +53,11 @@ fn journal_mode(conn: &Connection) -> Result<String, CoreError> {
 /// The repair needs the store to itself and copies it aside before the first change. Records are
 /// never changed: a store whose records are damaged is left as it is for a backup to replace.
 pub fn repair_store(db: &Path, apply: bool) -> Result<StoreRepair, CoreError> {
-    if apply {
-        hold_alone(db)?;
-    }
-    let mut conn = if apply {
-        let conn = lattice_base::store::sealed::connect_to_write(db)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        conn
+    let turn = apply
+        .then(|| lattice_base::store::offline::Maintenance::acquire(db))
+        .transpose()?;
+    let mut conn = if let Some(turn) = &turn {
+        hold_alone(turn)?
     } else {
         lattice_base::store::open_read_only(db)?
     };
@@ -90,7 +88,7 @@ pub fn repair_store(db: &Path, apply: bool) -> Result<StoreRepair, CoreError> {
     if !apply || !report.has_work() {
         return Ok(report);
     }
-    report.backup = Some(copy_for_repair(db)?);
+    report.backup = Some(copy_for_repair(db, &conn)?);
     if !readable {
         report.left = rebuild_derived(&mut conn, &report.damage)?;
         if !report.left.is_empty() {

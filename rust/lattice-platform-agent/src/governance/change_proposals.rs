@@ -4,6 +4,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_auth::messages::save_failed;
 use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
@@ -14,8 +15,7 @@ use lattice_base::runtime::sha256_text;
 use lattice_platform::review_queue;
 use lattice_platform::review_queue::{
     create_review_item, gate_read, gate_write, http_detail, json_ok, load_own_review_item,
-    load_review_item, parse_object_optional, require_user, review_item_raw_view, GovernanceState,
-    ReviewError,
+    parse_object_optional, require_user, review_item_raw_view, GovernanceState, ReviewError,
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -39,6 +39,7 @@ pub enum ProposalConflict {
     Conflict(Value),
     BadRequest(String),
     Unavailable(String),
+    Storage(String),
 }
 
 pub fn router(state: GovernanceState) -> Router {
@@ -57,20 +58,17 @@ async fn list_proposals(
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let items = review_queue::list_review_items(
-        &state,
-        scope.as_deref(),
-        Some(user.email.as_str()),
-        Some("change_proposal"),
-    )
-    .into_iter()
-    .filter(|item| review_queue::map_str(item, "effective_status") == "pending")
-    .map(review_queue::into_value)
-    .collect::<Vec<_>>();
-    let raw = raw_pending(&state, scope.as_deref(), Some(user.email.as_str()));
+    let raw: Vec<_> =
+        review_queue::store::pending_changes(&state, scope.as_deref(), &user.email, |items| {
+            items
+                .map(review_item_raw_view)
+                .map(review_queue::into_value)
+                .collect()
+        });
     let mut body = OrderedMap::new();
+    let count = raw.len();
     body.insert("items", Value::Array(raw));
-    body.insert("count", json!(items.len() as i64));
+    body.insert("count", json!(count));
     let mut contract = OrderedMap::new();
     contract.insert("additive_writes", json!("auto"));
     contract.insert("mutations", json!("proposal"));
@@ -86,9 +84,12 @@ async fn proposal_counts(
 ) -> Result<Response, Response> {
     let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
-    let pending = raw_pending(&state, scope.as_deref(), Some(user.email.as_str()));
+    let pending =
+        review_queue::store::pending_changes(&state, scope.as_deref(), &user.email, |items| {
+            items.count()
+        });
     let mut body = OrderedMap::new();
-    body.insert("pending", json!(pending.len() as i64));
+    body.insert("pending", json!(pending));
     Ok(json_ok(&body))
 }
 
@@ -148,6 +149,7 @@ async fn approve_proposal(
         Err(ProposalConflict::Unavailable(msg)) => {
             Err(http_detail(StatusCode::SERVICE_UNAVAILABLE, &msg))
         }
+        Err(ProposalConflict::Storage(msg)) => Err(save_failed(&msg, &headers)),
     }
 }
 
@@ -173,7 +175,7 @@ async fn reject_proposal(
         .chars()
         .take(500)
         .collect::<String>();
-    let dismissed = reject_dismiss(&state, &item_id, scope.as_deref(), &reason)?;
+    let dismissed = reject_dismiss(&state, &headers, &item_id, scope.as_deref(), &reason)?;
     let mut body = OrderedMap::new();
     body.insert("item", dismissed);
     body.insert("applied", json!(false));
@@ -183,6 +185,7 @@ async fn reject_proposal(
 
 fn reject_dismiss(
     state: &GovernanceState,
+    headers: &HeaderMap,
     item_id: &str,
     scope: Option<&str>,
     reason: &str,
@@ -199,22 +202,9 @@ fn reject_dismiss(
         ReviewError::Conflict(detail) => http_detail(StatusCode::CONFLICT, &detail),
         ReviewError::Invalid(detail) => http_detail(StatusCode::UNPROCESSABLE_ENTITY, &detail),
         ReviewError::Failed(detail) => http_detail(StatusCode::BAD_REQUEST, &detail),
+        ReviewError::Storage(detail) => save_failed(&detail, headers),
     })?;
     Ok(review_queue::into_value(review_item_raw_view(&updated)))
-}
-
-fn raw_pending(state: &GovernanceState, scope: Option<&str>, user: Option<&str>) -> Vec<Value> {
-    let ids: Vec<String> =
-        review_queue::list_review_items(state, scope, user, Some("change_proposal"))
-            .into_iter()
-            .filter(|item| review_queue::map_str(item, "effective_status") == "pending")
-            .map(|item| review_queue::map_str(&item, "id").to_string())
-            .collect();
-    ids.into_iter()
-        .filter_map(|id| load_review_item(state, &id, scope).ok())
-        .map(|item| review_item_raw_view(&item))
-        .map(review_queue::into_value)
-        .collect()
 }
 
 fn load_proposal(
@@ -243,8 +233,16 @@ pub async fn apply_proposal(
     user: &Identity,
     scope: Option<&str>,
 ) -> Result<Value, ProposalConflict> {
+    let turn = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(state.data_dir.join(".proposal-apply.lock"))
+        .map_err(|e| ProposalConflict::Storage(e.to_string()))?;
+    turn.try_lock()
+        .map_err(|_| ProposalConflict::Unavailable("Another approval is in progress".into()))?;
     let item = load_proposal(state, item_id, scope, &user.email)?;
-    let payload = item.get("payload").cloned().unwrap_or_else(|| json!({}));
+    let payload = &item["payload"];
     let kind = item
         .get("kind")
         .and_then(Value::as_str)
@@ -266,7 +264,8 @@ pub async fn apply_proposal(
         .get("status")
         .and_then(Value::as_str)
         .unwrap_or("pending");
-    if status != "pending" && status != "snoozed" {
+    let resuming = status == "applying";
+    if !resuming && status != "pending" && status != "snoozed" {
         return Err(ProposalConflict::Conflict(conflict_body(
             &format!("already_{status}"),
             &path,
@@ -277,9 +276,17 @@ pub async fn apply_proposal(
         )));
     }
 
-    let workspace = Workspace::new(&state.agent_root).map_err(|error| {
-        ProposalConflict::Unavailable(format!("agent workspace is unavailable: {error}"))
-    })?;
+    let stored_scope = item["workspace_id"].as_str().or(scope);
+    if item["user_email"].as_str().unwrap_or_default() != user.email {
+        return Err(ProposalConflict::NotFound(item_id.to_owned()));
+    }
+    let workspace = super::review_workspace::ReviewWorkspace::new(state)
+        .resolve_staged(
+            &user.email,
+            stored_scope,
+            item["provenance"]["workspace_sha256"].as_str(),
+        )
+        .map_err(ProposalConflict::Unavailable)?;
     let mut started = serde_json::Map::new();
     started.insert("user_email".into(), json!(user.email));
     started.insert("workspace_id".into(), json!(scope));
@@ -288,14 +295,85 @@ pub async fn apply_proposal(
     started.insert("kind".into(), json!(kind));
     lattice_auth::audit::begin_action(&state.data_dir, "change_proposal_applied", started)
         .map_err(ProposalConflict::Unavailable)?;
-    let mut moves = apply_staged_change(&workspace, &payload, &path, &kind)?;
-    let undo_proposal_id = if kind == REORG_KIND {
-        stage_reorganization_undo(state, item_id, &path, &payload, moves.as_mut(), user, scope)
+    let receipt = state
+        .data_dir
+        .join(format!(".applied-{}.json", sha256_text(item_id)));
+    let completed = if resuming {
+        let saved = lattice_auth::atomic::read_object_for_update(&receipt)
+            .map_err(|e| ProposalConflict::Storage(e.to_string()))?;
+        if saved.get("id").and_then(Value::as_str) == Some(item_id) {
+            Some(Value::Object(saved))
+        } else if matches!(kind.as_str(), "file_update" | "file_delete") {
+            let (exists, current) = snapshot(&workspace, &path)?;
+            let finished = if kind == "file_delete" {
+                !exists
+            } else {
+                exists && payload["new_content"] == current
+            };
+            finished.then(|| json!({}))
+        } else {
+            return Err(ProposalConflict::Unavailable(
+                "Interrupted approval requires file review".into(),
+            ));
+        }
     } else {
+        review_queue::update_review_item(state, item_id, scope, "claim", |item| {
+            item["status"] = json!("applying")
+        })
+        .map_err(|err| match err {
+            ReviewError::Conflict(_) => ProposalConflict::Conflict(conflict_body(
+                "already_claimed",
+                &path,
+                &kind,
+                "",
+                "",
+                ALREADY_HINT,
+            )),
+            other => ProposalConflict::Storage(other.to_string()),
+        })?;
         None
     };
+    let (moves, undo_proposal_id) = if let Some(saved) = completed {
+        (
+            saved.get("moves").filter(|v| !v.is_null()).cloned(),
+            saved["undo"].as_str().map(str::to_owned),
+        )
+    } else {
+        let mut moves = match apply_staged_change(&workspace, payload, &path, &kind) {
+            Ok(result) => result,
+            Err(error) => {
+                review_queue::update_review_item(state, item_id, scope, "apply_failed", |item| {
+                    item["status"] = json!(if resuming { "pending" } else { status })
+                })
+                .map_err(|err| ProposalConflict::Storage(err.to_string()))?;
+                return Err(error);
+            }
+        };
+        let undo_proposal_id = if kind == REORG_KIND {
+            stage_reorganization_undo(
+                state,
+                &item,
+                &path,
+                &workspace,
+                moves.as_mut(),
+                user,
+                stored_scope,
+            )
+        } else {
+            None
+        };
 
+        let record = json!({"id":item_id,"moves":moves,"undo":undo_proposal_id});
+        lattice_auth::atomic::try_write_text(&receipt, &record.to_string())
+            .map_err(|e| ProposalConflict::Storage(e.to_string()))?;
+        (moves, undo_proposal_id)
+    };
     let approved = mark_approved(state, item_id, scope, undo_proposal_id.as_deref())?;
+    if let Err(error) = std::fs::remove_file(&receipt) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!(%error,"could not retire a completed approval receipt");
+        }
+    }
     let view = review_item_raw_view(&approved);
     let mut event = serde_json::Map::new();
     event.insert("user_email".into(), json!(user.email));
@@ -327,13 +405,15 @@ pub async fn apply_proposal(
 
 fn stage_reorganization_undo(
     state: &GovernanceState,
-    original_item_id: &str,
+    item: &Value,
     path: &str,
-    payload: &Value,
+    workspace: &Workspace,
     moves_report: Option<&mut Value>,
     user: &Identity,
     scope: Option<&str>,
 ) -> Option<String> {
+    let original_item_id = item["id"].as_str()?;
+    let payload = &item["payload"];
     if payload
         .get("is_undo")
         .and_then(Value::as_bool)
@@ -372,7 +452,7 @@ fn stage_reorganization_undo(
         root.as_str()
     };
     let count = reverse_moves.len();
-    let undo_item = create_review_item(
+    let undo_item = match create_review_item(
         state,
         &format!("폴더 재구성 되돌리기: {label}"),
         &format!("이동된 파일 {count}개를 원래 위치로 되돌립니다."),
@@ -387,10 +467,18 @@ fn stage_reorganization_undo(
         json!({
             "undo_of": original_item_id,
             "auto_staged_rollback": true,
+            "workspace_sha256": sha256_text(&workspace.root().to_string_lossy()),
         }),
         Some(user.email.as_str()),
         scope,
-    );
+    ) {
+        Ok(item) => item,
+        Err(error) => {
+            tracing::error!(%error, "the undo of a folder reorganization could not be saved");
+            report["undo_unavailable"] = json!(true);
+            return None;
+        }
+    };
     let undo_id = undo_item.get("id").and_then(Value::as_str)?.to_string();
     report["undo_proposal_id"] = json!(undo_id);
     Some(undo_id)
@@ -402,7 +490,7 @@ fn mark_approved(
     scope: Option<&str>,
     undo_proposal_id: Option<&str>,
 ) -> Result<Value, ProposalConflict> {
-    review_queue::update_review_item(state, item_id, scope, "approve", |item| {
+    review_queue::update_review_item(state, item_id, scope, "applied", |item| {
         item["status"] = json!("approved");
         if item.get("snoozed_until").is_some_and(|v| !v.is_null()) {
             item["snoozed_until"] = Value::Null;
@@ -418,6 +506,7 @@ fn mark_approved(
         ReviewError::Conflict(detail)
         | ReviewError::Invalid(detail)
         | ReviewError::Failed(detail) => ProposalConflict::BadRequest(detail),
+        ReviewError::Storage(detail) => ProposalConflict::Storage(detail),
         ReviewError::NotFound => ProposalConflict::NotFound(item_id.to_string()),
     })
 }
@@ -459,15 +548,53 @@ pub fn apply_staged_change(
     check_base_unchanged(workspace, payload, path, kind)?;
     let target = resolve(workspace, path)?;
     if kind == "file_update" {
-        atomic_write(
-            &target,
-            payload
-                .get("new_content")
-                .and_then(Value::as_str)
-                .unwrap_or(""),
-        );
-    } else if kind == "file_delete" && target.is_file() {
-        let _ = std::fs::remove_file(&target);
+        let content = payload
+            .get("new_content")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ProposalConflict::BadRequest("missing staged content".into()))?;
+        if content.len() > MAX_STAGED_BYTES
+            || payload
+                .get("after_bytes")
+                .and_then(Value::as_u64)
+                .is_some_and(|n| n != content.len() as u64)
+        {
+            return Err(ProposalConflict::BadRequest(
+                "Invalid staged size. Recreate the proposal.".into(),
+            ));
+        }
+        let write = if payload["base_exists"] == false {
+            lattice_auth::atomic::create_text(&target, content)
+        } else {
+            lattice_auth::atomic::try_edit_text(&target, content)
+        };
+        write.map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                return ProposalConflict::Conflict(conflict_body(
+                    "file_created_since_proposal",
+                    path,
+                    kind,
+                    "",
+                    "",
+                    REBASE_HINT,
+                ));
+            }
+            ProposalConflict::Unavailable(format!("Cannot write {path}. {error}"))
+        })?;
+    } else if kind == "file_delete" {
+        std::fs::remove_file(&target).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                ProposalConflict::Conflict(conflict_body(
+                    "file_missing",
+                    path,
+                    kind,
+                    "",
+                    "",
+                    REBASE_HINT,
+                ))
+            } else {
+                ProposalConflict::Unavailable(format!("Cannot delete {path}. {error}"))
+            }
+        })?;
     }
     Ok(None)
 }
@@ -503,8 +630,18 @@ fn check_base_unchanged(
     path: &str,
     kind: &str,
 ) -> Result<(), ProposalConflict> {
-    if payload.get("base_sha256").is_none() || payload.get("base_exists").is_none() {
-        return Ok(());
+    if !payload["base_sha256"].is_string()
+        || !payload["base_exists"].is_boolean()
+        || (kind == "file_delete" && payload["base_exists"] != true)
+    {
+        return Err(ProposalConflict::Conflict(conflict_body(
+            "missing_base",
+            path,
+            kind,
+            "",
+            "",
+            REBASE_HINT,
+        )));
     }
     let base_exists = payload
         .get("base_exists")
@@ -515,7 +652,19 @@ fn check_base_unchanged(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let (current_exists, current_content) = snapshot(workspace, path);
+    let (current_exists, current_content) = snapshot(workspace, path).map_err(|err| match err {
+        ProposalConflict::BadRequest(detail) if detail.contains("too large") => {
+            ProposalConflict::Conflict(conflict_body(
+                "file_modified_since_proposal",
+                path,
+                kind,
+                &base_sha256,
+                "",
+                REBASE_HINT,
+            ))
+        }
+        other => other,
+    })?;
     let current_sha256 = if current_exists {
         sha256_text(&current_content)
     } else {
@@ -544,7 +693,7 @@ fn check_base_unchanged(
             REBASE_HINT,
         )));
     }
-    if current_sha256 != base_sha256 {
+    if current_sha256 != base_sha256 || current_content.len() > MAX_STAGED_BYTES {
         return Err(ProposalConflict::Conflict(conflict_body(
             "file_modified_since_proposal",
             path,
@@ -576,8 +725,8 @@ fn apply_reorganization(workspace: &Workspace, payload: &Value) -> Result<Value,
     for move_spec in payload
         .get("moves")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
+        .into_iter()
+        .flatten()
     {
         let source_rel = move_spec
             .get("source")
@@ -593,8 +742,18 @@ fn apply_reorganization(workspace: &Workspace, payload: &Value) -> Result<Value,
             skipped.push(json!({"source": source_rel, "reason": "incomplete_move"}));
             continue;
         }
-        let source = resolve(workspace, &join(&source_rel))?;
-        let target = resolve(workspace, &join(&target_rel))?;
+        let (source, target) = match (
+            resolve(workspace, &join(&source_rel)),
+            resolve(workspace, &join(&target_rel)),
+        ) {
+            (Ok(source), Ok(target)) => (source, target),
+            (Err(ProposalConflict::BadRequest(detail)), _)
+            | (_, Err(ProposalConflict::BadRequest(detail))) => {
+                skipped.push(json!({"source":source_rel,"target":target_rel,"reason":"move_failed","detail":detail}));
+                continue;
+            }
+            (Err(error), _) | (_, Err(error)) => return Err(error),
+        };
         if !source.is_file() {
             skipped.push(json!({"source": source_rel, "reason": "source_missing"}));
             continue;
@@ -603,11 +762,21 @@ fn apply_reorganization(workspace: &Workspace, payload: &Value) -> Result<Value,
             skipped.push(json!({"source": source_rel, "reason": "target_exists"}));
             continue;
         }
-        if let Some(parent) = target.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let moved = target
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| move_new(&source, &target));
+        if let Err(error) = moved {
+            skipped.push(json!({"source":source_rel,"target":target_rel,"reason":"move_failed","detail":error.to_string()}));
+            continue;
         }
-        let _ = std::fs::rename(&source, &target);
         applied.push(json!({"source": source_rel, "target": target_rel}));
+    }
+    if applied.is_empty() {
+        return Err(ProposalConflict::Conflict(json!({
+            "error":"change_proposal_conflict","conflict":true,"reason":"no_moves_applied",
+            "applied":[],"applied_count":0,"skipped":skipped,"skipped_count":skipped.len()
+        })));
     }
     Ok(json!({
         "applied": applied,
@@ -624,29 +793,64 @@ fn resolve(workspace: &Workspace, path: &str) -> Result<std::path::PathBuf, Prop
         .map_err(|error| ProposalConflict::BadRequest(error.message))
 }
 
-fn snapshot(workspace: &Workspace, path: &str) -> (bool, String) {
-    let Ok(target) = workspace.resolve(path) else {
-        return (false, String::new());
-    };
-    if !target.is_file() {
-        return (false, String::new());
-    }
-    match std::fs::read(&target) {
-        Ok(bytes) => {
-            let clipped = if bytes.len() > MAX_STAGED_BYTES {
-                &bytes[..MAX_STAGED_BYTES]
-            } else {
-                &bytes
-            };
-            (true, String::from_utf8_lossy(clipped).into_owned())
+pub(super) fn snapshot(
+    workspace: &Workspace,
+    path: &str,
+) -> Result<(bool, String), ProposalConflict> {
+    let target = resolve(workspace, path)?;
+    match std::fs::metadata(&target) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((false, String::new()))
         }
-        Err(_) => (false, String::new()),
+        Err(error) => return Err(ProposalConflict::BadRequest(error.to_string())),
+    }
+    let bytes =
+        lattice_agent::tools::safe_io::safe_read_bytes(workspace, &target, MAX_STAGED_BYTES as u64)
+            .map_err(|error| ProposalConflict::BadRequest(error.message))?;
+    String::from_utf8(bytes)
+        .map(|text| (true, text))
+        .map_err(|_| ProposalConflict::BadRequest(format!("{path} is not UTF-8")))
+}
+
+fn move_new(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use rustix::fs::{renameat_with, RenameFlags, CWD};
+        renameat_with(CWD, source, CWD, target, RenameFlags::NOREPLACE).map_err(Into::into)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        std::fs::hard_link(source, target)?;
+        std::fs::remove_file(source)
     }
 }
 
-fn atomic_write(target: &std::path::Path, content: &str) {
-    if let Some(parent) = target.parent() {
-        let _ = std::fs::create_dir_all(parent);
+#[test]
+fn missing_bases_large_replacements_and_racing_creates_fail_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = Workspace::new(dir.path()).unwrap();
+    let target = dir.path().join("target");
+    std::fs::write(&target, "mine").unwrap();
+    for kind in ["file_delete", "file_update"] {
+        assert!(matches!(
+            apply_staged_change(&ws, &json!({"new_content":"bad"}), "target", kind),
+            Err(ProposalConflict::Conflict(_))
+        ));
     }
-    lattice_auth::atomic::write_text(target, content);
+    let from = dir.path().join("source");
+    std::fs::write(&from, "source").unwrap();
+    assert!(move_new(&from, &target).is_err());
+    assert!(lattice_auth::atomic::create_text(&target, "bad").is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"mine");
+    assert_eq!(std::fs::read(&from).unwrap(), b"source");
+    std::fs::File::create(&target)
+        .unwrap()
+        .set_len(1 << 30)
+        .unwrap();
+    let payload = json!({"base_exists":true,"base_sha256":sha256_text("mine")});
+    assert!(matches!(
+        apply_staged_change(&ws, &payload, "target", "file_delete"),
+        Err(ProposalConflict::Conflict(_))
+    ));
 }

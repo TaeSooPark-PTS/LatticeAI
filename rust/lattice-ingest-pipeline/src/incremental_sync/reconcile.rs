@@ -9,10 +9,7 @@ use serde_json::{json, Map, Value};
 use super::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
 use crate::sections;
 
-use super::diff::PriorRevision;
-use super::{
-    IncrementalSyncPlan, IncrementalSyncReceipt, IncrementalSyncRequest, DOCUMENT_VERSION_FIELD,
-};
+use super::{IncrementalSyncPlan, IncrementalSyncReceipt, DOCUMENT_VERSION_FIELD};
 
 pub fn commit_incremental_sync(
     writer: &GraphWriter,
@@ -76,7 +73,7 @@ pub fn commit_incremental_sync(
     ));
     let document_version = match &prior {
         None => 1,
-        Some(prev) if prev_matches_content(prev, req, &content_hash) => prev.document_version,
+        Some(prev) if prev.content_hash == content_hash => prev.document_version,
         Some(prev) => prev.document_version + 1,
     };
 
@@ -154,7 +151,10 @@ pub fn commit_incremental_sync(
             supplied_pairs.push((chunk_id.clone(), cv.clone()));
         }
     }
-    let _ = writer.write_vectors_with(&outcome.node_id, &supplied_pairs);
+    let embedded = writer
+        .write_vectors_with(&outcome.node_id, &supplied_pairs)
+        .status
+        != "failed";
 
     let mut removed_chunks = 0usize;
     let mut previous_node_id = None;
@@ -168,7 +168,7 @@ pub fn commit_incremental_sync(
         removed_chunks = prev.chunk_hashes.difference(new_hash_set).count();
     }
 
-    let _ = writer.record_ingestion(&IngestionRecord {
+    writer.record_ingestion(&IngestionRecord {
         node_id: outcome.node_id.clone(),
         source_type: NOTE_SOURCE_TYPE.into(),
         pipeline: PIPELINE_NAME.into(),
@@ -179,14 +179,14 @@ pub fn commit_incremental_sync(
         workspace_id: req.workspace_id.clone(),
         captured_at: outcome.captured_at.clone(),
         modified_at: req.modified_at.clone(),
-        embedded: true,
+        embedded,
         linked,
         duplicate: outcome.duplicate,
         agent_used: None,
         chunk_count: outcome.chunk_count as i64,
         permissions: Map::new(),
         metadata: meta,
-    });
+    })?;
 
     Ok(IncrementalSyncReceipt {
         node_id: outcome.node_id,
@@ -252,21 +252,4 @@ pub fn reconcile_deleted_uris(
         }
     }
     Ok(removed_docs)
-}
-
-fn prev_matches_content(
-    prev: &PriorRevision,
-    req: &IncrementalSyncRequest,
-    content_hash: &str,
-) -> bool {
-    let ws_scope = req
-        .workspace_id
-        .as_deref()
-        .filter(|w| !w.is_empty())
-        .unwrap_or("legacy-global");
-    let expected = format!(
-        "webdoc:{}",
-        &sha256_text(&format!("{ws_scope}|{content_hash}"))[..24]
-    );
-    prev.node_id == expected
 }

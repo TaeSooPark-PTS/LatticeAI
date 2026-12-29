@@ -7,6 +7,10 @@ type ConversationSessionState = {
   messages: Message[];
   conversationId: string | null;
   preferLocalOnly: boolean;
+  draft: string;
+  imageData: string | null;
+  setDraft: (draft: string) => void;
+  setImageData: (imageData: string | null) => void;
   setMessages: (updater: Message[] | ((prev: Message[]) => Message[])) => void;
   setConversationId: (conversationId: string | null) => void;
   setPreferLocalOnly: (preferLocalOnly: boolean) => void;
@@ -18,6 +22,10 @@ export const useConversationSession = create<ConversationSessionState>((set, get
   messages: [],
   conversationId: null,
   preferLocalOnly: false,
+  draft: "",
+  imageData: null,
+  setDraft: (draft) => set({ draft }),
+  setImageData: (imageData) => set({ imageData }),
   setMessages: (updater) =>
     set((state) => ({
       messages: typeof updater === "function" ? updater(state.messages) : updater,

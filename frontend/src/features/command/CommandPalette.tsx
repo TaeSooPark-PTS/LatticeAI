@@ -315,6 +315,7 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
         ref={trapRef}
         className="command-palette"
         role="dialog"
+        data-kept
         aria-modal="true"
         aria-label={t(language, "command.title")}
         data-testid="command-palette"

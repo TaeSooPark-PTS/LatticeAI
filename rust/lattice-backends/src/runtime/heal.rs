@@ -109,6 +109,36 @@ impl Healer {
 }
 
 impl ModelRuntime {
+    pub(super) async fn replacement(
+        &self,
+        provider: &str,
+    ) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+        let i = super::SINGLE_MODEL_SERVERS
+            .iter()
+            .position(|p| *p == provider)?;
+        Some(self.replacements[i].lock().await)
+    }
+
+    pub(super) fn retire_server(&self, provider: &str, next: Option<&str>) {
+        for key in self.registry.loaded_ids() {
+            if let Ok(Some((
+                _,
+                LoadedModel::Remote {
+                    provider: old,
+                    model,
+                    ..
+                },
+            ))) = self.registry.resolve(Some(&key))
+            {
+                if old == provider && Some(model.as_str()) != next {
+                    self.registry.remove(&key);
+                    self.healer.forget(&key);
+                    lock(&self.model_metadata).remove(&key);
+                }
+            }
+        }
+    }
+
     /// The model servers that died while loaded, and how often each was started again.
     pub fn recoveries(&self) -> Vec<Recovery> {
         self.healer.recoveries()
@@ -154,7 +184,11 @@ impl ModelRuntime {
         if !self.has_died(&model).await {
             return Ok(());
         }
+        let _replacement = self.replacement(&recipe.provider).await;
         let _turn = self.healer.one_at_a_time.lock().await;
+        let Some(recipe) = lock(&self.healer.recipes).get(&key).cloned() else {
+            return Ok(());
+        };
         let Ok(Some((_, model))) = self.registry.resolve(Some(&key)) else {
             return Ok(());
         };

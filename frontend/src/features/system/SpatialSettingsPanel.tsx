@@ -38,7 +38,7 @@ export function SpatialSettingsPanel({ language }: { language: Language }) {
   const layout = useSpatialLayout();
   return <section className="studio-card spatial-settings">
     <label className="studio-row">{t(language, "spatial.quality")}
-      <select value={layout.quality} onChange={e => layout.setQuality(e.target.value)}>
+      <select data-kept value={layout.quality} onChange={e => layout.setQuality(e.target.value)}>
         {qualities.map(q => <option key={q} value={q}>{t(language, `spatial.${q}`)}</option>)}
       </select>
     </label>

@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v16.1.1)
+# Lattice AI — Operations Guide (v16.1.2)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -43,6 +43,13 @@ no restart is required after restore.** The store tracks a generation epoch: a
 restore increments the epoch, pooled connections opened under the previous
 generation are detected as stale on their next checkout and closed, and the
 next read immediately sees the restored bytes.
+
+If the app or the computer stops in the middle of a restore, the next start
+undoes it before anything reads the data folder: the databases, sidecar files
+and attachments return to the state before the restore. Run the restore again
+afterwards. If the undo itself fails, the host does not start and names the
+reason, so that no half-restored data is used. Free disk space or restore
+access to the data folder, then start again.
 
 Transient WAL/SHM sidecar files created alongside the live SQLite DB
 (`*.db-wal`, `*.db-shm`) and `/scratchpad/` verification outputs are excluded
@@ -654,9 +661,7 @@ Ctrl+C  or  kill <pid>
 non-loopback addresses (such as `0.0.0.0`) are permitted only when
 `LATTICEAI_REQUIRE_AUTH=true` is set. Production Tauri desktop builds prefer
 port `4825` and fall back cleanly within the bounded loopback range
-`127.0.0.1:4825..=4834` (all 10 exact origins explicitly enumerated in the CSP
-and capabilities without wildcards, failing closed with `gateway_error` only if
-all 10 ports are occupied). Rust and Python both record
+`127.0.0.1:4825..=4834`. CSP allows the candidate ports. The main window receives remote IPC only for the selected numeric loopback origin. Navigation to a different service is denied. If every candidate is occupied, startup reports `gateway_error`. Rust and Python both record
 timestamps in offset-free UTC (`YYYY-MM-DDTHH:MM:SS`). On shutdown, in-flight
 HTTP requests and the worker process are drained cleanly before exit.
 
@@ -711,3 +716,7 @@ plus, 8 and equals, each approved by a person, and the display showed the sum. T
 other 16 keys were judged by their name. The mode button, the sidebar button and
 the window buttons are left out and stay with a person. The table ends before
 version 12.1, so an update of Calculator needs a new review.
+
+## Recovery after an interrupted restore
+
+Stop the host before an offline repair or `doctor --restore-upgrade`. Keep the database, WAL, `.maintenance.lock`, `.upgrade-pending` and `backups/pre-restore` in the same data directory. The next graph open checks the journal before creating a database. When the live database is missing it returns the saved companion files first, then the original database. An unresolved conflict blocks opening. For a failed `.latticebrain` rollback retain its staging directory and journal, correct the filesystem error and restart. Do not start a second restore on top of pending recovery.

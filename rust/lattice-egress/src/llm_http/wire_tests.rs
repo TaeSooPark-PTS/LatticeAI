@@ -72,3 +72,19 @@ fn an_empty_history_keeps_the_single_turn_body() {
     assert_eq!(messages.len(), 2);
     assert_eq!(body["stream"], true);
 }
+
+#[tokio::test]
+async fn denied_and_unreachable_requests_do_not_count_as_dispatched() {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let unreachable = format!("http://{}", socket.local_addr().unwrap());
+    for endpoint in [unreachable.as_str(), "https://example.invalid"] {
+        let status = crate::DispatchStatus::default();
+        let transport = super::LlmHttp::new(super::Provider::OpenAi, endpoint, "test")
+            .unwrap()
+            .with_client(super::provider_client().unwrap().local_only())
+            .with_dispatch_status(status.clone());
+        assert!(transport.stream(completion(&[])).await.is_err());
+        assert!(!status.started(), "{endpoint}");
+    }
+}

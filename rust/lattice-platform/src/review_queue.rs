@@ -175,13 +175,8 @@ impl GovernanceState {
         f(&self.os.load_state())
     }
 
-    pub fn update_state<T>(&self, f: impl FnOnce(&mut Value) -> T) -> T {
-        let mut produced: Option<T> = None;
-        let _: Result<(), StoreError> = self.os.mutate(|doc| {
-            produced = Some(f(doc));
-            Ok(())
-        });
-        produced.expect("mutate always runs the body it was given")
+    pub fn update_state<T>(&self, f: impl FnOnce(&mut Value) -> T) -> Result<T, StoreError> {
+        self.os.mutate(|doc| Ok(f(doc)))
     }
 
     fn build_review_event_payload(item: &Value, action: &str) -> (String, Value) {
@@ -206,27 +201,11 @@ impl GovernanceState {
         event_type: &str,
         action: &str,
         f: impl FnOnce(&mut Value) -> Value,
-    ) -> Value {
-        let mut produced: Option<(Value, Value)> = None;
-        let _: Result<(), StoreError> = self.os.mutate(|doc| {
-            let item = f(doc);
-            let (workspace, payload) = Self::build_review_event_payload(&item, action);
-            let entry = WorkspaceOsStore::append_timeline_to_state(
-                doc,
-                REVIEW_TIMELINE_AREA,
-                event_type,
-                payload,
-                Some(workspace.as_str()),
-            );
-            produced = Some((item, entry));
-            Ok(())
-        });
-        let (item, entry) = produced.expect("mutate always runs the body it was given");
-        self.os.notify_timeline_entry(&entry);
-        item
+    ) -> Result<Value, StoreError> {
+        self.try_update_state_with_review_event(event_type, action, |doc| Ok(f(doc)))
     }
 
-    pub fn try_update_state_with_review_event<E>(
+    pub fn try_update_state_with_review_event<E: From<StoreError>>(
         &self,
         event_type: &str,
         action: &str,
@@ -255,7 +234,7 @@ impl GovernanceState {
                 self.os.notify_timeline_entry(&entry);
                 Ok(item)
             }
-            Err(_) => Err(refusal.expect("a refusal is the only way mutate fails here")),
+            Err(error) => Err(refusal.unwrap_or_else(|| error.into())),
         }
     }
 
@@ -274,7 +253,7 @@ impl GovernanceState {
             "created_at": now,
             "updated_at": now,
         });
-        self.update_state(|state| {
+        let seeded = self.update_state(|state| {
             let workflows = state
                 .as_object_mut()
                 .expect("state object")
@@ -285,6 +264,9 @@ impl GovernanceState {
                 list.push(workflow.clone());
             }
         });
+        if let Err(error) = seeded {
+            tracing::error!(%error, "a seeded workflow could not be saved");
+        }
         if let Some(meta) = workflow.get_mut("metadata").and_then(Value::as_object_mut) {
             meta.entry("suggestion_id").or_insert(Value::Null);
         }
@@ -308,7 +290,7 @@ impl GovernanceState {
             "created_at": now,
             "updated_at": now,
         });
-        self.update_state(|state| {
+        let seeded = self.update_state(|state| {
             let workflows = state
                 .as_object_mut()
                 .expect("state object")
@@ -319,6 +301,9 @@ impl GovernanceState {
                 list.push(workflow.clone());
             }
         });
+        if let Err(error) = seeded {
+            tracing::error!(%error, "a seeded workflow could not be saved");
+        }
         workflow
     }
 }
@@ -344,7 +329,7 @@ impl ProposalStore for GovernanceState {
         if item.title.trim().is_empty() {
             return Err("title is required".into());
         }
-        Ok(create_review_item(
+        create_review_item(
             self,
             &item.title,
             &item.summary,
@@ -354,6 +339,7 @@ impl ProposalStore for GovernanceState {
             item.provenance.clone(),
             item.user_email.as_deref(),
             item.workspace_id.as_deref(),
-        ))
+        )
+        .map_err(|error| error.to_string())
     }
 }

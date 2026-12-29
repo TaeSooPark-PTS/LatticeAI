@@ -276,6 +276,7 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
             worker_origin: local_origin.into(),
             runs_dir: local_dir.path().join("agent_runs"),
             client: None,
+            seam: None,
             proposals: None,
             hooks: None,
             external: None,

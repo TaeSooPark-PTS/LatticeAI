@@ -35,7 +35,7 @@ fn seed_users(data_dir: &std::path::Path) {
         rec.insert("name".into(), json!(email));
         users.insert(email, rec);
     }
-    lattice_auth::UserStore::new(data_dir).save(&users);
+    lattice_auth::UserStore::new(data_dir).save(&users).unwrap();
 }
 
 fn alice_turn(role: &str, content: &str) -> IngestMessageRequest {
@@ -206,6 +206,7 @@ async fn a_signed_in_user_cannot_read_another_users_conversation_from_the_shared
         worker_origin: worker_origin.clone(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: None,
         hooks: None,
         external: None,

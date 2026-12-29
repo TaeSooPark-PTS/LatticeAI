@@ -83,7 +83,7 @@ impl GraphWriter {
                 .filter(|w| !w.is_empty())
                 .unwrap_or_else(|| "legacy-global".into())
         ));
-        let content_id = format!("webdoc:{}", &identity_hash[..24]);
+        let mut content_id = format!("webdoc:{}", &identity_hash[..24]);
         let node_type = request
             .node_type
             .clone()
@@ -119,6 +119,25 @@ impl GraphWriter {
         let mut chunk_ids: Vec<String> = Vec::new();
         let mut hook_result = 0usize;
         let (source_node_id, duplicate) = self.write_txn(|txn| {
+            if source_type == "note"
+                && !is_private
+                && matches!(
+                    request.workspace_id.as_deref(),
+                    None | Some("" | "personal")
+                )
+            {
+                if let Some(owner) = request.owner.as_deref().filter(|owner| !owner.is_empty()) {
+                    let scoped = format!(
+                        "webdoc:{}",
+                        &sha256_text(&format!("{identity_hash}|owner:{owner}"))[..24]
+                    );
+                    if self.node_exists(txn, &scoped)?
+                        || foreign_owner(txn, &content_id, Some(owner))?.is_some()
+                    {
+                        content_id = scoped;
+                    }
+                }
+            }
             let duplicate = self.node_exists(txn, &content_id)?;
             if foreign_owner(txn, &content_id, request.owner.as_deref())?.is_some() {
                 return Ok((None, true));

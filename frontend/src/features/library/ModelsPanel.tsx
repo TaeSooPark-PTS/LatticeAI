@@ -401,7 +401,7 @@ function ModelRuntimeSummary({
   const loadedRaw = String(current?.id || currentId || "");
   const loadedName = String(current?.name || "") || (loadedRaw ? humanizeModelId(loadedRaw) : "");
   const engine = String(current?.engine || current?.recommended_engine || latestProgress?.engine || "local_mlx");
-  const cachePath = String(current?.local_path || current?.storage_location || recommendation.cache_path || recommendation.storage_location || "~/.cache/huggingface / ~/.latticeai/models");
+  const cachePath = String(current?.local_path || current?.storage_location || recommendation.cache_path || recommendation.storage_location || "~/.cache/huggingface / ~/.ltcai/hf-models");
   const progressStage = String(latestProgress?.stage || lastResult?.stage || (loadedName ? t(language, "library.value.ready") : t(language, "library.value.idle")));
   const fitPlan = runPlanExplanation(lastResult, language);
   const basic = mode === "basic";
@@ -464,6 +464,9 @@ function ModelRecovery({ error }: { error: Record<string, unknown> }) {
   return (
     <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm" data-testid="model-recovery">
       <div className="font-medium">{message}</div>
+      {!actionable && !error.user_message && typeof error.transport_error === "string" && error.transport_error !== message ? (
+        <p className="mt-1 text-muted-foreground">{error.transport_error}</p>
+      ) : null}
       {alternatives.length ? (
         <div className="mt-2 text-muted-foreground">
           <div>{t(language, "library.model.fitAlternatives")}</div>

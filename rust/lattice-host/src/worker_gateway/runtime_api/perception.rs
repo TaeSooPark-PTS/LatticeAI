@@ -20,6 +20,11 @@ pub(super) async fn worker_asr(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    let person = person_of(&identity);
+    tenants::on_behalf_of(person, transcribe(&state, body)).await
+}
+
+pub(super) async fn transcribe(state: &NativeRuntime, body: AsrBody) -> Response {
     let audio = match base64::engine::general_purpose::STANDARD.decode(body.audio_b64.trim()) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -36,7 +41,7 @@ pub(super) async fn worker_asr(
         mime: body.mime,
         language: body.language,
     };
-    let _turn = match tenants::turn_at_the_model(person_of(&identity), 0).await {
+    let _turn = match tenants::turn_at_the_model(None, 0).await {
         Ok(turn) => turn,
         Err(refusal) => {
             return (
@@ -88,6 +93,11 @@ pub(super) async fn worker_extract(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    let person = person_of(&identity);
+    tenants::on_behalf_of(person, extract(&state, body)).await
+}
+
+pub(super) async fn extract(state: &NativeRuntime, body: ExtractBody) -> Response {
     let kind = match body.kind.trim().to_ascii_lowercase().as_str() {
         "message" => ExtractKind::Message,
         "document" => ExtractKind::Document,
@@ -100,8 +110,7 @@ pub(super) async fn worker_extract(
         }
     };
     let completer = ModelCompleter(Arc::clone(&state.models));
-    let reading = llm_extract(&completer, &body.text, kind);
-    match tenants::on_behalf_of(person_of(&identity), reading).await {
+    match llm_extract(&completer, &body.text, kind).await {
         Ok(reply) => Json(reply).into_response(),
         Err(_) => (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -141,6 +150,10 @@ pub(super) async fn worker_parse(
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
+    parse(&state, body).await
+}
+
+pub(super) async fn parse(state: &NativeRuntime, body: ParseBody) -> Response {
     let bytes = match base64::engine::general_purpose::STANDARD.decode(body.content_b64.trim()) {
         Ok(bytes) => bytes,
         Err(error) => {

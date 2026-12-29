@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useFolderConsent } from "@/components/FolderConsent";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { latticeApi } from "@/api/client";
@@ -231,13 +232,14 @@ export function useBrainIngestion({
     }
   }, [announceSaved, beginIngestion, completeIngestion, failIngestion, language, onBrainChange, setLastRecallQuery, setMemoryFeedback, uploadingDocument]);
 
+  const { consent, requestFolder } = useFolderConsent();
   const connectFolder = React.useCallback(async (path: string) => {
     const target = path.trim();
     if (!target) return;
     setMemoryFeedback(t(language, "brain.ingest.folder.pending", { path: target }));
     onBrainChange("recalling", 0.84);
     beginIngestion("folder", target);
-    const result = await latticeApi.connectFolder(target);
+    const result = await requestFolder(target);
     if (!result.ok) {
       const reason = result.error || "unavailable";
       setMemoryFeedback(t(language, "brain.ingest.folder.failed", { reason }));
@@ -248,7 +250,7 @@ export function useBrainIngestion({
     setLastRecallQuery(target);
     await completeIngestion("folder", result.data);
     triggerBrainRecall();
-  }, [announceSaved, beginIngestion, completeIngestion, failIngestion, language, onBrainChange, setLastRecallQuery, setMemoryFeedback]);
+  }, [announceSaved, beginIngestion, completeIngestion, failIngestion, language, onBrainChange, requestFolder, setLastRecallQuery, setMemoryFeedback]);
 
   const pickFolder = React.useCallback(async () => {
     const selection = await pickFolderSelection();
@@ -348,6 +350,7 @@ export function useBrainIngestion({
   }, [announceSaved, beginIngestion, completeIngestion, failIngestion, language, onBrainChange, setLastRecallQuery, setMemoryFeedback]);
 
   return {
+    consent,
     ingestionStates,
     emergenceEvents,
     synthesisActive,

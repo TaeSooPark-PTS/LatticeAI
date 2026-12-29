@@ -29,22 +29,28 @@ pub(super) async fn deliver(
     let metadata = std::fs::metadata(&absolute).map_err(|error| error.to_string())?;
     let size = metadata.len();
     let mtime = lattice_base::pystr::round3(mtime_seconds(&metadata));
-    let stored = store.and_then(|store| lattice_ingest_pipeline::fingerprint::lookup(store, &uri));
+    let stored = store.and_then(|store| {
+        lattice_ingest_pipeline::fingerprint::lookup_scoped(store, &uri, owner, workspace_id)
+    });
     if let Some(fp) = stored.as_ref() {
         if fp.stamp_matches(size, mtime) {
             return Ok(Delivered::Skipped);
         }
     }
-    let bytes = std::fs::read(&absolute).map_err(|error| error.to_string())?;
+    let bytes =
+        lattice_ingest_pipeline::watch::read_watched(root, relative_path, &Default::default())
+            .map_err(|error| error.to_string())?;
     let sha = lattice_ingest_pipeline::fingerprint::hash_bytes(&bytes);
     if let Some(fp) = stored.as_ref() {
         if fp.hash_matches(&sha) {
-            let _ = lattice_ingest_pipeline::fingerprint::restamp(
+            let _ = lattice_ingest_pipeline::fingerprint::restamp_scoped(
                 ingestor.graph(),
                 &uri,
                 size,
                 mtime,
                 &sha,
+                owner,
+                workspace_id,
             );
             return Ok(Delivered::Skipped);
         }
@@ -54,6 +60,7 @@ pub(super) async fn deliver(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| relative_path.to_string());
     let parsed = enrich::file_text(seam, &filename, &bytes).await?;
+    drop(bytes);
     if parsed.text.trim().is_empty() {
         return Err("no readable text".into());
     }
@@ -85,12 +92,15 @@ pub(super) async fn deliver_moved_file(
     workspace_id: Option<&str>,
 ) -> Result<Delivered, String> {
     let target = root.join(relative);
-    let bytes = std::fs::read(&target).map_err(|e| e.to_string())?;
+    let bytes = lattice_ingest_pipeline::watch::read_watched(root, relative, &Default::default())
+        .map_err(|e| e.to_string())?;
     let filename = target
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(relative);
+    let sha = lattice_ingest_pipeline::fingerprint::hash_bytes(&bytes);
     let parsed = enrich::file_text(seam, filename, &bytes).await?;
+    drop(bytes);
     if parsed.text.trim().is_empty() {
         return Err("no readable text".into());
     }
@@ -109,7 +119,6 @@ pub(super) async fn deliver_moved_file(
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0);
-    let sha = lattice_ingest_pipeline::fingerprint::hash_bytes(&bytes);
     lattice_ingest_pipeline::fingerprint::attach(&mut note.metadata, meta.len(), mtime, &sha);
     if try_incremental_sync_async(ingestor, &note, &uri, Some(&from_uri), owner, workspace_id).await
     {

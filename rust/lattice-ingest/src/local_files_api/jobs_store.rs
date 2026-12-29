@@ -9,20 +9,47 @@ use super::LocalFilesState;
 
 const GIT_UNAVAILABLE: &str = "reading a repository's history needs git on this machine and none was found; nothing was ingested";
 
-pub(super) async fn next_job_id(store: &Arc<lattice_base::store::Store>) -> Result<String, String> {
+pub(super) async fn create_job(
+    store: &Arc<lattice_base::store::Store>,
+    plan: super::jobs_checkpoint::JobPlan,
+    total: i64,
+    report: Value,
+    now: String,
+) -> Result<String, String> {
     let store = Arc::clone(store);
     tokio::task::spawn_blocking(move || {
-        store.with_write_conn(|conn| {
-            ensure_jobs_table(conn)?;
-            let count: i64 = conn
-                .query_row("SELECT COUNT(*) FROM ingestion_jobs", [], |row| row.get(0))
-                .unwrap_or(0);
-            Ok(format!("bg_ingest_{:04}", count + 1))
+        store.with_write_txn(|txn| {
+            ensure_jobs_table(txn)?;
+            let last: i64 = txn.query_row(
+                "SELECT COALESCE(MAX(CAST(substr(job_id,11) AS INTEGER)),0)
+                 FROM ingestion_jobs WHERE job_id GLOB 'bg_ingest_[0-9]*'",
+                [],
+                |row| row.get(0),
+            )?;
+            let next = last
+                .checked_add(1)
+                .ok_or_else(|| CoreError::Runtime("Job number exhausted".into()))?;
+            let id = format!("bg_ingest_{next:04}");
+            txn.execute(
+                "INSERT INTO ingestion_jobs(job_id,status,total,processed,failed,errors_json,
+                 created_at,updated_at,items_json,done_indices_json,owner_email,workspace_id)
+                 VALUES (?1,'running',?2,0,0,'[]',?3,?3,?4,'[]',?5,?6)",
+                rusqlite::params![
+                    id,
+                    total,
+                    now,
+                    report.to_string(),
+                    plan.owner.as_deref().unwrap_or_default(),
+                    plan.workspace_id.as_deref().unwrap_or("personal")
+                ],
+            )?;
+            super::jobs_checkpoint::save_plan(txn, &id, &plan)?;
+            Ok(id)
         })
     })
     .await
     .map_err(|error| error.to_string())?
-    .map_err(|error: CoreError| error.to_string())
+    .map_err(|error| error.to_string())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -35,7 +62,6 @@ pub(super) async fn write_job(
     failed: i64,
     errors: &Value,
     report: &Value,
-    created_at: &str,
     updated_at: &str,
 ) -> Result<(), String> {
     let store = Arc::clone(store);
@@ -43,27 +69,15 @@ pub(super) async fn write_job(
     let status = status.to_string();
     let errors = errors.to_string();
     let report = report.to_string();
-    let created_at = created_at.to_string();
     let updated_at = updated_at.to_string();
     tokio::task::spawn_blocking(move || {
         store.with_write_conn(|conn| {
             ensure_jobs_table(conn)?;
             conn.execute(
-                "INSERT INTO ingestion_jobs(
-                    job_id, status, total, processed, failed, errors_json, 
-                    created_at, updated_at, items_json, done_indices_json
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]') 
-                 ON CONFLICT(job_id) DO UPDATE SET 
-                    status=excluded.status, 
-                    total=excluded.total, 
-                    processed=excluded.processed, 
-                    failed=excluded.failed, 
-                    errors_json=excluded.errors_json, 
-                    items_json=excluded.items_json, 
-                    updated_at=excluded.updated_at",
+                "UPDATE ingestion_jobs SET status=?2, total=?3, processed=?4, failed=?5,
+                 errors_json=?6, updated_at=?7, items_json=?8 WHERE job_id=?1",
                 rusqlite::params![
-                    job_id, status, total, processed, failed, errors, created_at, updated_at,
-                    report
+                    job_id, status, total, processed, failed, errors, updated_at, report
                 ],
             )?;
             Ok(())
@@ -97,16 +111,16 @@ fn ensure_jobs_table(conn: &rusqlite::Connection) -> Result<(), CoreError> {
         .filter_map(Result::ok)
         .collect();
     if !cols.iter().any(|c| c == "workspace_id") {
-        let _ = conn.execute(
+        conn.execute(
             "ALTER TABLE ingestion_jobs ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'personal'",
             [],
-        );
+        )?;
     }
     if !cols.iter().any(|c| c == "owner_email") {
-        let _ = conn.execute(
+        conn.execute(
             "ALTER TABLE ingestion_jobs ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''",
             [],
-        );
+        )?;
     }
     Ok(())
 }
@@ -118,35 +132,94 @@ pub(super) fn now_stamp(state: &LocalFilesState) -> String {
     }
 }
 
-pub(super) fn list_jobs(conn: &rusqlite::Connection, limit: i64) -> Result<Vec<Value>, CoreError> {
-    let mut statement = match conn.prepare(
-        "SELECT job_id, status, total, processed, failed, errors_json, created_at, updated_at 
-         FROM ingestion_jobs ORDER BY created_at DESC, job_id DESC LIMIT ?",
-    ) {
-        Ok(statement) => statement,
-        Err(_) => return Ok(Vec::new()),
-    };
-    let rows = statement.query_map([limit], job_from_row)?;
-    Ok(rows.filter_map(Result::ok).collect())
+pub(super) struct JobScope {
+    owner: String,
+    workspace: String,
+    admin: bool,
+    single_user: bool,
+}
+
+impl JobScope {
+    pub(super) fn resolve(
+        state: &LocalFilesState,
+        headers: &axum::http::HeaderMap,
+    ) -> Result<Self, axum::response::Response> {
+        let identity = state.auth.require_user(headers)?;
+        let workspace = state
+            .watch_workspace(headers, None, &identity.email)?
+            .unwrap_or_else(|| "personal".into());
+        Ok(Self {
+            workspace,
+            admin: identity.can("admin:users"),
+            single_user: !state.auth.effective_require_auth(),
+            owner: identity.email,
+        })
+    }
+
+    fn predicate(conn: &rusqlite::Connection) -> Result<String, CoreError> {
+        let columns = conn
+            .prepare("PRAGMA table_info(ingestion_jobs)")?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<std::collections::HashSet<_>, _>>()?;
+        let column = |name: &'static str| if columns.contains(name) { name } else { "NULL" };
+        let owner = column("owner_email");
+        let workspace = column("workspace_id");
+        let plan = column("plan_json");
+        Ok(format!("(?1 OR (
+            COALESCE(CASE WHEN json_valid({plan}) THEN json_extract({plan}, '$.workspace_id') END,
+                     NULLIF({workspace},''), 'personal') = ?2
+            AND COALESCE(NULLIF({owner},''), CASE WHEN json_valid({plan}) THEN json_extract({plan}, '$.owner') END, '') IN (?3, CASE WHEN ?4 THEN '' END)
+        ))"))
+    }
+}
+
+pub(super) fn list_jobs(
+    conn: &rusqlite::Connection,
+    limit: i64,
+    scope: &JobScope,
+) -> Result<Vec<Value>, CoreError> {
+    let predicate = JobScope::predicate(conn)?;
+    let mut statement = conn.prepare(&format!(
+        "SELECT job_id, status, total, processed, failed, errors_json, created_at, updated_at
+         FROM ingestion_jobs WHERE {predicate} ORDER BY created_at DESC, job_id DESC LIMIT ?5"
+    ))?;
+    let rows = statement.query_map(
+        rusqlite::params![
+            scope.single_user,
+            scope.workspace,
+            scope.owner,
+            scope.admin,
+            limit
+        ],
+        job_from_row,
+    )?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 pub(super) fn load_job(
     conn: &rusqlite::Connection,
     job_id: &str,
+    scope: &JobScope,
 ) -> Result<Option<Value>, CoreError> {
-    let mut statement = match conn.prepare(
-        "SELECT job_id, status, total, processed, failed, errors_json, created_at, updated_at, 
-                items_json, done_indices_json 
-         FROM ingestion_jobs WHERE job_id=?",
-    ) {
-        Ok(statement) => statement,
-        Err(_) => return Ok(None),
-    };
-    let mut rows = statement.query([job_id])?;
-    let Some(row) = rows.next()? else {
-        return Ok(None);
-    };
-    Ok(Some(job_from_row(row)?))
+    use rusqlite::OptionalExtension;
+    let predicate = JobScope::predicate(conn)?;
+    Ok(conn
+        .query_row(
+            &format!(
+        "SELECT job_id, status, total, processed, failed, errors_json, created_at, updated_at,
+                items_json, done_indices_json
+         FROM ingestion_jobs WHERE {predicate} AND job_id=?5"
+    ),
+            rusqlite::params![
+                scope.single_user,
+                scope.workspace,
+                scope.owner,
+                scope.admin,
+                job_id
+            ],
+            job_from_row,
+        )
+        .optional()?)
 }
 
 fn job_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {

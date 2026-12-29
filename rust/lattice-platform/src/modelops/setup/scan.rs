@@ -4,7 +4,7 @@ use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::modelops::models_catalog::{
-    command_exists, recommend_from_catalog, HostProbe, WorkerCatalog,
+    commands_exist, recommend_from_catalog, HostProbe, WorkerCatalog,
 };
 use lattice_auth::http_reply::json_from_ordered;
 
@@ -245,11 +245,12 @@ fn gpu_label(probe: &HostProbe, catalog: &WorkerCatalog) -> String {
 }
 
 fn host_tools() -> Map<String, Value> {
-    let mut tools = Map::new();
-    for bin in ["brew", "python3", "pip3", "git", "node"] {
-        tools.insert(bin.into(), json!(command_exists(bin)));
-    }
-    tools
+    let bins = ["brew", "python3", "pip3", "git", "node"];
+    let found = commands_exist(&bins);
+    let named = bins.iter().zip(found);
+    named
+        .map(|(bin, there)| ((*bin).to_string(), json!(there)))
+        .collect()
 }
 
 fn is_wsl() -> bool {

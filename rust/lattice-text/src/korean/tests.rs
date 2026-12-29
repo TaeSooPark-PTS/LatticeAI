@@ -139,3 +139,34 @@ fn fillers_carry_no_subject() {
     assert!(is_filler("알려줘") && is_filler("어떻게"));
     assert!(!is_filler("정책"));
 }
+
+#[test]
+fn stacked_particles_and_polite_requests_keep_the_subject() {
+    for (word, expected) in [
+        ("사용자들에게서도", "사용자"),
+        ("담당자들한테서만은", "담당자"),
+        ("문서에서만이라도", "문서"),
+        ("파일들로부터는", "파일"),
+        ("보고서에까지도", "보고서"),
+        ("회의록뿐만아니라", "회의록"),
+        ("관리자께서는", "관리자"),
+        ("검토해주시겠어요", "검토"),
+        ("저장하셨나요", "저장"),
+        ("배포되었나요", "배포"),
+        ("업데이트해주세요", "업데이트"),
+        ("공유해주실래요", "공유"),
+    ] {
+        assert_eq!(stem(word), expected, "{word}");
+    }
+    for noun in [
+        "사용자",
+        "권한",
+        "보고서",
+        "바다",
+        "전문가",
+        "디자인",
+        "앞으로",
+    ] {
+        assert_eq!(stem(noun), noun, "{noun}");
+    }
+}

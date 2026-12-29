@@ -17,7 +17,6 @@ use crate::boundary::strip_cloud_prefix;
 use crate::pyvalue::field;
 use crate::state::ChatState;
 
-pub(crate) const CHAT_KNOWLEDGE_LIMIT: i64 = 5;
 const HISTORY_MESSAGES: usize = 6;
 const HISTORY_MESSAGE_CHARS: usize = 500;
 pub(crate) const IMAGE_MARKER: &str = "\n[Image attached]";
@@ -127,6 +126,7 @@ pub(crate) async fn retrieve(
     state: &ChatState,
     request: &ContextRequest,
     evidence_only: bool,
+    export: Option<&crate::boundary::HybridPolicy>,
 ) -> Option<Retrieved> {
     let (mut payload, plan) = state.read_conn().and_then(|conn| {
         lattice_search::context::knowledge_search_ranked(
@@ -160,9 +160,22 @@ pub(crate) async fn retrieve(
     }
     let mut diversity = Value::Null;
     if let Some(matches) = payload.get_mut("matches").and_then(Value::as_array_mut) {
+        if let Some(policy) = export {
+            let conn = state.read_conn()?;
+            *matches =
+                crate::cloud::exportable_matches(&conn, std::mem::take(matches), Some(policy));
+            for item in matches.iter_mut() {
+                if let Some(meta) = item.get_mut("metadata").and_then(Value::as_object_mut) {
+                    meta.remove(lattice_graph_store::graph_write::chunk_parents::PARENT_ID_FIELD);
+                }
+                if let Some(node) = item.as_object_mut() {
+                    node.remove("graph_context");
+                }
+            }
+        }
         let (selected, report) = diversify(
             std::mem::take(matches),
-            CHAT_KNOWLEDGE_LIMIT as usize,
+            request.knowledge_limit.clamp(1, 32) as usize,
             &DiversityConfig::from_env(),
         );
         *matches = selected;
@@ -223,7 +236,7 @@ impl Gated {
     }
 }
 
-fn unavailable(plan: &QueryPlan) -> Sufficiency {
+pub(super) fn unavailable(plan: &QueryPlan) -> Sufficiency {
     assess(&plan.standalone, &[], &BTreeMap::new(), false, false)
 }
 
@@ -244,16 +257,17 @@ pub(crate) async fn retrieve_gated(
     plan: &QueryPlan,
     request: &ContextRequest,
     required: bool,
+    export: Option<&crate::boundary::HybridPolicy>,
 ) -> Gated {
     let evidence = required.then(|| evidence_only(request));
     let request = evidence.as_ref().unwrap_or(request);
     let ungated = |found| Gated {
         found,
         abstention: None,
-        report: json!({"required": required, "retried": false}),
+        report: json!({"required": required, "attempts":1,"retried": false}),
         expanded: None,
     };
-    let first = retrieve(state, request, required).await;
+    let first = retrieve(state, request, required, export).await;
     if !required {
         return ungated(first);
     }
@@ -261,7 +275,7 @@ pub(crate) async fn retrieve_gated(
         let verdict = unavailable(plan);
         return Gated {
             found: None,
-            report: json!({"required": true, "retried": false, "verdict": verdict.as_json()}),
+            report: json!({"required": true, "attempts":1,"retried": false, "verdict": verdict.as_json()}),
             abstention: Some(verdict),
             expanded: None,
         };
@@ -269,7 +283,7 @@ pub(crate) async fn retrieve_gated(
     let verdict = sufficiency(state, plan, request, &found);
     if verdict.sufficient {
         return Gated {
-            report: json!({"required": true, "retried": false, "verdict": verdict.as_json()}),
+            report: json!({"required": true, "attempts":1,"retried": false, "verdict": verdict.as_json()}),
             found: Some(found),
             abstention: None,
             expanded: None,
@@ -279,15 +293,22 @@ pub(crate) async fn retrieve_gated(
         sub_queries: plan.expanded_queries(),
         ..request.clone()
     };
-    let (found, verdict) = match retrieve(state, &expanded, true).await {
+    let first = verdict.as_json();
+    let mut selected = "first";
+    let (found, verdict) = match retrieve(state, &expanded, true, export).await {
         Some(retried) => {
-            let verdict = sufficiency(state, plan, &expanded, &retried);
-            (retried, verdict)
+            let candidate = sufficiency(state, plan, &expanded, &retried);
+            if candidate.improves_on(&verdict) {
+                selected = "expanded";
+                (retried, candidate)
+            } else {
+                (found, verdict)
+            }
         }
         None => (found, verdict),
     };
     Gated {
-        report: json!({"required": true, "retried": true, "verdict": verdict.as_json()}),
+        report: json!({"required": true,"attempts":2, "retried": true, "first":first,"selected":selected,"verdict": verdict.as_json()}),
         abstention: (!verdict.sufficient).then(|| verdict.clone()),
         found: Some(found),
         expanded: Some(expanded.sub_queries),

@@ -18,6 +18,7 @@ use crate::review_queue::store::{
 use crate::review_queue::GovernanceState;
 use lattice_auth::http_reply;
 use lattice_auth::http_reply::{detail, json_ok, message_detail, missing_body, parse_json_object};
+use lattice_auth::messages::save_failed;
 use lattice_auth::org_policy::{
     load_org_governance_policy, normalize_tenant_scope, validate_tenant_scope,
 };
@@ -98,14 +99,7 @@ fn sender_is_paired_peer(state: &PortabilityState, bundle: &Value) -> bool {
         return false;
     };
     crate::network::PeerRegistry::open(state.config.data_dir().join(crate::network::PEERS_FILE))
-        .list()
-        .iter()
-        .any(|peer| {
-            peer.get("public_key")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                == Some(signer)
-        })
+        .has_public_key(signer)
 }
 
 fn share_viewer(state: &PortabilityState, email: &str) -> ShareViewer {
@@ -473,7 +467,7 @@ fn share_import_blocking(state: &PortabilityState, headers: &HeaderMap, body: &[
     } else {
         Some(identity.email.as_str())
     };
-    let review_item = create_review_item(
+    let review_item = match create_review_item(
         &gov,
         &title,
         &summary,
@@ -483,7 +477,10 @@ fn share_import_blocking(state: &PortabilityState, headers: &HeaderMap, body: &[
         provenance_meta,
         user_email,
         workspace_id,
-    );
+    ) {
+        Ok(item) => item,
+        Err(error) => return save_failed(&error, headers),
+    };
     let proposal_id = review_item
         .get("id")
         .and_then(Value::as_str)
@@ -553,6 +550,7 @@ pub(crate) async fn share_accept(
         Err(ReviewError::Conflict(msg)) => return detail(StatusCode::CONFLICT, &msg),
         Err(ReviewError::Invalid(msg)) => return detail(StatusCode::UNPROCESSABLE_ENTITY, &msg),
         Err(ReviewError::Failed(msg)) => return detail(StatusCode::BAD_REQUEST, &msg),
+        Err(ReviewError::Storage(msg)) => return save_failed(&msg, &headers),
     };
     let stored_ws = stored.get("workspace_id").and_then(Value::as_str);
     if let Some(requested_ws) = workspace_id {
@@ -634,6 +632,7 @@ pub(crate) async fn share_accept(
         }
         Err(ReviewError::Invalid(msg)) => return detail(StatusCode::UNPROCESSABLE_ENTITY, &msg),
         Err(ReviewError::Failed(msg)) => return detail(StatusCode::BAD_REQUEST, &msg),
+        Err(ReviewError::Storage(msg)) => return save_failed(&msg, &headers),
     };
 
     emit_portability_audit(

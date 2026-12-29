@@ -137,6 +137,18 @@ pub trait TemporalRanker: Send + Sync {
     ) -> Result<TemporalRanked, String>;
 }
 
+/// The saved conversations, which another crate keeps.
+pub trait SavedChats: Send + Sync {
+    /// Deletes what this person can read, except the newest `keep_last` messages. The answer
+    /// says how many messages are gone, or why none could be deleted.
+    fn clear(
+        &self,
+        identity: &lattice_auth::Identity,
+        keep_last: i64,
+        headers: &axum::http::HeaderMap,
+    ) -> Response;
+}
+
 #[derive(Clone)]
 pub struct ToolsState {
     pub auth: Arc<AuthState>,
@@ -147,6 +159,8 @@ pub struct ToolsState {
     pub temporal_ranker: Option<Arc<dyn TemporalRanker>>,
     /// Where builds run. Without it they do not run.
     pub bench: Option<Arc<CodeBench>>,
+    /// Without it `/tools/clear_history` answers that it is unavailable.
+    pub chats: Option<Arc<dyn SavedChats>>,
 }
 
 impl ToolsState {
@@ -159,7 +173,13 @@ impl ToolsState {
             worker: None,
             temporal_ranker: None,
             bench: None,
+            chats: None,
         }
+    }
+
+    pub fn with_chats(mut self, chats: Arc<dyn SavedChats>) -> Self {
+        self.chats = Some(chats);
+        self
     }
 
     pub fn with_bench(mut self, bench: Option<Arc<CodeBench>>) -> Self {

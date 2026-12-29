@@ -14,41 +14,37 @@ pub struct DeviceIdentity {
 }
 
 impl DeviceIdentity {
+    /// The saved key of this device, or a new one. A saved key that cannot be read stays as it is,
+    /// and a key that is not saved serves only until this process ends.
     pub fn load_or_create(key_file: &Path) -> Self {
-        let raw = if key_file.exists() {
-            lattice_vault::files::read_to_string(key_file)
-                .ok()
-                .and_then(|text| decode_b64(text.trim()))
-                .filter(|bytes| bytes.len() == 32)
-        } else {
-            None
+        let read = match lattice_vault::files::read_to_string(key_file) {
+            Ok(text) => decode_b64(text.trim())
+                .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+                .ok_or_else(|| std::io::Error::other("the saved key is damaged")),
+            Err(error) => Err(error),
         };
-        let (bytes, created) = match raw {
-            Some(bytes) => {
-                let mut arr = [0u8; 32];
-                arr.copy_from_slice(&bytes);
-                (arr, false)
-            }
-            None => {
-                let mut arr = [0u8; 32];
-                let _ = getrandom::fill(&mut arr);
-                if let Some(parent) = key_file.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+        let (bytes, storage) = match read {
+            Ok(bytes) => (bytes, "file"),
+            Err(error) => {
+                let mut bytes = [0u8; 32];
+                let _ = getrandom::fill(&mut bytes);
+                let saved = if error.kind() == std::io::ErrorKind::NotFound {
+                    save_key(key_file, &bytes)
+                } else {
+                    Err(error)
+                };
+                match saved {
+                    Ok(()) => (bytes, "file"),
+                    Err(error) => {
+                        tracing::error!(%error, "the key of this device could not be read or saved");
+                        (bytes, "memory")
+                    }
                 }
-                let _ = lattice_vault::files::write(key_file, encode_b64(&arr));
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ =
-                        std::fs::set_permissions(key_file, std::fs::Permissions::from_mode(0o600));
-                }
-                (arr, true)
             }
         };
-        let _ = created;
         Self {
             signing: SigningKey::from_bytes(&bytes),
-            storage: "file",
+            storage,
         }
     }
 
@@ -102,6 +98,19 @@ impl DeviceIdentity {
     pub fn x25519_public_key_b64(&self) -> String {
         encode_b64(&self.x25519_public_bytes())
     }
+}
+
+fn save_key(key_file: &Path, bytes: &[u8; 32]) -> std::io::Result<()> {
+    if let Some(parent) = key_file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    lattice_vault::files::write(key_file, encode_b64(bytes))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(key_file, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 pub fn hex_sha256(bytes: &[u8]) -> String {

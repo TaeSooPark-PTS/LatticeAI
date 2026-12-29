@@ -12,9 +12,10 @@ mod tail;
 
 pub use compound::is_noun;
 pub use syllable::is_hangul;
+pub use tail::is_attached_particle;
 
 /// Identifies the rules and the noun list, so that stored index rows can name what built them.
-pub const ANALYZER_VERSION: u32 = 2;
+pub const ANALYZER_VERSION: u32 = 3;
 
 /// One written word, reduced to what it names.
 #[derive(Debug, Clone, PartialEq, Eq)]

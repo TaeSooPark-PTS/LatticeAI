@@ -72,6 +72,8 @@ function createPageReporter(api = chrome) {
     if (!seen || seen.secret || tab.status === "loading") return { outcome: "nothing" };
     const page = await pagesRuntime.readTab(tab, api);
     if (!page?.text || page.url !== seen.document.page.url) return { outcome: "nothing" };
+    const current = await describeTab(tab, api);
+    if (!current || current.secret || current.document.sender.document_id !== seen.document.sender.document_id) return { outcome: "nothing" };
     const body = {
       browser: browserName(), url: page.url, title: pagesRuntime.trimUtf8(String(page.title), 1_024),
       text: pagesRuntime.trimUtf8(page.text, MAX_PAGE_TEXT_BYTES), private: false,

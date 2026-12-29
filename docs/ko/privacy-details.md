@@ -2,7 +2,7 @@
 
 # 개인정보 및 데이터 정책
 
-현재 릴리스: **16.1.1 — Trusted Local Workspace**.
+현재 릴리스: **16.1.2 — Trusted Local Workspace**.
 
 ## 요약
 

@@ -231,3 +231,20 @@ test("the browser is named by its own agent string", () => {
   assert.equal(browserName("Mozilla/5.0 Gecko/20100101 Firefox/140.0"), "firefox");
   assert.equal(browserName("Mozilla/5.0 Chrome/140.0 Safari/537.36"), "chrome");
 });
+
+test("a late password control stops collection even after the form limit", async () => {
+  const page = openPage("<input>".repeat(501));
+  let checks = 0;
+  const { api, requests, state } = browser({
+    frames: () => {
+      if (++checks === 2) page.window.document.body.insertAdjacentHTML("beforeend", "<input type=PassWord>");
+      return topFrame(page)();
+    },
+    stored: { latticeCollectPages: true },
+  });
+  state.text = "do not collect";
+  await createPageReporter(api).send();
+  assert.equal(page.look().secret, true);
+  assert.equal(requests.length, 0);
+  page.window.close();
+});

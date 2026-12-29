@@ -350,3 +350,62 @@ fn delete_node_cascades_part_of_edges_across_v1_and_v2() {
         })
         .expect("verify PART_OF cascade");
 }
+
+#[test]
+fn local_only_is_projected_reversibly_and_repaired_on_open() {
+    let work = tempfile::tempdir().unwrap();
+    let path = work.path().join("knowledge_graph.sqlite");
+    let (store, writer) = open_writer(&path);
+    writer
+        .upsert_nodes(&[lattice_store_api::graph::NodeSpec {
+            id: "sensitive".into(),
+            node_type: "Document".into(),
+            title: "Policy".into(),
+            summary: "policy details".into(),
+            ..Default::default()
+        }])
+        .unwrap();
+    let check = |store: &Store, marked: bool| {
+        store
+            .with_read_conn(|conn| {
+                for sql in [
+                    "SELECT metadata_json FROM nodes WHERE id='sensitive'",
+                    "SELECT attrs FROM nodes_v2 WHERE id='sensitive'",
+                    "SELECT metadata_json FROM vector_embeddings WHERE item_id='sensitive'",
+                ] {
+                    let raw: String = conn.query_row(sql, [], |r| r.get(0))?;
+                    let meta: Value = serde_json::from_str(&raw).unwrap();
+                    assert_eq!(
+                        meta.get("local_only"),
+                        marked.then_some(&Value::Bool(true)),
+                        "{sql}"
+                    );
+                    assert_eq!(
+                        meta["local_only_reason"].as_str(),
+                        marked.then_some("restricted"),
+                        "{sql}"
+                    );
+                }
+                Ok(())
+            })
+            .unwrap();
+    };
+    writer
+        .set_node_sensitivity("sensitive", true, Some("restricted"))
+        .unwrap();
+    check(&store, true);
+    writer
+        .set_node_sensitivity("sensitive", false, None)
+        .unwrap();
+    check(&store, false);
+    writer.write_txn(|txn| {
+        txn.execute("UPDATE nodes SET metadata_json=json_set(metadata_json,'$.local_only',json('true'),'$.local_only_reason','restricted') WHERE id='sensitive'", [])?;
+        Ok(())
+    }).unwrap();
+    drop(writer);
+    drop(store);
+    let (reopened, writer) = open_writer(&path);
+    check(&reopened, true);
+    writer.bootstrap().unwrap();
+    check(&reopened, true);
+}

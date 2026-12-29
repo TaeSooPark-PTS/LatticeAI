@@ -149,11 +149,14 @@ impl Bm25SidecarIndex {
             }
         }
         bytes += self.term_symbols.heap_bytes();
-        bytes += self.postings.capacity() * std::mem::size_of::<Vec<PostingEntry>>();
+        bytes += self.postings.capacity() * std::mem::size_of::<super::TermPostings>();
         bytes += self.df.capacity() * std::mem::size_of::<usize>();
         for list in &self.postings {
-            bytes += list.capacity() * std::mem::size_of::<PostingEntry>();
-            bytes += list.iter().map(|e| e.node_id.len()).sum::<usize>();
+            bytes += list.rows.capacity() * std::mem::size_of::<super::TermRow>();
+            if let Some(list) = list.export.get() {
+                bytes += list.capacity() * std::mem::size_of::<PostingEntry>();
+                bytes += list.iter().map(|e| e.node_id.capacity()).sum::<usize>();
+            }
         }
         bytes += self.edges.capacity() * std::mem::size_of::<CachedEdge>();
         for edge in &self.edges {

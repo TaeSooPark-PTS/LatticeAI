@@ -454,7 +454,7 @@ async fn deleting_an_account_deletes_what_its_runs_left_behind() {
     let mut admin = users.get(EMAILS[1]).unwrap().clone();
     admin.insert("role".into(), json!("admin"));
     users.insert(EMAILS[1], admin);
-    app.auth.users().save(&users);
+    app.auth.users().save(&users).unwrap();
     let path = format!("/admin/users/{}", EMAILS[0]);
     let (status, answer) = app.call(1, Method::DELETE, &path, json!({})).await;
     assert_eq!(status, 200, "{answer}");

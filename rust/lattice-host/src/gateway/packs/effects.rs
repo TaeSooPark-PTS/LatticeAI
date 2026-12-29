@@ -1,7 +1,8 @@
 //! What packs suggest: how it waits for the owner, and what happens once they approve it.
 
+use lattice_platform_agent::governance::review_workspace::ReviewWorkspace;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use base64::engine::general_purpose::STANDARD;
@@ -145,7 +146,7 @@ fn new_text(path: &str, text: &str, summary: &str) -> Item {
 pub struct PackEffects {
     store: Arc<Store>,
     retrieval: Arc<RetrievalApiState>,
-    folder: PathBuf,
+    folders: ReviewWorkspace,
 }
 
 fn told(error: impl std::fmt::Display) -> String {
@@ -187,19 +188,16 @@ impl PackEffects {
         Self {
             store: Arc::clone(&services.store),
             retrieval: Arc::clone(&services.retrieval),
-            folder: services.governance.agent_root.clone(),
+            folders: ReviewWorkspace::new(&services.governance),
         }
     }
 
     /// Writes a file that is not text. A file that is there already stays as it is.
-    fn write_new(&self, path: &str, payload: &Value) -> Result<Value, String> {
+    fn write_new(folder: &Workspace, path: &str, payload: &Value) -> Result<Value, String> {
         let content = payload["content"].as_str().unwrap_or_default();
         let bytes = STANDARD.decode(content).map_err(told)?;
-        let place = Workspace::new(&self.folder)
-            .map_err(told)?
-            .resolve(path)
-            .map_err(|error| error.message)?;
-        if std::fs::read(&place).is_ok_and(|known| known == bytes) {
+        let place = folder.resolve(path).map_err(|error| error.message)?;
+        if safe_read_bytes(folder, &place, bytes.len() as u64).is_ok_and(|known| known == bytes) {
             return Ok(json!({"path": path}));
         }
         if place.exists() {
@@ -214,16 +212,13 @@ impl PackEffects {
     }
 
     /// Writes the reviewed cells into the workbook that was reviewed.
-    fn write_cells(&self, payload: &Value) -> Result<Value, String> {
+    fn write_cells(folder: &Workspace, payload: &Value) -> Result<Value, String> {
         let path = payload["path"].as_str().unwrap_or_default();
-        let (known, changed) = changed_sheet(&self.folder, path, &payload["patch"])?;
+        let (known, changed) = changed_sheet(folder.root(), path, &payload["patch"])?;
         if payload["base_sha256"] != sha256_bytes(&known) {
             return Err(format!("`{path}` changed after this was suggested"));
         }
-        let place = Workspace::new(&self.folder)
-            .map_err(told)?
-            .resolve(path)
-            .map_err(|error| error.message)?;
+        let place = folder.resolve(path).map_err(|error| error.message)?;
         lattice_auth::atomic::replace_bytes(&place, &changed.bytes).map_err(told)?;
         Ok(json!({"path": path}))
     }
@@ -385,14 +380,29 @@ impl ReviewEffects for PackEffects {
                 other => Err(format!("this version cannot carry out `{other}`")),
             };
         }
+        let folder = || -> Result<Workspace, String> {
+            if item["user_email"].as_str().unwrap_or_default() != user {
+                return Err("Different proposal owner".into());
+            }
+            let resolved = self.folders.resolve(user, Some(workspace))?;
+            if item["provenance"]["workspace_sha256"]
+                .as_str()
+                .is_some_and(|value| {
+                    value != lattice_base::runtime::sha256_text(&resolved.root().to_string_lossy())
+                })
+            {
+                return Err("Different proposal folder".into());
+            }
+            Ok(resolved)
+        };
         if let Some(path) = payload["target"]["new_file"].as_str() {
-            return self.write_new(path, payload);
+            return Self::write_new(&folder()?, path, payload);
         }
         match payload["format"].as_str().unwrap_or_default() {
             "graph-mutation" if payload["patch"]["positions"].is_object() => {
                 self.draw(item, user, workspace)
             }
-            CELLS => self.write_cells(payload),
+            CELLS => Self::write_cells(&folder()?, payload),
             other => Err(format!("this version cannot apply `{other}`")),
         }
     }

@@ -226,6 +226,15 @@ pub struct Sufficiency {
 }
 
 impl Sufficiency {
+    /// A wider retrieval must improve support before displacing the first result.
+    pub fn improves_on(&self, first: &Self) -> bool {
+        if self.sufficient != first.sufficient {
+            return self.sufficient;
+        }
+        self.term_coverage > first.term_coverage
+            || (self.term_coverage == first.term_coverage && self.passages > first.passages)
+    }
+
     pub fn as_json(&self) -> Value {
         json!({
             "sufficient": self.sufficient,
@@ -494,5 +503,28 @@ mod tests {
             Some(AbstentionReason::OnlySupersededEvidence)
         );
         assert!(assess("okapi refund", &matches, &BTreeMap::new(), true, false).sufficient);
+    }
+
+    #[test]
+    fn a_weaker_retry_cannot_replace_the_original_matches() {
+        let first = assess("budget", &[], &BTreeMap::new(), false, false);
+        let stronger = Sufficiency {
+            term_coverage: 0.75,
+            passages: 2,
+            ..first.clone()
+        };
+        let weaker = Sufficiency {
+            term_coverage: 0.25,
+            passages: 3,
+            ..first.clone()
+        };
+        let supported = Sufficiency {
+            sufficient: true,
+            ..weaker.clone()
+        };
+        assert!(!weaker.improves_on(&stronger));
+        assert!(stronger.improves_on(&weaker));
+        assert!(supported.improves_on(&stronger));
+        assert!(!stronger.improves_on(&supported));
     }
 }

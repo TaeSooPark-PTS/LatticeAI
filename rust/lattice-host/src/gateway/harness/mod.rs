@@ -150,7 +150,9 @@ impl HarnessRuntime {
         let capability_store = Arc::new(lattice_harness::capability_store::CapabilityStore::new(
             &settings.data_dir,
         ));
-        let _ = capability_store.migrate_legacy();
+        if let Err(error) = capability_store.migrate_legacy() {
+            tracing::error!(%error, "the earlier capability settings could not be moved");
+        }
         Self {
             slots,
             ledger,
@@ -198,12 +200,14 @@ impl HarnessRuntime {
         client: lattice_egress::Client,
         supervisor: Option<crate::supervisor::Supervisor>,
     ) -> Self {
+        let seam = lattice_egress::worker::WorkerSeamClient::with_client(client, worker_origin);
+        crate::worker_gateway::runtime_api::RuntimeRoutes::serve(&seam, &product.native_runtime);
         let mut runtime = Self::assemble(
             HarnessSettings::new(&product.data_dir, &product.agent_root)
                 .with_brain_dir(&product.brain_dir),
             Arc::clone(&product.auth),
             Arc::new(product.governance.clone()),
-            WorkerClient::with_client(worker_origin, client),
+            WorkerClient::with_seam(seam),
             Arc::clone(product.pointer.control()),
             Arc::clone(&product.retrieval_models),
         );

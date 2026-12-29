@@ -2,9 +2,9 @@
 
 # Lattice AI Gap Roadmap
 
-> **Status: reference** — refreshed for **v16.1.1 — Trusted Local Workspace** (2026-12-27).
+> **Status: reference** — refreshed for **v16.1.2 — Trusted Local Workspace** (2026-12-29).
 
-As of **2026-12-27**, against the **16.1.1 — Trusted Local Workspace** tree. This page
+As of **2026-12-29**, against the **16.1.2 — Trusted Local Workspace** tree. This page
 tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
@@ -18,11 +18,13 @@ multi-part program (credentials, model harness, index format, or platform port).
 
 ---
 
-## 16.1.1 implementation boundaries
+## 16.1.2 implementation boundaries
 
-The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust 3D `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. Web Studio spans 10 redesigned screens with 100% backend-to-frontend parity. 16.1.1 moves the Brain store to `KG_DB_FORMAT_VERSION = 5` and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
-## Recently Closed (`v13.0.0` – `v16.1.1`) — Do Not Reopen
+The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust 3D `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. Web Studio spans 10 redesigned screens with 100% backend-to-frontend parity. The Brain store retains `KG_DB_FORMAT_VERSION = 5` introduced in 16.1.0 and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
+## Recently Closed (`v13.0.0` – `v16.1.2`) — Do Not Reopen
 
 | Item | Shipped In | Resolution |
 | --- | --- | --- |

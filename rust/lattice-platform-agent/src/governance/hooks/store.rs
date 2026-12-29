@@ -19,9 +19,14 @@ pub struct HooksStore {
 }
 
 struct HooksInner {
+    set: HookSet,
+    runs: VecDeque<Value>,
+}
+
+#[derive(Default)]
+struct HookSet {
     custom: Vec<Value>,
     overrides: serde_json::Map<String, Value>,
-    runs: VecDeque<Value>,
 }
 
 impl HooksStore {
@@ -29,18 +34,16 @@ impl HooksStore {
         let data_dir = data_dir.into();
         let path = data_dir.join(state_files::HOOKS);
         let runs_path = data_dir.join(state_files::HOOKS_RUNS);
-        let (mut custom, overrides) = load_hooks(&path);
-        ensure_brain_event_trigger(&mut custom);
+        let set = read_hooks(&path).unwrap_or_else(|error| {
+            tracing::error!(%error, "the saved hooks could not be read");
+            hook_set(Value::Null)
+        });
         let runs = load_runs(&runs_path);
         Self {
             data_dir,
             path,
             runs_path,
-            inner: Arc::new(Mutex::new(HooksInner {
-                custom,
-                overrides,
-                runs,
-            })),
+            inner: Arc::new(Mutex::new(HooksInner { set, runs })),
         }
     }
 
@@ -48,17 +51,36 @@ impl HooksStore {
         &self.data_dir
     }
 
-    fn persist(&self, inner: &HooksInner) {
+    /// Edits the hooks as they are saved. Nothing changes unless the edit and its save succeed.
+    fn change<T>(
+        &self,
+        edit: impl FnOnce(&mut HookSet) -> Result<T, HooksError>,
+    ) -> Result<T, HooksError> {
+        let mut inner = self.locked();
+        let mut set = read_hooks(&self.path)?;
+        let produced = edit(&mut set)?;
         let doc = json!({
-            "custom": inner.custom,
-            "overrides": Value::Object(inner.overrides.clone()),
+            "custom": set.custom,
+            "overrides": set.overrides,
         });
-        if let Ok(text) = serde_json::to_string_pretty(&doc) {
-            lattice_auth::atomic::write_state(&self.path, &format!("{text}\n"));
-        }
-        let runs: Vec<&Value> = inner.runs.iter().collect();
-        if let Ok(text) = serde_json::to_string_pretty(&runs) {
-            lattice_auth::atomic::write_state(&self.runs_path, &format!("{text}\n"));
+        let text = serde_json::to_string_pretty(&doc).map_err(std::io::Error::from)?;
+        lattice_auth::atomic::save_state(&self.path, &format!("{text}\n"))?;
+        inner.set = set;
+        Ok(produced)
+    }
+
+    fn locked(&self) -> std::sync::MutexGuard<'_, HooksInner> {
+        self.inner.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn save_runs(&self, runs: &VecDeque<Value>) {
+        let saved = serde_json::to_string_pretty(runs)
+            .map_err(std::io::Error::from)
+            .and_then(|text| {
+                lattice_auth::atomic::save_state(&self.runs_path, &format!("{text}\n"))
+            });
+        if let Err(error) = saved {
+            tracing::error!(%error, "hook runs could not be saved");
         }
     }
 
@@ -68,7 +90,7 @@ impl HooksStore {
         writes_before: usize,
         writes_after: usize,
     ) {
-        let mut inner = self.inner.lock().expect("hooks lock");
+        let mut inner = self.locked();
         let mut records = Vec::new();
         for _ in 0..writes_before {
             records.extend(write_file_pre_runs(None));
@@ -79,7 +101,7 @@ impl HooksStore {
         for rec in records {
             inner.runs.push_front(rec);
         }
-        self.persist(&inner);
+        self.save_runs(&inner.runs);
     }
 }
 
@@ -158,24 +180,20 @@ fn builtin_binding(id: &str) -> &'static str {
         .unwrap_or(super::catalog::NOT_EXECUTED)
 }
 
-fn load_hooks(path: &std::path::Path) -> (Vec<Value>, serde_json::Map<String, Value>) {
-    if let Ok(text) = lattice_base::store::local_state::read(path) {
-        if let Ok(Value::Object(mut obj)) = serde_json::from_str::<Value>(&text) {
-            let custom = obj
-                .remove("custom")
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default();
-            let overrides = obj
-                .remove("overrides")
-                .and_then(|v| match v {
-                    Value::Object(map) => Some(map),
-                    _ => None,
-                })
-                .unwrap_or_default();
-            return (custom, overrides);
-        }
+fn read_hooks(path: &std::path::Path) -> std::io::Result<HookSet> {
+    lattice_auth::atomic::read_state_for_update(path, json!({})).map(hook_set)
+}
+
+fn hook_set(mut saved: Value) -> HookSet {
+    let mut set = HookSet::default();
+    if let Some(Value::Array(custom)) = saved.get_mut("custom").map(Value::take) {
+        set.custom = custom;
     }
-    (Vec::new(), serde_json::Map::new())
+    if let Some(Value::Object(overrides)) = saved.get_mut("overrides").map(Value::take) {
+        set.overrides = overrides;
+    }
+    ensure_brain_event_trigger(&mut set.custom);
+    set
 }
 
 fn load_runs(path: &std::path::Path) -> VecDeque<Value> {
@@ -216,15 +234,23 @@ pub(crate) fn alias_kind(kind: &str) -> &str {
     }
 }
 
+#[derive(Debug)]
 pub(crate) enum HooksError {
     NotFound,
     BadRequest(String),
+    Storage(std::io::Error),
+}
+
+impl From<std::io::Error> for HooksError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Storage(error)
+    }
 }
 
 impl HooksStore {
     fn materialize(&self) -> Vec<Value> {
-        let inner = self.inner.lock().expect("hooks lock");
-        materialize(&inner)
+        let inner = self.locked();
+        materialize(&inner.set)
     }
 
     pub(crate) fn list(&self, kind: Option<&str>) -> OrderedMap {
@@ -315,61 +341,27 @@ impl HooksStore {
         Some(hook)
     }
 
-    pub(crate) fn set_enabled(&self, hook_id: &str, enabled: bool) -> Option<Value> {
-        self.get(hook_id)?;
-        let mut inner = self.inner.lock().expect("hooks lock");
-        if hook_id.starts_with("builtin:") {
-            let entry = inner
-                .overrides
-                .entry(hook_id.to_string())
-                .or_insert_with(|| json!({}));
-            if let Some(obj) = entry.as_object_mut() {
-                obj.insert("enabled".into(), json!(enabled));
-            }
-        } else {
-            for custom in &mut inner.custom {
-                if custom.get("id").and_then(Value::as_str) == Some(hook_id) {
-                    if let Some(obj) = custom.as_object_mut() {
-                        obj.insert("enabled".into(), json!(enabled));
-                    }
-                }
-            }
-        }
-        self.persist(&inner);
-        drop(inner);
-        self.get(hook_id)
+    pub(crate) fn set_enabled(&self, hook_id: &str, enabled: bool) -> Result<Value, HooksError> {
+        self.change(|set| {
+            set.put(hook_id, "enabled", json!(enabled))
+                .then_some(())
+                .ok_or(HooksError::NotFound)
+        })?;
+        self.get(hook_id).ok_or(HooksError::NotFound)
     }
 
-    fn set_order(&self, hook_id: &str, order: i32) -> Option<Value> {
-        self.get(hook_id)?;
-        let mut inner = self.inner.lock().expect("hooks lock");
-        if hook_id.starts_with("builtin:") {
-            let entry = inner
-                .overrides
-                .entry(hook_id.to_string())
-                .or_insert_with(|| json!({}));
-            if let Some(obj) = entry.as_object_mut() {
-                obj.insert("order".into(), json!(order));
+    pub(crate) fn reorder(
+        &self,
+        kind: &str,
+        ordered_ids: &[String],
+    ) -> Result<OrderedMap, HooksError> {
+        self.change(|set| {
+            for (idx, hook_id) in ordered_ids.iter().enumerate() {
+                set.put(hook_id, "order", json!(((idx as i32) + 1) * 10));
             }
-        } else {
-            for custom in &mut inner.custom {
-                if custom.get("id").and_then(Value::as_str) == Some(hook_id) {
-                    if let Some(obj) = custom.as_object_mut() {
-                        obj.insert("order".into(), json!(order));
-                    }
-                }
-            }
-        }
-        self.persist(&inner);
-        drop(inner);
-        self.get(hook_id)
-    }
-
-    pub(crate) fn reorder(&self, kind: &str, ordered_ids: &[String]) -> OrderedMap {
-        for (idx, hook_id) in ordered_ids.iter().enumerate() {
-            let _ = self.set_order(hook_id, ((idx as i32) + 1) * 10);
-        }
-        self.list(Some(kind))
+            Ok(())
+        })?;
+        Ok(self.list(Some(kind)))
     }
 
     pub(crate) fn register(
@@ -380,40 +372,38 @@ impl HooksStore {
         command: &str,
         order: Option<i32>,
         enabled: bool,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, HooksError> {
         if name.trim().is_empty() {
-            return Err("name is required".into());
+            return Err(HooksError::BadRequest("name is required".into()));
         }
         let kind = alias_kind(kind);
         if !HOOK_KINDS.contains(&kind) {
-            return Err(format!("kind must be one of {}", HOOK_KINDS.join(", ")));
+            return Err(HooksError::BadRequest(format!(
+                "kind must be one of {}",
+                HOOK_KINDS.join(", ")
+            )));
         }
         let slug = name.trim().to_lowercase().replace(' ', "-");
-        let mut hook_id = format!("user:{slug}");
-        let mut inner = self.inner.lock().expect("hooks lock");
-        let existing: Vec<String> = inner
-            .custom
-            .iter()
-            .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string))
-            .collect();
-        if existing.iter().any(|id| id == &hook_id) {
-            hook_id = format!("user:{slug}-{}", existing.len() + 1);
-        }
-        let entry = json!({
-            "id": hook_id,
-            "name": name.trim(),
-            "kind": kind,
-            "description": description.trim(),
-            "command": command.trim(),
-            "order": order.unwrap_or(100),
-            "enabled": enabled,
-            "managed": "user",
-            "binding": "advisory",
-            "created_at": now_iso(),
-        });
-        inner.custom.push(entry.clone());
-        self.persist(&inner);
-        Ok(entry)
+        self.change(|set| {
+            let mut hook_id = format!("user:{slug}");
+            if set.custom.iter().any(|c| c["id"] == hook_id.as_str()) {
+                hook_id = format!("user:{slug}-{}", set.custom.len() + 1);
+            }
+            let entry = json!({
+                "id": hook_id,
+                "name": name.trim(),
+                "kind": kind,
+                "description": description.trim(),
+                "command": command.trim(),
+                "order": order.unwrap_or(100),
+                "enabled": enabled,
+                "managed": "user",
+                "binding": "advisory",
+                "created_at": now_iso(),
+            });
+            set.custom.push(entry.clone());
+            Ok(entry)
+        })
     }
 
     pub(crate) fn remove(&self, hook_id: &str) -> Result<String, HooksError> {
@@ -422,20 +412,19 @@ impl HooksStore {
                 "Built-in hooks cannot be removed; disable them instead.".into(),
             ));
         }
-        let mut inner = self.inner.lock().expect("hooks lock");
-        let before = inner.custom.len();
-        inner
-            .custom
-            .retain(|c| c.get("id").and_then(Value::as_str) != Some(hook_id));
-        if inner.custom.len() == before {
-            return Err(HooksError::NotFound);
-        }
-        self.persist(&inner);
-        Ok(hook_id.to_string())
+        self.change(|set| {
+            let before = set.custom.len();
+            set.custom
+                .retain(|c| c.get("id").and_then(Value::as_str) != Some(hook_id));
+            if set.custom.len() == before {
+                return Err(HooksError::NotFound);
+            }
+            Ok(hook_id.to_string())
+        })
     }
 
     pub(crate) fn recent_runs(&self, limit: i64, kind: Option<&str>) -> OrderedMap {
-        let inner = self.inner.lock().expect("hooks lock");
+        let inner = self.locked();
         let mut runs: Vec<Value> = inner.runs.iter().cloned().collect();
         if let Some(kind) = kind {
             runs.retain(|r| {
@@ -494,26 +483,50 @@ impl HooksStore {
     }
 
     pub(crate) fn record_run(&self, entry: Value) {
-        let mut inner = self.inner.lock().expect("hooks lock");
+        let mut inner = self.locked();
         inner.runs.push_front(entry);
         while inner.runs.len() > RUN_LOG_LIMIT {
             inner.runs.pop_back();
         }
-        self.persist(&inner);
+        self.save_runs(&inner.runs);
     }
 }
 
 pub(crate) const RUN_LOG_LIMIT: usize = 100;
 
-fn materialize(inner: &HooksInner) -> Vec<Value> {
+impl HookSet {
+    /// Sets one field of a hook, and answers whether there is such a hook.
+    fn put(&mut self, hook_id: &str, key: &str, value: Value) -> bool {
+        if hook_id.starts_with("builtin:") {
+            if !builtin_hooks().iter().any(|hook| hook["id"] == hook_id) {
+                return false;
+            }
+            let entry = self
+                .overrides
+                .entry(hook_id.to_string())
+                .or_insert_with(|| json!({}));
+            if !entry.is_object() {
+                *entry = json!({});
+            }
+            entry[key] = value;
+            return true;
+        }
+        let mut found = false;
+        for custom in &mut self.custom {
+            if custom.get("id").and_then(Value::as_str) == Some(hook_id) {
+                custom[key] = value.clone();
+                found = true;
+            }
+        }
+        found
+    }
+}
+
+fn materialize(set: &HookSet) -> Vec<Value> {
     let mut hooks = Vec::new();
     for base in builtin_hooks() {
         let id = base.get("id").and_then(Value::as_str).unwrap_or("");
-        let ov = inner
-            .overrides
-            .get(id)
-            .cloned()
-            .unwrap_or_else(|| json!({}));
+        let ov = set.overrides.get(id).cloned().unwrap_or_else(|| json!({}));
         let mut hook = base;
         if let Some(obj) = hook.as_object_mut() {
             obj.insert("source".into(), json!("builtin"));
@@ -532,7 +545,7 @@ fn materialize(inner: &HooksInner) -> Vec<Value> {
         }
         hooks.push(hook);
     }
-    for custom in &inner.custom {
+    for custom in &set.custom {
         let mut hook = custom.clone();
         if let Some(obj) = hook.as_object_mut() {
             obj.insert("source".into(), json!("user"));

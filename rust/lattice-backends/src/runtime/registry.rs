@@ -27,24 +27,18 @@ impl LoadedModel {
     /// Whether what it is asked stays on this device.
     pub fn answers_here(&self) -> bool {
         match self {
-            LoadedModel::Remote { endpoint, .. } => {
-                endpoint.local_server && is_on_this_device(&endpoint.base_url)
+            LoadedModel::Remote {
+                provider,
+                model,
+                endpoint,
+            } => {
+                endpoint.is_on_this_machine()
+                    && (provider != "ollama"
+                        || !lattice_egress::llm_http::ollama::cloud_name(model))
             }
             _ => true,
         }
     }
-}
-
-fn is_on_this_device(url: &str) -> bool {
-    let Ok(url) = lattice_egress::Url::parse(url) else {
-        return false;
-    };
-    let host = url.host_str().unwrap_or_default();
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
-    bare == "localhost"
-        || bare
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|address| address.is_loopback())
 }
 
 #[derive(Default)]
@@ -100,6 +94,19 @@ impl ModelRegistry {
             .iter()
             .map(|(key, _)| key.clone())
             .collect()
+    }
+
+    pub(super) fn model_snapshot(&self) -> (Vec<String>, Vec<String>, Option<String>) {
+        let state = self.lock();
+        let mut loaded = Vec::with_capacity(state.entries.len());
+        let mut external = Vec::new();
+        for (key, model) in &state.entries {
+            loaded.push(key.clone());
+            if !model.answers_here() {
+                external.push(key.clone());
+            }
+        }
+        (loaded, external, state.current.clone())
     }
 
     pub fn contains(&self, key: &str) -> bool {

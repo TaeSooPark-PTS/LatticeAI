@@ -2,10 +2,16 @@
 
 # Lattice AI Trust Model
 
-Current release: **16.1.1 — Trusted Local Workspace**.
+Current release: **16.1.2 — Trusted Local Workspace**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.
+
+## Decisions at the point of use
+
+A chat request can ask for stricter network limits. Saved local-only policy also applies to direct `/agent/llm` and `/worker/llm/stream` requests. Grounded JSON and streamed turns check numerical claims before publication. Suppressed text cannot populate the answer cache. The public health response omits the registry owner.
+
+The npm launcher accepts explicit process settings and ignores a project's `.env`. A watched path must remain inside its root and pass exclusions and size checks again at delivery. A native pack's time limit includes writes to its input pipe, even during cancellation.
 
 ## Local By Default
 
@@ -54,6 +60,83 @@ External communication requires configuration plus a user/admin action:
 - marketplace or remote registry refreshes only when invoked.
 
 Token presence alone must not start external communication.
+
+For a [directly loaded external model](HYBRID_CLOUD_KG_STREAMING.md), local-only
+mode blocks chat before generation. If cloud access is enabled, the request
+can include the user's question, supplied context and approved evidence.
+The host checks each retrieved record and its sources against the export
+policy. A missing policy file uses the defaults. An unreadable or malformed
+policy blocks the request.
+
+An Ollama server on localhost can delegate a request to the cloud.
+LatticeAI checks the selected model in `/api/tags`. Cloud tags such as
+`gemma4:cloud` and names ending in `-cloud`, remote hosts or models,
+and uncertain results count as external. A previously local model must
+still pass the check before generation. Reload it if its entry changes.
+LatticeAI sets `OLLAMA_NO_CLOUD=1` when starting its own Ollama server.
+It leaves independently started servers alone.
+
+In `local_only` mode the agent refuses an external planning, execution
+or review model with HTTP 403 before a run starts or resumes. On
+`/agent/resume`, each supplied `executing_model` or `reviewing_model`
+replaces the corresponding choice for this attempt. Omitted fields keep
+their saved values. A stage with no model selected uses the current model.
+If the policy blocks a change, no model runs and you can retry with the
+same approval token until it expires.
+
+Resuming and cancelling share a single approval. If both requests pass
+their checks, only the one that removes the pending approval can proceed.
+A competing request or a later replay returns HTTP 404 without running
+the plan or calling the model. If the server cannot remove the approval
+because of a storage error, it returns HTTP 500 and stops. If the
+connection drops after execution starts, check the run history before
+starting a new plan.
+
+The host resolves the policy for the verified user and workspace, then
+checks the model again at generation.
+With a separate worker, the host first checks `external_models` in the
+worker's `GET /models` response. The worker also enforces `local_only`
+when it receives the generation request.
+A request can require local execution but cannot enable cloud access
+against the saved policy. If you allow cloud models, the selected model
+can receive the task and tool outputs, including document text.
+
+Screen questions always require an on-device model. If an external model
+takes over the selected ID during capture, the host refuses to send it
+the screen text.
+
+Concept and relationship extraction uses the current model when it runs
+on this device and the extraction worker is connected. The worker checks the
+current model again before each generation and passes its ID explicitly.
+Without a local model or worker, ingestion uses built-in rules. This also
+applies when cloud chat is enabled. Packs that request text generation need
+a local model.
+
+Optional profile refinement uses the local model ID reported by
+`GET /worker/sysinfo`. The worker rejects a local-only stream request with
+HTTP 503 if that ID no longer matches the current on-device model. When
+refinement is unavailable, the profile keeps its rule-based results.
+
+The host answers these questions itself when it has a model. The shipped
+Python worker only runs MLX models. By default the host uses built-in rules
+for extraction from chats and documents even when a model is loaded, because
+each text would need several generations. Set `LATTICEAI_LLM_EXTRACTION=true`
+to use the loaded on-device model.
+
+`POST /tools/clear_history` and `DELETE /history` delete the saved messages
+of the person who asks and record it in the audit log. `keep_last` keeps the
+newest messages, at most 20. `removed` is the number of deleted messages, and
+`kept` counts all messages still stored, including those of other people.
+Audit records and knowledge learned from chats stay.
+
+Every change that cannot be read or saved returns HTTP 500 and leaves the
+earlier state in place. This includes accounts, invitations, permission
+requests, hooks, agents, MCP servers, workspace snapshots, project sessions
+and folder watches, as well as paired devices, permission mode, feature
+switches, VPC and SSO settings. After a
+failed `DELETE /network/peers/{peer_id}`, treat the device as paired.
+Restore access to the store, check `GET /network/peers` and retry removal
+if the device is still listed.
 
 Authenticated history, Knowledge Graph reads, and Tool API calls must also stay
 inside the caller's user/workspace scope. Direct HTTP/MCP tool routes check

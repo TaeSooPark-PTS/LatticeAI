@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use axum::extract::{ConnectInfo, Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::Response;
+use lattice_auth::messages::save_failed;
 use lattice_auth::policy::capabilities_for_role;
 use lattice_auth::Identity;
 use lattice_base::pyjson::OrderedMap;
@@ -514,6 +515,14 @@ pub(crate) async fn vpc_status(
     Ok(json_ok(&load_vpc_config(&state.data_dir)))
 }
 
+fn settings_failure(error: &std::io::Error) -> Response {
+    tracing::error!(%error,"administrative settings storage failed");
+    super::http::detail_status(
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        "Could not save administrative settings.",
+    )
+}
+
 pub(crate) async fn admin_update_vpc(
     State(state): State<AdminState>,
     headers: HeaderMap,
@@ -521,7 +530,8 @@ pub(crate) async fn admin_update_vpc(
 ) -> Result<Response, Response> {
     require_admin(&state, &headers)?;
     let parsed = parse_object_body(&body)?;
-    let mut cfg = load_vpc_config(&state.data_dir);
+    let mut cfg =
+        super::config::vpc_for_update(&state.data_dir).map_err(|error| settings_failure(&error))?;
     for (key, value) in parsed {
         if key == "private_subnets" {
             if let Some(list) = value.as_array() {
@@ -538,7 +548,7 @@ pub(crate) async fn admin_update_vpc(
         }
         cfg.insert(key, value);
     }
-    save_vpc_config(&state.data_dir, cfg.clone());
+    save_vpc_config(&state.data_dir, cfg).map_err(|error| settings_failure(&error))?;
     Ok(json_ok(&load_vpc_config(&state.data_dir)))
 }
 
@@ -556,6 +566,17 @@ fn begin(
         tracing::error!(target: "lattice_audit", event_type, %error, "action refused");
         message_error(503, "audit.unavailable", lang, &[])
     })
+}
+
+fn accounts_for_update(
+    state: &AdminState,
+    headers: &HeaderMap,
+) -> Result<lattice_auth::Users, Response> {
+    state
+        .auth
+        .users()
+        .load_for_update()
+        .map_err(|error| save_failed(&error, headers))
 }
 
 pub(crate) async fn admin_update_user(
@@ -591,10 +612,20 @@ pub(crate) async fn admin_update_user(
             record.insert("disabled".into(), json!(flag));
         }
     }
-    let mut next = users;
-    next.insert(email.clone(), record.clone());
     begin(&state, "user_update", &admin.email, &email, lang)?;
-    state.auth.users().save(&next);
+    let mut next = accounts_for_update(&state, &headers)?;
+    let mut updated = next.get(&email).cloned().unwrap_or_else(|| record.clone());
+    for key in ["role", "disabled"] {
+        if let Some(value) = record.get(key) {
+            updated.insert(key.into(), value.clone());
+        }
+    }
+    next.insert(email.clone(), updated);
+    state
+        .auth
+        .users()
+        .save(&next)
+        .map_err(|error| save_failed(&error, &headers))?;
     let after = state
         .auth
         .public_user(&email, next.get(&email).unwrap_or(&record), &next);
@@ -627,14 +658,18 @@ pub(crate) async fn admin_delete_user(
     payload.insert("target_email".into(), json!(email));
     payload.insert("deleted_user".into(), json_from_ordered(&deleted));
     begin(&state, "user_delete", &admin.email, &email, lang)?;
-    append_audit_event(&audit_log_path(&state.data_dir), "user_delete", payload);
     let mut next = lattice_auth::Users::new();
-    for (e, rec) in users.iter() {
+    for (e, rec) in accounts_for_update(&state, &headers)?.iter() {
         if e != email {
             next.insert(e.to_string(), rec.clone());
         }
     }
-    state.auth.users().save(&next);
+    state
+        .auth
+        .users()
+        .save(&next)
+        .map_err(|error| save_failed(&error, &headers))?;
+    append_audit_event(&audit_log_path(&state.data_dir), "user_delete", payload);
     if let Some(hook) = &state.on_user_deleted {
         hook(&email);
     }
@@ -700,7 +735,8 @@ pub(crate) async fn admin_update_sso(
 ) -> Result<Response, Response> {
     let (admin, _) = require_admin(&state, &headers)?;
     let update = parse_object_body(&body)?;
-    let saved = save_sso_config(&state.data_dir, state.default_port, update);
+    let saved = save_sso_config(&state.data_dir, state.default_port, update)
+        .map_err(|error| settings_failure(&error))?;
     let mut payload = Map::new();
     payload.insert("user_email".into(), json!(admin.email));
     payload.insert(

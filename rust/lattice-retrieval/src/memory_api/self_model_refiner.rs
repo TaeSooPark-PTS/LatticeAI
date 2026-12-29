@@ -160,7 +160,17 @@ pub async fn collect_candidates_with(
 }
 
 async fn request_worker_llm(seam: &WorkerSeamClient, prompt: String) -> Result<String, String> {
+    let info = seam
+        .get_json("/worker/sysinfo")
+        .await
+        .map_err(|err| err.to_string())?;
+    let model = info["capabilities"]["local_model_id"]
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or("no local model for profile refinement")?;
     let body = json!({
+        "model_id": model,
+        "local_only": true,
         "message": "Extract missed user profile facts as a strict JSON array.",
         "context": prompt,
         "max_tokens": 384,
@@ -183,17 +193,22 @@ async fn request_worker_llm(seam: &WorkerSeamClient, prompt: String) -> Result<S
                 continue;
             };
             let payload = payload.trim();
-            if payload == "[DONE]" || payload.is_empty() {
+            if payload == "[DONE]" {
+                return Ok(collected);
+            }
+            if payload.is_empty() {
                 continue;
             }
-            if let Ok(val) = serde_json::from_str::<Value>(payload) {
-                if let Some(piece) = val.get("text").and_then(Value::as_str) {
-                    collected.push_str(piece);
-                }
+            let val: Value = serde_json::from_str(payload).map_err(|err| err.to_string())?;
+            if val.get("error").is_some_and(|error| !error.is_null()) {
+                return Err("profile refinement failed".into());
+            }
+            if let Some(piece) = val.get("text").and_then(Value::as_str) {
+                collected.push_str(piece);
             }
         }
     }
-    Ok(collected)
+    Err("incomplete profile refinement".into())
 }
 
 pub async fn collect_candidates(

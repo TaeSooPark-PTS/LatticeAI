@@ -370,7 +370,8 @@ impl IsolationState {
         let state =
             tools::ToolsState::new(Arc::clone(&self.product.auth), ws, &self.product.brain_dir)
                 .with_worker(self.product.seam.clone())
-                .with_bench(self.product.loop_config.bench.clone());
+                .with_bench(self.product.loop_config.bench.clone())
+                .with_chats(Arc::new(super::sinks::ChatRecords::of(&self.product)));
         let router = tools::router(state);
         guard.insert(scope.agent_root.clone(), router.clone());
         Ok(router)

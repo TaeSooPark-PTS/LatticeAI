@@ -8,7 +8,25 @@ use notify::{
 };
 
 use crate::watch::{ScanDiff, WatchConfig, WatchScanner};
-use lattice_base::runtime::sha256_bytes;
+fn digest_file(root: &Path, rel: &str, config: &WatchConfig) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let file = crate::watch::watched_file(root, rel, config)?;
+    let mut hash = Sha256::new();
+    let mut limited = file.take(config.max_file_bytes.saturating_add(1));
+    let mut buffer = [0u8; 16384];
+    loop {
+        let size = limited.read(&mut buffer)?;
+        if size == 0 {
+            break;
+        }
+        if limited.limit() == 0 {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        hash.update(&buffer[..size]);
+    }
+    Ok(lattice_base::runtime::hex_lower(&hash.finalize()))
+}
 
 #[derive(Debug, Clone)]
 pub struct DebouncedWatchConfig {
@@ -92,8 +110,8 @@ impl DebouncedWatchEngine {
         let initial = scanner.scan_once().unwrap_or_default();
         let mut known_hashes = BTreeMap::new();
         for rel in initial.added.into_iter().chain(initial.changed) {
-            if let Ok(bytes) = std::fs::read(canonical_root.join(&rel)) {
-                known_hashes.insert(rel, sha256_bytes(&bytes));
+            if let Ok(hash) = digest_file(&canonical_root, &rel, &config.watch) {
+                known_hashes.insert(rel, hash);
             }
         }
         Self {
@@ -340,10 +358,9 @@ impl DebouncedWatchEngine {
         let mut moves = Vec::new();
 
         for (rel, explicit_from) in raw_upserts {
-            let Ok(bytes) = std::fs::read(self.canonical_root.join(&rel)) else {
+            let Ok(digest) = digest_file(&self.canonical_root, &rel, &self.config.watch) else {
                 continue;
             };
-            let digest = sha256_bytes(&bytes);
             if let Some(from_rel) = explicit_from {
                 raw_removals.remove(&from_rel);
                 self.known_hashes.remove(&from_rel);
@@ -399,15 +416,25 @@ impl DebouncedWatchEngine {
     }
 
     fn to_relative(&self, path: &Path) -> Option<String> {
-        let candidate = if path.is_absolute() {
-            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        let rel = if path.is_absolute() {
+            path.strip_prefix(&self.canonical_root)
+                .or_else(|_| path.strip_prefix(&self.root))
+                .ok()?
         } else {
-            self.canonical_root.join(path)
+            path
         };
-        let rel = candidate
-            .strip_prefix(&self.canonical_root)
-            .or_else(|_| path.strip_prefix(&self.root))
-            .ok()?;
+        if !rel
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+        {
+            return None;
+        }
+        let candidate = self.canonical_root.join(rel);
+        match candidate.canonicalize() {
+            Ok(target) if target.starts_with(&self.canonical_root) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !candidate.is_symlink() => {}
+            _ => return None,
+        }
         let normalized = rel
             .components()
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
@@ -444,14 +471,11 @@ impl DebouncedWatchEngine {
         if !self.config.watch.extensions.contains(&ext) {
             return false;
         }
-        if check_size {
-            if let Ok(meta) = std::fs::metadata(self.canonical_root.join(rel)) {
-                if meta.len() > self.config.watch.max_file_bytes {
-                    return false;
-                }
+        !check_size
+            || match crate::watch::watched_file(&self.canonical_root, rel, &self.config.watch) {
+                Ok(_) => true,
+                Err(error) => error.kind() == std::io::ErrorKind::NotFound,
             }
-        }
-        true
     }
 }
 
@@ -541,4 +565,75 @@ mod tests {
         std::fs::write(dir.path().join("alpha.md"), "alpha v2").expect("write");
         assert!(wakes.recv_timeout(Duration::from_secs(10)).is_ok());
     }
+}
+
+#[test]
+fn ignored_moves_and_replacements_are_not_hashed_or_delivered() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let cfg = WatchConfig {
+        max_file_bytes: 5,
+        ..Default::default()
+    };
+    std::fs::create_dir(root.join("excluded")).unwrap();
+    std::fs::write(root.join(".latticeignore"), "excluded/").unwrap();
+    std::fs::write(root.join("excluded/file.md"), "small").unwrap();
+    std::fs::write(root.join("big.md"), "larger").unwrap();
+    for path in ["excluded/file.md", "big.md", "../file.md"] {
+        assert!(digest_file(root, path, &cfg).is_err());
+        assert!(crate::watch::read_watched(root, path, &cfg).is_err());
+    }
+    #[cfg(unix)]
+    {
+        let outside = tempfile::NamedTempFile::new().unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.join("link.md")).unwrap();
+        assert!(digest_file(root, "link.md", &cfg).is_err());
+        assert!(crate::watch::read_watched(root, "link.md", &cfg).is_err());
+        use notify::event::{CreateKind, ModifyKind, RenameMode};
+        let mut engine = DebouncedWatchEngine::new(
+            root,
+            DebouncedWatchConfig {
+                watch: cfg,
+                debounce_window_ms: 1,
+                ..Default::default()
+            },
+            0,
+        );
+        for path in ["link.md", "excluded/file.md", "big.md"] {
+            let created = Event::new(EventKind::Create(CreateKind::File)).add_path(root.join(path));
+            let moved = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+                .add_path(root.join("old.md"))
+                .add_path(root.join(path));
+            engine.ingest_notify_event(&created, 1);
+            engine.ingest_notify_event(&moved, 2);
+            let batch = engine.poll_batch(5, false);
+            assert!(batch.upserts.is_empty() && batch.moves.is_empty());
+            assert!(!engine.known_hashes.contains_key(path));
+        }
+    }
+}
+
+#[test]
+fn a_file_that_grows_after_the_event_is_not_delivered() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let watch = WatchConfig {
+        max_file_bytes: 5,
+        ..Default::default()
+    };
+    let mut engine = DebouncedWatchEngine::new(
+        root,
+        DebouncedWatchConfig {
+            watch: watch.clone(),
+            debounce_window_ms: 1,
+            ..Default::default()
+        },
+        0,
+    );
+    let path = "arrived.md";
+    std::fs::write(root.join(path), "small").unwrap();
+    engine.record_change(RawFsChange::Touched(path.into()), 1);
+    assert_eq!(engine.poll_batch(4, false).upserts, [path]);
+    std::fs::write(root.join(path), "now too large").unwrap();
+    assert!(crate::watch::read_watched(root, path, &watch).is_err());
 }

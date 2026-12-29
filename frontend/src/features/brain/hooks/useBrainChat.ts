@@ -20,6 +20,7 @@ import {
   parseRunExplanation,
 } from "../brainData";
 import { useConversationSession } from "../conversationSession";
+import { useHold } from "@/lib/held";
 import { useStickyBottom } from "./useStickyBottom";
 import type {
   BrainProactiveAction,
@@ -57,10 +58,13 @@ export function useBrainChat({
   const conversationId = useConversationSession((state) => state.conversationId);
   const setConversationId = useConversationSession((state) => state.setConversationId);
   const preferLocalOnly = useConversationSession((state) => state.preferLocalOnly);
-  const [draft, setDraft] = React.useState("");
-  const [imageData, setImageData] = React.useState<string | null>(null);
+  const draft = useConversationSession((state) => state.draft);
+  const setDraft = useConversationSession((state) => state.setDraft);
+  const imageData = useConversationSession((state) => state.imageData);
+  const setImageData = useConversationSession((state) => state.setImageData);
   const [streaming, setStreaming] = React.useState(false);
   const [proactiveActivities, setProactiveActivities] = React.useState<BrainProactiveActivity[]>([]);
+  useHold(streaming);
   const streamRef = useStickyBottom<HTMLDivElement>(messages);
   const abortRef = React.useRef<AbortController | null>(null);
   const recallTimerRef = React.useRef<number | null>(null);
@@ -284,7 +288,8 @@ export function useBrainChat({
       flushPendingChunk();
       if (scope.aborted) return;
       if (result.error) {
-        setMessages((items) => replaceTrailingAssistant(items, `${t(language, "brain.unavailable")}: ${result.error}`));
+        const notice = [t(language, "brain.unavailable"), result.error].join(" ");
+        setMessages((items) => replaceTrailingAssistant(items, [result.text, notice].filter(Boolean).join("\n\n")));
         failIngestion("chat", String(result.error));
       } else {
         const contextQuality = parseContextQuality("contextQuality" in result ? result.contextQuality : null)

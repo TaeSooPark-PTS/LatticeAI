@@ -1,3 +1,4 @@
+import { hold, holding } from "@/lib/held";
 import { apiBase, type ApiResult, del, friendlyCaughtError, friendlyError, get, post, workspaceHeaders } from "./base";
 
 const root = "/api/packs";
@@ -122,6 +123,7 @@ export const takeNearbyItem = (box: string, item: string) => post(`${boxPath(box
 export const removeNearbyItem = (box: string, item: string) => del(`${boxPath(box)}/items/${encodeURIComponent(item)}`, {});
 
 async function send<T>(path: string, file: File, shape: T): Promise<ApiResult<T>> {
+  const letGo = hold();
   const query = new URLSearchParams({ name: file.name, media_type: file.type });
   try {
     const res = await fetch(`${await apiBase()}${root}/${path}?${query}`, {
@@ -135,13 +137,15 @@ async function send<T>(path: string, file: File, shape: T): Promise<ApiResult<T>
     return { ok: false, status: res.status, data: shape, source: "unavailable", error: friendlyError(data, res.statusText) };
   } catch (error) {
     return { ok: false, status: 0, data: shape, source: "unavailable", error: friendlyCaughtError(error, "") };
+  } finally {
+    letGo();
   }
 }
 
 export const sendPackFile = (file: File) => send("files", file, { file: "", size: 0 });
 export const previewBundle = (file: File) => send("bundles", file, { bundle: "", pack: null as Pack | null });
 
-export async function openPackFile(run: string, index: number): Promise<{ url: string } | { error: string }> {
+export const openPackFile = holding(async function openPackFile(run: string, index: number): Promise<{ url: string } | { error: string }> {
   try {
     const res = await fetch(`${await apiBase()}${runPath(run)}/files/${index}`, { credentials: "include", headers: workspaceHeaders() });
     if (!res.ok) return { error: friendlyError(await res.json().catch(() => null), res.statusText) };
@@ -149,9 +153,9 @@ export async function openPackFile(run: string, index: number): Promise<{ url: s
   } catch (error) {
     return { error: friendlyCaughtError(error, "") };
   }
-}
+});
 
-export async function savePackFile(run: string, index: number, name: string): Promise<{ ok: boolean; error?: string }> {
+export const savePackFile = holding(async function savePackFile(run: string, index: number, name: string): Promise<{ ok: boolean; error?: string }> {
   const file = await openPackFile(run, index);
   if ("error" in file) return { ok: false, error: file.error };
   const anchor = document.createElement("a");
@@ -162,4 +166,4 @@ export async function savePackFile(run: string, index: number, name: string): Pr
   anchor.remove();
   URL.revokeObjectURL(file.url);
   return { ok: true };
-}
+});

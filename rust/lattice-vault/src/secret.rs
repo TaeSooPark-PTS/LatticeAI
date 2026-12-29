@@ -26,7 +26,9 @@ impl Key {
                 bytes.len()
             )));
         }
-        Ok(Self(Arc::new(SecretPage::new(bytes))))
+        Ok(Self(Arc::new(
+            SecretPage::try_new(bytes).map_err(|e| VaultError::Damaged(e.to_string()))?,
+        )))
     }
 
     pub fn random() -> Result<Self, VaultError> {

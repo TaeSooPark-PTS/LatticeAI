@@ -112,6 +112,18 @@ pub async fn kill(
     Json(json!({"kill_switch": kill_switch_json(&runtime)})).into_response()
 }
 
+/// Copies the moved keys into the stored accounts, which would otherwise still hold the old ones.
+fn keys_moved(runtime: &HarnessRuntime, headers: &HeaderMap, report: Value) -> Response {
+    let accounts = runtime.auth().users();
+    let saved = accounts
+        .load_for_update()
+        .and_then(|users| accounts.save(&users));
+    match saved {
+        Ok(()) => Json(json!({"ok": true, "report": report})).into_response(),
+        Err(error) => lattice_auth::messages::save_failed(&error, headers),
+    }
+}
+
 pub async fn migrate_secrets(
     State(runtime): State<Arc<HarnessRuntime>>,
     headers: HeaderMap,
@@ -127,7 +139,7 @@ pub async fn migrate_secrets(
     )
     .await
     {
-        Ok(report) => Json(json!({"ok": true, "report": report})).into_response(),
+        Ok(report) => keys_moved(&runtime, &headers, json!(report)),
         Err(error) => refuse(StatusCode::CONFLICT, "migration_failed", error.to_string()),
     }
 }
@@ -147,7 +159,7 @@ pub async fn restore_secrets(
     )
     .await
     {
-        Ok(report) => Json(json!({"ok": true, "report": report})).into_response(),
+        Ok(report) => keys_moved(&runtime, &headers, json!(report)),
         Err(error) => refuse(StatusCode::CONFLICT, "restore_failed", error.to_string()),
     }
 }

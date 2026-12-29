@@ -130,8 +130,41 @@ pub struct WorkerCapabilities {
     pub hash_embedding_contract: Option<EmbeddingIndexContract>,
 }
 
+/// Worker paths that this process answers itself.
+pub trait InProcessRoutes: Send + Sync {
+    /// The answer, or `None` when the worker has to be asked.
+    fn answer<'a>(
+        &'a self,
+        method: &'a http::Method,
+        path: &'a str,
+        body: &'a [u8],
+    ) -> BoxFuture<'a, Option<http::Response<reqwest::Body>>>;
+}
+
+#[derive(Clone, Default)]
+struct InProcessSlot(Arc<std::sync::RwLock<Option<Arc<dyn InProcessRoutes>>>>);
+
+impl std::fmt::Debug for InProcessSlot {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("InProcessSlot")
+            .field(&self.routes().is_some())
+            .finish()
+    }
+}
+
+impl InProcessSlot {
+    fn routes(&self) -> Option<Arc<dyn InProcessRoutes>> {
+        self.0
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkerSeamClient {
+    in_process: InProcessSlot,
     client: Client,
     origin: String,
     headers: BTreeMap<String, String>,
@@ -169,6 +202,7 @@ impl WorkerSeamClient {
     pub fn with_client(client: Client, origin: impl AsRef<str>) -> Self {
         let origin = origin.as_ref().trim().trim_end_matches('/').to_string();
         Self {
+            in_process: InProcessSlot::default(),
             client: client.for_origin(&origin),
             origin,
             headers: BTreeMap::new(),
@@ -179,6 +213,45 @@ impl WorkerSeamClient {
                 DEFAULT_TIMEOUT,
             ),
         }
+    }
+
+    /// Lets this client and all its clones ask `routes` before the worker.
+    pub fn serve_in_process(&self, routes: Arc<dyn InProcessRoutes>) {
+        *self
+            .in_process
+            .0
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(routes);
+    }
+
+    /// The same worker, asked over the network whatever this process could answer itself.
+    pub fn past_this_process(&self) -> Self {
+        Self {
+            in_process: InProcessSlot::default(),
+            ..self.clone()
+        }
+    }
+
+    async fn send(
+        &self,
+        request: RequestBuilder,
+        method: http::Method,
+        path: &str,
+        body: &[u8],
+        limit: Duration,
+    ) -> Result<reqwest::Response, WorkerSeamError> {
+        if let Some(routes) = self.in_process.routes() {
+            let answer = tokio::time::timeout(limit, routes.answer(&method, path, body))
+                .await
+                .map_err(|_| deadline_error(path, "request"))?;
+            if let Some(answer) = answer {
+                return Ok(answer.into());
+            }
+        }
+        request
+            .send()
+            .await
+            .map_err(|error| request_error(path, error))
     }
 
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
@@ -214,7 +287,7 @@ impl WorkerSeamClient {
     }
 
     pub async fn post_json(&self, path: &str, body: &Value) -> Result<Value, WorkerSeamError> {
-        read_json(self.json_post(path, body)?, path).await
+        read_json(self.json_post(path, body).await?, path).await
     }
 
     pub async fn post_json_status(
@@ -222,7 +295,9 @@ impl WorkerSeamClient {
         path: &str,
         body: &Value,
     ) -> Result<(u16, Value), WorkerSeamError> {
-        let response = send_headers(self.json_post(path, body)?, path, self.timeout).await?;
+        let response = tokio::time::timeout(self.timeout, self.json_post(path, body))
+            .await
+            .map_err(|_| deadline_error(path, "response headers"))??;
         let status = response.status();
         let bytes = read_body(response, path).await?;
         let value = if status.is_success() {
@@ -235,14 +310,20 @@ impl WorkerSeamClient {
         Ok((status.as_u16(), value))
     }
 
-    fn json_post(&self, path: &str, body: &Value) -> Result<RequestBuilder, WorkerSeamError> {
+    async fn json_post(
+        &self,
+        path: &str,
+        body: &Value,
+    ) -> Result<reqwest::Response, WorkerSeamError> {
         let payload =
             serde_json::to_vec(body).map_err(|error| WorkerSeamError::Client(error.to_string()))?;
-        Ok(self
+        let request = self
             .request(reqwest::Method::POST, path)
             .header("content-type", "application/json")
             .timeout(self.timeout)
-            .body(payload))
+            .body(payload.clone());
+        self.send(request, http::Method::POST, path, &payload, self.timeout)
+            .await
     }
 
     pub async fn post_idempotent_compute(
@@ -296,7 +377,12 @@ impl WorkerSeamClient {
             if !idempotency_key.trim().is_empty() {
                 request = request.header("x-lattice-idempotency-key", idempotency_key.trim());
             }
-            match read_json(request, path).await {
+            let sent = self.send(request, http::Method::POST, path, &payload, remaining);
+            let answer = match sent.await {
+                Ok(response) => read_json(response, path).await,
+                Err(error) => Err(error),
+            };
+            match answer {
                 Ok(val) => return Ok(val),
                 Err(err) if attempt < policy.max_retries && err.is_transient() => {
                     if backoff >= self.timeout.saturating_sub(started.elapsed()) {
@@ -321,10 +407,8 @@ impl WorkerSeamClient {
             }
         }
         let path = "/worker/sysinfo";
-        let request = self
-            .request(reqwest::Method::GET, path)
-            .timeout(self.timeout.min(Duration::from_secs(1)));
-        let capabilities: WorkerCapabilities = read_json(request, path)
+        let capabilities: WorkerCapabilities = self
+            .get_json_within(path, self.timeout.min(Duration::from_secs(1)))
             .await
             .ok()
             .and_then(|mut payload| payload.get_mut("capabilities").map(Value::take))
@@ -335,10 +419,15 @@ impl WorkerSeamClient {
     }
 
     pub async fn get_json(&self, path: &str) -> Result<Value, WorkerSeamError> {
-        let request = self
-            .request(reqwest::Method::GET, path)
-            .timeout(self.timeout);
-        read_json(request, path).await
+        self.get_json_within(path, self.timeout).await
+    }
+
+    async fn get_json_within(&self, path: &str, limit: Duration) -> Result<Value, WorkerSeamError> {
+        let request = self.request(reqwest::Method::GET, path).timeout(limit);
+        let response = self
+            .send(request, http::Method::GET, path, &[], limit)
+            .await?;
+        read_json(response, path).await
     }
 
     pub async fn stream_sse(
@@ -352,8 +441,11 @@ impl WorkerSeamClient {
             .request(reqwest::Method::POST, path)
             .header("content-type", "application/json")
             .header("accept", "text/event-stream")
-            .body(payload);
-        let response = send_headers(request, path, self.timeout).await?;
+            .body(payload.clone());
+        let sent = self.send(request, http::Method::POST, path, &payload, self.timeout);
+        let response = tokio::time::timeout(self.timeout, sent)
+            .await
+            .map_err(|_| deadline_error(path, "response headers"))??;
         let status = response.status();
         if !status.is_success() {
             let body = tokio::time::timeout(self.idle_timeout, read_body(response, path))
@@ -485,11 +577,7 @@ pub async fn read_body(
     Ok(bytes)
 }
 
-async fn read_json(request: RequestBuilder, path: &str) -> Result<Value, WorkerSeamError> {
-    let response = request
-        .send()
-        .await
-        .map_err(|error| request_error(path, error))?;
+async fn read_json(response: reqwest::Response, path: &str) -> Result<Value, WorkerSeamError> {
     let status = response.status();
     let bytes = read_body(response, path).await?;
     if !status.is_success() {

@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager, Url, WebviewWindow};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use crate::backend::DesktopBackend;
-use crate::tray;
+use crate::rest;
 
 #[derive(Default)]
 pub(crate) struct Routes(Mutex<Navigation>);
@@ -36,9 +36,14 @@ pub(crate) fn route(raw: &str) -> Option<String> {
     }
 }
 
+pub(crate) fn address(shell: &DesktopBackend, route: Option<&str>) -> Option<Url> {
+    let mut url = Url::parse(&shell.app_url()).ok()?;
+    url.set_fragment(route);
+    Some(url)
+}
+
 pub(crate) fn navigate(window: &WebviewWindow, shell: &DesktopBackend, route: Option<&str>) {
-    if let Ok(mut url) = Url::parse(&shell.app_url()) {
-        url.set_fragment(route);
+    if let Some(url) = address(shell, route) {
         if let Err(error) = window.navigate(url) {
             eprintln!("lattice-ai-desktop: navigation failed: {error}");
         }
@@ -56,11 +61,20 @@ pub(crate) fn open(app: &AppHandle, route: String) {
                 return;
             }
         }
-        if let Some(window) = tray::raise(&handle) {
-            let shell = handle.state::<std::sync::Arc<DesktopBackend>>();
-            navigate(&window, &shell, Some(&route));
-        }
+        rest::open(
+            &handle,
+            rest::Wish {
+                route: Some(route),
+                command: false,
+            },
+        );
     });
+}
+
+pub(crate) fn is_ready(app: &AppHandle) -> bool {
+    let routes = app.state::<Routes>();
+    let state = routes.0.lock().unwrap_or_else(|error| error.into_inner());
+    state.ready
 }
 
 pub(crate) fn ready(app: &AppHandle, window: WebviewWindow) {

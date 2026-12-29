@@ -36,7 +36,7 @@ pub use port::{
 };
 pub use process::SignalOutcome;
 pub use status::{origin_for, WorkerStatus};
-pub use token::{WorkerToken, WORKER_PORT_ENV, WORKER_TOKEN_ENV};
+pub use token::{WorkerToken, WORKER_HOST_PID_ENV, WORKER_PORT_ENV, WORKER_TOKEN_ENV};
 pub use worker_env::{
     cors_allowed_origins, csrf_trusted_origins, worker_env, CORS_ALLOWED_ORIGINS_ENV,
     CSRF_TRUSTED_ORIGINS_ENV,

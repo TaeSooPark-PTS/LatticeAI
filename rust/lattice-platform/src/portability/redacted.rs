@@ -375,12 +375,7 @@ fn sent_by(state: &PortabilityState, public_key: &str) -> Sender {
     if state.identity.public_key_b64() == public_key {
         return Sender::ThisDevice;
     }
-    let peers = PeerRegistry::open(state.config.data_dir().join(PEERS_FILE)).list();
-    let is_paired = peers.iter().any(|peer| {
-        let key = peer.get("public_key").and_then(Value::as_str);
-        key.is_some_and(|key| key.trim() == public_key)
-    });
-    if is_paired {
+    if PeerRegistry::open(state.config.data_dir().join(PEERS_FILE)).has_public_key(public_key) {
         Sender::PairedDevice
     } else {
         Sender::Unknown

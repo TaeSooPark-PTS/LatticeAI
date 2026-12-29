@@ -440,3 +440,52 @@ async fn stop_asks_the_running_host_to_stop_everything() {
     assert_eq!(run(&["stop", "now"]).await.unwrap().status.code(), Some(2));
     assert_eq!(stops.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn backup_verify_accepts_the_created_zip_by_path_and_as_the_latest_backup() {
+    use lattice_auth::{AuthConfig, AuthState, Clock};
+    use lattice_base::store::{RuntimeConfig, Store};
+    use lattice_graph_store::graph_write::GraphWriter;
+    use lattice_platform::portability::{self, PortabilityState};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let config = RuntimeConfig::resolve(root.to_str(), None, None, None);
+    let store = Arc::new(Store::open(&config.graph_db_path()).unwrap());
+    let graph = GraphWriter::open(store, root.join("knowledge_graph_blobs")).unwrap();
+    let mut auth = AuthConfig::from_map(&Default::default(), None);
+    auth.data_dir = root.to_path_buf();
+    auth.require_auth = false;
+    let mut state = PortabilityState::new(AuthState::with_clock(auth, Clock::system()), config);
+    state.graph = Some(graph);
+    let addr = mock(portability::router(state)).await;
+    let invoke = |args: &[&str]| {
+        let mut cmd = cli(addr.port());
+        cmd.env("LATTICEAI_DATA_DIR", root).args(args);
+        async move { cmd.output().await.unwrap() }
+    };
+    let created = invoke(&["backup", "create"]).await;
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let backup: Value = serde_json::from_slice(&created.stdout).unwrap();
+    let path = backup["path"].as_str().unwrap();
+    for args in [vec!["backup", "verify", path], vec!["backup", "verify"]] {
+        let checked = invoke(&args).await;
+        assert!(
+            checked.status.success(),
+            "{}",
+            String::from_utf8_lossy(&checked.stderr)
+        );
+        let info: Value = serde_json::from_slice(&checked.stdout).unwrap();
+        assert_eq!(info["verified"], true);
+        assert_eq!(info["signature_verified"], false);
+        assert_eq!(info["integrity_check"], "ok");
+    }
+    let mut bytes = std::fs::read(path).unwrap();
+    bytes[80] ^= 1;
+    std::fs::write(path, bytes).unwrap();
+    assert!(!invoke(&["backup", "verify", path]).await.status.success());
+}

@@ -24,6 +24,7 @@ pub use provider::{
     CLI_TIMEOUT, CLOUD_PROVIDER_FILE, GROK_DEFAULT_MODEL,
 };
 
+pub(crate) use context::exportable_matches;
 pub use context::{
     build_chat_minimal_context, build_minimal_context, build_minimal_context_with_policy,
     build_minimal_context_with_policy_and_query, extract_keywords, rough_token_estimate,
@@ -43,7 +44,7 @@ pub(crate) fn hybrid_system_prompt(context: &str) -> String {
 pub fn estimated_prompt_tokens(question: &str, context: &str) -> i64 {
     let question = lattice_base::redact::redact_pii_and_secrets(question);
     let prompt = compose_prompt(&hybrid_system_prompt(context), &question, context);
-    rough_token_estimate(&prompt).max(rough_token_estimate(context))
+    rough_token_estimate(&prompt).max(lattice_base::tokens::estimate_tokens(&prompt) as i64)
 }
 
 #[cfg(test)]

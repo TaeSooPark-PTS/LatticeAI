@@ -5,8 +5,8 @@ use std::sync::Arc;
 use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
-use super::ingest::{next_job_id, now_stamp, write_job};
 use super::jobs_checkpoint::{self, ActiveJob, Checkpoint, Cursor, JobPlan};
+use super::jobs_store::{create_job, now_stamp, write_job};
 use super::{enrich, LocalFilesState};
 use crate::worker::{NoteIngestor, NoteSubmission};
 use lattice_ingest_pipeline::fingerprint;
@@ -42,31 +42,20 @@ pub(super) async fn ingest_folder_native(
         .store
         .clone()
         .ok_or_else(|| "the Brain is not wired".to_string())?;
-    let job_id = next_job_id(&store).await?;
     let now = now_stamp(state);
-    write_job(
-        &store,
-        &job_id,
-        "running",
-        files.len() as i64,
-        0,
-        0,
-        &json!([]),
-        &folder_report(files.len(), 0, 0, &[]),
-        &now,
-        &now,
-    )
-    .await?;
     let plan = JobPlan {
         root: path.to_string(),
         recursive,
         owner: owner.map(str::to_string),
         workspace_id: workspace_id.map(str::to_string),
     };
-    let plan_job = job_id.clone();
-    with_store(&store, move |conn| {
-        jobs_checkpoint::save_plan(conn, &plan_job, &plan)
-    })
+    let job_id = create_job(
+        &store,
+        plan,
+        files.len() as i64,
+        folder_report(files.len(), 0, 0, &[]),
+        now,
+    )
     .await?;
     let claim = state.active_jobs().claim(&job_id);
 
@@ -258,7 +247,16 @@ async fn run_folder_items(
         )
         .await;
     }
-    let deleted = fingerprint::missing_under_root(store.as_ref(), root, &present);
+    let deleted = super::prune::filter_deleted_files(
+        &store,
+        fingerprint::missing_under_root(store.as_ref(), root, &present),
+        super::prune::PruneScope {
+            owner: owner.as_deref(),
+            workspace_id: workspace_id.as_deref(),
+        },
+    )?;
+    let processed =
+        (resume.base_processed as usize + ingested).min(files.len().saturating_sub(failed));
     let status = if failed == 0 {
         "completed"
     } else if ingested > 0 || skipped_unchanged > 0 {
@@ -267,19 +265,18 @@ async fn run_folder_items(
         "failed"
     };
     let now = now_stamp(state);
-    let _ = write_job(
+    write_job(
         &store,
         job_id,
         status,
         files.len() as i64,
-        resume.base_processed + ingested as i64,
+        processed as i64,
         failed as i64,
         &Value::Array(errors.clone()),
-        &folder_report(files.len(), skipped_unchanged, ingested, &deleted),
-        &now,
+        &folder_report(files.len(), skipped_unchanged, processed, &deleted),
         &now,
     )
-    .await;
+    .await?;
     Ok(FolderOutcome {
         ingested,
         duplicate,
@@ -320,7 +317,7 @@ async fn checkpoint(
         .map(|file| file.relative_path.clone());
     let job_id = job_id.to_string();
     let now = now_stamp(state);
-    let _ = with_store(store, move |conn| {
+    let saved = with_store(store, move |conn| {
         jobs_checkpoint::save_cursor(
             conn,
             &job_id,
@@ -331,6 +328,9 @@ async fn checkpoint(
         )
     })
     .await;
+    if let Err(error) = saved {
+        tracing::error!(%error, "how far a folder was read could not be saved");
+    }
 }
 
 async fn collect_folder_join(
@@ -342,7 +342,10 @@ async fn collect_folder_join(
     errors: &mut Vec<Value>,
 ) -> Option<usize> {
     let joined = in_flight.join_next().await?;
-    let index = joined.as_ref().ok().map(|(index, _, _)| *index);
+    let index = joined
+        .as_ref()
+        .ok()
+        .and_then(|(index, _, result)| result.is_ok().then_some(*index));
     match joined {
         Ok((_, _, Ok(FileResult::Skipped))) => *skipped_unchanged += 1,
         Ok((_, _, Ok(FileResult::Ingested { duplicate: is_dup }))) => {
@@ -434,14 +437,25 @@ async fn ingest_one_folder_file(
     workspace_id: Option<&str>,
 ) -> Result<FileResult, String> {
     let uri = file.path.display().to_string();
-    let stored = fingerprint::lookup(store, &uri);
+    let stored = fingerprint::lookup_scoped(store, &uri, owner, workspace_id);
     if fingerprint::decide(stored.as_ref(), file, None) == SkipDecision::SkipByStamp {
         return Ok(FileResult::Skipped);
     }
     let bytes = std::fs::read(&file.path).map_err(|error| error.to_string())?;
     let sha = fingerprint::hash_bytes(&bytes);
     if stored.as_ref().is_some_and(|fp| fp.hash_matches(&sha)) {
-        let _ = fingerprint::restamp(ingestor.graph(), &uri, file.size, file.mtime, &sha);
+        let restamped = fingerprint::restamp_scoped(
+            ingestor.graph(),
+            &uri,
+            file.size,
+            file.mtime,
+            &sha,
+            owner,
+            workspace_id,
+        );
+        if !restamped {
+            tracing::warn!("an unchanged file could not be marked as read");
+        }
         return Ok(FileResult::Skipped);
     }
     let filename = Path::new(&file.relative_path)

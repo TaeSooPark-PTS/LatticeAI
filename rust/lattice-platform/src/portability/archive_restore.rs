@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use super::archive::{ArchiveMode, GRAPH_EXPORT_ENTRY, SQLITE_ENTRY};
 use super::archive_blobs::{BlobChange, StagedBlobs};
 use super::archive_merge::MergeReport;
+use super::archive_recovery::{self, BlobPlan};
+use super::archive_sidecars::{self, StagedSidecar};
 use super::archive_tables::{
     check_sqlite_integrity, query_live_counts, restore_tables_transactionally,
     verify_post_restore_counts, LiveTableCounts,
@@ -42,6 +44,7 @@ pub(super) struct RestoreResult {
     pub(super) blobs: usize,
     current_blobs: usize,
     pub(super) backup: Option<String>,
+    pub(super) sidecars: Vec<String>,
 }
 
 impl PreparedRestore {
@@ -161,8 +164,9 @@ impl PreparedRestore {
         manifest: &Value,
         mode: ArchiveMode,
         dry_run: bool,
+        sidecars: &[StagedSidecar],
     ) -> Result<RestoreResult, String> {
-        let work = || self.run_isolated(state, manifest, mode, dry_run);
+        let work = || self.run_isolated(state, manifest, mode, dry_run, sidecars);
         if let Some(graph) = &state.graph {
             graph
                 .store()
@@ -179,6 +183,7 @@ impl PreparedRestore {
         manifest: &Value,
         mode: ArchiveMode,
         dry_run: bool,
+        sidecars: &[StagedSidecar],
     ) -> Result<RestoreResult, String> {
         let live = state.config.graph_db_path();
         let current = query_live_counts(&live)?;
@@ -237,20 +242,34 @@ impl PreparedRestore {
             blobs,
             current_blobs,
             backup: None,
+            sidecars: Vec::new(),
         };
         if dry_run {
             return Ok(result);
         }
 
+        let _turn = archive_recovery::turn(state.config.data_dir())?;
         let old_db = self.stage.path().join("pre-restore.sqlite");
-        snapshot_live_db(&live, &old_db)?;
+        let had_graph = snapshot_live_db(&live, &old_db)?;
         let backup = write_backup_snapshot(state, None, Some(&old_db), "kg-pre-restore")?;
         result.backup = backup
             .get("path")
             .and_then(Value::as_str)
             .map(str::to_owned);
+        let plan = archive_sidecars::prepare(state.config.data_dir(), sidecars)?;
         let mut changes = BlobChange::default();
         let previous_blobs = self.stage.path().join("previous-attachments");
+        let recorded = archive_recovery::record(
+            state.config.data_dir(),
+            self.stage.path(),
+            had_graph.then_some(old_db.as_path()),
+            if replace {
+                BlobPlan::Replace(&previous_blobs)
+            } else {
+                BlobPlan::Add(&to_add)
+            },
+            &plan,
+        )?;
         let apply = if replace {
             self.blobs
                 .apply_replace(&dest, &previous_blobs, &mut changes)
@@ -263,28 +282,25 @@ impl PreparedRestore {
             }
             lattice_base::store::restore_database(staged, &live).map_err(|err| err.to_string())
         });
-        if let Err(err) = apply {
-            if let Err(rollback) = changes.rollback(&dest) {
-                let recovery = if previous_blobs.exists() {
-                    let target = state.config.data_dir().join(format!(
-                        "knowledge_graph_blobs.recovery-{}",
-                        super::bounded_io::unique_stamp()
-                    ));
-                    if std::fs::rename(&previous_blobs, &target).is_ok() {
-                        format!(" Preserved previous attachments at {}.", target.display())
-                    } else {
-                        String::new()
-                    }
-                } else {
-                    String::new()
-                };
-                return Err(format!(
-                    "Archive restore failed: {err}. Attachment rollback failed: {rollback}.{recovery} Backup: {}",
-                    result.backup.as_deref().unwrap_or_default()
-                ));
+        let apply = apply
+            .and_then(|()| archive_sidecars::apply(&plan).map(|names| result.sidecars = names));
+        if let Err(error) = &apply {
+            let database = recorded.rollback(state.config.data_dir());
+            let blobs = changes.rollback(&dest);
+            if let Err(rollback) = database.and(blobs) {
+                let stage = self.stage.keep();
+                return Err(format!("Restore failed: {error}. Rollback failed: {rollback}. Restart to recover from {}", stage.display()));
             }
-            return Err(err);
         }
+        if let Err(err) = recorded.finish() {
+            let _kept = self.stage.keep();
+            apply?;
+            return Err(format!(
+                "The restore could not be concluded and is undone at the next start: {err}. Backup: {}",
+                result.backup.as_deref().unwrap_or_default()
+            ));
+        }
+        apply?;
         if let Some(hook) = &state.on_database_restored {
             hook(&live);
         }

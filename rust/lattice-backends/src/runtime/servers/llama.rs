@@ -488,7 +488,7 @@ impl ServerManager {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .kill_on_drop(false);
+            .kill_on_drop(true);
         let mut child = command.spawn().map_err(|error| {
             Box::new(LaunchFailure {
                 error: ServerError::new(500, format!("llamacpp 서버 시작 실패: {error}")),
@@ -501,10 +501,17 @@ impl ServerManager {
         if let Some(stderr) = child.stderr.take() {
             log.drain(stderr);
         }
-        self.processes.lock().await.insert(label.to_string(), child);
         let origin = format!("http://{}:{port}", llama_server::args::LOOPBACK);
-        self.wait_llamacpp_ready(label, &origin, key, timeout, log)
+        self.wait_llamacpp_ready(&mut child, &origin, key, timeout, log)
             .await?;
+        let mut processes = self.processes.lock().await;
+        if processes.contains_key(label) {
+            return Err(Box::new(LaunchFailure {
+                error: ServerError::new(409, "Server already owned"),
+                output: None,
+            }));
+        }
+        processes.insert(label.to_owned(), child);
         Ok(origin)
     }
 
@@ -515,6 +522,19 @@ impl ServerManager {
         model_dir: &Path,
         ram_gb: f64,
     ) -> Result<Value, ServerError> {
+        self.replace_llamacpp(binaries, model, model_dir, ram_gb, || {})
+            .await
+    }
+
+    pub(crate) async fn replace_llamacpp(
+        &self,
+        binaries: &Binaries<'_>,
+        model: &str,
+        model_dir: &Path,
+        ram_gb: f64,
+        retire: impl FnOnce(),
+    ) -> Result<Value, ServerError> {
+        let _turn = self.server_turn(LABEL).await;
         let env = binaries.env;
         if self
             .served_models(LABEL, env)
@@ -524,6 +544,7 @@ impl ServerManager {
         {
             return Ok(json!({"reused": true}));
         }
+        retire();
         self.reap(LABEL).await?;
         let source = binaries
             .llama_server_source()
@@ -584,7 +605,6 @@ impl ServerManager {
                         multimodal = status;
                     }
                 }
-                let _ = self.reap(LABEL).await;
                 plan.mmproj = None;
                 plan.port = free_loopback_port()?;
                 compiled = compile_for(&plan, &binary.features)?;
@@ -606,7 +626,6 @@ impl ServerManager {
         let origin = match outcome {
             Ok(origin) => origin,
             Err(failure) => {
-                let _ = self.reap(LABEL).await;
                 return Err(failure.error);
             }
         };
@@ -649,7 +668,7 @@ impl ServerManager {
 
     async fn wait_llamacpp_ready(
         &self,
-        label: &str,
+        child: &mut tokio::process::Child,
         origin: &str,
         key: &str,
         timeout: Duration,
@@ -658,17 +677,11 @@ impl ServerManager {
         let deadline = Instant::now() + timeout;
         let url = format!("{origin}/health");
         loop {
-            let exited = {
-                let mut processes = self.processes.lock().await;
-                match processes.get_mut(label) {
-                    Some(child) => child
-                        .try_wait()
-                        .ok()
-                        .flatten()
-                        .map(|status| status.to_string()),
-                    None => Some("missing".into()),
-                }
-            };
+            let exited = child
+                .try_wait()
+                .ok()
+                .flatten()
+                .map(|status| status.to_string());
             if let Some(status) = exited {
                 tokio::time::sleep(READY_POLL).await;
                 let output = log.tail().await;

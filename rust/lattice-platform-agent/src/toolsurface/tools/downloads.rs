@@ -4,12 +4,11 @@ use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use lattice_agent::tools::sandbox::{Workspace, MAX_FILE_BYTES};
-use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use crate::toolsurface::mcp::{json_status, localized, parse_json_object, require_user};
+use crate::toolsurface::mcp::{localized, parse_json_object, require_user};
 
-use super::{enforce, relative, resolve, tool_err, tool_ok, ToolsState};
+use super::{detail, enforce, relative, resolve, tool_err, tool_ok, ToolsState};
 
 pub(crate) async fn todo_read(State(state): State<ToolsState>, headers: HeaderMap) -> Response {
     if let Err(r) = require_user(&state.auth, &headers) {
@@ -102,13 +101,12 @@ pub(crate) async fn todo_write(
         }));
     }
     let target = state.workspace.root().join(".lattice/todos.json");
-    if let Some(parent) = target.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    let saved = serde_json::to_string_pretty(&cleaned)
+        .map_err(std::io::Error::from)
+        .and_then(|text| lattice_auth::atomic::try_write_text(&target, &text));
+    if let Err(error) = saved {
+        return lattice_auth::messages::save_failed(&error, &headers);
     }
-    let _ = std::fs::write(
-        &target,
-        serde_json::to_string_pretty(&cleaned).unwrap_or_else(|_| "[]".into()),
-    );
     let warning = if in_progress > 1 {
         Value::String("More than one todo is in_progress; keep only one active at a time.".into())
     } else {
@@ -123,16 +121,35 @@ pub(crate) async fn todo_write(
 pub(crate) async fn clear_history(
     State(state): State<ToolsState>,
     headers: HeaderMap,
-    _body: axum::body::Bytes,
+    body: axum::body::Bytes,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
+    let parsed = match parse_json_object(&body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let keep_last = match parsed.get("keep_last") {
+        None => 0,
+        Some(value) => match value.as_i64() {
+            Some(count) => count,
+            None => {
+                return detail(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "keep_last must be a whole number.",
+                )
+            }
+        },
+    };
+    match &state.chats {
+        Some(chats) => chats.clear(&identity, keep_last, &headers),
+        None => detail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The chat history is not available here. Nothing was deleted.",
+        ),
     }
-    let mut body = OrderedMap::new();
-    body.insert("status", json!("cleared"));
-    body.insert("removed", json!(0));
-    body.insert("kept", json!(0));
-    json_status(StatusCode::OK, &body)
 }
 
 pub(crate) async fn inspect_html(

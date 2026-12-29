@@ -340,7 +340,7 @@ impl ProcedureLedger {
         let count = runs.len().to_string();
         let summary =
             lattice_base::messages::text("learned.review_summary", language, &[("runs", &count)]);
-        create_review_item(
+        let offered = create_review_item(
             &self.governance,
             &title,
             &summary,
@@ -357,6 +357,14 @@ impl ProcedureLedger {
             (!owner.email.is_empty()).then_some(owner.email.as_str()),
             Some(&owner.workspace),
         );
+        if let Err(error) = offered {
+            conn.execute(
+                "DELETE FROM learned_procedures WHERE procedure_id = ?1 AND status = ?2",
+                params![id, DRAFT],
+            )
+            .map_err(|e| e.to_string())?;
+            return Err(error.to_string());
+        }
         Ok(Some(id))
     }
 

@@ -83,7 +83,9 @@ describe("WorkflowsPanel interactive DAG studio", () => {
     vi.spyOn(latticeApi, "automationRecipes").mockResolvedValue({ ok: true, status: 200, source: "live", data: { recipes: [] } } as never);
     vi.spyOn(latticeApi, "workflowRuns").mockResolvedValue({ ok: true, status: 200, source: "live", data: { runs: [] } } as never);
     vi.spyOn(latticeApi, "workflowDefinitionRuns").mockResolvedValue({ ok: true, status: 200, source: "live", data: { runs: [{ id: "run-9" }] } } as never);
-    const updateSpy = vi.spyOn(latticeApi, "updateWorkflow").mockResolvedValue({ ok: true, status: 200, source: "live", data: { ok: true } } as never);
+    const updateSpy = vi.spyOn(latticeApi, "updateWorkflow")
+      .mockResolvedValueOnce({ ok: false, status: 409, source: "live", error: "save conflict", data: {} } as never)
+      .mockResolvedValue({ ok: true, status: 200, source: "live", data: { ok: true } } as never);
 
     render(
       <QueryClientProvider client={qc}>
@@ -113,6 +115,9 @@ describe("WorkflowsPanel interactive DAG studio", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Save graph" }));
     await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save graph" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Save graph" }));
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(2));
 
     await userEvent.selectOptions(screen.getByLabelText("Workflow to edit"), "wf-2");
     await waitFor(() => expect((screen.getByLabelText("Workflow to edit") as HTMLSelectElement).value).toBe("wf-2"));

@@ -16,6 +16,22 @@ describe("InlineStagedProposals & Chat Insight Promotion", () => {
     useConversationSession.setState({ messages: [], conversationId: null });
   });
 
+  it("can inspect the full applied file beyond both preview limits", async () => {
+    const new_content = "unchanged\n".repeat(500) + "important final line";
+    const items = [{ id: "long", title: "large", kind: "file_update", payload: {
+      path: "large.txt", diff: Array(400).fill("+unchanged"), new_content,
+    } }];
+    renderPage(<InlineStagedProposals language="ko" />, { api: { proposals: ok({ items }) } });
+    const article = await screen.findByTestId("inline-proposal-long");
+    expect(article).not.toHaveTextContent("important final line");
+    const button = article.querySelector("summary");
+    if (!button) throw new Error("missing full review");
+    await userEvent.click(button);
+    await waitFor(() => expect(article).toHaveTextContent("important final line"));
+    await userEvent.click(button);
+    await waitFor(() => expect(article).not.toHaveTextContent("important final line"));
+  });
+
   it("renders nothing when proposals list is empty or unavailable", async () => {
     const empty = renderPage(<InlineStagedProposals language="ko" />, {
       api: { proposals: ok({ items: [] }) },

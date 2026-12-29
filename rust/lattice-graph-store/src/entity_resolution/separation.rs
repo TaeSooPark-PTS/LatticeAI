@@ -29,7 +29,7 @@ fn ordered<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
     }
 }
 
-pub(super) fn table_exists(conn: &Connection, name: &str) -> Result<bool, CoreError> {
+pub(crate) fn table_exists(conn: &Connection, name: &str) -> Result<bool, CoreError> {
     Ok(conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
         params![name],

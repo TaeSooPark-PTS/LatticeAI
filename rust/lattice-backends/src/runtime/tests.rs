@@ -114,6 +114,7 @@ async fn cloud_models_load_with_the_owners_key_and_generate_natively() {
         .expect("load");
     assert_eq!(loaded["status"], "ok");
     assert_eq!(loaded["current"], "openai:gpt-test::global");
+    assert!(!runtime.is_on_this_device("openai:gpt-test::global"));
     assert_eq!(loaded["ready_to_chat"], true);
     assert_eq!(loaded["engine"], "openai");
     assert_eq!(loaded["resolution"]["load_id"], "openai:gpt-test");
@@ -297,6 +298,35 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
         )
         .await
         .expect("spawn");
+    let mine = "llamacpp:c::owner@example.test";
+    runtime.registry().insert(mine, remote("c"));
+    let other = runtime
+        .unload_for("llamacpp:c", Some("other@example.test"))
+        .await;
+    assert_eq!(other["process_released"], false);
+    assert!(runtime.registry().contains(mine));
+    runtime.retire_server("llamacpp", Some("d"));
+    assert!(!runtime.registry().contains(mine));
+    runtime.registry().insert("llamacpp:d::global", remote("d"));
+    runtime.retire_server("llamacpp", Some("c"));
+    assert!(runtime.registry().loaded_ids().is_empty());
+    runtime.registry().insert(mine, remote("c"));
+    let result = runtime
+        .unload_for("llamacpp:c", Some("owner@example.test"))
+        .await;
+    assert_eq!(result["process_released"], true);
+    assert!(!runtime.registry().contains(mine));
+    assert!(runtime.registry().current().is_none());
+    runtime
+        .servers()
+        .spawn(
+            "llamacpp",
+            std::path::Path::new("/bin/sleep"),
+            &["30".into()],
+            &[],
+        )
+        .await
+        .unwrap();
     runtime.registry().insert("llamacpp:c::global", remote("c"));
     let unscoped = runtime.unload("llamacpp:c").await;
     assert_eq!(unscoped["process_released"], true);
@@ -477,4 +507,159 @@ fn agent_turns_reach_every_wire_as_explicit_messages_with_the_prefix_last() {
     let request = lattice_harness_api::exec::InferenceRequest::from(&staged);
     assert_eq!(request.segments.len(), 4);
     assert_eq!(request.prefill, "{");
+}
+
+#[tokio::test]
+async fn cancelled_mlx_load_never_enters_the_registry_and_unloads_once() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let home = tempfile::tempdir().unwrap();
+    let mut runtime = runtime_with(BTreeMap::new(), home.path());
+    runtime.config.mlx_ready = Arc::new(|| true);
+    let path = home.path().join("fixture.safetensors");
+    std::fs::write(&path, b"fixture").unwrap();
+    let key = path.display().to_string();
+    let request = LoadRequest {
+        model_id: key.clone(),
+        ..Default::default()
+    };
+    let loads = Arc::new(AtomicUsize::new(0));
+    let unloads = Arc::new(AtomicUsize::new(0));
+    let load_count = loads.clone();
+    let unload_count = unloads.clone();
+    let board = runtime.board().clone();
+    let app = axum::Router::new()
+        .route(
+            "/mlx/load",
+            post(move |axum::Json(req): axum::Json<Value>| {
+                let board = board.clone();
+                let count = load_count.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if count == 0 {
+                        board.request_cancel(req["model_id"].as_str().unwrap());
+                    }
+                    axum::Json(json!({"loader_kind":"mock"}))
+                }
+            }),
+        )
+        .route(
+            "/mlx/unload",
+            post(move || {
+                unload_count.fetch_add(1, Ordering::SeqCst);
+                async { axum::Json(json!({})) }
+            }),
+        );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", socket.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    runtime.mlx = MlxClient::new(
+        runtime.client.clone(),
+        Arc::new(move || Some(origin.clone())),
+        "token",
+    );
+    let error = runtime.prepare_and_load(&request, None).await.unwrap_err();
+    assert_eq!(error.status, 499, "{error}");
+    assert!(runtime.registry.current().is_none());
+    assert_eq!(loads.load(Ordering::SeqCst), 1);
+    assert_eq!(unloads.load(Ordering::SeqCst), 1);
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(loads.load(Ordering::SeqCst), 2);
+    assert_eq!(runtime.registry.current().as_deref(), Some(key.as_str()));
+    let second = home.path().join("second.safetensors");
+    std::fs::write(&second, b"fixture").unwrap();
+    let next = LoadRequest {
+        model_id: second.display().to_string(),
+        ..Default::default()
+    };
+    let cancel = runtime.board().clone();
+    let next_key = next.model_id.clone();
+    let progress = Arc::new(move |event: Value| {
+        if event["stage"] == "load" {
+            cancel.request_cancel(&next_key);
+        }
+    });
+    let error = runtime
+        .prepare_and_load(&next, Some(progress))
+        .await
+        .unwrap_err();
+    assert_eq!(error.status, 499);
+    assert_eq!(runtime.registry.current().as_deref(), Some(key.as_str()));
+    assert_eq!(loads.load(Ordering::SeqCst), 2);
+    assert_eq!(unloads.load(Ordering::SeqCst), 1);
+    server.abort();
+}
+
+async fn mock_mlx(home: &std::path::Path) -> (ModelRuntime, tokio::task::JoinHandle<()>) {
+    let mut runtime = runtime_with(BTreeMap::new(), home);
+    runtime.config.mlx_ready = Arc::new(|| true);
+    let app = axum::Router::new()
+        .route(
+            "/mlx/load",
+            post(|| async { axum::Json(json!({"loader_kind":"mock"})) }),
+        )
+        .route("/mlx/unload", post(|| async { axum::Json(json!({})) }));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", socket.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap() });
+    runtime.mlx = MlxClient::new(
+        runtime.client.clone(),
+        Arc::new(move || Some(origin.clone())),
+        "token",
+    );
+    (runtime, server)
+}
+
+#[tokio::test]
+async fn mlx_reload_with_draft_does_not_cancel_the_base() {
+    let home = tempfile::tempdir().unwrap();
+    let (runtime, server) = mock_mlx(home.path()).await;
+    let base = home.path().join("base.safetensors");
+    let draft = home.path().join("draft.safetensors");
+    std::fs::write(&base, b"fixture").unwrap();
+    std::fs::write(&draft, b"fixture").unwrap();
+    let mut request = LoadRequest {
+        model_id: base.display().to_string(),
+        ..Default::default()
+    };
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert!(runtime.is_on_this_device(&request.model_id));
+    request.draft_model_id = Some(draft.display().to_string());
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(
+        runtime.registry.current(),
+        Some(format!("{}_{}", base.display(), draft.display()))
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn mlx_reload_after_a_mirror_was_unloaded() {
+    let home = tempfile::tempdir().unwrap();
+    let (runtime, server) = mock_mlx(home.path()).await;
+    let repo = "ggml-org/Qwen3.8-27B-GGUF";
+    let mirror = &hf::public_mirrors(repo)[0];
+    let dir = hf::hf_model_dir(home.path(), mirror, runtime.env());
+    std::fs::create_dir_all(&dir).unwrap();
+    for file in ["config.json", "model.safetensors", "tokenizer.json"] {
+        std::fs::write(dir.join(file), b"{}").unwrap();
+    }
+    if let Some(revision) = hf::resolve_revision(mirror, runtime.env()).revision {
+        std::fs::write(dir.join(hf::MANAGED_REVISION_FILE), revision).unwrap();
+    }
+    assert!(hf::model_ready(
+        home.path(),
+        mirror,
+        "local_mlx",
+        runtime.env()
+    ));
+    let request = LoadRequest {
+        model_id: format!("mlx:{repo}"),
+        allow_download: true,
+        ..Default::default()
+    };
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(runtime.registry.current().as_ref(), Some(mirror));
+    runtime.unload(mirror).await;
+    runtime.prepare_and_load(&request, None).await.unwrap();
+    assert_eq!(runtime.registry.current().as_ref(), Some(mirror));
+    server.abort();
 }

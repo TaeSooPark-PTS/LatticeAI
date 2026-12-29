@@ -234,7 +234,7 @@ pub(crate) fn adopt(
                     fs::create_dir_all(parent).map_err(|e| storage("create parent", e))?;
                 }
                 let mode = crate::fsutil::file_mode(&path.join(&rel)).unwrap_or(0o644) & 0o777;
-                atomic_write(&target, &bytes, mode)?;
+                create_new(&target, &bytes, mode).map_err(|e| storage("create adopted file", e))?;
                 report.created.push(rel);
                 continue;
             }
@@ -257,4 +257,32 @@ pub(crate) fn adopt(
         .map_err(|e| HarnessError::internal(format!("encode adoption report: {e}")))?;
     atomic_write(&report_path(config, &run, index), &body, 0o600)?;
     Ok(report)
+}
+
+fn create_new(target: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut staged =
+        tempfile::NamedTempFile::new_in(target.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        staged
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(mode))?;
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    staged.write_all(bytes)?;
+    staged.as_file().sync_all()?;
+    staged.persist_noclobber(target).map_err(|e| e.error)?;
+    Ok(())
+}
+
+#[test]
+fn adoption_cannot_replace_a_concurrent_create() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("race");
+    fs::write(&file, "mine").unwrap();
+    assert!(create_new(&file, b"other", 0o600).is_err());
+    assert_eq!(fs::read(file).unwrap(), b"mine");
 }

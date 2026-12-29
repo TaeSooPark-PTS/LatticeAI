@@ -96,6 +96,34 @@ export function resolveTokenColor(token: string, fallback: string): string {
   return asCytoscapeColor(raw) ?? asCytoscapeColor(fallback) ?? LAST_RESORT_COLOR;
 }
 
+type Channels = [number, number, number];
+
+function channels(color: string): Channels | null {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
+  if (hex) {
+    const size = hex.length / 3;
+    const pair = (at: number) => parseInt(hex.slice(at * size, (at + 1) * size).repeat(3 - size), 16);
+    return [pair(0), pair(1), pair(2)];
+  }
+  const [first, second, third, ...rest] = (color.match(/-?[\d.]+/g) ?? []).map(Number);
+  if (first === undefined || second === undefined || third === undefined || rest.length) return null;
+  if (color.startsWith("rgb")) return [first, second, third];
+  const light = third / 100;
+  const reach = (second / 100) * Math.min(light, 1 - light);
+  const channel = (offset: number) => {
+    const turn = (((offset + first / 30) % 12) + 12) % 12;
+    return 255 * (light - reach * Math.max(-1, Math.min(turn - 3, 9 - turn, 1)));
+  };
+  return [channel(0), channel(8), channel(4)];
+}
+
+export function drawnOver(top: string, under: string, opacity: number): string {
+  const [above, below] = [channels(top), channels(under)];
+  if (!above || !below) return top;
+  const mix = (at: 0 | 1 | 2) => Math.round(above[at] * opacity + below[at] * (1 - opacity));
+  return `rgb(${mix(0)}, ${mix(1)}, ${mix(2)})`;
+}
+
 export function graphGroupColor(groupId: string): string {
   const definition = groupDefinition(groupId);
   return resolveTokenColor(definition.token, definition.fallback);

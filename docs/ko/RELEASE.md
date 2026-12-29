@@ -7,6 +7,8 @@
 > **CI 게이트 기반 자동 Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
 > `main`은 PR, 핵심 CI 검사 전체 통과, 최신 베이스 반영을 요구합니다. 전체 CI는 PR과 수동 실행에서만 돕니다. `main` 푸시는 `release.yml`을 실행해 머지된 PR의 전체 CI 통과와 트리 일치를 확인합니다. 버전 일치와 이중 언어 릴리스 문서를 검사한 뒤 태그와 정확한 버전의 산출물(핵심 패키지, macOS Apple Silicon DMG, Windows x64 NSIS/MSI 설치 프로그램)을 만들고, `publish.yml`을 호출해 npm, PyPI, Marketplace, Open VSX에 배포합니다. CD는 태그 트리를 독립 검증합니다. 자동 릴리스는 `[skip release]` / `[no release]` 또는 이미 배포된 버전을 건너뜁니다. 태그 푸시·수동 실행에도 검증된 PR 또는 해당 `main` 커밋의 전체 수동 CI 통과 기록이 필요합니다.
 
+릴리스는 빌드 전에 `cargo xtask bump-version --check`를 실행합니다. 릴리스와 CD는 각각 검증한 커밋을 지정해 의존성 감사를 호출합니다. 감사가 실패하거나 취소되면 태그 생성, GitHub Release, 자산 첨부와 레지스트리 발행이 차단됩니다. 수동 실행도 같은 검사를 거칩니다. 다른 트리를 로컬에서 시험할 때 기존 태그의 증거를 보존하세요.
+
 > **정확한 버전 파일명만 사용 (와일드카드 업로드 금지)**:
 > 수동 폴백 배포 시에는 반드시 정확한 버전 파일명을 지정합니다.
 > - PyPI: `twine upload dist/ltcai-X.Y.Z-py3-none-any.whl dist/ltcai-X.Y.Z.tar.gz`
@@ -26,6 +28,24 @@
 먼저 번들 없이 앱을 빌드해 서명하고, 해당 실행 파일로 설치 파일 두 개를 만든 뒤 각각 서명합니다. SignTool과 Authenticode로 신뢰 체인, 타임스탬프, 게시자를 검증한 후 해시를 계산합니다. 종료 시 임시 PFX와 가져온 키를 정리합니다. 승격 전 깨끗한 가상 머신에서 두 형식을 각각 설치·업그레이드·제거하고 시험용 사용자 데이터가 보존되는지 대조합니다.
 
 Dependency Audit에서 Python과 npm 외에 호스트, 데스크톱 앱, 팩의 Cargo 잠금 파일과 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
+
+## v16.1.2 — Trusted Local Workspace (2026-12-29)
+
+Lattice AI 16.1.2는 로컬 작업공간의 보호와 메모리 사용량을 개선합니다. 작업공간 상태를 SQLite의 개별 레코드로 읽고 쓰고, 검토 건수는 한 스냅샷을 사용하며 검색의 중복 점수 버퍼를 줄입니다. 파일 제안은 정확한 원본과 작업공간 소유권을 확인하고, 클라우드 요청은 저장된 로컬 전용 정책을 완화할 수 없으며, 중단된 복원은 복구 자료를 보존합니다. 한국어 키워드 분석, 모델 수명 주기, 채팅 문맥 제한과 데스크톱 입력·트레이 동작도 개선했습니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+
+Linux 데스크톱의 단일 인스턴스 플러그인은 `zbus`와 `zbus_macros`를 5.19.0에서 5.19.1로 올려 RUSTSEC-2026-0724를 해결합니다. 네이티브 Linux 데스크톱과 비밀 저장소는 이미 수정된 `zbus` 6.9.0을 사용합니다. 두 경로 모두 유지합니다.
+
+```text
+dist/ltcai-16.1.2-py3-none-any.whl
+dist/ltcai-16.1.2.tar.gz
+dist/ltcai-16.1.2.vsix
+ltcai-16.1.2.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.2_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.2_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.2_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.1.2.md).
 
 ## v16.1.1 — Trusted Local Workspace (2026-12-27)
 

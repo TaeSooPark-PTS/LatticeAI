@@ -105,6 +105,20 @@ export LATTICEAI_CLOUD_MAX_TOKENS_PER_SESSION=50000
 - Multimodal path cannot fire without both cloud mode and policy flag
 - UI panel works without rebuilding the main React bundle
 
+## Directly loaded external models
+
+The host checks where a loaded model runs. For Ollama, [the on-device check](TRUST_MODEL.md) uses the model name and `/api/tags` for both a loaded model and a direct chat connection. A loopback address alone cannot establish where Ollama runs the model. In local-only mode, chat refuses an external model with HTTP 403 before generation. A cloud-enabled turn checks the workspace policy, every selected record and its source chain. An unreadable policy blocks the request. With no policy file, the built-in restrictions apply.
+
+External turns use the approved excerpts for both chat and document generation. They omit expanded parent text, prior conversation turns, previous document drafts and local observations. Relationship evidence is limited to links between selected records. Direct external turns bypass local answer reuse. The question and context supplied explicitly in the request still go to the selected model.
+
+For a known window, chat reserves room for the smaller of 256 tokens and the requested reply. If the input leaves less space, both response modes return HTTP 413 before generation. If the window and its override are unknown, the 8,192-token estimate guides evidence and history selection while the requested reply limit stays intact.
+
 ## Cloud session usage
 
 Settings shows the cloud session usage for the signed-in user and active workspace. The context preview checks the current session and per-turn limits using the same budget as chat. The meter refreshes when the network boundary panel regains focus and after a cloud chat finishes.
+
+Chat reserves the estimated input for the instructions, question and selected context. Once the HTTP request is dispatched or the provider CLI starts, the meter includes that input and any reply text received, even if the provider returns an error or the client disconnects. A refusal before dispatch releases the reservation. Provider billing can differ from these estimates.
+
+## Saving a network policy
+
+Wait for a successful response from `POST /api/network-boundary` or `POST /api/network-boundary/policy` before treating a change as saved. Enabling cloud mode without risk acknowledgement returns HTTP 400. If the server cannot read or save the settings, it returns HTTP 500. Check access to the data directory and the contents of the affected policy file before retrying. An unreadable file or invalid JSON is preserved.

@@ -552,7 +552,26 @@ async fn native_obsidian_and_interop_ingest_write_directly_through_graph_writer(
     run_git(&["add", "notes.md"]);
     run_git(&["commit", "-m", "docs: add architecture notes"]);
 
+    for i in 0..3 {
+        run_git(&["commit", "--allow-empty", "-m", &format!("revision {i}")]);
+    }
     let git_s = git_dir.path().to_string_lossy().to_string();
+    for limit in [0, -1, 1001] {
+        let resp = client
+            .post(format!("{origin}/api/ingestion/interop"))
+            .header("cookie", format!("session_token={token}"))
+            .header("content-type", "application/json")
+            .body(
+                serde_json::to_vec(
+                    &serde_json::json!({"source":"git","path":git_s,"max_commits":limit}),
+                )
+                .unwrap(),
+            )
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 400);
+    }
     let g_probe = post_json(
         "/api/ingestion/interop",
         serde_json::json!({"source": "git", "path": git_s, "dry_run": true}),
@@ -572,7 +591,7 @@ async fn native_obsidian_and_interop_ingest_write_directly_through_graph_writer(
     )
     .await;
     assert_eq!(g_dry["dry_run"], true);
-    assert_eq!(g_dry["items_found"], 2);
+    assert_eq!(g_dry["items_found"], 5);
 
     let g_probe2 = post_json(
         "/api/ingestion/interop",
@@ -588,7 +607,7 @@ async fn native_obsidian_and_interop_ingest_write_directly_through_graph_writer(
             "path": git_s,
             "dry_run": false,
             "approved": true,
-            "approval_token": g_tok2,
+            "approval_token": g_tok2, "max_commits": 2,
         }),
     )
     .await;

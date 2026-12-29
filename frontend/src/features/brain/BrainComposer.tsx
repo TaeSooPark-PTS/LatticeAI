@@ -82,6 +82,7 @@ export function BrainComposer({
       <RetrievalPathPanel language={language} />
       <textarea
         ref={textareaRef}
+        data-kept
         rows={1}
         value={draft}
         onChange={(event) => onDraftChange(event.target.value)}

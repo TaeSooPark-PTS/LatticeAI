@@ -89,3 +89,23 @@ fn a_question_finds_the_same_words_in_another_script() {
     println!("written forms: recall@3 {recall:.3}");
     assert!(recall >= FLOOR, "{recall}");
 }
+
+#[test]
+fn technical_terms_match_in_both_directions_with_particles() {
+    let pairs = [
+        ("검색증강생성", "RAG에서는"),
+        ("대규모언어모델", "LLM으로부터"),
+        ("광학문자인식", "OCR까지도"),
+        ("애플리케이션프로그래밍인터페이스", "API에서만"),
+    ];
+    let (_dir, written) = library(pairs.iter().map(|(word, _)| *word));
+    let (_dir2, asked) = library(pairs.iter().map(|(_, short)| *short));
+    assert_eq!(
+        hits(&written, pairs.iter().map(|(_, short)| *short)),
+        pairs.len()
+    );
+    assert_eq!(
+        hits(&asked, pairs.iter().map(|(word, _)| *word)),
+        pairs.len()
+    );
+}

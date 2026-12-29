@@ -4,6 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
+use lattice_auth::messages::save_failed;
 use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -12,8 +13,7 @@ use super::http::{
     detail, http_error, http_error_with, language, ok, optional, required, FieldSpec, Kind, Model,
     Query,
 };
-use super::jobs_store::{bridge_status, list_jobs, load_job, remaining_of};
-pub(super) use super::jobs_store::{next_job_id, now_stamp, write_job};
+use super::jobs_store::{bridge_status, list_jobs, load_job, remaining_of, JobScope};
 use super::watch_bridge::{
     disable_watch, enable_watch, ensure_poller, read_watch_file, vault_watch_on,
 };
@@ -30,7 +30,9 @@ const FOLDER_REQUEST: &[FieldSpec] = &[
 
 const FOLDER_PRUNE_REQUEST: &[FieldSpec] = &[
     required("path", Kind::Str(0)),
+    optional("workspace_id", Kind::OptStr),
     optional("confirm", Kind::Bool),
+    optional("include_missing_root", Kind::Bool),
 ];
 
 const OBSIDIAN_REQUEST: &[FieldSpec] = &[
@@ -65,9 +67,10 @@ pub(super) async fn jobs(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let scope = match JobScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let lang = language(&headers);
     if let Err(refusal) = state.require_graph(lang) {
         return refusal;
@@ -77,7 +80,7 @@ pub(super) async fn jobs(
         Err(refusal) => return refusal,
     };
     let store = state.store.clone().expect("require_graph");
-    match store.read(move |conn| list_jobs(conn, limit)).await {
+    match store.read(move |conn| list_jobs(conn, limit, &scope)).await {
         Ok(jobs) => {
             let mut payload = OrderedMap::new();
             payload.insert("jobs", Value::Array(jobs));
@@ -96,15 +99,19 @@ pub(super) async fn job_detail(
     headers: HeaderMap,
     AxumPath(job_id): AxumPath<String>,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let scope = match JobScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let lang = language(&headers);
     let store = match state.require_graph(lang) {
         Ok(store) => store.clone(),
         Err(refusal) => return refusal,
     };
-    match store.read(move |conn| load_job(conn, &job_id)).await {
+    match store
+        .read(move |conn| load_job(conn, &job_id, &scope))
+        .await
+    {
         Ok(Some(job)) => ok(&job),
         Ok(None) => http_error(404, "ingestion.job_not_found", lang),
         Err(_) => http_error(404, "ingestion.job_not_found", lang),
@@ -125,10 +132,14 @@ pub(super) async fn job_resume(
         Ok(store) => store.clone(),
         Err(refusal) => return refusal,
     };
+    let scope = match JobScope::resolve(&state, &headers) {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal,
+    };
     let id = job_id.clone();
     let loaded = store
         .read(move |conn| {
-            let job = load_job(conn, &id)?;
+            let job = load_job(conn, &id, &scope)?;
             let checkpoint = match job {
                 Some(_) => super::jobs_checkpoint::load_checkpoint(conn, &id).unwrap_or(None),
                 None => None,
@@ -222,11 +233,14 @@ pub(super) async fn folder(
     };
     let recursive = model.bool("recursive", true);
     let background = model.bool("background", false);
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     match super::folder::ingest_folder_native(
         &state,
@@ -269,12 +283,25 @@ pub(super) async fn folder_prune(
         return http_error(503, "capture.ingestion_disabled", lang);
     };
     let confirm = model.bool("confirm", false);
-    let scope = if user.is_empty() {
-        super::prune::PruneScope::Everything
-    } else {
-        super::prune::PruneScope::User(&user)
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
     };
-    match super::prune::prune_deleted(&graph, std::path::Path::new(&path), confirm, scope) {
+    let scope = super::prune::PruneScope {
+        owner: (!user.is_empty()).then_some(user.as_str()),
+        workspace_id: workspace_id.as_deref(),
+    };
+    match super::prune::prune_with_options(
+        &graph,
+        std::path::Path::new(&path),
+        confirm,
+        scope,
+        model.bool("include_missing_root", false),
+    ) {
         Ok(value) => ok(&value),
         Err(message) => detail(400, &message),
     }
@@ -314,11 +341,14 @@ pub(super) async fn obsidian(
         return refusal;
     }
     let dry_run = model.bool("dry_run", false);
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
@@ -370,6 +400,13 @@ pub(super) async fn interop_ingest(
         return http_error(400, "ingestion.interop_path_required", lang);
     }
     let source = model.str("source");
+    let limit = match model.get("max_commits").and_then(Value::as_i64) {
+        Some(value) if source == "git" && !(1..=1000).contains(&value) => {
+            return detail(400, "max_commits must be between 1 and 1000")
+        }
+        Some(value) => value,
+        None => 100,
+    };
     if !matches!(source, "notion" | "git" | "mail") {
         return http_error_with(
             400,
@@ -391,11 +428,14 @@ pub(super) async fn interop_ingest(
         return refusal;
     }
     let dry_run = model.bool("dry_run", false);
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
@@ -405,7 +445,10 @@ pub(super) async fn interop_ingest(
         graph,
         source,
         &path,
-        dry_run,
+        super::interop::ImportOptions {
+            dry_run,
+            max_commits: limit,
+        },
         owner.as_deref(),
         workspace_id.as_deref(),
     )
@@ -420,14 +463,20 @@ pub(super) async fn watch_status(
     State(state): State<Arc<LocalFilesState>>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
+    let workspace = match state.watch_workspace(&headers, None, &user) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
+    let scope = workspace.as_deref().unwrap_or("personal");
     let lang = language(&headers);
     if let Err(refusal) = state.require_graph(lang) {
         return refusal;
     }
-    ok(&read_watch_file(state.config.data_dir()))
+    ok(&read_watch_file(state.config.data_dir(), &user, scope))
 }
 
 pub(super) async fn watch_enable(
@@ -489,6 +538,9 @@ pub(super) async fn watch_enable(
         &user,
         workspace_id.as_deref(),
     );
+    if enabled["status"] != "ok" {
+        return save_failed(&enabled["detail"], &headers);
+    }
     ensure_poller(&state);
     ok(&enabled)
 }
@@ -498,9 +550,15 @@ pub(super) async fn watch_disable(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
+    let workspace = match state.watch_workspace(&headers, None, &user) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
+    let scope = workspace.as_deref().unwrap_or("personal");
     let lang = language(&headers);
     if let Err(refusal) = state.require_graph(lang) {
         return refusal;
@@ -511,9 +569,15 @@ pub(super) async fn watch_disable(
     if watch_id.is_empty() && path.is_empty() {
         return http_error(400, "ingestion.watch_selector_required", lang);
     }
-    match disable_watch(state.config.data_dir(), &watch_id, &path) {
-        Some(result) => ok(&result),
-        None => http_error(404, "ingestion.watch_not_found", lang),
+    match disable_watch(
+        state.config.data_dir(),
+        &watch_id,
+        &path,
+        Some((&user, scope)),
+    ) {
+        Ok(Some(result)) => ok(&result),
+        Ok(None) => http_error(404, "ingestion.watch_not_found", lang),
+        Err(error) => save_failed(&error, &headers),
     }
 }
 
@@ -672,19 +736,10 @@ pub(super) async fn upload_document(
             .and_then(super::enrich::SeamEmbedOutcome::batch),
         true,
     );
-    static UPLOAD_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let tmp_seq = UPLOAD_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = std::env::temp_dir().join(format!(
-        "lattice-upload-{}-{}-{tmp_seq}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    if let Err(error) = std::fs::write(&tmp, &bytes) {
-        return detail(500, &error.to_string());
-    }
+    let tmp = match stage_upload(&bytes) {
+        Ok(file) => file,
+        Err(error) => return detail(500, &error.to_string()),
+    };
     let has_supplied_vectors =
         embedding.is_some() || chunks.iter().any(|piece| piece.embedding.is_some());
     let incoming_contract = chunk_embed
@@ -700,7 +755,7 @@ pub(super) async fn upload_document(
     let (overlay_owner, overlay_workspace) = (owner.clone(), workspace_id.clone());
     let overlay_visibility = upload_visibility.clone();
     let request = lattice_store_api::graph::IngestFileRequest {
-        path: tmp.clone(),
+        path: tmp.path().to_path_buf(),
         source_uri: Some(lattice_graph_store::graph_write::identity::upload_source_uri(&filename)),
         original_filename: Some(filename.clone()),
         owner,
@@ -720,6 +775,7 @@ pub(super) async fn upload_document(
     };
     let (outcome, reindex_required, active_contract, overlay_warning, stored_parts) =
         match tokio::task::spawn_blocking(move || {
+            let _upload=tmp;
             let prior_contract = graph.current_index_contract().ok().flatten();
             let reindex = prior_contract
                 .as_ref()
@@ -781,15 +837,12 @@ pub(super) async fn upload_document(
         {
             Ok(Ok(res)) => res,
             Ok(Err(error)) => {
-                let _ = std::fs::remove_file(&tmp);
                 return detail(500, &error.to_string());
             }
             Err(error) => {
-                let _ = std::fs::remove_file(&tmp);
                 return detail(500, &error.to_string());
             }
         };
-    let _ = std::fs::remove_file(&tmp);
     let telemetry = super::enrich::build_enrichment_telemetry(
         parse_failed,
         doc_embed.as_ref(),
@@ -817,4 +870,34 @@ pub(super) async fn upload_document(
         }
     }
     ok(&payload)
+}
+
+fn stage_upload(bytes: &[u8]) -> std::io::Result<tempfile::NamedTempFile> {
+    use std::io::Write;
+    let mut file = tempfile::Builder::new()
+        .prefix("lattice-upload-")
+        .tempfile()?;
+    file.write_all(bytes)?;
+    Ok(file)
+}
+
+#[cfg(test)]
+mod upload_tests {
+    #[test]
+    fn staged_upload_is_private_and_removed_on_drop() {
+        let staged = super::stage_upload(b"confidential").unwrap();
+        let path = std::convert::AsRef::<std::path::Path>::as_ref(&staged).to_owned();
+        let metadata = path.metadata().unwrap();
+        drop(staged);
+        if path.exists() {
+            std::fs::remove_file(&path).unwrap();
+            panic!("staged upload leaked");
+        }
+        assert_eq!(metadata.len(), 12);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        }
+    }
 }

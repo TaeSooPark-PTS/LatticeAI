@@ -318,7 +318,12 @@ impl ChatEvalRun<'_> {
         })
     }
 
-    fn sufficient(&self, plan: &QueryPlan, request: &ContextRequest, found: &Found) -> bool {
+    fn assess_pass(
+        &self,
+        plan: &QueryPlan,
+        request: &ContextRequest,
+        found: &Found,
+    ) -> crate::self_rag::Sufficiency {
         let parents = crate::context_parents::parents_for_payload(
             self.conn,
             &found.payload,
@@ -335,7 +340,6 @@ impl ChatEvalRun<'_> {
             found.historical,
             semantic,
         )
-        .sufficient
     }
 
     fn retrieve_gated(
@@ -346,7 +350,11 @@ impl ChatEvalRun<'_> {
         required: bool,
     ) -> Result<Found, CoreError> {
         let first = self.retrieve(query_id, FIRST_PASS, request, required)?;
-        if !required || self.sufficient(plan, request, &first) {
+        if !required {
+            return Ok(first);
+        }
+        let verdict = self.assess_pass(plan, request, &first);
+        if verdict.sufficient {
             return Ok(first);
         }
         let expanded = ContextRequest {
@@ -354,7 +362,15 @@ impl ChatEvalRun<'_> {
             ..request.clone()
         };
         self.expanded += 1;
-        self.retrieve(query_id, EXPANDED_PASS, &expanded, true)
+        let candidate = self.retrieve(query_id, EXPANDED_PASS, &expanded, true)?;
+        if self
+            .assess_pass(plan, &expanded, &candidate)
+            .improves_on(&verdict)
+        {
+            Ok(candidate)
+        } else {
+            Ok(first)
+        }
     }
 }
 

@@ -125,6 +125,44 @@ impl NumericEvidence {
         }
     }
 
+    fn checked(
+        &self,
+        mode: PublicationMode,
+        claim: &str,
+        calculations: &mut AnswerChecker,
+        withheld: &mut usize,
+    ) -> Option<String> {
+        if mode == PublicationMode::NoPublication {
+            return None;
+        }
+        if mode == PublicationMode::TokenStreaming || self.admits(claim) {
+            return Some(calculations.check(claim));
+        }
+        *withheld += 1;
+        (*withheld == 1).then(|| WITHHELD_NOTICE.to_owned())
+    }
+
+    pub(crate) fn complete(
+        &self,
+        mode: PublicationMode,
+        text: &str,
+    ) -> (String, CheckSummary, bool) {
+        let mut buffer = ClaimBuffer::new(mode);
+        let mut calculations = AnswerChecker::default();
+        let mut withheld = 0;
+        let mut answer = String::new();
+        for claim in buffer.push(text).into_iter().chain(buffer.finish()) {
+            if let Some(part) = self.checked(mode, &claim, &mut calculations, &mut withheld) {
+                answer.push_str(&part);
+            }
+        }
+        (
+            answer,
+            calculations.summary(),
+            withheld == 0 && mode != PublicationMode::NoPublication,
+        )
+    }
+
     fn admits(&self, claim: &str) -> bool {
         let Some(known) = self.known.as_ref() else {
             return true;
@@ -201,14 +239,11 @@ impl<'a> Publisher<'a> {
 
     async fn publish(&mut self, claim: &str) -> Result<(), Stopped> {
         self.confirm().await?;
-        let text = if self.mode == PublicationMode::TokenStreaming || self.evidence.admits(claim) {
-            self.calculations.check(claim)
-        } else {
-            self.withheld += 1;
-            if self.withheld > 1 {
-                return Ok(());
-            }
-            WITHHELD_NOTICE.to_string()
+        let Some(text) =
+            self.evidence
+                .checked(self.mode, claim, &mut self.calculations, &mut self.withheld)
+        else {
+            return Ok(());
         };
         if !self
             .sink
@@ -289,5 +324,9 @@ mod tests {
         assert!(!evidence.admits("예산은 130만 원입니다."));
         assert!(!evidence.admits("7. 총 99건"));
         assert!(NumericEvidence::default().admits("42"));
+        let (text, _, cache) = evidence.complete(PublicationMode::ClaimBuffered, "Budget 7654321.");
+        assert!(!cache && text.contains(WITHHELD_NOTICE) && !text.contains("7654321"));
+        let (text, _, cache) = evidence.complete(PublicationMode::NoPublication, "anything");
+        assert!(text.is_empty() && !cache);
     }
 }

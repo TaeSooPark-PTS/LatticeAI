@@ -6,6 +6,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_auth::messages::save_failed;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
 use lattice_base::pyjson::OrderedMap;
@@ -505,7 +506,10 @@ async fn plugin_uninstall(
         .get("plugin_id")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let result = state.store.mark_plugin_uninstalled(plugin_id);
+    let result = match state.store.mark_plugin_uninstalled(plugin_id) {
+        Ok(result) => result,
+        Err(error) => return save_failed(&error, &headers),
+    };
     json_response(
         StatusCode::OK,
         &serde_json::to_string(&value_to_ordered(&result)).unwrap_or_else(|_| "{}".into()),
@@ -553,7 +557,10 @@ async fn toggle(
         .get("plugin_id")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let plugin = state.store.set_plugin_enabled(plugin_id, enabled);
+    let plugin = match state.store.set_plugin_enabled(plugin_id, enabled) {
+        Ok(plugin) => plugin,
+        Err(error) => return save_failed(&error, headers),
+    };
     let text = format!(
         "{{\"plugin\":{}}}",
         serde_json::to_string(&value_to_ordered(&plugin)).unwrap_or_else(|_| "{}".into())

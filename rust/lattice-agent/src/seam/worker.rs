@@ -168,6 +168,19 @@ pub trait CompletionTransport: std::fmt::Debug + Send + Sync {
         self.complete_within(scope, request)
     }
 
+    fn for_run(
+        &self,
+        _scope: &lattice_harness_api::exec::ExecContext,
+        _models: &[Option<&str>],
+        _network_mode: Option<&str>,
+    ) -> Result<Option<std::sync::Arc<dyn CompletionTransport>>, WorkerError> {
+        Ok(None)
+    }
+
+    fn local_only(&self, _scope: Option<&lattice_harness_api::exec::ExecContext>) -> bool {
+        false
+    }
+
     fn available(&self, model_id: Option<&str>) -> bool {
         let _ = model_id;
         true
@@ -324,19 +337,21 @@ pub struct WorkerClient {
 
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
-        Self {
-            transport: lattice_egress::worker::WorkerSeamClient::new(origin)
+        Self::with_seam(
+            lattice_egress::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
-            stream: None,
-            direct: None,
-            exec: None,
-            ticket: None,
-        }
+        )
     }
 
     pub fn with_client(origin: impl AsRef<str>, client: lattice_egress::Client) -> Self {
+        Self::with_seam(lattice_egress::worker::WorkerSeamClient::with_client(
+            client, origin,
+        ))
+    }
+
+    pub fn with_seam(transport: lattice_egress::worker::WorkerSeamClient) -> Self {
         Self {
-            transport: lattice_egress::worker::WorkerSeamClient::with_client(client, origin),
+            transport,
             stream: None,
             direct: None,
             exec: None,
@@ -474,6 +489,41 @@ impl WorkerClient {
             .unwrap_or_else(|| WorkerError("Agent stream disconnected.".into()))
     }
 
+    pub(crate) async fn check_fallback(&self, models: &[Option<&str>]) -> Result<(), WorkerError> {
+        let Some(direct) = &self.direct else {
+            return Ok(());
+        };
+        if direct.available(None) || !direct.local_only(self.exec.as_ref()) {
+            return Ok(());
+        }
+        let Ok(snapshot) = self.transport.get_json("/models").await else {
+            return Ok(());
+        };
+        let Some(external) = snapshot["external_models"].as_array() else {
+            return Ok(());
+        };
+        for requested in models {
+            let selected = requested
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .or_else(|| snapshot["current"].as_str());
+            if let Some(id) = selected {
+                let prefix = format!("{id}::");
+                if external
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|key| key == id || key.starts_with(&prefix))
+                {
+                    return Err(WorkerError(
+                        "The network policy does not permit this request to an external model."
+                            .into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn origin(&self) -> &str {
         self.transport.origin()
     }
@@ -523,6 +573,13 @@ impl WorkerClient {
             "max_tokens": request.max_tokens,
             "temperature": request.temperature,
         });
+        if self
+            .direct
+            .as_ref()
+            .is_some_and(|direct| direct.local_only(self.exec.as_ref()))
+        {
+            body["local_only"] = json!(true);
+        }
         if let Some(model_id) = request.model_id {
             body["model_id"] = json!(model_id);
         }

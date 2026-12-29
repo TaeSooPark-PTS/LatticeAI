@@ -315,7 +315,8 @@ fn platform_router_with_files(
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
         .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker))
-        .with_bench(state.loop_config.bench.clone());
+        .with_bench(state.loop_config.bench.clone())
+        .with_chats(Arc::new(super::sinks::ChatRecords::of(state)));
     let governance = state
         .governance
         .clone()
@@ -523,16 +524,28 @@ fn knowledge_router_with_files(
         lattice_chat::ChatConfig::from_data_dir(&state.data_dir, &state.agent_root),
     )
     .with_worker(
-        lattice_chat::ChatWorker::with_client(state.client.clone(), state.seam.origin())
+        lattice_chat::ChatWorker::with_seam(state.seam.clone())
             .with_local_endpoint(chat_local_endpoint),
     )
+    .with_model_context({
+        let models = Arc::clone(&state.native_runtime.models);
+        Arc::new(move |model| {
+            let (window, digest) = models.chat_context(model);
+            lattice_chat::state::ModelContext {
+                window,
+                digest,
+                off_device: !model.is_empty() && !models.is_on_this_device(model),
+            }
+        })
+    })
     .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
     .with_workspace(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>)
     .with_review(review)
     .with_egress(egress)
     .with_audit(audit)
-    .with_coverage(Arc::clone(&state.chat_coverage));
+    .with_coverage(Arc::clone(&state.chat_coverage))
+    .with_publication(Arc::clone(&state.publication));
     let chat = match state.answers.clone() {
         Some(answers) => chat.with_answers(answers),
         None => chat,

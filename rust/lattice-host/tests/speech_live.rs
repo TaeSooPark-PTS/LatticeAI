@@ -124,11 +124,14 @@ impl Connector for InThread {
 /// A speech process that always has a next piece of sound, until it hears the person.
 struct Chatter;
 
+/// What a socket of Linux holds. All of it is ahead of the news that the person speaks.
+const PIPE: usize = 212_992;
+
 impl Connector for Chatter {
     fn connect(&self) -> HarnessResult<Pipes> {
-        let (ours, theirs) = tokio::net::UnixStream::pair().expect("pair");
-        let (mut asked, mut told) = theirs.into_split();
-        let (reader, writer) = ours.into_split();
+        let (ours, theirs) = tokio::io::duplex(PIPE);
+        let (mut asked, mut told) = tokio::io::split(theirs);
+        let (reader, writer) = tokio::io::split(ours);
         let quiet = Arc::new(AtomicBool::new(false));
         let heard = Arc::clone(&quiet);
         tokio::spawn(async move {

@@ -35,6 +35,8 @@ pub(crate) struct Reader<'a> {
 
 /// What the model reads for one turn, apart from the question.
 pub(crate) struct Prompt<'a> {
+    pub(crate) model_digest: Option<&'a str>,
+    pub(crate) window: usize,
     pub(crate) model_id: &'a str,
     pub(crate) context: &'a str,
     /// The part of `context` that lists the records found, one to a line. Their order follows the
@@ -104,6 +106,8 @@ impl Reuse {
         let memory = Arc::clone(state.answers.as_ref()?);
         let mut conditions = vec![
             prompt.model_id.to_string(),
+            prompt.model_digest.unwrap_or_default().to_string(),
+            prompt.window.to_string(),
             req.max_tokens.to_string(),
             req.temperature.to_string(),
             prompt.history.is_some().to_string(),

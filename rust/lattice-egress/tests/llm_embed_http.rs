@@ -46,7 +46,7 @@ async fn all_three_providers_stream_and_use_protocol_specific_authentication() {
             "/v1beta/models/test-model:streamGenerateContent" => {
                 assert_eq!(headers["x-goog-api-key"], "test-key");
                 assert_eq!(request.uri().query(), Some("alt=sse"));
-                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hello \"},{\"text\":\"internal\",\"thought\":true}]}}]}\n\ndata: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"한글\"}]}}]}"
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hello \"},{\"text\":\"internal\",\"thought\":true}]}}]}\n\ndata: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"한글\"}]},\"finishReason\":\"STOP\"}]}"
             }
             path => panic!("unexpected request {path}"),
         };
@@ -136,4 +136,68 @@ async fn unary_completion_decodes_each_provider_response() {
         assert_eq!(client.complete(completion()).await.unwrap(), "answer");
     }
     server.abort();
+}
+
+async fn check_end(provider: Provider, tail: &str, expect_complete: bool) {
+    let first = match provider {
+        Provider::Anthropic => json!({"type":"content_block_delta","delta":{"text":"part"}}),
+        Provider::Gemini => json!({"candidates":[{"content":{"parts":[{"text":"part"}]}}]}),
+        Provider::OpenAi => unreachable!(),
+    };
+    let data = format!("data: {first}\n\n{tail}");
+    let app = Router::new().fallback(move || {
+        let data = data.clone();
+        async move { ([(header::CONTENT_TYPE, "text/event-stream")], data) }
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let client = LlmHttp::new(provider, &origin, "test-key").unwrap();
+    let mut stream = client.stream(completion()).await.unwrap();
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("part"));
+    let result = stream.next_text().await;
+    if expect_complete {
+        assert_eq!(result, Ok(None));
+    } else {
+        assert_eq!(
+            result,
+            Err(TransportError::InvalidResponse),
+            "{provider:?} {tail}"
+        );
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn round_two_anthropic_requires_message_stop() {
+    check_end(
+        Provider::Anthropic,
+        "data: {\"type\":\"message_stop\"}\n\n",
+        true,
+    )
+    .await;
+    for tail in [
+        "",
+        "data: [DONE]\n\n",
+        "data: {\"type\":\"content_block_stop\"}\n\n",
+    ] {
+        check_end(Provider::Anthropic, tail, false).await;
+    }
+}
+
+#[tokio::test]
+async fn round_two_gemini_requires_a_finish_reason() {
+    check_end(
+        Provider::Gemini,
+        "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n",
+        true,
+    )
+    .await;
+    for tail in [
+        "",
+        "data: [DONE]\n\n",
+        "data: {\"candidates\":[{\"finishReason\":\"  \"}]}\n\n",
+    ] {
+        check_end(Provider::Gemini, tail, false).await;
+    }
 }

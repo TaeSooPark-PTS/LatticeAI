@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useFolderConsent } from "@/components/FolderConsent";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppStore } from "@/store/appStore";
 import { latticeApi } from "@/api/client";
@@ -67,10 +68,12 @@ export function useFolderIntake(language: Language) {
   const [choosingFolder, setChoosingFolder] = React.useState(false);
   const [folderQueue, setFolderQueue] = React.useState<UploadQueueItem[]>([]);
 
+  const { consent, requestFolder } = useFolderConsent();
   const connect = useMutation({
-    mutationFn: (targetPath: string) => latticeApi.connectFolder(targetPath.trim()),
-    onSuccess: () => {
+    mutationFn: (targetPath: string) => requestFolder(targetPath.trim()),
+    onSuccess: (result) => {
       setFolderPickError(null);
+      if (!result.ok) return;
       void qc.invalidateQueries({ queryKey: ["localSources"] });
       void qc.invalidateQueries({ queryKey: ["graphStats"] });
       void qc.invalidateQueries({ queryKey: ["memoryManager"] });
@@ -141,6 +144,7 @@ export function useFolderIntake(language: Language) {
   const browserFolderFailed = Boolean(browserFolderUpload.error || browserFolderResultError);
 
   return {
+    consent,
     folderInputRef,
     path,
     setPath,

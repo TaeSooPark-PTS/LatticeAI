@@ -20,6 +20,33 @@ enum Reply {
     Status(StatusCode),
 }
 
+fn stream_reply(path: &str, pieces: Vec<String>) -> String {
+    use serde_json::json;
+    let protocol = if path.ends_with("/messages") {
+        Provider::Anthropic
+    } else if path.ends_with(":streamGenerateContent") {
+        Provider::Gemini
+    } else {
+        Provider::OpenAi
+    };
+    let mut text = String::new();
+    for piece in pieces {
+        let frame = match protocol {
+            Provider::OpenAi => json!({"choices":[{"delta":{"content":piece}}]}),
+            Provider::Anthropic => json!({"type":"content_block_delta","delta":{"text":piece}}),
+            Provider::Gemini => json!({"candidates":[{"content":{"parts":[{"text":piece}]}}]}),
+        };
+        text.push_str(&format!("data: {frame}\n\n"));
+    }
+    let end = match protocol {
+        Provider::OpenAi => "[DONE]",
+        Provider::Anthropic => r#"{"type":"message_stop"}"#,
+        Provider::Gemini => r#"{"candidates":[{"finishReason":"STOP"}]}"#,
+    };
+    text.push_str(&format!("data: {end}\n\n"));
+    text
+}
+
 async fn recording_server(reply: Reply) -> (String, Seen) {
     let seen: Seen = Arc::default();
     let record = Arc::clone(&seen);
@@ -34,12 +61,7 @@ async fn recording_server(reply: Reply) -> (String, Seen) {
             match reply {
                 Reply::Status(status) => (status, "upstream exploded").into_response(),
                 Reply::Sse(pieces) => {
-                    let mut text = String::new();
-                    for piece in pieces {
-                        let frame = serde_json::json!({"choices": [{"delta": {"content": piece}}]});
-                        text.push_str(&format!("data: {frame}\n\n"));
-                    }
-                    text.push_str("data: [DONE]\n\n");
+                    let text = stream_reply(uri.path(), pieces);
                     ([("content-type", "text/event-stream")], text).into_response()
                 }
             }
@@ -202,7 +224,9 @@ async fn every_cloud_protocol_sends_the_same_bytes_through_the_gateway() {
             )
             .await;
         assert_eq!(gated_result, legacy_result, "{provider:?}");
+        assert_eq!(gated_result, Ok(()), "{provider:?}");
         assert_eq!(gated, legacy, "{provider:?}");
+        assert_eq!(gated, "cloud answer", "{provider:?}");
     }
     let seen = seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 6);

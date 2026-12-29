@@ -20,13 +20,15 @@ use lattice_sync::link::{Link, Message};
 use lattice_sync::{Error, Id, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 use super::service::{held, Devices};
 
 const EMBEDDING: &str = "embedding";
 const MOST_TEXTS: usize = 64;
 const LIMIT: Duration = Duration::from_secs(20);
+/// How long a device waits for its turn while this one still works for another request.
+const TURN: Duration = Duration::from_secs(5);
 /// How often another device is measured with texts that say nothing.
 const PROBES: usize = 5;
 const PROBE_TEXTS: usize = 8;
@@ -95,6 +97,12 @@ impl Desk {
         *at = Instant::now();
     }
 
+    /// The turn to work here, one request after the other. Refused when it takes too long.
+    async fn turn(&self, patience: Duration) -> Result<SemaphorePermit<'_>> {
+        let turn = tokio::time::timeout(patience, self.visitors.acquire()).await;
+        turn.map_err(|_| Error::Denied)?.map_err(|_| Error::Denied)
+    }
+
     /// Never asks this device again before it was measured anew.
     fn forget(&self, device: Id) {
         held(&self.measured).remote.remove(&device);
@@ -127,14 +135,10 @@ fn decode(output: &[u8], texts: usize, dimensions: usize) -> Result<Vec<Vec<f64>
 impl Devices {
     /// Embeds texts for another device, when the owner lets this one work for others.
     pub(super) async fn work_for(&self, ledger: &Ledger, message: &Message) -> Result<Message> {
+        let _turn = self.work.turn(TURN).await?;
         if !self.settings().work_for_others {
             return Err(Error::Denied);
         }
-        let _turn = self
-            .work
-            .visitors
-            .try_acquire()
-            .map_err(|_| Error::Denied)?;
         let (_, kind) = jobs::asked(message)?;
         let ask: Ask = serde_json::from_slice(message.body()).map_err(|_| Error::Invalid)?;
         if kind != EMBEDDING || ask.texts.is_empty() || ask.texts.len() > MOST_TEXTS {
@@ -421,5 +425,18 @@ mod tests {
         assert!(worthwhile(true));
         assert!(!worthwhile(false));
         assert_eq!(desk.describe()["here_micros"], 10_000);
+    }
+
+    #[tokio::test]
+    async fn a_request_waits_for_the_one_before_it() {
+        let desk = Desk::default();
+        let first = desk.turn(TURN).await.unwrap();
+        let soon = Duration::from_millis(20);
+        assert!(matches!(desk.turn(soon).await, Err(Error::Denied)));
+        let (second, ()) = tokio::join!(desk.turn(TURN), async {
+            tokio::time::sleep(soon).await;
+            drop(first);
+        });
+        assert!(second.is_ok());
     }
 }

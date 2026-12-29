@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use lattice_egress::llm_http::ollama;
 use serde_json::{json, Value};
 
 use super::catalog;
@@ -98,6 +99,7 @@ struct Prepared {
     model: String,
     model_id: String,
     download: Value,
+    ollama_local: bool,
     local_path: Option<PathBuf>,
     /// Where a model server started by this host reads the model from.
     served_from: Option<PathBuf>,
@@ -127,6 +129,7 @@ fn inspect_loaded_metadata(path: &std::path::Path) -> Option<super::LoadedModelM
     };
     Some(super::LoadedModelMetadata {
         model_digest: manifest.digest,
+        trained_context: manifest.arch.trained_context,
         recommended_sampling: manifest.recommended_sampling,
         chat_template: manifest.template.map(|t| t.raw),
     })
@@ -329,6 +332,7 @@ impl ModelRuntime {
             model: model.to_string(),
             model_id: model_id.to_string(),
             download: Value::Null,
+            ollama_local: false,
             local_path: None,
             served_from: None,
         };
@@ -384,20 +388,16 @@ impl ModelRuntime {
                     "Ollama 서버를 확인하는 중입니다.",
                     at(12.0, true),
                 );
-                self.servers
+                let tags = self
+                    .servers
                     .ensure_ollama(
                         &binaries,
                         planned_context("ollama", self.host().ram_gb, self.env()),
                     )
                     .await
                     .map_err(|error| RuntimeError::new(error.status, error.detail))?;
-                if self
-                    .servers
-                    .ollama_pulled(self.env())
-                    .await
-                    .iter()
-                    .any(|name| name == model)
-                {
+                if let Some(local) = ollama::locality(&tags, model) {
+                    prepared.ollama_local = local;
                     emit(
                         progress,
                         "download",
@@ -410,7 +410,16 @@ impl ModelRuntime {
                     if !self.downloads_allowed(consent) {
                         return Err(download_block("ollama", model));
                     }
+                    if ollama::cloud_name(model) {
+                        super::cloud_allowed_by_organization(model)?;
+                    }
                     prepared.download = self.pull_ollama(model, progress).await?;
+                    prepared.ollama_local = self
+                        .servers
+                        .ollama_tags(self.env())
+                        .await
+                        .and_then(|tags| ollama::locality(&tags, model))
+                        == Some(true);
                 }
             }
             "omlx" => {
@@ -487,11 +496,15 @@ impl ModelRuntime {
                         RuntimeError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다.")
                     })?;
                     self.servers
-                        .ensure_llamacpp(&binaries, &active, &dir, self.host().ram_gb)
+                        .replace_llamacpp(&binaries, &active, &dir, self.host().ram_gb, || {
+                            self.retire_server(provider, None)
+                        })
                         .await
                 } else {
                     self.servers
-                        .ensure_vllm(&binaries, &active, path.as_deref())
+                        .replace_vllm(&binaries, &active, path.as_deref(), || {
+                            self.retire_server(provider, None)
+                        })
                         .await
                         .map(|()| Value::Null)
                 };
@@ -499,6 +512,7 @@ impl ModelRuntime {
                     Some(payload) => RuntimeError::structured(error.status, payload),
                     None => RuntimeError::new(error.status, error.detail),
                 })?;
+                self.retire_server(provider, Some(&active));
                 if !launch.is_null() {
                     download["launch"] = launch;
                 }
@@ -615,6 +629,7 @@ impl ModelRuntime {
         prepared: &Prepared,
         owner: Option<&str>,
         draft: Option<&str>,
+        requested: &str,
     ) -> Result<String, RuntimeError> {
         let parsed = parse_model_ref(&prepared.model_id);
         #[cfg(unix)]
@@ -634,7 +649,7 @@ impl ModelRuntime {
                 .as_ref()
                 .ok_or_else(|| RuntimeError::new(400, "missing GGUF"))?;
             for victim in self.registry.eviction_victims(key) {
-                self.unload(&victim).await;
+                self.release_model(&victim).await;
             }
             let engine = self
                 .servers
@@ -666,13 +681,16 @@ impl ModelRuntime {
                     .as_ref()
                     .and_then(|keys| keys(owner, &parsed.provider))
             });
-            let target =
-                endpoint(&parsed.provider, self.env(), user_key.as_deref()).ok_or_else(|| {
+            let mut target = endpoint(&parsed.provider, self.env(), user_key.as_deref())
+                .ok_or_else(|| {
                     RuntimeError::new(
                         400,
                         format!("Unsupported cloud provider: {}", parsed.provider),
                     )
                 })?;
+            if parsed.provider == "ollama" {
+                target.local_server = prepared.ollama_local;
+            }
             if !target.is_on_this_machine() {
                 super::cloud_allowed_by_organization(&parsed.model)?;
             }
@@ -719,11 +737,13 @@ impl ModelRuntime {
             Some(draft) => format!("{}_{draft}", prepared.model_id),
             None => prepared.model_id.clone(),
         };
+        let ids = [requested, &prepared.model, &prepared.model_id, &key];
+        let cancelled = || RuntimeError::new(499, "모델 로드가 취소되었습니다.");
+        if self.board.is_cancelled(&ids) {
+            return Err(cancelled());
+        }
         if self.registry.touch_current(&key) {
             return Ok(format!("Cached: {key}"));
-        }
-        for victim in self.registry.eviction_victims(&key) {
-            self.unload(&victim).await;
         }
         let path = prepared
             .local_path
@@ -740,6 +760,15 @@ impl ModelRuntime {
         let draft_path = draft.and_then(|draft| {
             hf::resolve_local_model(&self.config.home, draft, "local_mlx", self.env())
         });
+        for victim in self.registry.eviction_victims(&key) {
+            if self.board.is_cancelled(&ids) {
+                return Err(cancelled());
+            }
+            self.release_model(&victim).await;
+        }
+        if self.board.is_cancelled(&ids) {
+            return Err(cancelled());
+        }
         let loader = self
             .mlx
             .load(
@@ -749,13 +778,23 @@ impl ModelRuntime {
             )
             .await
             .map_err(|detail| RuntimeError::new(503, detail))?;
-        self.registry.insert(
-            &key,
-            LoadedModel::Mlx {
-                model_id: key.clone(),
-                loader_kind: loader.clone(),
-            },
-        );
+        if !self.board.unless_cancelled(&ids, || {
+            self.registry.insert(
+                &key,
+                LoadedModel::Mlx {
+                    model_id: key.clone(),
+                    loader_kind: loader.clone(),
+                },
+            );
+        }) {
+            self.mlx.unload(&key).await.map_err(|error| {
+                RuntimeError::new(
+                    503,
+                    format!("취소한 모델을 메모리에서 내리지 못했습니다. {error}"),
+                )
+            })?;
+            return Err(cancelled());
+        }
         Ok(format!("Success: {key} ({loader})"))
     }
 
@@ -798,8 +837,30 @@ impl ModelRuntime {
         if compatibility.get("supported") == Some(&Value::Bool(false)) {
             return Err(RuntimeError::structured(400, compatibility));
         }
-        self.board.clear_cancel(&model_id);
-        self.board.clear_cancel(&parsed.model);
+        let mirrors = hf::public_mirrors(&parsed.model);
+        let _loading = if parsed.is_mlx() || !mirrors.is_empty() {
+            Some(
+                self.board
+                    .begin_model_load(
+                        &[&request.model_id, &model_id, &parsed.model],
+                        &mirrors,
+                        request.draft_model_id.as_deref(),
+                    )
+                    .ok_or_else(|| RuntimeError::new(409, "같은 모델을 이미 준비하고 있습니다."))?,
+            )
+        } else {
+            self.board.clear_cancel(&model_id);
+            self.board.clear_cancel(&parsed.model);
+            None
+        };
+        let replacement = self.replacement(&provider).await;
+        if replacement.is_some()
+            && self
+                .board
+                .is_cancelled(&[&request.model_id, &model_id, &parsed.model])
+        {
+            return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+        }
         let mut prepared = self
             .prepare(
                 &provider,
@@ -809,7 +870,24 @@ impl ModelRuntime {
                 &progress,
             )
             .await?;
+        if replacement.is_some()
+            && self.board.is_cancelled(&[
+                &request.model_id,
+                &model_id,
+                &parsed.model,
+                &prepared.model_id,
+            ])
+        {
+            self.release_single_model_server(&provider).await;
+            return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+        }
         if prepared.provider == "local_mlx" {
+            if self
+                .board
+                .is_cancelled(&[&request.model_id, &model_id, &prepared.model_id])
+            {
+                return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+            }
             self.plan_mlx_fit(&mut prepared).await?;
         }
         emit(
@@ -824,7 +902,12 @@ impl ModelRuntime {
             .map(str::trim)
             .filter(|owner| !owner.is_empty());
         let message = self
-            .register(&prepared, owner, request.draft_model_id.as_deref())
+            .register(
+                &prepared,
+                owner,
+                request.draft_model_id.as_deref(),
+                &request.model_id,
+            )
             .await?;
         let current = self.registry.current();
         if let (Some(key), Some(path)) = (&current, &prepared.local_path) {
@@ -832,6 +915,7 @@ impl ModelRuntime {
                 self.set_model_metadata(key, meta);
             }
         }
+        drop(replacement);
         emit(
             &progress,
             "smoke_test",

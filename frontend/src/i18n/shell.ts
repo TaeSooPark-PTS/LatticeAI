@@ -3,6 +3,11 @@ import type { NamespaceCopy } from "./types";
 
 const shellCopy: NamespaceCopy = {
   ko: {
+    "shell.folder.approve": "허용하고 연결",
+    "shell.folder.allow": "이 폴더의 파일을 읽고 이후 변경 사항도 자동으로 가져오도록 허용할까요?\n{path}",
+    "shell.folder.cancelled": "폴더 연결을 취소했습니다.",
+    "shell.folder.invalid": "폴더 읽기 권한을 확인하지 못했습니다. 다시 시도하세요.",
+    "shell.folder.admin": "폴더를 연결하려면 관리자의 승인이 필요합니다.",
     "shell.brand": "Lattice",
     "shell.shortcut": "⌘K",
     "shell.expand": "탐색 펼치기",
@@ -277,9 +282,16 @@ const shellCopy: NamespaceCopy = {
     "proposals.conflict.rebasing": "현재 파일을 다시 읽는 중…",
     "proposals.conflict.rebased": "현재 파일 기준으로 새 제안을 만들었어요. 새 변경 내용을 확인해 주세요.",
     "proposals.conflict.alreadyApplied": "이미 같은 내용이 반영되어 있어 이 제안을 정리했어요.",
+    "proposals.conflict.retryClose": "기존 제안 종료 다시 시도",
+    "proposals.conflict.closeFailed": "기존 제안이 아직 열려 있습니다. 새 제안을 만들지 않고 종료만 다시 시도합니다. {reason}",
     "proposals.conflict.failed": "다시 적용을 준비하지 못했어요: {reason}",
   },
   en: {
+    "shell.folder.approve": "Allow and connect",
+    "shell.folder.allow": "Allow Lattice to read this folder and automatically import future changes?\n{path}",
+    "shell.folder.cancelled": "Folder connection cancelled.",
+    "shell.folder.invalid": "Could not verify permission to read the folder. Try again.",
+    "shell.folder.admin": "An administrator must approve this folder connection.",
     "shell.brand": "Lattice",
     "shell.shortcut": "⌘K",
     "shell.expand": "Expand navigation",
@@ -554,6 +566,8 @@ const shellCopy: NamespaceCopy = {
     "proposals.conflict.rebasing": "Re-reading the current file…",
     "proposals.conflict.rebased": "Staged a fresh proposal against the current file. Please review the new changes.",
     "proposals.conflict.alreadyApplied": "The file already contains this change, so the proposal was retired.",
+    "proposals.conflict.retryClose": "Retry closing the original proposal",
+    "proposals.conflict.closeFailed": "The original proposal is still open. Retrying will only close it. {reason}",
     "proposals.conflict.failed": "Could not prepare the re-apply: {reason}",
   },
 };

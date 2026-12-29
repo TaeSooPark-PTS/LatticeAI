@@ -59,7 +59,7 @@ async fn start(jobs: Option<SetupJobs>) -> Media {
             json!({"email": email, "id": stable_user_id(email), "role": role, "disabled": false});
         users.insert(email, user.as_object().expect("user").clone());
     }
-    state.auth.users().save(&users);
+    state.auth.users().save(&users).unwrap();
     let product = Arc::new(state);
     let policy: Arc<dyn PolicyEngine> = Arc::new(DefaultPolicyEngine::new(
         HarnessSettings::new(&product.data_dir, &product.agent_root).policy_config(),

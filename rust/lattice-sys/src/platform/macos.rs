@@ -6,6 +6,7 @@ use crate::facts::{
 
 extern "C" {
     fn mach_host_self() -> libc::mach_port_t;
+    static mach_task_self_: libc::mach_port_t;
 }
 
 #[link(name = "IOKit", kind = "framework")]
@@ -147,30 +148,51 @@ fn metal_working_set() -> Option<u64> {
     })
 }
 
+/// Processor time since the start, summed over the processors. The per-processor counters are
+/// read because the kernel may answer the host-wide ones from a copy when asked often.
 pub fn cpu_ticks() -> Option<CpuTicks> {
-    let mut info = std::mem::MaybeUninit::<libc::host_cpu_load_info>::zeroed();
-    let capacity =
-        std::mem::size_of::<libc::host_cpu_load_info>() / std::mem::size_of::<libc::integer_t>();
-    let mut count = libc::mach_msg_type_number_t::try_from(capacity).ok()?;
-    // SAFETY: `info` is a properly sized `host_cpu_load_info` buffer and `count` holds its capacity in `integer_t` units, as `host_statistics` requires.
+    const STATES: usize = libc::CPU_STATE_MAX as usize;
+    let mut processors: libc::natural_t = 0;
+    let mut info: libc::processor_info_array_t = std::ptr::null_mut();
+    let mut count: libc::mach_msg_type_number_t = 0;
+    // SAFETY: the three out pointers are valid for writes, and `host_processor_info` fills them only when it returns KERN_SUCCESS.
     let rc = unsafe {
-        libc::host_statistics(
+        libc::host_processor_info(
             host_port(),
-            libc::HOST_CPU_LOAD_INFO,
-            info.as_mut_ptr().cast(),
+            libc::PROCESSOR_CPU_LOAD_INFO,
+            &mut processors,
+            &mut info,
             &mut count,
         )
     };
-    if rc != libc::KERN_SUCCESS || usize::try_from(count).ok()? != capacity {
+    if rc != libc::KERN_SUCCESS || info.is_null() {
         return None;
     }
-    // SAFETY: `host_statistics` returned KERN_SUCCESS and filled exactly `capacity` words, so the struct is initialised.
-    let info = unsafe { info.assume_init() };
-    let ticks = info.cpu_ticks.map(u64::from);
-    let idle = *ticks.get(usize::try_from(libc::CPU_STATE_IDLE).ok()?)?;
-    let total = ticks
+    let words = usize::try_from(count).ok()?;
+    // SAFETY: on KERN_SUCCESS the kernel mapped `count` initialised `integer_t` words at `info`, and nothing else refers to them.
+    let ticks: Vec<u32> = unsafe { std::slice::from_raw_parts(info, words) }
         .iter()
-        .fold(0u64, |sum, tick| sum.saturating_add(*tick));
+        .map(|word| word.cast_unsigned())
+        .collect();
+    // SAFETY: `info` is the mapping of `count` words that the kernel gave to this task above, and it is not used after this call.
+    unsafe {
+        libc::vm_deallocate(
+            mach_task_self_,
+            info as libc::vm_address_t,
+            words * std::mem::size_of::<libc::integer_t>(),
+        );
+    }
+    if processors == 0 || words != usize::try_from(processors).ok()? * STATES {
+        return None;
+    }
+    let idle_state = usize::try_from(libc::CPU_STATE_IDLE).ok()?;
+    let (mut total, mut idle) = (0u64, 0u64);
+    for processor in ticks.as_chunks::<STATES>().0 {
+        idle = idle.saturating_add(u64::from(processor[idle_state]));
+        total = processor
+            .iter()
+            .fold(total, |sum, tick| sum.saturating_add(u64::from(*tick)));
+    }
     Some(CpuTicks {
         busy: total.saturating_sub(idle),
         total,

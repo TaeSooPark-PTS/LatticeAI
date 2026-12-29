@@ -7,6 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
+use lattice_auth::messages::save_failed;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
 use lattice_base::pyjson::OrderedMap;
@@ -57,30 +58,33 @@ impl AgentRegistryState {
     }
 
     fn load(&self) -> Value {
-        if let Ok(text) = lattice_base::store::local_state::read(&self.path) {
-            if let Ok(mut value) = serde_json::from_str::<Value>(&text) {
-                if let Some(obj) = value.as_object_mut() {
-                    obj.entry("custom").or_insert(json!([]));
-                    obj.entry("config_overrides").or_insert(json!({}));
-                    return value;
-                }
-            }
-        }
-        json!({"custom": [], "config_overrides": {}})
+        self.read().unwrap_or_else(|error| {
+            tracing::error!(%error, "the agent registry could not be read");
+            json!({"custom": [], "config_overrides": {}})
+        })
     }
 
-    fn save(&self, state: &Value) {
-        let _g = self.lock.lock();
-        if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+    fn read(&self) -> std::io::Result<Value> {
+        let mut value = lattice_auth::atomic::read_state_for_update(&self.path, json!({}))?;
+        if let Some(obj) = value.as_object_mut() {
+            obj.entry("custom").or_insert(json!([]));
+            obj.entry("config_overrides").or_insert(json!({}));
         }
-        lattice_auth::atomic::write_state(&self.path, &dump_indent2(state));
+        Ok(value)
+    }
+
+    fn changing(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.lock.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn save(&self, state: &Value) -> std::io::Result<()> {
+        lattice_auth::atomic::save_state(&self.path, &dump_indent2(state))
     }
 }
 
 /// The type of an agent that is registered here and switched on.
 pub(crate) fn enabled_agent_type(state: &AgentRegistryState, agent_id: &str) -> Option<String> {
-    let agent = all_agents(&state.load())
+    let agent = all_agents(&state.read().ok()?)
         .into_iter()
         .find(|agent| agent.get("id").and_then(Value::as_str) == Some(agent_id))?;
     let enabled = agent.get("enabled").and_then(Value::as_bool);
@@ -400,7 +404,11 @@ async fn register_agent(
             &format!("type must be one of {}", AGENT_TYPES.join(", ")),
         );
     }
-    let mut stored = state.load();
+    let _changing = state.changing();
+    let mut stored = match state.read() {
+        Ok(stored) => stored,
+        Err(error) => return save_failed(&error, &headers),
+    };
     let slug = name.to_lowercase().replace(' ', "-");
     let mut agent_id = format!("agent:custom:{slug}");
     let existing: Vec<String> = stored
@@ -445,7 +453,9 @@ async fn register_agent(
             arr.push(serde_json::to_value(&entry).unwrap_or(json!({})));
         }
     }
-    state.save(&stored);
+    if let Err(error) = state.save(&stored) {
+        return save_failed(&error, &headers);
+    }
     let text = format!(
         "{{\"agent\":{}}}",
         serde_json::to_string(&redact(entry)).unwrap_or_else(|_| "{}".into())
@@ -493,7 +503,11 @@ async fn update_agent(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let mut stored = state.load();
+    let _changing = state.changing();
+    let mut stored = match state.read() {
+        Ok(stored) => stored,
+        Err(error) => return save_failed(&error, &headers),
+    };
     let exists = all_agents(&stored)
         .iter()
         .any(|a| a.get("id").and_then(Value::as_str) == Some(agent_id.as_str()));
@@ -530,7 +544,9 @@ async fn update_agent(
             }
         }
     }
-    state.save(&stored);
+    if let Err(error) = state.save(&stored) {
+        return save_failed(&error, &headers);
+    }
     let agent = all_agents(&stored)
         .into_iter()
         .find(|a| a.get("id").and_then(Value::as_str) == Some(agent_id.as_str()))
@@ -556,7 +572,11 @@ async fn remove_agent(
             "Built-in role agents cannot be removed; disable them via config instead.",
         );
     }
-    let mut stored = state.load();
+    let _changing = state.changing();
+    let mut stored = match state.read() {
+        Ok(stored) => stored,
+        Err(error) => return save_failed(&error, &headers),
+    };
     let before = stored
         .get("custom")
         .and_then(Value::as_array)
@@ -576,7 +596,9 @@ async fn remove_agent(
             &format!("Agent not found: {agent_id}"),
         );
     }
-    state.save(&stored);
+    if let Err(error) = state.save(&stored) {
+        return save_failed(&error, &headers);
+    }
     let mut body = OrderedMap::new();
     body.insert("removed", json!(agent_id));
     json_status(StatusCode::OK, &body)

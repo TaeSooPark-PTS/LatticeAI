@@ -5,15 +5,21 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **16.1.1 — Trusted Local Workspace**.
+Current release: **16.1.2 — Trusted Local Workspace**.
 
-## 16.1.1 implementation boundaries
+## 16.1.2 implementation boundaries
+
+The Linux desktop single-instance plugin now resolves `zbus` and `zbus_macros` 5.19.1 rather than 5.19.0, addressing RUSTSEC-2026-0724. Native Linux desktop and vault paths already use patched `zbus` 6.9.0. Both paths remain enabled.
+
+Consent and scope are checked before model dispatch and again at publication. Workspace proposal reads and claims are bound to the caller and verified workspace; writes compare the complete original hash and reject missing or changed bases. The desktop registers capabilities only for the selected origin. Recovery journals protect interrupted database replacement; keep full backups and do not treat source checks as a guarantee of race-free operation on every OS.
+
+Folder connections require explicit approval. Watch lists, folder health, cleanup and ingestion jobs respect account and workspace boundaries. Only administrators can inspect jobs with no recoverable owner when sign-in is required.
 
 The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, and `lattice-harness` owns governed orchestration. Opt-in Blender 5.3.1 `.blend` exports require explicit owner SHA-256 TOFU binary pinning, constant-time approval tokens, and OS-enforced sandboxing through `GovernedSandbox` (macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer); benign OS startup probes remain blocked by Seatbelt while any network, write, or subprocess violation fails closed. Model assets require explicit installation and SHA-256 verification. Queries never download models. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 16.1.1** (the
+The public Git tree keeps release history from **13.0.0 through 16.1.2** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 16.x, 15.x, 14.x, and 13.x lines receive fixes.**
 
@@ -104,7 +110,7 @@ responsibilities map to explicit domain addresses:
 | Per-install token | Required for the desktop app and `ltcai serve` in local-owner mode | 256-bit token in `<data_dir>/install_token` (`0600`), published with the port in `~/.ltcai/host.json`; every route except the app shell, static assets, and health probes needs `Authorization: Bearer`, `X-Lattice-Token`, or the `SameSite=Strict` pairing cookie. Set `LATTICEAI_LOCAL_TOKEN=off` only for trusted single-user setups |
 | CSRF protection | Simple-request and origin guard | Every `POST`/`PUT`/`PATCH`/`DELETE` without bearer auth must be JSON, carry `X-Lattice-Client`, or come from a trusted same-site `Origin`; cookie-backed requests then also pass the origin check. Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`) |
 | MLX worker | Token required, loopback port `4826` | The supervisor generates `LATTICEAI_WORKER_TOKEN` per launch; the worker refuses every call without it (`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1` is a development-only opt-out) and loads models only from the Lattice/Hugging Face caches or `LATTICEAI_MODEL_DIRS` |
-| Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards) and `capabilities/default.json` |
+| Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards). `capabilities/default.json` grants local access. At startup the shell adds remote IPC for the selected origin and main window alone. The page cannot change the tray, its menus or the window |
 | Managed llama.cpp engine | Loopback, random port, per-launch key | The host starts `llama-server` on `127.0.0.1` with a free port and a random 256-bit key passed through `LLAMA_API_KEY`, never on the command line. A pinned build whose manifest or SHA-256 does not match is refused. A build without `--api-key` is not launched |
 | API key storage | OS keyring (`KeychainSecretStore`) with `0600` atomic fallback | Managed via auth-guarded `POST/DELETE /api/cloud/config`; secrets are never logged or returned in plaintext API responses |
 | Installer & `/setup/install` | Confirmation-token & allowlist gated | Redacted command plans, local process audit events, and server-derived `brew`/`pip`/`uv` allowlist only |
@@ -203,12 +209,13 @@ machine, so it no longer relies on "only localhost can connect":
 - **Desktop & extension hardening:** Tauri production builds prefer
   `127.0.0.1:4825` and fall back within the bounded loopback range
   `127.0.0.1:4825..=4834` (with all 10 exact origins explicitly enumerated in
-  `tauri.conf.json` CSP without `'unsafe-inline'` or wildcards and in
-  `capabilities/default.json`, failing closed with `gateway_error` if all 10
-  ports are occupied), while serializing gateway lifecycle transitions.
-  `vscode-extension` enforces optional Bearer auth and single-use TTL approval
-  tokens; `browser-extension` restricts host permissions to port `4825` and
-  keeps approval decisions off-surface.
+  `tauri.conf.json` CSP without `'unsafe-inline'` or wildcards). If all ports are occupied, the gateway
+  returns `gateway_error`. The shell serializes gateway transitions and limits remote
+  navigation and IPC to the selected origin. Restart and shutdown remain in the tray.
+  `vscode-extension` clears the previous credential and single-use approvals when the
+  origin changes, and discards stale connection results. `browser-extension` limits host
+  permissions to port `4825`, keeps decisions private and checks for password fields
+  separately from the form summary before automatic capture.
 - **Static security & supply-chain gates:** Python CI enforces Ruff `"BLE"`
   (no broad blind `except Exception`), McCabe `max-complexity <= 20`, production
   `S608` SQL-injection checks, and minimal Bandit per-file ignores (`S603`,
@@ -265,6 +272,7 @@ configuration and user/admin action (cloud model calls, model downloads, Brain
 Network peer exchange, update checks, marketplace refreshes, or consented
 `/setup/install` package runs).
 
+- Documents marked `visibility: "private"` stay out of cloud context even for the owner. The sender checks the current source policy for chunks, sections, tables and images. Opening the graph repairs older local-only marks in the search projections. Until upgrading, keep cloud chat disabled if these documents are present. Inspect provider history for earlier transmissions.
 - **Audited, proposal-first cloud turns:** Every cloud turn strips
   `sensitive`/`private`/`do_not_share` nodes and secret files in both modes,
   redacts PII/secrets, enforces bounded token budgets, writes a shape-only

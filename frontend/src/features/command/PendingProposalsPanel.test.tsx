@@ -65,6 +65,17 @@ describe("PendingProposalsPanel", () => {
     expect(approveSpy).toHaveBeenCalledWith("rp-1");
   });
 
+  it("shows the checked deletion content even without preview lines", async () => {
+    mockProposals([{ id: "d1", kind: "file_delete", title: "delete", payload: {
+      path: "old.txt", deleted_content: "verified last line", new_content: "untrusted",
+    } }]);
+    renderPanel();
+    await openPanel();
+    await userEvent.click(await screen.findByText("전체 파일 내용 보기"));
+    expect(await screen.findByText("verified last line")).toBeVisible();
+    expect(screen.queryByText("untrusted")).toBeNull();
+  });
+
   it("shows the conflict rebase flow when approval answers 409", async () => {
     vi.spyOn(latticeApi, "proposals").mockResolvedValue({
       ok: true,

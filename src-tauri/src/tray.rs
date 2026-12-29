@@ -9,12 +9,12 @@ use serde_json::Value;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Url, WebviewWindow};
+use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::backend::DesktopBackend;
 use crate::light::{self, Face, Light};
-use crate::{deeplink, topology};
+use crate::{deeplink, rest, topology};
 
 #[derive(Default)]
 pub(crate) struct TrayState {
@@ -36,15 +36,7 @@ pub(crate) fn resident(app: &AppHandle) -> bool {
     )
 }
 
-pub(crate) fn raise(app: &AppHandle) -> Option<WebviewWindow> {
-    let window = app.get_webview_window("main")?;
-    let _ = window.show();
-    let _ = window.unminimize();
-    let _ = window.set_focus();
-    Some(window)
-}
-
-fn notify(app: &AppHandle, text: impl Into<String>) {
+pub(crate) fn notify(app: &AppHandle, text: impl Into<String>) {
     app.dialog().message(text).title("Lattice AI").show(|_| {});
 }
 
@@ -126,7 +118,7 @@ pub(crate) fn install(app: &AppHandle) -> tauri::Result<()> {
                     ..
                 }
             ) {
-                raise(tray.app_handle());
+                rest::open(tray.app_handle(), rest::Wish::default());
             }
         });
     let tray = if let Some(icon) = app.default_window_icon() {
@@ -213,15 +205,7 @@ async fn toggle_watchers(app: &AppHandle, pausing: bool) -> Result<(), String> {
     let mut paused = state.paused.lock().await;
     let shell = app.state::<Arc<DesktopBackend>>();
     let origin = Url::parse(shell.origin()).map_err(|error| error.to_string())?;
-    let window = app
-        .get_webview_window("main")
-        .ok_or("Main window is unavailable")?;
-    let session = window
-        .cookies_for_url(origin.clone())
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .find(|cookie| cookie.name() == "session_token")
-        .map(|cookie| format!("session_token={}", cookie.value()));
+    let session = rest::session(app, &origin);
     let client = proxy_client().map_err(|error| error.to_string())?;
     let dashboard = origin
         .join("/workspace/indexing")

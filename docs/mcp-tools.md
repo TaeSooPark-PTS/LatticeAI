@@ -2,7 +2,7 @@
 
 # MCP Tool Catalog
 
-Current release: **16.1.1 — Trusted Local Workspace**.
+Current release: **16.1.2 — Trusted Local Workspace**.
 
 Lattice AI runs as an MCP (Model Context Protocol) server so clients such as
 Claude Desktop and Cursor can invoke governed tools directly.

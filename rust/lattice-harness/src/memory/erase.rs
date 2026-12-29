@@ -19,6 +19,33 @@ const NAMED: &[(&str, &str, bool)] = &[
 ];
 
 fn rows(conn: &rusqlite::Connection, marks: &Marks) -> rusqlite::Result<usize> {
+    let mut discard = BTreeSet::new();
+    let mut preserve = BTreeSet::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT m.text, r.origin, m.source_run, m.session
+             FROM memory_reviews r JOIN memory_records m ON m.id = r.memory_id
+             WHERE r.status = 'rejected'",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let run: Option<String> = row.get(2)?;
+            let session: Option<String> = row.get(3)?;
+            let keys = if run.is_some_and(|id| marks.runs.contains(&id))
+                || session.is_some_and(|id| marks.conversations.contains(&id))
+            {
+                &mut discard
+            } else {
+                &mut preserve
+            };
+            keys.insert(super::review::text_key(&row.get::<_, String>(0)?));
+            keys.extend(row.get::<_, Option<String>>(1)?);
+        }
+    }
+    let mut delete = conn.prepare("DELETE FROM memory_rejections WHERE key=?1")?;
+    for key in discard.difference(&preserve) {
+        delete.execute([key])?;
+    }
     let mut gone = 0;
     for (table, column, by_run) in NAMED {
         let names: &BTreeSet<String> = if *by_run {
@@ -94,6 +121,30 @@ mod tests {
             )
             .unwrap();
         }
+        conn.execute_batch(
+            "UPDATE memory_reviews SET status='rejected',origin='origin:'||memory_id;
+             UPDATE memory_records SET text='shared' WHERE id IN ('b','c');
+             UPDATE memory_records SET text='vanishingibex' WHERE id='a';
+             INSERT INTO memory_rejections(key,decided_ms)
+             VALUES ('origin:a',1),('origin:b',1),('origin:c',1),('unknown',1);",
+        )
+        .unwrap();
+        for text in ["vanishingibex", "shared"] {
+            conn.execute(
+                "INSERT INTO memory_rejections(key,decided_ms) VALUES (?1,1)",
+                [crate::memory::review::text_key(text)],
+            )
+            .unwrap();
+        }
+        let contains_word = || {
+            let bytes = std::fs::read(root.join(schema::DB_FILE_NAME)).unwrap();
+            bytes
+                .windows(b"vanishingibex".len())
+                .any(|w| w == b"vanishingibex")
+        };
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+            .unwrap();
+        assert!(contains_word());
         let recording = |run: &str| trajectory_path(root, &RunId::from(run));
         std::fs::create_dir_all(recording("run-1").parent().unwrap()).unwrap();
         for run in ["run-1", "run-2"] {
@@ -107,6 +158,22 @@ mod tests {
         };
         assert_eq!(erase(root, &marks).unwrap(), 2);
         assert_eq!(erase(root, &marks).unwrap(), 0);
+        assert!(!contains_word());
+        let keys = conn
+            .prepare("SELECT key FROM memory_rejections")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<BTreeSet<String>, _>>()
+            .unwrap();
+        assert_eq!(
+            keys,
+            BTreeSet::from([
+                "origin:c".to_string(),
+                "unknown".to_string(),
+                crate::memory::review::text_key("shared")
+            ])
+        );
         for table in ["memory_records", "memory_reviews"] {
             let left: i64 = conn
                 .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {

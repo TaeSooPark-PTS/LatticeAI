@@ -281,8 +281,15 @@ impl Persist {
 
         let stored = match self.conversation_db.as_ref() {
             Some(path) => match lattice_base::store::open_read_write(path) {
-                Ok(conn) => store_item(&conn, &self.item).is_ok(),
-                Err(_) => false,
+                Ok(conn) => store_item(&conn, &self.item)
+                    .inspect_err(|error| {
+                        tracing::error!(%error, "a chat message could not be saved");
+                    })
+                    .is_ok(),
+                Err(error) => {
+                    tracing::error!(%error, "the saved conversations could not be opened");
+                    false
+                }
             },
             None => false,
         };

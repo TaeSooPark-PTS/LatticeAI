@@ -56,11 +56,17 @@ export class LatticeAIClient {
   }
 
   setBaseUrl(baseUrl: string): void {
-    if (this.baseUrl !== baseUrl) this.invalidateConnection();
+    if (this.baseUrl !== baseUrl || !baseUrl) this.connect(baseUrl);
+  }
+
+  connect(baseUrl: string, authToken?: string): void {
+    this.invalidateConnection();
     this.baseUrl = baseUrl;
+    this.authToken = baseUrl ? authToken?.trim() || undefined : undefined;
   }
 
   setAuthToken(authToken?: string): void {
+    if (!this.baseUrl) return;
     const token = authToken?.trim() || undefined;
     if (this.authToken !== token) this.invalidateConnection();
     this.authToken = token;
@@ -567,7 +573,13 @@ export class LatticeAIClient {
           done = true;
           wake();
         });
-        res.on("end", () => { done = true; wake(); });
+        res.on("end", () => {
+          if (!done && path === "/chat" && !signal?.aborted) {
+            failure = failure ?? new Error("Chat stream ended before completion");
+          }
+          done = true;
+          wake();
+        });
       }
     );
 

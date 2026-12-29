@@ -62,20 +62,22 @@ fn load_snapshot_authorized(
     state: &WorkspaceState,
     snapshot_id: &str,
     identity: &lattice_auth::Identity,
+    headers: &HeaderMap,
 ) -> Result<Value, Response> {
     let snapshot = snapshots::get_snapshot(&state.store, snapshot_id)
-        .map_err(|error| map_store(error, "Snapshot not found"))?;
+        .map_err(|error| map_store(error, "Snapshot not found", headers))?;
     state
         .resolver()
         .authorize_record_read(&snapshot, email_of(identity))
         .map_err(|error| match error {
-            StoreError::NotFound(_) => map_store(error, "Snapshot not found"),
+            StoreError::NotFound(_) => map_store(error, "Snapshot not found", headers),
             other => detail(StatusCode::FORBIDDEN, &other.to_string()),
         })?;
     if !snapshot_visible(&audit_events(state), &snapshot, identity) {
         return Err(map_store(
             StoreError::NotFound(snapshot_id.to_string()),
             "Snapshot not found",
+            headers,
         ));
     }
     Ok(snapshot)
@@ -156,7 +158,7 @@ pub async fn snapshots_create(
             );
             ok(&result)
         }
-        Err(error) => map_store(error, "Snapshot not found"),
+        Err(error) => map_store(error, "Snapshot not found", &headers),
     }
 }
 
@@ -173,10 +175,14 @@ pub async fn snapshots_compare(
         Ok(parsed) => parsed,
         Err(refusal) => return refusal,
     };
-    if let Err(refusal) = load_snapshot_authorized(&state, parsed.str("before_id"), &identity) {
+    if let Err(refusal) =
+        load_snapshot_authorized(&state, parsed.str("before_id"), &identity, &headers)
+    {
         return refusal;
     }
-    if let Err(refusal) = load_snapshot_authorized(&state, parsed.str("after_id"), &identity) {
+    if let Err(refusal) =
+        load_snapshot_authorized(&state, parsed.str("after_id"), &identity, &headers)
+    {
         return refusal;
     }
     match snapshots::compare_snapshots(
@@ -185,7 +191,7 @@ pub async fn snapshots_compare(
         parsed.str("after_id"),
     ) {
         Ok(result) => ok(&result),
-        Err(error) => map_store(error, "Snapshot not found"),
+        Err(error) => map_store(error, "Snapshot not found", &headers),
     }
 }
 
@@ -198,7 +204,7 @@ pub async fn snapshots_get(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
-    match load_snapshot_authorized(&state, &snapshot_id, &identity) {
+    match load_snapshot_authorized(&state, &snapshot_id, &identity, &headers) {
         Ok(snapshot) => ok(&snapshot),
         Err(refusal) => refusal,
     }
@@ -213,12 +219,12 @@ pub async fn snapshots_area(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
-    if let Err(refusal) = load_snapshot_authorized(&state, &snapshot_id, &identity) {
+    if let Err(refusal) = load_snapshot_authorized(&state, &snapshot_id, &identity, &headers) {
         return refusal;
     }
     match snapshots::snapshot_view(&state.store, &snapshot_id, &area) {
         Ok(view) => ok(&view),
-        Err(error) => map_store(error, "Snapshot not found"),
+        Err(error) => map_store(error, "Snapshot not found", &headers),
     }
 }
 
@@ -231,7 +237,7 @@ pub async fn snapshots_export(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
-    if let Err(refusal) = load_snapshot_authorized(&state, &snapshot_id, &identity) {
+    if let Err(refusal) = load_snapshot_authorized(&state, &snapshot_id, &identity, &headers) {
         return refusal;
     }
     match snapshots::export_snapshot(&state.store, &snapshot_id) {
@@ -252,7 +258,7 @@ pub async fn snapshots_export(
             );
             ok(&result)
         }
-        Err(error) => map_store(error, "Snapshot not found"),
+        Err(error) => map_store(error, "Snapshot not found", &headers),
     }
 }
 
@@ -266,7 +272,7 @@ pub async fn snapshots_restore(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
-    let snapshot = match load_snapshot_authorized(&state, &snapshot_id, &identity) {
+    let snapshot = match load_snapshot_authorized(&state, &snapshot_id, &identity, &headers) {
         Ok(snapshot) => snapshot,
         Err(refusal) => return refusal,
     };
@@ -309,7 +315,7 @@ pub async fn snapshots_restore(
             ok(&result)
         }
         Err(StoreError::Value(message)) => detail(StatusCode::CONFLICT, &message),
-        Err(error) => map_store(error, "Snapshot not found"),
+        Err(error) => map_store(error, "Snapshot not found", &headers),
     }
 }
 
@@ -351,12 +357,12 @@ pub async fn time_machine_view(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
-    if let Err(refusal) = load_snapshot_authorized(&state, &snapshot_id, &identity) {
+    if let Err(refusal) = load_snapshot_authorized(&state, &snapshot_id, &identity, &headers) {
         return refusal;
     }
     match snapshots::snapshot_view(&state.store, &snapshot_id, &area) {
         Ok(view) => ok(&view),
-        Err(error) => map_store(error, "Snapshot not found"),
+        Err(error) => map_store(error, "Snapshot not found", &headers),
     }
 }
 
@@ -438,7 +444,7 @@ pub async fn memories_upsert(
     ) {
         Ok(planned) => planned,
         Err(StoreError::Value(message)) => return detail(StatusCode::BAD_REQUEST, &message),
-        Err(error) => return map_store(error, "Memory not found"),
+        Err(error) => return map_store(error, "Memory not found", &headers),
     };
     let graph = if state.deps.seam.is_available() {
         let event = IngestEvent {
@@ -455,7 +461,7 @@ pub async fn memories_upsert(
     };
     match memories::commit(&state.store, planned, graph) {
         Ok(record) => ok(&json!({"memory": record})),
-        Err(error) => map_store(error, "Memory not found"),
+        Err(error) => map_store(error, "Memory not found", &headers),
     }
 }
 
@@ -470,7 +476,7 @@ pub async fn memories_delete(
     };
     let record = match memories::get_memory(&state.store, &memory_id) {
         Ok(record) => record,
-        Err(error) => return map_store(error, "Memory not found"),
+        Err(error) => return map_store(error, "Memory not found", &headers),
     };
     if let Err(error) = state
         .resolver()
@@ -480,6 +486,6 @@ pub async fn memories_delete(
     }
     match memories::delete_memory(&state.store, &memory_id) {
         Ok(result) => ok(&result),
-        Err(error) => map_store(error, "Memory not found"),
+        Err(error) => map_store(error, "Memory not found", &headers),
     }
 }

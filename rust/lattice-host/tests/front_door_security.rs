@@ -39,6 +39,7 @@ async fn gateway_with_token(
         worker_origin: "http://127.0.0.1:1".into(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: Some(Arc::new(
             lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),

@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-20. Current release: **16.1.1 — Trusted Local Workspace**.
+> **Status: canonical** — updated 2026-12-20. Current release: **16.1.2 — Trusted Local Workspace**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -20,12 +20,10 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 | Retry jobs without a runner | `.github/workflows/retry-lost-jobs.yml` | After CI, Sidecar E2E, Release or CD ends without success | Runs only the jobs that no runner took again in the same run, with growing waits and at most five times |
 | Keep the C++ libraries of the packs ready | `.github/workflows/warm-pack-libraries.yml` | Pushes to `main` that change their sources, every third day, manual dispatch | Builds or reads the cached Z3 and OpenCASCADE |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Requires the deterministic retrieval report and fails on workspace leaks, fabricated citations, bad metrics, or failures from configured targets. Warns when both endpoints are unset. |
-| Dependency Audit | `.github/workflows/dependency-audit.yml` | tags, weekly cron, dispatch | `pip-audit` + `npm audit` + `cargo-audit` for `rust`, `rust/fuzz`, `src-tauri` and `plugins` + CycloneDX SBOMs. Unmaintained or unsound crates are listed and do not fail the job |
+| Dependency Audit | `.github/workflows/dependency-audit.yml` | Release and CD calls, tags, weekly cron, dispatch | `pip-audit` + `npm audit` + `cargo-audit` for `rust`, `rust/fuzz`, `src-tauri` and `plugins` + CycloneDX SBOMs. Unmaintained or unsound crates are listed and do not fail the job |
 | PostgreSQL planning contract | `.github/workflows/postgres-integration.yml` | Manual dispatch | Rust checks consent, dry runs and overwrite protection. SQLite remains the sole writer. No container starts. |
 
-Every workflow sets `concurrency.group` to `<workflow-file-stem>-${{ github.ref }}`
-and cancels in-progress runs except on `main` (`cancel-in-progress: false` on
-`release.yml`). `ci.yml` sets top-level `permissions: contents: read` by default.
+Release and CD serialize their runs. The reusable dependency audit separates concurrency groups and artifact names for Release, CD and standalone runs. Both callers pass the verified commit to all four checkout steps. A failed or skipped audit blocks tagging and publication, including paths using `always()`. The Release gate runs `cargo xtask bump-version --check` before the builds. `ci.yml` sets top-level `permissions: contents: read` by default.
 
 ## CI Job Architecture (`ci.yml`)
 
@@ -42,6 +40,7 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `node scripts/check_release_evidence_bound.mjs`, `npm run check:max-file-lines`
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
+- `node --test …` for the release tools, including `tests/pypi-release.test.mjs`, which checks that a PyPI upload is skipped only when both the wheel and the tar.gz exist
 - `node --test tests/ltcai-launcher.test.cjs && npm run test:browser-extension && npm run test:vscode-extension`
 - `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 

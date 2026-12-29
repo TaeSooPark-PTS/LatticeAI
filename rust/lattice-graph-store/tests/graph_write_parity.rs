@@ -112,7 +112,7 @@ fn the_rust_write_engine_reproduces_the_python_store_row_for_row() {
                 continue;
             }
             let actual = store
-                .with_read_conn(|conn| dump_as_v4(conn, Blobs::Hex, &substitutions))
+                .with_read_conn(|conn| dump_as_v4(conn, Blobs::Hex, &substitutions, number))
                 .expect("dump the store");
             assert_eq!(
                 &actual, &checkpoint["dump"],
@@ -132,6 +132,7 @@ fn dump_as_v4(
     conn: &rusqlite::Connection,
     blobs: Blobs,
     substitutions: &[(String, String)],
+    step: u64,
 ) -> Result<Value, lattice_base::store::CoreError> {
     let mut dump = dump_store(conn, blobs, substitutions)?;
     assert_eq!(dump["user_version"], json!(5));
@@ -145,6 +146,29 @@ fn dump_as_v4(
         .expect("the format stamp");
     assert_eq!(stamp["value"], json!("5"));
     stamp["value"] = json!("4");
+    if (20..32).contains(&step) {
+        // WHY: The Python fixture projected step 20 only into nodes until a full vector rebuild in step 24.
+        for (table, key, column) in [
+            ("nodes_v2", "id", "attrs"),
+            ("vector_embeddings", "item_id", "metadata_json"),
+        ] {
+            let row = dump[table]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|row| row[key] == "webdoc:82a9e25655117922f16b9537")
+                .unwrap();
+            let mut meta: Value = serde_json::from_str(row[column].as_str().unwrap()).unwrap();
+            assert_eq!(meta["local_only"], true);
+            assert_eq!(meta["local_only_reason"], "contains a private decision");
+            if table == "nodes_v2" || step < 24 {
+                let fields = meta.as_object_mut().unwrap();
+                fields.remove("local_only");
+                fields.remove("local_only_reason");
+                row[column] = json!(lattice_graph_store::graph_write::pyaux::json_of(fields));
+            }
+        }
+    }
     Ok(dump)
 }
 
@@ -156,7 +180,7 @@ fn assert_snapshot(
     op: &str,
 ) {
     let dump = store
-        .with_read_conn(|conn| dump_as_v4(conn, Blobs::Digest, substitutions))
+        .with_read_conn(|conn| dump_as_v4(conn, Blobs::Digest, substitutions, number))
         .expect("dump the store");
     let actual = digest_dump(&dump);
     let expected_tables = expected["tables"].as_object().expect("expected tables");

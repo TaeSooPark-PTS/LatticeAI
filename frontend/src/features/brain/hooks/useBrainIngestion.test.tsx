@@ -262,11 +262,20 @@ describe("connectFolder", () => {
 
   it("connects a real path and completes the folder tile", async () => {
     const { result, setLastRecallQuery, feedback } = setup({}, {
-      connectFolder: ok({ node_id: "folder-1" }),
+      connectFolder: ok({ approval_token: "brain" }),
+      approveFolder: ok({ node_id: "folder-1" }),
     });
+    let pending: Promise<void>;
     await act(async () => {
-      await result.current.connectFolder(" /Users/me/문서 ");
+      pending = result.current.connectFolder(" /Users/me/문서 ");
     });
+    expect(latticeApi.approveFolder).not.toHaveBeenCalled();
+    expect(result.current.consent?.path).toBe("/Users/me/문서");
+    await act(async () => {
+      result.current.consent?.decide(true);
+      await pending;
+    });
+    expect(latticeApi.approveFolder).toHaveBeenCalledOnce();
     expect(latticeApi.connectFolder).toHaveBeenCalledWith("/Users/me/문서");
     expect(feedback.at(-1)).toBe(t("ko", "brain.ingest.folder.saved", { path: "/Users/me/문서" }));
     expect(setLastRecallQuery).toHaveBeenCalledWith("/Users/me/문서");

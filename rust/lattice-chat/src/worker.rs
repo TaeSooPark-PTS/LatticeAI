@@ -55,6 +55,7 @@ pub struct ChatWorker {
     caller: ChatCaller,
     coverage: Arc<GatewayCoverage>,
     local_endpoint: Option<LocalEndpointResolver>,
+    confirmed_ollama: Option<String>,
 }
 
 impl std::fmt::Debug for ChatWorker {
@@ -169,22 +170,20 @@ fn build_local_llm(
     })
 }
 
-fn local_transport(timeout: Duration) -> Result<Option<LocalLlm>, WorkerSeamError> {
+fn configured_endpoint() -> Option<LocalEndpoint> {
     let read = |name: &str| {
         std::env::var(name)
             .ok()
             .filter(|value| !value.trim().is_empty())
     };
-    let Some(name) = read("LATTICEAI_LLM_PROVIDER") else {
-        return Ok(None);
-    };
+    let name = read("LATTICEAI_LLM_PROVIDER")?;
     let name = name.trim().to_ascii_lowercase();
     let url_key = match name.as_str() {
         "ollama" | "llamacpp" | "lmstudio" | "omlx" | "vllm" => {
             format!("{}_BASE_URL", name.to_uppercase())
         }
         "openai_compatible" | "openai-compatible" => "OPENAI_BASE_URL".into(),
-        _ => return Ok(None),
+        _ => return None,
     };
     let api_key_var = if matches!(name.as_str(), "openai_compatible" | "openai-compatible") {
         "OPENAI_API_KEY".into()
@@ -197,37 +196,54 @@ fn local_transport(timeout: Duration) -> Result<Option<LocalLlm>, WorkerSeamErro
     let key = read("LATTICEAI_LLM_API_KEY")
         .or_else(|| read(&api_key_var))
         .unwrap_or_default();
-    build_local_llm(name, &url, key, read("LATTICEAI_LLM_MODEL"), timeout).map(Some)
+    Some(LocalEndpoint {
+        provider: name,
+        base_url: url,
+        api_key: key,
+        model: read("LATTICEAI_LLM_MODEL"),
+        slots: None,
+    })
 }
 
 impl ChatWorker {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
-        Ok(Self {
-            client: WorkerSeamClient::new(origin)?,
-            inference: None,
-            caller: ChatCaller::local(),
-            coverage: Arc::default(),
-            local_endpoint: None,
-        })
+        Ok(Self::with_seam(WorkerSeamClient::new(origin)?))
     }
 
     pub fn with_client(client: lattice_egress::Client, origin: impl AsRef<str>) -> Self {
+        Self::with_seam(WorkerSeamClient::with_client(client, origin))
+    }
+
+    pub fn with_seam(client: WorkerSeamClient) -> Self {
         Self {
-            client: WorkerSeamClient::with_client(client, origin),
+            client,
             inference: None,
             caller: ChatCaller::local(),
             coverage: Arc::default(),
             local_endpoint: None,
+            confirmed_ollama: None,
         }
     }
 
     pub fn with_local_endpoint(mut self, resolver: LocalEndpointResolver) -> Self {
-        self.local_endpoint = Some(resolver);
+        self.local_endpoint = Some(Arc::new(move || resolver().or_else(configured_endpoint)));
         self
     }
 
+    fn endpoint(&self) -> Option<LocalEndpoint> {
+        self.local_endpoint
+            .as_ref()
+            .map_or_else(configured_endpoint, |resolve| resolve())
+    }
+
+    pub(crate) fn pin_local_endpoint(&mut self) {
+        self.confirmed_ollama = None;
+        let endpoint = self.endpoint();
+        self.local_endpoint = Some(Arc::new(move || endpoint.clone()));
+    }
+
     fn resolve_local(&self) -> Result<Option<LocalLlm>, WorkerSeamError> {
-        if let Some(endpoint) = self.local_endpoint.as_ref().and_then(|resolver| resolver()) {
+        if let Some(endpoint) = self.endpoint() {
             let local = build_local_llm(
                 endpoint.provider,
                 &endpoint.base_url,
@@ -240,12 +256,38 @@ impl ChatWorker {
                 ..local
             }));
         }
-        local_transport(self.client.timeout())
+        Ok(None)
     }
 
     /// Whether answers come from a server of this device that the chat calls itself.
     pub fn has_local_endpoint(&self) -> bool {
-        self.resolve_local().is_ok_and(|local| local.is_some())
+        self.direct_locality("").unwrap_or(false)
+    }
+
+    pub(crate) async fn confirm_ollama(&mut self, model: &str) {
+        if !self
+            .endpoint()
+            .is_some_and(|ep| ep.provider.eq_ignore_ascii_case("ollama"))
+        {
+            return;
+        }
+        self.confirmed_ollama = None;
+        if let Ok(Some(local)) = self.resolve_local() {
+            if local.transport.ollama_answers_here(model).await {
+                self.confirmed_ollama = Some(model.to_owned());
+            }
+        }
+    }
+
+    pub(crate) fn direct_locality(&self, model: &str) -> Option<bool> {
+        match self.resolve_local() {
+            Ok(Some(local)) if local.provider.eq_ignore_ascii_case("ollama") => {
+                Some(self.confirmed_ollama.as_deref() == Some(model))
+            }
+            Ok(Some(_)) => Some(true),
+            Ok(None) => None,
+            Err(_) => Some(false),
+        }
     }
 
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
@@ -464,8 +506,15 @@ impl ChatWorker {
         model: Option<&str>,
         prompt: NativePrompt<'_>,
     ) -> Result<ChatUpstream, WorkerSeamError> {
+        let model = model.ok_or_else(|| native_error(TransportError::Model))?;
+        if local.provider.eq_ignore_ascii_case("ollama")
+            && self.confirmed_ollama.as_deref() == Some(model)
+            && !local.transport.ollama_answers_here(model).await
+        {
+            return Err(native_error(TransportError::Model));
+        }
         let completion = Completion {
-            model: model.ok_or_else(|| native_error(TransportError::Model))?,
+            model,
             user: prompt.user,
             system: prompt.system,
             history: prompt.history,
@@ -737,17 +786,20 @@ mod tests {
         tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
-        let worker = ChatWorker::new("http://127.0.0.1:9")
+        let endpoint = std::sync::Mutex::new(Some(base));
+        let mut worker = ChatWorker::new("http://127.0.0.1:9")
             .unwrap()
             .with_local_endpoint(Arc::new(move || {
                 Some(LocalEndpoint {
                     provider: "llamacpp".into(),
-                    base_url: base.clone(),
+                    base_url: endpoint.lock().unwrap().take()?,
                     api_key: String::new(),
                     model: Some("muse-1.5".into()),
                     slots: None,
                 })
             }));
+        worker.pin_local_endpoint();
+        assert!(worker.has_local_endpoint());
         let snapshot = worker.models().await.unwrap();
         assert_eq!(snapshot.current.as_deref(), Some("muse-1.5"));
         assert!(snapshot.is_loaded("muse-1.5"));
@@ -763,6 +815,7 @@ mod tests {
                     slots: None,
                 })
             }));
+        assert!(!remote.has_local_endpoint());
         assert!(remote.models().await.is_err());
     }
 }

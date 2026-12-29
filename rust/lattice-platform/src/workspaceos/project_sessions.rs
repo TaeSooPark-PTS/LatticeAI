@@ -1,3 +1,4 @@
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ use axum::routing::{get, put};
 use axum::Router;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use lattice_auth::messages::save_failed;
 use lattice_auth::response::json_response;
 use lattice_auth::{atomic, AuthState};
 use lattice_base::messages;
@@ -95,12 +97,20 @@ async fn create_project(
         Err(refusal) => return refusal,
     };
     let store = ProjectStore::new(state.root());
-    json_ok(store.create(
+    let created = store.create(
         &parsed.0,
         &parsed.1,
         email_or_none(&identity.email),
         workspace_of(&headers).as_deref(),
-    ))
+    );
+    saved_or_failed(created, &headers)
+}
+
+fn saved_or_failed(saved: io::Result<OrderedMap>, headers: &HeaderMap) -> Response {
+    match saved {
+        Ok(record) => json_ok(record),
+        Err(error) => save_failed(&error, headers),
+    }
 }
 
 async fn get_project(
@@ -146,7 +156,7 @@ async fn update_project(
         email_or_none(&identity.email),
         workspace_of(&headers).as_deref(),
     ) {
-        Some(record) => json_ok(record),
+        Some(saved) => saved_or_failed(saved, &headers),
         None => not_found(&headers),
     }
 }
@@ -172,7 +182,7 @@ async fn set_todos(
         email_or_none(&identity.email),
         workspace_of(&headers).as_deref(),
     ) {
-        Some(record) => json_ok(record),
+        Some(saved) => saved_or_failed(saved, &headers),
         None => not_found(&headers),
     }
 }
@@ -187,17 +197,19 @@ async fn delete_project(
         Err(refusal) => return refusal,
     };
     let store = ProjectStore::new(state.root());
-    if store.delete(
+    match store.delete(
         &session_id,
         email_or_none(&identity.email),
         workspace_of(&headers).as_deref(),
     ) {
-        let mut map = OrderedMap::new();
-        map.insert("status", json!("deleted"));
-        map.insert("id", json!(session_id));
-        json_ok(map)
-    } else {
-        not_found(&headers)
+        Ok(true) => {
+            let mut map = OrderedMap::new();
+            map.insert("status", json!("deleted"));
+            map.insert("id", json!(session_id));
+            json_ok(map)
+        }
+        Ok(false) => not_found(&headers),
+        Err(error) => save_failed(&error, &headers),
     }
 }
 
@@ -402,22 +414,18 @@ impl ProjectStore {
         map
     }
 
-    fn save(&self, mut record: OrderedMap) -> OrderedMap {
+    fn save(&self, mut record: OrderedMap) -> io::Result<OrderedMap> {
         record.insert("updated_at", json!(now_iso()));
         let id = record
             .get("id")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        if let Some(path) = self.path(&id) {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            if let Ok(text) = serde_json::to_string(&record) {
-                atomic::write_text(&path, &text);
-            }
-        }
-        record
+        let path = self.path(&id).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "the project has no usable id")
+        })?;
+        atomic::try_write_text(&path, &serde_json::to_string(&record)?)?;
+        Ok(record)
     }
 
     fn create(
@@ -426,7 +434,7 @@ impl ProjectStore {
         goal: &str,
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-    ) -> OrderedMap {
+    ) -> io::Result<OrderedMap> {
         let session_id = token_urlsafe(12);
         let stamp = now_iso();
         let mut record = OrderedMap::new();
@@ -456,7 +464,7 @@ impl ProjectStore {
         status: Option<&str>,
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-    ) -> Option<OrderedMap> {
+    ) -> Option<io::Result<OrderedMap>> {
         let mut record = self.get(session_id, user_email, workspace_id)?;
         if let Some(title) = title {
             if let Some(cleaned) = clean(title, 200) {
@@ -479,13 +487,17 @@ impl ProjectStore {
         session_id: &str,
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-    ) -> bool {
+    ) -> io::Result<bool> {
         if self.get(session_id, user_email, workspace_id).is_none() {
-            return false;
+            return Ok(false);
         }
-        match self.path(session_id) {
-            Some(path) if path.exists() => std::fs::remove_file(path).is_ok(),
-            _ => false,
+        let Some(path) = self.path(session_id) else {
+            return Ok(false);
+        };
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
         }
     }
 
@@ -495,7 +507,7 @@ impl ProjectStore {
         todos: &[Value],
         user_email: Option<&str>,
         workspace_id: Option<&str>,
-    ) -> Option<OrderedMap> {
+    ) -> Option<io::Result<OrderedMap>> {
         let mut record = self.get(session_id, user_email, workspace_id)?;
         let mut normalized = Vec::new();
         for raw in todos.iter().take(MAX_TODOS) {

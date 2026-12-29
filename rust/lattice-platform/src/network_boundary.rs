@@ -18,7 +18,7 @@ use lattice_auth::http_reply::{detail, json_ok, missing_fields, parse_json_objec
 #[path = "network_boundary_stores.rs"]
 mod stores;
 use stores::network_mode_catalog;
-pub use stores::{BoundaryStore, PolicyStore};
+pub use stores::{BoundaryStore, PolicySaveError, PolicyStore};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/network-boundary"),
@@ -247,15 +247,27 @@ async fn set_network_boundary(
         Ok(ws) => ws,
         Err(err) => return detail(StatusCode::FORBIDDEN, &err),
     };
-    match state
-        .boundary
-        .set_mode(mode, user.as_deref(), ws.as_deref(), ack)
-    {
+    saved_policy(
+        state
+            .boundary
+            .set_mode(mode, user.as_deref(), ws.as_deref(), ack),
+    )
+}
+
+fn saved_policy(result: Result<OrderedMap, PolicySaveError>) -> Response {
+    match result {
         Ok(payload) => {
             lattice_base::runtime::epoch::advance_policy();
             json_ok(payload)
         }
-        Err(message) => detail(StatusCode::BAD_REQUEST, &message),
+        Err(PolicySaveError::AcknowledgementRequired) => detail(
+            StatusCode::BAD_REQUEST,
+            "cloud_allowed mode requires acknowledge_risk=true (minimal related Knowledge Graph nodes may leave this machine)",
+        ),
+        Err(PolicySaveError::Storage(error)) => {
+            tracing::error!(%error, "could not persist network policy");
+            detail(StatusCode::INTERNAL_SERVER_ERROR, "Could not save network policy.")
+        }
     }
 }
 
@@ -476,8 +488,7 @@ async fn set_policy(
         Ok(ws) => ws,
         Err(err) => return detail(StatusCode::FORBIDDEN, &err),
     };
-    lattice_base::runtime::epoch::advance_policy();
-    json_ok(
+    saved_policy(
         state
             .policy
             .set_policy(&object, user.as_deref(), ws.as_deref()),

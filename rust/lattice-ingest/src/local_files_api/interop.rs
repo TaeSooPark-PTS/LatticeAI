@@ -15,7 +15,10 @@ use super::LocalFilesState;
 use crate::worker::{NoteIngestor, NoteSubmission};
 
 const MAX_INTEROP_FILES: usize = 500;
-const MAX_GIT_COMMITS: usize = 100;
+pub(super) struct ImportOptions {
+    pub dry_run: bool,
+    pub max_commits: i64,
+}
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 fn read_note(path: &Path) -> Option<String> {
@@ -204,18 +207,18 @@ pub(super) async fn ingest_interop_native(
     graph: GraphWriter,
     source: &str,
     path: &str,
-    dry_run: bool,
+    options: ImportOptions,
     owner: Option<&str>,
     workspace_id: Option<&str>,
 ) -> Result<Value, String> {
     let items = match source {
         "notion" => load_notion_items(Path::new(path))?,
-        "git" => load_git_items(Path::new(path))?,
+        "git" => load_git_items(Path::new(path), options.max_commits)?,
         "mail" => load_mail_items(Path::new(path))?,
         other => return Err(format!("Unsupported interop source: {other}")),
     };
 
-    if dry_run {
+    if options.dry_run {
         let sample: Vec<String> = items.iter().take(20).map(|i| i.title.clone()).collect();
         return Ok(json!({
             "source": source,
@@ -464,14 +467,14 @@ fn load_notion_items(path: &Path) -> Result<Vec<InteropItem>, String> {
     Ok(items)
 }
 
-fn load_git_items(path: &Path) -> Result<Vec<InteropItem>, String> {
+fn load_git_items(path: &Path, max_commits: i64) -> Result<Vec<InteropItem>, String> {
     if !path.exists() || !path.is_dir() {
         return Err(format!(
             "Git repository directory not found: {}",
             path.display()
         ));
     }
-    let limit = MAX_GIT_COMMITS.to_string();
+    let limit = max_commits.to_string();
     let args = [
         "log",
         "-n",

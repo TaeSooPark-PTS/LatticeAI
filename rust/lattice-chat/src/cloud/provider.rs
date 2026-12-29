@@ -129,6 +129,7 @@ enum CloudBackend {
 
 #[derive(Debug, Clone)]
 pub(crate) struct CliSpec {
+    dispatch: Option<lattice_egress::DispatchStatus>,
     bin: PathBuf,
     args: Vec<String>,
     effort: String,
@@ -137,6 +138,14 @@ pub(crate) struct CliSpec {
 }
 
 impl CloudProvider {
+    pub(crate) fn with_dispatch_status(mut self, status: lattice_egress::DispatchStatus) -> Self {
+        match &mut self.backend {
+            CloudBackend::Http(adapter) => adapter.dispatch = Some(status),
+            CloudBackend::Cli(spec) => spec.dispatch = Some(status),
+        }
+        self
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -229,6 +238,7 @@ impl CloudProvider {
             name: provider,
             model: model.into(),
             backend: CloudBackend::Cli(CliSpec {
+                dispatch: None,
                 bin: bin.into(),
                 args,
                 effort: "low".into(),
@@ -427,6 +437,7 @@ fn from_file(data_dir: &Path, input: &ResolveInput) -> FileResolution {
                 name: provider,
                 model,
                 backend: CloudBackend::Cli(CliSpec {
+                    dispatch: None,
                     bin,
                     args,
                     effort,
@@ -586,6 +597,7 @@ fn detect_cli(path_dirs: &[PathBuf]) -> Option<CloudProvider> {
             name: "gemini".into(),
             model: AGY_DEFAULT_MODEL.into(),
             backend: CloudBackend::Cli(CliSpec {
+                dispatch: None,
                 bin,
                 args: default_args_for("gemini"),
                 effort: "low".into(),
@@ -600,6 +612,7 @@ fn detect_cli(path_dirs: &[PathBuf]) -> Option<CloudProvider> {
         name: "xai".into(),
         model: GROK_DEFAULT_MODEL.into(),
         backend: CloudBackend::Cli(CliSpec {
+            dispatch: None,
             bin,
             args: default_args_for("xai"),
             effort: "low".into(),
@@ -688,6 +701,9 @@ pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result
     let mut child = spawn_retrying_etxtbsy(&mut cmd)
         .await
         .map_err(|error| format!("cloud CLI could not start {}: {error}", spec.bin.display()))?;
+    if let Some(dispatch) = &spec.dispatch {
+        dispatch.mark_started();
+    }
     let mut stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
     let stdout_task = lattice_base::resource::tasks::spawn(

@@ -230,25 +230,44 @@ impl UserStore {
         };
         let (users, changed) = migrate_users(&raw);
         if changed {
-            self.write(&users);
+            if let Err(error) = self.write(&users) {
+                tracing::error!(%error, "the migrated accounts could not be saved");
+            }
         }
         users
     }
 
-    pub fn save(&self, users: &Users) {
-        let _ = self.try_save(users);
+    /// Reads the accounts before replacing them. Only a missing file starts empty. The provider
+    /// keys come from the file, since moving them to the system keychain rewrites only the file.
+    pub fn load_for_update(&self) -> std::io::Result<Users> {
+        let file = crate::atomic::read_object_for_update(&self.path)?;
+        let mut users = match lattice_base::store::local_state::read(&self.path) {
+            Ok(text) => migrate_users(&serde_json::from_str(&text)?).0,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Users::new()),
+            Err(error) => return Err(error),
+        };
+        let file = migrate_users(&serde_json::from_value(Value::Object(file))?).0;
+        for (email, saved) in file.iter() {
+            let Some(mut record) = users.get(email).cloned() else {
+                continue;
+            };
+            for key in ["api_keys", "api_key_refs"] {
+                match saved.get(key) {
+                    Some(value) => record.insert(key.into(), value.clone()),
+                    None => record.remove(key),
+                };
+            }
+            users.insert(email, record);
+        }
+        Ok(users)
     }
 
-    pub fn try_save(&self, users: &Users) -> std::io::Result<()> {
+    pub fn save(&self, users: &Users) -> std::io::Result<()> {
         let (migrated, _) = migrate_users(&users.map);
-        self.try_write(&migrated)
+        self.write(&migrated)
     }
 
-    fn write(&self, users: &Users) {
-        let _ = self.try_write(users);
-    }
-
-    fn try_write(&self, users: &Users) -> std::io::Result<()> {
+    fn write(&self, users: &Users) -> std::io::Result<()> {
         let text = dumps_indent2(&users.map)
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
         let before = self.access();
@@ -386,7 +405,7 @@ mod tests {
         let mut record = Map::new();
         record.insert("name".into(), json!("Al"));
         users.insert("A@B.com", record);
-        store.save(&users);
+        store.save(&users).unwrap();
 
         let reloaded = store.load();
         assert_eq!(reloaded.len(), 1);
@@ -396,10 +415,40 @@ mod tests {
     }
 
     #[test]
+    fn provider_keys_follow_the_file_when_accounts_are_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UserStore::new(dir.path());
+        let mut users = Users::new();
+        let record = ordered(r#"{"a":{"name":"Al","api_keys":{"openai":"plain"}}}"#);
+        users.insert(
+            "a@b.com",
+            record.get("a").unwrap().as_object().unwrap().clone(),
+        );
+        store.save(&users).unwrap();
+
+        let mut file: Value =
+            serde_json::from_str(&std::fs::read_to_string(store.path()).unwrap()).unwrap();
+        let account = file["a@b.com"].as_object_mut().unwrap();
+        account.remove("api_keys");
+        account.insert("api_key_refs".into(), json!({"openai": {"account": "a"}}));
+        std::fs::write(store.path(), file.to_string()).unwrap();
+
+        store.save(&store.load_for_update().unwrap()).unwrap();
+        let kept = store.load();
+        let kept = kept.get("a@b.com").unwrap();
+        assert!(kept.get("api_keys").is_none());
+        assert_eq!(kept["api_key_refs"]["openai"]["account"], "a");
+        assert_eq!(kept["name"], "Al");
+    }
+
+    #[test]
     fn an_unreadable_file_starts_empty() {
         let dir = tempfile::tempdir().unwrap();
         let store = UserStore::new(dir.path());
         std::fs::write(store.path(), "not json").unwrap();
         assert!(store.load().is_empty());
+        assert!(store.load_for_update().is_err());
+        std::fs::remove_file(store.path()).unwrap();
+        assert!(store.load_for_update().unwrap().is_empty());
     }
 }

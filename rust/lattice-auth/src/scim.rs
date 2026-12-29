@@ -178,7 +178,10 @@ pub fn apply_scim_user(
         return Err(ScimPolicyError::RoleEscalationDenied(role));
     }
 
-    let mut users = state.users().load();
+    let mut users = state.users().load_for_update().map_err(|err| {
+        crate::sessions::log_error("SCIM user read", &err);
+        ScimPolicyError::UserPersistence
+    })?;
     let mut record = if let Some(existing) = users.get(&email).cloned() {
         if let (Some(existing_tenant), Some(eff_tenant)) =
             (tenant_of_user(&existing), effective_tenant.as_deref())
@@ -224,7 +227,7 @@ pub fn apply_scim_user(
         tracing::error!(target: "lattice_audit", event, %error, "action refused");
         ScimPolicyError::AuditPersistence
     })?;
-    state.users().try_save(&users).map_err(|err| {
+    state.users().save(&users).map_err(|err| {
         crate::sessions::log_error("SCIM user persistence", &err);
         ScimPolicyError::UserPersistence
     })?;

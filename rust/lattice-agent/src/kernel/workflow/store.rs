@@ -81,6 +81,30 @@ impl DurableWorkflowStore {
     pub fn load(
         &self,
         workflow_id: &str,
+        _now_secs: f64,
+    ) -> Result<Option<WorkflowRunRecord>, String> {
+        self.read_checkpoint(workflow_id)
+    }
+
+    pub(super) fn execution_lock(&self, workflow_id: &str) -> Result<std::fs::File, String> {
+        let name = lattice_base::runtime::sha256_text(workflow_id);
+        let path = self
+            .database_path()
+            .with_extension(format!("{name}.run.lock"));
+        let file = std::fs::File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.try_lock()
+            .map_err(|e| format!("Workflow already executing: {e}"))?;
+        Ok(file)
+    }
+
+    pub(super) fn resume_locked(
+        &self,
+        workflow_id: &str,
         now_secs: f64,
     ) -> Result<Option<WorkflowRunRecord>, String> {
         loop {
@@ -122,8 +146,8 @@ impl DurableWorkflowStore {
         mut decide: impl FnMut(&mut WorkflowRunRecord) -> Result<T, String>,
     ) -> Result<(WorkflowRunRecord, T), String> {
         loop {
-            let (mut record, _) = self
-                .recovered(workflow_id, now_secs)?
+            let mut record = self
+                .load(workflow_id, now_secs)?
                 .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
             let decided = decide(&mut record)?;
             match self.save(&mut record) {

@@ -38,6 +38,7 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
+      sha: ${{ steps.meta.outputs.sha }}
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       need_macos_dmg: ${{ steps.assets.outputs.need_macos_dmg }}
@@ -60,6 +61,7 @@ jobs:
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
           gh release view "$TAG" --json isDraft --jq '.isDraft == false' | grep -qx true
           node scripts/verify_release_ci.mjs "$SHA" --allow-manual
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
@@ -106,6 +108,13 @@ jobs:
           path: release-assets/
           retention-days: 3
 
+  dependency-audit:
+    needs: prepare
+    uses: ./.github/workflows/dependency-audit.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      scope: publish
+
   macos-dmg:
     name: Backfill macOS Apple Silicon DMG
     needs: prepare
@@ -117,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.sha }}
 
       - name: Verify Apple Silicon runner architecture
         run: test "$(uname -m)" = "arm64"
@@ -263,8 +272,8 @@ jobs:
 
   attach-release-assets:
     name: Ensure GitHub Release assets & checksums
-    needs: [prepare, macos-dmg]
-    if: always() && needs.prepare.result == 'success' && (needs.macos-dmg.result == 'success' || needs.macos-dmg.result == 'skipped')
+    needs: [prepare, dependency-audit, macos-dmg]
+    if: always() && needs.dependency-audit.result == 'success' && needs.prepare.result == 'success' && (needs.macos-dmg.result == 'success' || needs.macos-dmg.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -272,7 +281,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.sha }}
 
       - name: Download core assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -301,14 +310,14 @@ jobs:
 
   publish:
     name: Publish npm · PyPI · Marketplace · Open VSX
-    needs: [prepare, attach-release-assets]
-    if: always() && needs.prepare.result == 'success' && needs.attach-release-assets.result == 'success'
+    needs: [prepare, dependency-audit, attach-release-assets]
+    if: always() && needs.dependency-audit.result == 'success' && needs.prepare.result == 'success' && needs.attach-release-assets.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.sha }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:

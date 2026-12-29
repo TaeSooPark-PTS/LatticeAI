@@ -211,7 +211,9 @@ impl DocumentSessions {
                         return;
                     }
                 }
-                lattice_auth::atomic::write_text(path, &serialized);
+                if let Err(error) = lattice_auth::atomic::try_write_text(path, &serialized) {
+                    tracing::error!(%error, "the document session could not be saved");
+                }
             }
             Err(err) => {
                 tracing::error!("failed to serialize document sessions: {err}");
@@ -311,6 +313,7 @@ impl DocumentSessions {
 
 #[derive(Debug, Clone, Default)]
 pub struct DocumentPreparation {
+    pub off_device: bool,
     pub is_document: bool,
     pub context: String,
     pub retrieval: Option<Value>,
@@ -368,6 +371,7 @@ pub fn prepare_for(
 ) -> DocumentPreparation {
     let is_document = detect_document_intent(message);
     let mut prepared = DocumentPreparation {
+        off_device: false,
         is_document,
         context: context.to_string(),
         retrieval: None,

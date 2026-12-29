@@ -53,9 +53,14 @@ describe("plugin origin", () => {
       expect(/frame-src ([^;]+)/.exec(policy)?.[1]?.split(" ")).toEqual(ports);
       expect(/script-src ([^;]+)/.exec(policy)?.[1]).not.toContain(":4845");
     }
-    const { remote } = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8"));
-    expect(remote.urls.length).toBeGreaterThan(0);
-    expect(remote.urls.some((item: string) => ports.includes(item) || item.includes("*"))).toBe(false);
+    const capability = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8"));
+    expect(capability).not.toHaveProperty("remote");
+    expect(capability.windows).toEqual(["main"]);
+    expect(capability.permissions).toEqual([
+      "core:event:default",
+      "core:webview:allow-internal-toggle-devtools",
+      "core:window:allow-internal-toggle-maximize",
+    ]);
   });
 });
 

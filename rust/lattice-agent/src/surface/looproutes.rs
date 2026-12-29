@@ -35,6 +35,8 @@ pub struct LoopConfig {
     pub worker_origin: String,
     pub runs_dir: std::path::PathBuf,
     pub client: Option<lattice_egress::Client>,
+    /// The host's own way to its models and its worker, used before `client`.
+    pub seam: Option<lattice_egress::worker::WorkerSeamClient>,
     pub proposals: Option<Arc<dyn lattice_auth::governance::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
@@ -59,6 +61,7 @@ impl LoopConfig {
             worker_origin: worker_origin.into(),
             runs_dir: crate::kernel::runs::default_runs_dir(),
             client: None,
+            seam: None,
             proposals: None,
             hooks: None,
             external: None,
@@ -72,6 +75,11 @@ impl LoopConfig {
             journals: None,
             bench: None,
         }
+    }
+
+    pub fn with_seam(mut self, seam: lattice_egress::worker::WorkerSeamClient) -> Self {
+        self.seam = Some(seam);
+        self
     }
 
     pub fn with_bench(mut self, bench: Arc<crate::tools::bench::CodeBench>) -> Self {
@@ -134,9 +142,10 @@ impl LoopConfig {
     }
 
     pub fn worker(&self) -> WorkerClient {
-        let worker = match &self.client {
-            Some(client) => WorkerClient::with_client(&self.worker_origin, client.clone()),
-            None => WorkerClient::new(&self.worker_origin),
+        let worker = match (&self.seam, &self.client) {
+            (Some(seam), _) => WorkerClient::with_seam(seam.clone()),
+            (None, Some(client)) => WorkerClient::with_client(&self.worker_origin, client.clone()),
+            (None, None) => WorkerClient::new(&self.worker_origin),
         };
         match &self.completion {
             Some(completion) => worker.with_direct_completion(Arc::clone(completion)),
@@ -292,20 +301,44 @@ impl LoopState {
         })
     }
 
+    async fn worker_for(
+        &self,
+        body: &RunBody,
+        exec: ExecContext,
+    ) -> Result<WorkerClient, Box<Response>> {
+        let models = [
+            body.planning_model.as_deref(),
+            body.executing_model.as_deref(),
+            body.reviewing_model.as_deref(),
+        ];
+        let blocked = |error: crate::seam::worker::WorkerError| {
+            let body = json!({"code":"external_model_blocked","detail":error.0});
+            Box::new((StatusCode::FORBIDDEN, Json(body)).into_response())
+        };
+        let Some(transport) = self.config.completion.as_ref() else {
+            return Ok(self.config.worker_within(exec));
+        };
+        let scoped = transport
+            .for_run(&exec, &models, body.network_mode.as_deref())
+            .map_err(blocked)?;
+        let mut worker = self.config.worker_within(exec);
+        if let Some(transport) = scoped {
+            worker = worker.with_direct_completion(transport);
+        }
+        worker.check_fallback(&models).await.map_err(blocked)?;
+        Ok(worker)
+    }
+
     fn deps_for(&self, body: &RunBody) -> crate::kernel::agentloop::LoopDeps {
-        self.deps_with_workspace(body, self.workspace.clone(), None)
+        self.deps_with_workspace(body, self.workspace.clone(), self.config.worker())
     }
 
     fn deps_with_workspace(
         &self,
         body: &RunBody,
         workspace: Workspace,
-        exec: Option<ExecContext>,
+        worker: WorkerClient,
     ) -> crate::kernel::agentloop::LoopDeps {
-        let worker = match exec {
-            Some(exec) => self.config.worker_within(exec),
-            None => self.config.worker(),
-        };
         let journal = self.config.journals.as_ref().map(|book| {
             book.open(crate::tools::journal::RunIdentity {
                 user_email: body.user_email.clone(),
@@ -377,14 +410,14 @@ async fn drive(
     state: &Arc<LoopState>,
     body: &RunBody,
     request: &RunRequest,
-    exec: ExecContext,
+    worker: WorkerClient,
     stream: Option<(mpsc::Sender<String>, Arc<std::sync::atomic::AtomicU64>)>,
 ) -> Outcome {
     let workspace = match state.resolve_workspace_for(body) {
         Ok(ws) => ws,
         Err((status, detail)) => return Outcome::Denied(status, detail),
     };
-    let deps = state.deps_with_workspace(body, workspace.clone(), Some(exec));
+    let deps = state.deps_with_workspace(body, workspace.clone(), worker);
     let mut runtime = Runtime::new(deps);
     if let Some((sender, dropped)) = &stream {
         let steps = sender.clone();
@@ -503,8 +536,12 @@ async fn run(
     }
     let request = body.to_request();
     let exec = run_exec(exec.map(|Extension(exec)| exec), &body);
+    let worker = match state.worker_for(&body, exec).await {
+        Ok(worker) => worker,
+        Err(response) => return *response,
+    };
     if !body.stream {
-        return match drive(&state, &body, &request, exec, None).await {
+        return match drive(&state, &body, &request, worker, None).await {
             Outcome::Finished(ctx, audit, workspace) => Json(finish_payload(
                 &ctx,
                 &body,
@@ -529,7 +566,7 @@ async fn run(
                 &state,
                 &body,
                 &request,
-                exec,
+                worker,
                 Some((sender.clone(), dropped)),
             )
             .await
@@ -611,6 +648,25 @@ async fn body_json(response: Response) -> Value {
     serde_json::from_slice(&bytes).unwrap_or(Value::Null)
 }
 
+fn run_not_found() -> Response {
+    refuse(
+        StatusCode::NOT_FOUND,
+        json!("Agent run not found. It may have expired — start a new request."),
+    )
+}
+
+fn consume_approval(store: &AgentRunStore, run_id: &str) -> Result<(), Box<Response>> {
+    store.delete(run_id).map_err(|error| {
+        Box::new(match error.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::WouldBlock => run_not_found(),
+            _ => refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!("Could not remove the pending approval."),
+            ),
+        })
+    })
+}
+
 async fn resume(
     State(state): State<Arc<LoopState>>,
     exec: Option<Extension<ExecContext>>,
@@ -622,19 +678,11 @@ async fn resume(
     };
     let run_id = body.run_id.clone().unwrap_or_default();
     let Some(record) = state.store.load(&run_id) else {
-        return refuse(
-            StatusCode::NOT_FOUND,
-            json!("Agent run not found. It may have expired — start a new request."),
-        );
+        return run_not_found();
     };
-    let stored_request: RunBody = match serde_json::from_value(record["req"].clone()) {
+    let mut stored_request: RunBody = match serde_json::from_value(record["req"].clone()) {
         Ok(request) => request,
-        Err(_) => {
-            return refuse(
-                StatusCode::NOT_FOUND,
-                json!("Agent run not found. It may have expired — start a new request."),
-            )
-        }
+        Err(_) => return run_not_found(),
     };
     let owner = record["user"].as_str().unwrap_or_default();
     if !owner.is_empty() && body.user_email.as_deref().unwrap_or_default() != owner {
@@ -643,12 +691,18 @@ async fn resume(
             json!("Agent run belongs to another user."),
         );
     }
-    if epoch_now() >= record["expires_epoch"].as_f64().unwrap_or(0.0) {
-        state.store.delete(&run_id);
-        return refuse(
+    let expires = record["expires_epoch"].as_f64().unwrap_or(0.0);
+    let expired = || {
+        refuse(
             StatusCode::GONE,
             approval_expired_payload(&stored_request.message),
-        );
+        )
+    };
+    if epoch_now() >= expires {
+        return match consume_approval(&state.store, &run_id) {
+            Ok(()) => expired(),
+            Err(response) => *response,
+        };
     }
     if !token_matches(
         record["token_hash"].as_str().unwrap_or_default(),
@@ -670,9 +724,10 @@ async fn resume(
             );
         }
     }
-    state.store.delete(&run_id);
-
     if !body.is_approved() {
+        if let Err(response) = consume_approval(&state.store, &run_id) {
+            return *response;
+        }
         return Json(json!({
             "status": "cancelled",
             "run_id": run_id,
@@ -681,13 +736,31 @@ async fn resume(
         .into_response();
     }
 
+    stored_request.executing_model = body
+        .executing_model
+        .clone()
+        .or(stored_request.executing_model);
+    stored_request.reviewing_model = body
+        .reviewing_model
+        .clone()
+        .or(stored_request.reviewing_model);
     let workspace = match state.resolve_workspace_for(&stored_request) {
         Ok(ws) => ws,
         Err((status, detail)) => return refuse(status, detail),
     };
     let request = stored_request.to_request();
     let exec = run_exec(exec.map(|Extension(exec)| exec), &stored_request);
-    let deps = state.deps_with_workspace(&stored_request, workspace.clone(), Some(exec));
+    let worker = match state.worker_for(&stored_request, exec).await {
+        Ok(worker) => worker,
+        Err(response) => return *response,
+    };
+    if let Err(response) = consume_approval(&state.store, &run_id) {
+        return *response;
+    }
+    if epoch_now() >= expires {
+        return expired();
+    }
+    let deps = state.deps_with_workspace(&stored_request, workspace.clone(), worker);
     let file_create_actions = deps.file_create_actions.clone();
     let mut runtime = Runtime::new(deps);
     let mut ctx = AgentRunContext::restore(&record["ctx"]);
@@ -703,12 +776,8 @@ async fn resume(
         }
         ctx.transcript.push(step);
     }
-    if let Some(model) = body.executing_model.clone() {
-        ctx.executing_model = Some(model);
-    }
-    if let Some(model) = body.reviewing_model.clone() {
-        ctx.reviewing_model = Some(model);
-    }
+    ctx.executing_model = request.executing_model.clone();
+    ctx.reviewing_model = request.reviewing_model.clone();
     ctx.approved_by_voice = body.by_voice;
     runtime.approve(&mut ctx, &request, true);
     match runtime.run_to_completion(&mut ctx, &request).await {

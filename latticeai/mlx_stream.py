@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from concurrent.futures import Executor
 from concurrent.futures import TimeoutError as FutureTimeout
 from time import monotonic
-from typing import AsyncIterator, Callable, Iterator
+from typing import AsyncIterator, Callable, Iterator, Optional
 
 
 async def bounded_stream(
     source: Callable[[Callable[[], bool]], Iterator[str]],
     capacity: int = 16,
     stall_seconds: float = 30.0,
+    executor: Optional[Executor] = None,
 ) -> AsyncIterator[str]:
     if capacity < 1 or stall_seconds <= 0:
         raise ValueError("stream bounds must be positive")
@@ -41,7 +43,7 @@ async def bounded_stream(
             if close is not None:
                 close()
 
-    producer = loop.run_in_executor(None, produce)
+    producer = loop.run_in_executor(executor, produce)
     receive = None
     try:
         while not producer.done() or not queue.empty():

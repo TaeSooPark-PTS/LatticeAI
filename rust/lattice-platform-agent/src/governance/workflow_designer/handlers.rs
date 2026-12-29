@@ -2,9 +2,10 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::messages::detail_error;
+use lattice_auth::messages::{detail_error, save_failed};
 use lattice_auth::response::json_response;
 use lattice_base::pyjson::OrderedMap;
+use lattice_platform::workspace::store::StoreError;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -172,15 +173,18 @@ pub(crate) async fn create_definition(
     } else {
         Some(user.email.as_str())
     };
-    let workflow = state.store.create_workflow(
-        &name,
-        steps,
-        nodes,
-        metadata,
-        user_email,
-        &scope,
-        graph_node_id,
-    );
+    let workflow = state
+        .store
+        .create_workflow(
+            &name,
+            steps,
+            nodes,
+            metadata,
+            user_email,
+            &scope,
+            graph_node_id,
+        )
+        .map_err(|error| save_failed(&error, &headers))?;
     state.triggers.sync_armed(now_epoch());
     let mut body = OrderedMap::new();
     body.insert(
@@ -258,10 +262,11 @@ pub(crate) async fn update_definition(
             body.insert("workflow", workflow);
             Ok(ok(&body))
         }
-        Err(()) => Err(detail_error(
+        Err(StoreError::NotFound(_)) => Err(detail_error(
             StatusCode::NOT_FOUND,
             &format!("Workflow not found: {workflow_id}"),
         )),
+        Err(error) => Err(save_failed(&error, &headers)),
     }
 }
 
@@ -516,15 +521,18 @@ pub(crate) async fn install_recipe(
         .graph
         .as_ref()
         .and_then(|sink| sink.ingest_workflow(&name, recipe.id));
-    let workflow = state.store.create_workflow(
-        &name,
-        legacy_steps_from_nodes(&nodes),
-        nodes,
-        serde_json::to_value(&metadata).unwrap_or(json!({})),
-        user_email,
-        &scope,
-        graph_node_id,
-    );
+    let workflow = state
+        .store
+        .create_workflow(
+            &name,
+            legacy_steps_from_nodes(&nodes),
+            nodes,
+            serde_json::to_value(&metadata).unwrap_or(json!({})),
+            user_email,
+            &scope,
+            graph_node_id,
+        )
+        .map_err(|error| save_failed(&error, &headers))?;
     state.triggers.sync_armed(now_epoch());
     let mut body = OrderedMap::new();
     body.insert(
@@ -702,15 +710,18 @@ pub(crate) async fn import_definition(
         .graph
         .as_ref()
         .and_then(|sink| sink.ingest_workflow(&name, "import"));
-    let workflow = state.store.create_workflow(
-        &name,
-        legacy_steps_from_nodes(&nodes),
-        nodes,
-        metadata,
-        user_email,
-        &scope,
-        graph_node_id,
-    );
+    let workflow = state
+        .store
+        .create_workflow(
+            &name,
+            legacy_steps_from_nodes(&nodes),
+            nodes,
+            metadata,
+            user_email,
+            &scope,
+            graph_node_id,
+        )
+        .map_err(|error| save_failed(&error, &headers))?;
     let mut body = OrderedMap::new();
     body.insert(
         "workflow",

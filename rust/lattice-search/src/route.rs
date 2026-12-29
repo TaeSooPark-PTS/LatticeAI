@@ -100,6 +100,33 @@ pub fn choose(query: &str, query_class: &str, graph: &Value) -> Choice {
     Choice { route, named }
 }
 
+pub fn asks_for_links(query: &str) -> bool {
+    let lower = query.to_lowercase();
+    lower.split(|ch: char| !ch.is_alphanumeric()).any(|word| {
+        matches!(
+            word,
+            "dependencies"
+                | "depends"
+                | "dependency"
+                | "connects"
+                | "relationship"
+                | "related"
+                | "conflicts"
+                | "contradicts"
+                | "impact"
+                | "affects"
+                | "maintains"
+                | "compare"
+                | "versus"
+                | "vs"
+        ) || [
+            "관계", "연관", "연결", "의존", "종속", "비교", "영향", "상충", "충돌", "담당",
+        ]
+        .iter()
+        .any(|cue| word.starts_with(cue))
+    })
+}
+
 pub(crate) fn weights_map(weights: [(&'static str, f64); 3]) -> Map<String, Value> {
     weights
         .into_iter()

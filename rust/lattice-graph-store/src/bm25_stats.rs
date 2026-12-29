@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rusqlite::{Connection, ToSql, Transaction};
 use serde::{Deserialize, Serialize};
@@ -263,6 +263,12 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
                 i += 1;
             }
             let raw: String = chars[start..i].iter().collect();
+            if start > 0
+                && chars[start - 1].is_ascii_alphanumeric()
+                && korean::is_attached_particle(&raw)
+            {
+                continue;
+            }
             push_hangul(&mut terms, raw, TermKind::Word);
         } else if is_cjk(c) {
             let start = i;
@@ -297,17 +303,22 @@ pub fn extract_query_terms(text: &str) -> Vec<QueryTerm> {
         }
     }
 
-    for cp in camel_parts {
-        if cp.len() >= 2
-            && !EN_STOPWORDS.contains(&cp.as_str())
-            && !terms.iter().any(|t| t.token == cp)
-        {
-            terms.push(QueryTerm {
-                token: cp,
+    if !camel_parts.is_empty() {
+        let mut seen: HashSet<&str> = terms
+            .iter()
+            .filter(|term| term.kind != TermKind::Gram)
+            .map(|term| term.token.as_str())
+            .collect();
+        let additions: Vec<_> = camel_parts
+            .iter()
+            .filter(|cp| !EN_STOPWORDS.contains(&cp.as_str()) && seen.insert(cp.as_str()))
+            .map(|cp| QueryTerm {
+                token: cp.clone(),
                 boost: 0.85,
                 kind: TermKind::Part,
-            });
-        }
+            })
+            .collect();
+        terms.extend(additions);
     }
 
     terms

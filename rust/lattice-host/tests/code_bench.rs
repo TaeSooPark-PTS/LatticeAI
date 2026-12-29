@@ -71,7 +71,7 @@ impl App {
         let mut user = users.get(EMAIL).unwrap().clone();
         user.insert("role".into(), json!(role));
         users.insert(EMAIL, user);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         let bind = AgentBindState::from_product(&state);
         let router = product_router(&state)
             .layer(axum::middleware::from_fn_with_state(bind, bind_agent_run));

@@ -112,7 +112,7 @@ impl App {
         let mut admin = users.get(ADMIN).unwrap().clone();
         admin.insert("role".into(), json!("admin"));
         users.insert(ADMIN, admin);
-        state.auth.users().save(&users);
+        state.auth.users().save(&users).unwrap();
         let screen = SyntheticScreen::new(seen.display, [9, 9, 9, 255])
             .with_window(NOTES, seen.display.logical);
         let seen_area = seen.display.logical;
@@ -539,6 +539,49 @@ async fn what_the_assistant_did_is_recorded_and_runs_again_in_a_moved_window() {
     app.ok(Method::DELETE, &gone, Value::Null).await;
     let (status, _) = app.ask_as(0, Method::DELETE, &gone, Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn screen_question_rejects_a_model_replaced_during_capture() {
+    let app = App::start(window(
+        NOTES,
+        "Meeting",
+        &[element(
+            "a",
+            "AXStaticText",
+            "Private review on Friday",
+            10.0,
+        )],
+    ));
+    let sent = app.load_model("Friday [1]").await;
+    let registry = app.state.native_runtime.models.registry();
+    let (_, mut replacement) = registry.resolve(Some(MODEL)).unwrap().unwrap();
+    let LoadedModel::Remote { endpoint, .. } = &mut replacement else {
+        panic!("expected the scripted model server");
+    };
+    endpoint.local_server = false;
+    let ask = app.ask_as(
+        0,
+        Method::POST,
+        "/api/screen/ask",
+        json!({"question": "When is the review?"}),
+    );
+    let ((status, body), replaced) = tokio::join!(
+        biased;
+        ask,
+        async { registry.replace(MODEL, replacement) }
+    );
+    assert!(replaced);
+    assert_eq!(
+        (status, sent.lock().unwrap().len()),
+        (StatusCode::SERVICE_UNAVAILABLE, 0),
+        "{body}"
+    );
+    assert_eq!(body["code"], "unavailable");
+    assert_eq!(
+        body["detail"],
+        lattice_backends::runtime::EXTERNAL_MODEL_BLOCKED
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

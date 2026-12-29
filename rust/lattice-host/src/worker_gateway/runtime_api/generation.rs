@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Deserialize)]
 pub(super) struct AgentLlmBody {
+    #[serde(default)]
+    local_only: bool,
     message: String,
     #[serde(default)]
     model_id: Option<String>,
@@ -47,6 +49,15 @@ pub(super) async fn agent_llm(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    let person = person_of(&identity);
+    tenants::on_behalf_of(person, agent_answer(&state, person, body)).await
+}
+
+pub(super) async fn agent_answer(
+    state: &NativeRuntime,
+    person: Option<&str>,
+    body: AgentLlmBody,
+) -> Response {
     let request = Generation {
         model_id: body.model_id,
         message: body.message,
@@ -65,8 +76,18 @@ pub(super) async fn agent_llm(
         grammar: None,
     }
     .with_turns(body.history);
-    let answer = state.models.generate(&request);
-    match tenants::on_behalf_of(person_of(&identity), answer).await {
+    let local_only = body.local_only
+        || lattice_chat::boundary::request_network_mode(
+            None,
+            &state.auth.config().data_dir,
+            person,
+            Some("personal"),
+        ) == lattice_chat::boundary::NetworkMode::LocalOnly;
+    match state
+        .models
+        .generate_checked(&request, None, local_only)
+        .await
+    {
         Ok(text) => Json(json!({
             "text": text,
             "model": state.models.current_model(),
@@ -78,6 +99,8 @@ pub(super) async fn agent_llm(
 
 #[derive(Deserialize)]
 pub(super) struct StreamLlmBody {
+    #[serde(default)]
+    local_only: bool,
     #[serde(default)]
     model_id: Option<String>,
     message: String,
@@ -97,6 +120,13 @@ pub(super) struct StreamLlmBody {
     layout: Option<String>,
     #[serde(default)]
     asker: Option<lattice_backends::runtime::Asker>,
+}
+
+impl StreamLlmBody {
+    /// Whether the chat sent this. It names its asker and takes the turn at the model itself.
+    pub(super) fn is_from_chat(&self) -> bool {
+        self.asker.is_some()
+    }
 }
 
 fn stream_generation(body: StreamLlmBody) -> Generation {
@@ -192,8 +222,53 @@ pub(super) async fn worker_llm_stream(
         Ok(identity) => identity,
         Err(refusal) => return refusal,
     };
+    let person = person_of(&identity).map(str::to_owned);
+    stream_answer(&state, Asking::Person(person), body)
+}
+
+/// Who a streamed answer is for.
+pub(super) enum Asking {
+    /// A request of its own, from this person or from the owner of a machine without accounts.
+    Person(Option<String>),
+    /// Code of this process that already has its turn at the model.
+    WithItsTurn,
+}
+
+pub(super) fn stream_answer(
+    state: &NativeRuntime,
+    asking: Asking,
+    body: StreamLlmBody,
+) -> Response {
+    let on_this_device = body
+        .model_id
+        .as_deref()
+        .is_some_and(|id| state.models.is_on_this_device(id));
+    let local_only = body.local_only
+        || match &asking {
+            Asking::WithItsTurn => on_this_device,
+            Asking::Person(person) => {
+                lattice_chat::boundary::request_network_mode(
+                    None,
+                    &state.auth.config().data_dir,
+                    person.as_deref(),
+                    Some("personal"),
+                ) == lattice_chat::boundary::NetworkMode::LocalOnly
+            }
+        };
+    if body.local_only {
+        let local = state.models.model_on_this_device();
+        if local.is_none() || local != body.model_id {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"detail": "The selected local model is unavailable."})),
+            )
+                .into_response();
+        }
+    }
     let mut request = stream_generation(body);
-    name_the_asker(&mut request, person_of(&identity));
+    if let Asking::Person(person) = &asking {
+        name_the_asker(&mut request, person.as_deref());
+    }
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
     lattice_base::resource::tasks::spawn(
@@ -201,13 +276,16 @@ pub(super) async fn worker_llm_stream(
         lattice_base::resource::WorkClass::Interactive,
         async move {
             let mut queue = FrameQueue::new(tx);
-            let answer = models.stream(&request, |chunk| {
+            let answer = models.stream_checked(&request, local_only, |chunk| {
                 queue.push(format!(
                     "data: {}\n\n",
                     serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())
                 ))
             });
-            let outcome = tenants::on_behalf_of(person_of(&identity), answer).await;
+            let outcome = match &asking {
+                Asking::Person(person) => tenants::on_behalf_of(person.as_deref(), answer).await,
+                Asking::WithItsTurn => tenants::within_a_turn(answer).await,
+            };
             let mut tail = Vec::new();
             if let Err(error) = outcome {
                 tail.push(format!(
@@ -215,8 +293,9 @@ pub(super) async fn worker_llm_stream(
                     serde_json::to_string(&json!({"error": error.message()}))
                         .unwrap_or_else(|_| "{}".into())
                 ));
+            } else {
+                tail.push("data: [DONE]\n\n".to_string());
             }
-            tail.push("data: [DONE]\n\n".to_string());
             queue.finish(tail).await;
         },
     );

@@ -70,12 +70,19 @@ pub fn load_vpc_config(data_dir: &Path) -> OrderedMap {
     cfg
 }
 
-pub fn save_vpc_config(data_dir: &Path, mut cfg: OrderedMap) {
+pub fn vpc_for_update(data_dir: &Path) -> std::io::Result<OrderedMap> {
+    let stored = crate::settings::read_for_update(&data_dir.join(state_files::VPC_CONFIG))?;
+    let mut cfg = default_vpc_config();
+    for (key, value) in stored.iter() {
+        cfg.insert(key, value.clone());
+    }
+    Ok(cfg)
+}
+
+pub fn save_vpc_config(data_dir: &Path, mut cfg: OrderedMap) -> std::io::Result<()> {
     cfg.insert("updated_at", json!(now_iso()));
     let path = data_dir.join(state_files::VPC_CONFIG);
-    if let Ok(text) = lattice_base::pyjson::dumps_indent2(&cfg) {
-        lattice_auth::atomic::write_state(&path, &text);
-    }
+    crate::settings::save(&path, &cfg)
 }
 
 pub fn default_sso_redirect(port: u16) -> String {
@@ -83,6 +90,15 @@ pub fn default_sso_redirect(port: u16) -> String {
 }
 
 pub fn load_sso_config(data_dir: &Path, port: u16) -> OrderedMap {
+    let path = data_dir.join(state_files::SSO_CONFIG);
+    let stored = lattice_base::store::local_state::read(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    sso_config(port, &stored)
+}
+
+fn sso_config(port: u16, stored: &OrderedMap) -> OrderedMap {
     let mut cfg = OrderedMap::new();
     cfg.insert("enabled", json!(false));
     cfg.insert("provider_name", json!("SSO"));
@@ -92,14 +108,9 @@ pub fn load_sso_config(data_dir: &Path, port: u16) -> OrderedMap {
     cfg.insert("redirect_uri", json!(default_sso_redirect(port)));
     cfg.insert("scopes", json!("openid email profile"));
 
-    let path = data_dir.join(state_files::SSO_CONFIG);
-    if let Ok(text) = lattice_base::store::local_state::read(&path) {
-        if let Ok(stored) = serde_json::from_str::<Map<String, Value>>(&text) {
-            for (key, value) in stored {
-                if !value.is_null() {
-                    cfg.insert(key, value);
-                }
-            }
+    for (key, value) in stored.iter() {
+        if !value.is_null() {
+            cfg.insert(key, value.clone());
         }
     }
     let provider = cfg
@@ -203,8 +214,13 @@ pub fn public_sso_config(cfg: &OrderedMap, port: u16) -> OrderedMap {
     out
 }
 
-pub fn save_sso_config(data_dir: &Path, port: u16, update: Map<String, Value>) -> OrderedMap {
-    let mut current = load_sso_config(data_dir, port);
+pub fn save_sso_config(
+    data_dir: &Path,
+    port: u16,
+    update: Map<String, Value>,
+) -> std::io::Result<OrderedMap> {
+    let path = data_dir.join(state_files::SSO_CONFIG);
+    let mut current = sso_config(port, &crate::settings::read_for_update(&path)?);
     let mut update = update;
     if update.get("client_secret").and_then(Value::as_str) == Some("") {
         update.remove("client_secret");
@@ -234,9 +250,6 @@ pub fn save_sso_config(data_dir: &Path, port: u16, update: Map<String, Value>) -
             .unwrap_or("")
             .is_empty();
     current.insert("enabled", json!(enabled));
-    let path = data_dir.join(state_files::SSO_CONFIG);
-    if let Ok(text) = lattice_base::pyjson::dumps_indent2(&current) {
-        lattice_auth::atomic::write_state(&path, &text);
-    }
-    current
+    crate::settings::save(&path, &current)?;
+    Ok(current)
 }

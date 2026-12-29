@@ -49,8 +49,8 @@ pub(crate) async fn find(
     let is_here = state
         .worker
         .as_ref()
-        .is_some_and(crate::worker::ChatWorker::has_local_endpoint)
-        || noticed.is_on_this_device(model);
+        .and_then(|worker| worker.direct_locality(model))
+        .unwrap_or_else(|| noticed.is_on_this_device(model));
     if !is_here {
         return Vec::new();
     }

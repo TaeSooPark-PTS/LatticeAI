@@ -11,6 +11,7 @@ pub mod embedding_registry;
 pub mod entity_resolution;
 #[path = "entity_resolution/mod.rs"]
 pub mod entity_resolution_ext;
+pub mod export_guard;
 pub mod graph_integrity;
 pub mod graph_write;
 pub mod impact;

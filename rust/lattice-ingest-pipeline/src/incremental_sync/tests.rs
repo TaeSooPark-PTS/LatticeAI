@@ -264,3 +264,64 @@ fn a_corrected_korean_cell_survives_interruption_move_and_replay() {
     assert!(replay.duplicate);
     assert_eq!(replay.node_id, moved.node_id);
 }
+
+#[test]
+fn retry_table_shrink_retires_removed_rows_without_changing_the_body() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = GraphWriter::open(
+        Arc::new(Store::open(&dir.path().join("brain.sqlite")).unwrap()),
+        dir.path().join("blobs"),
+    )
+    .unwrap();
+    let model = LocalEmbeddingModel::new(384);
+    let mut req = IncrementalSyncRequest {
+        title: "budget.csv".into(),
+        source_uri: "/vault/budget.csv".into(),
+        text: "constant description".into(),
+        owner: Some("alex".into()),
+        workspace_id: None,
+        moved_from_uri: None,
+        modified_at: None,
+        metadata: Map::new(),
+        table_chunks: ["cobaltrow", "violetrow"]
+            .into_iter()
+            .map(|text| ChunkPiece {
+                text: text.into(),
+                fields: Map::new(),
+                embedding: None,
+            })
+            .collect(),
+        parts: Default::default(),
+    };
+    let sync = |req: &IncrementalSyncRequest| {
+        sync_document_incremental(&writer, req, &model.contract(), |texts| {
+            Ok(texts.iter().map(|s| model.embed(s)).collect())
+        })
+        .unwrap()
+    };
+    sync(&req);
+    for _ in 0..2 {
+        let removed = req.table_chunks.pop().unwrap();
+        let receipt = sync(&req);
+        assert_eq!(receipt.removed_chunks, 1);
+        assert_eq!(receipt.purged_chunks, 1);
+        let found = writer
+            .store()
+            .with_read_conn(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM chunks WHERE text LIKE ?1",
+                    [format!("%{}%", removed.text)],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(found, 0);
+        assert!(sync(&req).duplicate);
+    }
+    let first = sync(&req);
+    req.owner = Some("other".into());
+    let other = sync(&req);
+    assert!(other.previous_node_id.is_none());
+    assert_ne!(other.node_id, first.node_id);
+    assert!(sync(&req).duplicate);
+}

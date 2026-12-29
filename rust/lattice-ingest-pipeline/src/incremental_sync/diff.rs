@@ -24,6 +24,7 @@ fn index_hash(text: &str, metadata_json: Option<&str>) -> Option<String> {
 #[derive(Debug)]
 pub(super) struct PriorRevision {
     pub(super) node_id: String,
+    pub(super) content_hash: String,
     pub(super) source_uri: String,
     pub(super) chunk_hashes: BTreeSet<String>,
     pub(super) cached_vectors: BTreeMap<String, Vec<f64>>,
@@ -55,7 +56,7 @@ fn find_active_prior_revision(
     };
 
     writer.store().with_read_conn(|conn| {
-        let mut chosen: Option<(String, String, i64)> = None;
+        let mut chosen = None;
         for uri in &candidate_uris {
             let mut stmt = conn.prepare(
                 "SELECT id, metadata_json FROM nodes
@@ -85,7 +86,12 @@ fn find_active_prior_revision(
                         .and_then(Value::as_i64)
                         .filter(|v| *v > 0)
                         .unwrap_or(1);
-                    chosen = Some((id, uri.clone(), version));
+                    chosen = Some((
+                        id,
+                        uri.clone(),
+                        version,
+                        meta["content_hash"].as_str().unwrap_or_default().to_owned(),
+                    ));
                     break;
                 }
             }
@@ -94,7 +100,7 @@ fn find_active_prior_revision(
             }
         }
 
-        let Some((prev_id, prev_uri, document_version)) = chosen else {
+        let Some((prev_id, prev_uri, document_version, content_hash)) = chosen else {
             return Ok(None);
         };
 
@@ -152,6 +158,7 @@ fn find_active_prior_revision(
 
         Ok(Some(PriorRevision {
             node_id: prev_id,
+            content_hash,
             source_uri: prev_uri,
             chunk_hashes,
             cached_vectors,
@@ -222,18 +229,9 @@ pub fn plan_incremental_sync(
         "{NOTE_SOURCE_TYPE}|{}|{}",
         req.source_uri, req.text
     ));
-    let ws_scope = req
-        .workspace_id
-        .as_deref()
-        .filter(|w| !w.is_empty())
-        .unwrap_or("legacy-global");
-    let expected_node_id = format!(
-        "webdoc:{}",
-        &sha256_text(&format!("{ws_scope}|{content_hash}"))[..24]
-    );
-
     if let Some(prev) = &prior {
-        if prev.node_id == expected_node_id
+        if prev.content_hash == content_hash
+            && new_hash_set == prev.chunk_hashes
             && prev.source_uri == req.source_uri
             && prev.doc_vector.is_some()
             && new_hashes

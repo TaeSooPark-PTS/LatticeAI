@@ -26,7 +26,7 @@ async fn access_changes_and_restores_start_a_new_cache_epoch() {
     let before = epoch::policy();
     owner.insert("role".into(), json!("admin"));
     users.insert(OWNER, owner);
-    state.auth.users().save(&users);
+    state.auth.users().save(&users).unwrap();
     assert_ne!(epoch::policy(), before);
     let router = product::product_router(&state);
     let token = tokens[0].as_str();

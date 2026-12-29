@@ -17,7 +17,18 @@ pub struct LlmStream {
     done: bool,
 }
 
+fn has_reason(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|reason| !reason.trim().is_empty())
+}
+
 impl LlmStream {
+    /// Reads an OpenAI-compatible response with the same checks as the native transport.
+    pub fn openai(response: Response, idle: Duration) -> Self {
+        Self::new(response, Provider::OpenAi, idle)
+    }
+
     pub(super) fn new(response: Response, provider: Provider, idle: Duration) -> Self {
         Self {
             response,
@@ -34,22 +45,24 @@ impl LlmStream {
     pub async fn next_text(&mut self) -> Result<Option<String>, TransportError> {
         while !self.done {
             if let Some(frame) = self.frame().await? {
-                if frame == b"[DONE]" {
+                if self.provider == Provider::OpenAi && frame == b"[DONE]" {
                     self.done = true;
                     return Ok(None);
                 }
                 let value: Value =
                     serde_json::from_slice(&frame).map_err(|_| TransportError::InvalidResponse)?;
-                if value["type"] == "message_stop" && self.provider == Provider::Anthropic {
-                    self.done = true;
-                    return Ok(None);
-                }
                 let piece = text(self.provider, &value, true)?;
+                self.done = match self.provider {
+                    Provider::Anthropic => value["type"] == "message_stop",
+                    Provider::Gemini => has_reason(&value["candidates"][0]["finishReason"]),
+                    Provider::OpenAi => has_reason(&value["choices"][0]["finish_reason"]),
+                };
                 if !piece.is_empty() {
                     return Ok(Some(piece));
                 }
             } else {
                 self.done = true;
+                return Err(TransportError::InvalidResponse);
             }
         }
         Ok(None)

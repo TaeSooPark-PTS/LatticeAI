@@ -122,9 +122,10 @@ pub fn is_shareable_node(node_type: &str, metadata: &Map<String, Value>) -> bool
     if !SHAREABLE_NODE_TYPES.contains(&node_type_from_legacy(node_type).as_str()) {
         return false;
     }
-    if LOCAL_ONLY_FLAGS
-        .iter()
-        .any(|flag| metadata.get(*flag).and_then(Value::as_bool) == Some(true))
+    if crate::export_guard::private_visibility(metadata.get("visibility"))
+        || LOCAL_ONLY_FLAGS
+            .iter()
+            .any(|flag| metadata.get(*flag).and_then(Value::as_bool) == Some(true))
     {
         return false;
     }
@@ -260,7 +261,10 @@ impl GraphWriter {
             let id = text_of(&node, "id");
             let node_type = text_of(&node, "type");
             let metadata = loads(&node, "metadata_json");
-            if id.trim().is_empty() || !is_shareable_node(&node_type, &metadata) {
+            if id.trim().is_empty()
+                || crate::export_guard::private_visibility(node.get("visibility"))
+                || !is_shareable_node(&node_type, &metadata)
+            {
                 tally.skipped_unsafe += 1;
                 continue;
             }

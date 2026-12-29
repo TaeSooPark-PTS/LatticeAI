@@ -201,7 +201,10 @@ async fn a_fake_cli_yields_its_stdout() {
         "echo canned-from-cli",
         "[Console]::Out.WriteLine('canned-from-cli')",
     );
-    let provider = CloudProvider::cli_oauth(&program, args, "gemini", AGY_DEFAULT_MODEL, PATIENCE);
+    let dispatch = lattice_egress::DispatchStatus::default();
+    let provider = CloudProvider::cli_oauth(&program, args, "gemini", AGY_DEFAULT_MODEL, PATIENCE)
+        .with_dispatch_status(dispatch.clone());
+    assert!(!dispatch.started());
     let mut pieces = Vec::new();
     provider
         .stream("sys", "q", "", &mut |piece| {
@@ -210,6 +213,7 @@ async fn a_fake_cli_yields_its_stdout() {
         })
         .await
         .unwrap();
+    assert!(dispatch.started());
     assert_eq!(pieces, ["canned-from-cli"]);
 }
 

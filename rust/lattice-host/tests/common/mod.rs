@@ -241,10 +241,10 @@ fn dechunk(raw: &[u8]) -> Vec<u8> {
 
 fn health_body(posture: Option<(bool, bool)>) -> Vec<u8> {
     let Some((require_auth, externally_reachable)) = posture else {
-        return b"{\"status\":\"ok\"}".to_vec();
+        return b"{\"status\":\"ok\",\"worker\":\"mlx\"}".to_vec();
     };
     format!(
-        "{{\"status\":\"ok\",\"access\":{{\"require_auth\":{require_auth},\
+        "{{\"status\":\"ok\",\"worker\":\"mlx\",\"access\":{{\"require_auth\":{require_auth},\
          \"externally_reachable\":{externally_reachable}}}}}"
     )
     .into_bytes()

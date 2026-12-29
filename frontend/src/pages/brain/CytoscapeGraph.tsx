@@ -3,13 +3,14 @@ import cytoscape, { type Core, type StylesheetJson } from "cytoscape";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import type { ExplorerModel } from "./graphExplorer";
-import { graphGroupColor, resolveTokenColor } from "./graphExplorer";
+import { drawnOver, graphGroupColor, resolveTokenColor } from "./graphExplorer";
 
 function canvasTheme() {
   return {
     ink: resolveTokenColor("--fg", "43 26% 94%"),
     field: resolveTokenColor("--bg", "92 6% 8%"),
-    edge: resolveTokenColor("--border-strong", "90 8% 28%"),
+    // WHY: cytoscape draws every arrowhead twice when an edge is see-through.
+    edge: drawnOver(resolveTokenColor("--border-strong", "90 8% 28%"), resolveTokenColor("--surface-sunken", "228 32% 5%"), 0.72),
     match: resolveTokenColor("--brain-halo", "40 54% 72%"),
     connected: resolveTokenColor("--brain-core", "36 60% 56%"),
     focus: resolveTokenColor("--primary", "163 38% 52%"),
@@ -82,7 +83,6 @@ function canvasStyle(): StylesheetJson {
             "target-arrow-color": paint.edge,
             "curve-style": "bezier",
             "arrow-scale": 0.7,
-            opacity: 0.72,
           },
         },
         {
@@ -91,7 +91,6 @@ function canvasStyle(): StylesheetJson {
             width: 2.6,
             "line-color": paint.connected,
             "target-arrow-color": paint.connected,
-            opacity: 1,
           },
         },
       ];

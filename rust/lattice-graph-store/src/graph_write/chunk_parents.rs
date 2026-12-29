@@ -6,6 +6,8 @@ use serde_json::{json, Map, Value};
 use lattice_base::pytext::safe_loads;
 use lattice_base::store::CoreError;
 
+use crate::entity_resolution_ext::table_exists;
+
 use super::projection_v2::delete_nodes_v2;
 use super::pyaux::json_of;
 use lattice_base::runtime::sha256_text;
@@ -248,12 +250,14 @@ pub(crate) fn purge_chunk_ids(txn: &Transaction<'_>, ids: &[String]) -> Result<u
             ),
             doubled.as_slice(),
         )?;
-        let _ = txn.execute(
-            &format!(
-                "DELETE FROM edges_v2 WHERE source IN ({placeholders}) OR target IN ({placeholders})"
-            ),
-            doubled.as_slice(),
-        );
+        if table_exists(txn, "edges_v2")? {
+            txn.execute(
+                &format!(
+                    "DELETE FROM edges_v2 WHERE source IN ({placeholders}) OR target IN ({placeholders})"
+                ),
+                doubled.as_slice(),
+            )?;
+        }
         removed += txn.execute(
             &format!("DELETE FROM chunks WHERE id IN ({placeholders})"),
             params.as_slice(),
@@ -264,7 +268,9 @@ pub(crate) fn purge_chunk_ids(txn: &Transaction<'_>, ids: &[String]) -> Result<u
         )?;
     }
     let owned: Vec<String> = ids.to_vec();
-    let _ = delete_nodes_v2(txn, &owned);
+    if table_exists(txn, "nodes_v2")? {
+        delete_nodes_v2(txn, &owned)?;
+    }
     crate::bm25_stats::delete_bm25_node_stats_by_ids(txn, &owned)?;
     Ok(removed)
 }

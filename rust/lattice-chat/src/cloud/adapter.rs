@@ -61,6 +61,7 @@ pub struct CloudTurnResult {
 
 #[derive(Clone)]
 pub struct OpenAiCompatibleAdapter {
+    pub(super) dispatch: Option<lattice_egress::DispatchStatus>,
     protocol: Provider,
     api_key: String,
     base_url: String,
@@ -123,6 +124,7 @@ impl OpenAiCompatibleAdapter {
         client: lattice_egress::Client,
     ) -> Self {
         Self {
+            dispatch: None,
             protocol: Provider::OpenAi,
             api_key: api_key.into(),
             base_url: base_url.into(),
@@ -150,6 +152,9 @@ impl OpenAiCompatibleAdapter {
             .with_deadlines(self.header_timeout, self.idle_timeout);
         if self.protocol == Provider::OpenAi {
             transport = transport.with_client(self.client.clone());
+        }
+        if let Some(dispatch) = &self.dispatch {
+            transport = transport.with_dispatch_status(dispatch.clone());
         }
         Ok(transport)
     }

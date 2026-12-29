@@ -39,6 +39,9 @@ use registry::{LoadedModel, ModelRegistry};
 use remote::{ChatTurn, WireMessage};
 use servers::{HostFacts, ServerManager};
 
+pub const EXTERNAL_MODEL_BLOCKED: &str =
+    "The network policy does not permit this request to an external model.";
+
 pub type SharedEnv = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 pub type UserKeys = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 pub type ReadyProbe = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -329,6 +332,7 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoadedModelMetadata {
     pub model_digest: String,
+    pub trained_context: u32,
     pub recommended_sampling: Option<SamplingParams>,
     pub chat_template: Option<String>,
 }
@@ -349,6 +353,7 @@ pub struct ModelRuntime {
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
     healer: heal::Healer,
+    replacements: [tokio::sync::Mutex<()>; 2],
     eye: eye::Eye,
 }
 
@@ -390,6 +395,7 @@ impl ModelRuntime {
             cpu_governor: std::sync::OnceLock::new(),
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             healer: heal::Healer::default(),
+            replacements: Default::default(),
         }
     }
 
@@ -398,6 +404,43 @@ impl ModelRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .insert(key.to_string(), metadata);
+    }
+
+    /// The live per-sequence capacity takes priority over a model's training limit.
+    pub fn chat_context(&self, model_id: &str) -> (Option<usize>, Option<String>) {
+        let Some((key, model)) = self.loaded(Some(model_id)) else {
+            return (None, None);
+        };
+        let metadata = self.model_metadata(&key);
+        let trained = metadata
+            .as_ref()
+            .map(|meta| meta.trained_context)
+            .filter(|size| *size > 0);
+        let live = match &model {
+            #[cfg(unix)]
+            LoadedModel::Native(engine) => Some(engine.context_window()),
+            LoadedModel::Remote {
+                provider, endpoint, ..
+            } if endpoint.local_server && matches!(provider.as_str(), "ollama" | "lmstudio") => {
+                Some(context_plan::planned_context(
+                    provider,
+                    self.host().ram_gb,
+                    self.env(),
+                ))
+            }
+            _ => None,
+        };
+        let window = live
+            .into_iter()
+            .chain(trained)
+            .filter(|size| *size > 0)
+            .min();
+        (
+            window.map(|size| size as usize),
+            metadata
+                .map(|meta| meta.model_digest)
+                .filter(|s| !s.is_empty()),
+        )
     }
 
     pub fn model_metadata(&self, key: &str) -> Option<LoadedModelMetadata> {
@@ -489,7 +532,34 @@ impl ModelRuntime {
     }
 
     pub async fn unload(&self, model_id: &str) -> Value {
-        self.board.request_cancel(model_id);
+        self.unload_for(model_id, None).await
+    }
+
+    pub async fn unload_for(&self, model_id: &str, owner: Option<&str>) -> Value {
+        let plain = model_id
+            .split_once("::")
+            .map_or(model_id, |(plain, _)| plain);
+        self.board.request_cancel(plain);
+        let _turn = self
+            .replacement(plain.split(':').next().unwrap_or_default())
+            .await;
+        let scoped = owner.map(|owner| format!("{plain}::{owner}"));
+        let id = match scoped.as_deref() {
+            Some(key) if self.registry.contains(key) => key,
+            Some(_) if !self.registry.contains(plain) => {
+                return json!({"status":"ok","unloaded":plain,"process_released":false})
+            }
+            Some(_) => plain,
+            None => model_id,
+        };
+        let mut result = self.release_model(id).await;
+        if owner.is_some() {
+            result["unloaded"] = json!(plain);
+        }
+        result
+    }
+
+    async fn release_model(&self, model_id: &str) -> Value {
         let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));
         {
             let mut meta = self
@@ -542,6 +612,9 @@ impl ModelRuntime {
     }
 
     pub async fn unload_all(&self) {
+        self.board.request_cancel("");
+        let _llama = self.replacements[0].lock().await;
+        let _vllm = self.replacements[1].lock().await;
         self.model_metadata
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -603,6 +676,24 @@ impl ModelRuntime {
         Ok(found)
     }
 
+    async fn resolve_generation(
+        &self,
+        request: &Generation,
+        local_only: bool,
+    ) -> Result<Option<(String, LoadedModel)>, RuntimeError> {
+        self.heal(request.model_id.as_deref()).await?;
+        let resolved = self.resolve(request.model_id.as_deref())?;
+        if let Some((key, model)) = &resolved {
+            if !model.answers_here() {
+                if local_only {
+                    return Err(RuntimeError::new(403, EXTERNAL_MODEL_BLOCKED));
+                }
+                cloud_allowed_by_organization(key)?;
+            }
+        }
+        Ok(resolved)
+    }
+
     fn mlx_prompt(model_id: &str, request: &Generation, image_path: Option<String>) -> MlxPrompt {
         MlxPrompt {
             model_id: model_id.to_string(),
@@ -659,8 +750,16 @@ impl ModelRuntime {
         request: &Generation,
         scope: Option<&lattice_harness_api::exec::ExecContext>,
     ) -> Result<String, RuntimeError> {
-        self.heal(request.model_id.as_deref()).await?;
-        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
+        self.generate_checked(request, scope, false).await
+    }
+
+    pub async fn generate_checked(
+        &self,
+        request: &Generation,
+        scope: Option<&lattice_harness_api::exec::ExecContext>,
+        local_only: bool,
+    ) -> Result<String, RuntimeError> {
+        let Some((key, model)) = self.resolve_generation(request, local_only).await? else {
             return Ok(if request.document {
                 "No model loaded."
             } else {
@@ -739,10 +838,18 @@ impl ModelRuntime {
     pub async fn stream(
         &self,
         request: &Generation,
+        on_text: impl FnMut(String) -> bool,
+    ) -> Result<(), RuntimeError> {
+        self.stream_checked(request, false, on_text).await
+    }
+
+    pub async fn stream_checked(
+        &self,
+        request: &Generation,
+        local_only: bool,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
-        self.heal(request.model_id.as_deref()).await?;
-        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
+        let Some((key, model)) = self.resolve_generation(request, local_only).await? else {
             on_text(
                 if request.document {
                     "No model loaded."
@@ -840,8 +947,10 @@ impl ModelRuntime {
                 "detail": if self.mlx.available() { "MLX memory probe failed" } else { mlx::MLX_OFF },
             }),
         };
+        let local_model = self.model_on_this_device();
         payload["capabilities"] = json!({
-            "llm_extraction_ready": lattice_extraction_enabled(self.env()) && self.llm_ready(),
+            "llm_extraction_ready": lattice_extraction_enabled(self.env()) && local_model.is_some(),
+            "local_model_id": local_model,
         });
         payload
     }

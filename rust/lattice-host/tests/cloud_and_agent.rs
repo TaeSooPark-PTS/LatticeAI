@@ -158,6 +158,7 @@ async fn product_gateway(
         worker_origin: worker_origin.to_string(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
+        seam: None,
         proposals: Some(Arc::new(
             lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),

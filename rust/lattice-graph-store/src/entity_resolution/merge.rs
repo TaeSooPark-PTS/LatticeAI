@@ -86,11 +86,11 @@ pub fn execute_audited_entity_merge(
     {
         let akey = canonical_entity_key(&dup_title);
         if !akey.is_empty() {
-            let _ = tx.execute(
+            tx.execute(
                 "INSERT OR IGNORE INTO entity_aliases(workspace_id, canonical_id, alias, alias_key, source, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![workspace_id, canonical_id, dup_title, akey, merge_id, now],
-            );
+            )?;
         }
     }
 

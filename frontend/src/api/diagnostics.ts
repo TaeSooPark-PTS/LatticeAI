@@ -1,3 +1,4 @@
+import { holding } from "@/lib/held";
 import { apiBase, friendlyCaughtError, friendlyError, workspaceHeaders } from "./base";
 
 export type DiagnosticsExportResult = {
@@ -8,7 +9,7 @@ export type DiagnosticsExportResult = {
 
 const FALLBACK_NAME = "lattice-diagnostics.json";
 
-export async function exportDiagnostics(): Promise<DiagnosticsExportResult> {
+export const exportDiagnostics = holding(async function exportDiagnostics(): Promise<DiagnosticsExportResult> {
   const base = await apiBase();
   try {
     const res = await fetch(`${base}/host/diagnostics/export`, {
@@ -36,4 +37,4 @@ export async function exportDiagnostics(): Promise<DiagnosticsExportResult> {
   } catch (err) {
     return { ok: false, lines: 0, error: friendlyCaughtError(err, "unreachable") };
   }
-}
+});

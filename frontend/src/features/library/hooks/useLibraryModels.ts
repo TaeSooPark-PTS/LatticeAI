@@ -49,18 +49,16 @@ export function useLibraryModels(language: Language) {
   const [lastError, setLastError] = React.useState<Record<string, unknown> | null>(null);
   const [cancelledNotice, setCancelledNotice] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const streamReportedError = React.useRef(false);
   const abortRef = React.useRef<AbortController | null>(null);
   const activeModelRef = React.useRef<string>("");
-  const cancelledRef = React.useRef(false);
 
   const derived = deriveModelsPanelView(models.data?.data, recs.data?.data, language);
   const latestProgress = progress[progress.length - 1] || null;
   const latestMetrics = formatStreamMetrics(latestProgress);
 
   function cancelPrepare() {
-    cancelledRef.current = true;
     abortRef.current?.abort();
+    abortRef.current = null;
     void latticeApi.unloadModel(activeModelRef.current);
     setBusy(false);
     setProgress([]);
@@ -69,34 +67,46 @@ export function useLibraryModels(language: Language) {
   }
 
   async function prepareModel(loadId: string, engine: string, allowDownload: boolean) {
+    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     activeModelRef.current = loadId;
-    cancelledRef.current = false;
     setCancelledNotice(false);
     setBusy(true);
     setActiveModel(loadId);
     setProgress([]);
     setLastResult(null);
     setLastError(null);
-    streamReportedError.current = false;
-    const result = await latticeApi.streamModelPrepare(
-      { model: loadId, engine: engine || "local_mlx", allow_download: allowDownload },
-      {
-        signal: controller.signal,
-        onProgress: (event) => setProgress((items) => [...items.slice(-8), event]),
-        onDone: (event) => setLastResult(event),
-        onError: (event) => {
-          streamReportedError.current = true;
-          setLastError(event);
+    let reported = false;
+    const current = () => abortRef.current === controller && !controller.signal.aborted;
+    try {
+      const result = await latticeApi.streamModelPrepare(
+        { model: loadId, engine: engine || "local_mlx", allow_download: allowDownload },
+        {
+          signal: controller.signal,
+          onProgress: (event) => {
+            if (current()) setProgress((items) => [...items.slice(-8), event]);
+          },
+          onDone: (event) => { if (current()) setLastResult(event); },
+          onError: (event) => {
+            if (!current()) return;
+            reported = true;
+            setLastError(event);
+          },
         },
-      },
-    );
-    if (cancelledRef.current) return;
-    setBusy(false);
-    await qc.invalidateQueries({ queryKey: ["models"] });
-    await qc.invalidateQueries({ queryKey: ["modelRecommendations", "local_mlx"] });
-    if (!result.ok && !streamReportedError.current) setLastError(result.data as Record<string, unknown>);
+      );
+      if (!current()) return;
+      if (!result.ok && !reported) setLastError({ ...result.data, transport_error: result.error });
+      await qc.invalidateQueries({ queryKey: ["models"] });
+      await qc.invalidateQueries({ queryKey: ["modelRecommendations", "local_mlx"] });
+    } catch (error) {
+      if (current()) setLastError({ user_message: error instanceof Error && error.message || t(language, "api.error.prepareInterrupted") });
+    } finally {
+      if (current()) {
+        abortRef.current = null;
+        setBusy(false);
+      }
+    }
   }
 
   function unloadCurrentModel() {

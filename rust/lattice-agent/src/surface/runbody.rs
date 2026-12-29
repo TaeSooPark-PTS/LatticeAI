@@ -67,6 +67,8 @@ pub struct RunBody {
     #[serde(default)]
     pub workspace_id: Option<String>,
     #[serde(default)]
+    pub network_mode: Option<String>,
+    #[serde(default)]
     pub planning_model: Option<String>,
     #[serde(default)]
     pub executing_model: Option<String>,

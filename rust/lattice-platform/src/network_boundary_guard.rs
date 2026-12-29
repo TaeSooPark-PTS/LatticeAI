@@ -65,30 +65,6 @@ fn blocked_sets(policy: &OrderedMap) -> (BTreeSet<String>, BTreeSet<String>) {
     (types, flags)
 }
 
-fn node_is_blocked(
-    node_type: &str,
-    metadata_json: Option<&str>,
-    blocked_types: &BTreeSet<String>,
-    blocked_flags: &BTreeSet<String>,
-) -> bool {
-    if blocked_types.contains(&node_type.trim().to_ascii_lowercase()) {
-        return true;
-    }
-    let raw = metadata_json.unwrap_or("{}").trim();
-    if raw.is_empty() {
-        return false;
-    }
-    let Ok(parsed) = serde_json::from_str::<Value>(raw) else {
-        return true;
-    };
-    let Some(meta) = parsed.as_object() else {
-        return true;
-    };
-    blocked_flags
-        .iter()
-        .any(|flag| meta.get(flag).is_some_and(flag_truthy))
-}
-
 fn has_nodes_v2(conn: &Connection) -> bool {
     conn.query_row(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes_v2' LIMIT 1",
@@ -235,6 +211,9 @@ pub(crate) fn preview_nodes_filtered(
         return Vec::new();
     };
     let (blocked_types, blocked_flags) = blocked_sets(resolved_policy);
+    let Ok(mut guard) = lattice_graph_store::export_guard::ExportGuard::new(&conn) else {
+        return Vec::new();
+    };
     let v2_present = has_nodes_v2(&conn);
     let allowed_refs: Option<BTreeSet<&str>> =
         allowed_workspaces.map(|set| set.iter().map(String::as_str).collect());
@@ -259,12 +238,12 @@ pub(crate) fn preview_nodes_filtered(
                     }
                 }
             }
-            if node_is_blocked(
-                &node_type,
-                metadata_json.as_deref(),
-                &blocked_types,
-                &blocked_flags,
-            ) {
+            if !guard.allows(&id, |kind, meta| {
+                !blocked_types.contains(&kind.trim().to_ascii_lowercase())
+                    && !blocked_flags
+                        .iter()
+                        .any(|flag| meta.get(flag).is_some_and(flag_truthy))
+            }) {
                 continue;
             }
             let hay = format!("{raw_title} {raw_summary}").to_lowercase();
@@ -339,6 +318,8 @@ mod tests {
                ('pub-personal', 'Decision', 'Architecture note', 'token=sk-1234567890abcdef123456 safe summary', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00'),
                ('legacy-null', 'Concept', 'Legacy shared note', 'visible in personal scope', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00'),
                ('secret-type', 'ApiKey', 'Prod OpenAI key', 'should never preview', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00'),
+               ('restricted', 'Note', 'Restricted note', 'restricted', '{"visibility":" PRIVATE "}', '2026-08-01', '2026-08-01'),
+               ('derived', 'Section', 'Derived note', 'derived', '{"source_node":"restricted"}', '2026-08-01', '2026-08-01'),
                ('local-flag', 'Note', 'Private diary', 'should never preview', '{"local_only": true}', '2026-08-01T00:00:00', '2026-08-01T00:00:00'),
                ('policy-blocked', 'Task', 'Blocked task note', 'policy blocks Task', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00'),
                ('other-ws', 'Decision', 'Team B architecture note', 'belongs to team-b', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00');
@@ -346,6 +327,7 @@ mod tests {
                ('pub-personal', 'personal'),
                ('legacy-null', NULL),
                ('secret-type', 'personal'),
+               ('restricted','personal'), ('derived','personal'),
                ('local-flag', 'personal'),
                ('policy-blocked', 'personal'),
                ('other-ws', 'team-b');"#,
@@ -371,6 +353,7 @@ mod tests {
         );
         let ids: Vec<&str> = personal_nodes.iter().map(|n| n.id.as_str()).collect();
         assert!(ids.contains(&"pub-personal"));
+        assert!(!ids.contains(&"restricted") && !ids.contains(&"derived"));
         assert!(
             ids.contains(&"legacy-null"),
             "L-4: personal scope sees legacy NULL workspace rows"

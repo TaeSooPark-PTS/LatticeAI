@@ -266,16 +266,21 @@ describe("CytoscapeGraph", () => {
   it("paints node labels with complete comma-hsl colors Cytoscape can parse", () => {
     document.documentElement.style.setProperty("--fg", "40 10% 12%");
     document.documentElement.style.setProperty("--bg", "42 28% 94%");
-    document.documentElement.style.setProperty("--border-strong", "41 16% 74%");
+    document.documentElement.style.setProperty("--border-strong", "#c8c8c8");
+    document.documentElement.style.setProperty("--surface-sunken", "0 0% 0%");
     render(<CytoscapeGraph model={THREE} selectedId={null} onSelect={vi.fn()} fitSignal={0} />);
     const styles = (lastCy().options.style as Array<{ selector: string; style: Record<string, string> }>);
     const node = styles.find((entry) => entry.selector === "node")?.style;
     expect(node?.color).toBe("hsl(40, 10%, 12%)");
     expect(node?.["text-outline-color"]).toBe("hsl(42, 28%, 94%)");
-    expect(styles.find((entry) => entry.selector === "edge")?.style["line-color"]).toBe("hsl(41, 16%, 74%)");
+    const edge = styles.find((entry) => entry.selector === "edge")?.style;
+    expect(edge?.["line-color"]).toBe("rgb(144, 144, 144)");
+    expect(edge?.["target-arrow-color"]).toBe("rgb(144, 144, 144)");
+    expect(edge).not.toHaveProperty("opacity");
     document.documentElement.style.removeProperty("--fg");
     document.documentElement.style.removeProperty("--bg");
     document.documentElement.style.removeProperty("--border-strong");
+    document.documentElement.style.removeProperty("--surface-sunken");
   });
 
   it("updates canvas paint without rerunning layout when the theme flips", () => {

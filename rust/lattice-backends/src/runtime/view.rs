@@ -216,10 +216,16 @@ impl ModelRuntime {
         engines
     }
 
+    /// What is loaded and which of it answers. Unlike `models_body` it reads no model file, so it
+    /// can be asked before every answer.
+    pub fn loaded_body(&self) -> Value {
+        let (loaded, external, current) = self.registry.model_snapshot();
+        json!({"loaded": loaded, "external_models": external, "current": current})
+    }
+
     pub async fn models_body(&self) -> Value {
         let engines = self.engine_status().await;
-        let loaded = self.registry.loaded_ids();
-        let current = self.registry.current();
+        let (loaded, external, current) = self.registry.model_snapshot();
         let recommended = recommended_with_options(
             catalog::recommended_local(),
             &engines,
@@ -238,6 +244,7 @@ impl ModelRuntime {
             "cloud": detected_cloud_models(self.env()),
             "engines": engines,
             "loaded": loaded,
+            "external_models":external,
             "current": current,
             "compat_profiles": compat_profiles(&loaded),
             "vision": vision,

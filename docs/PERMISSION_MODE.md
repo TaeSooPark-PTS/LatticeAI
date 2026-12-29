@@ -5,6 +5,12 @@
 Frontier agents expose an autonomy dial. LatticeAI maps the same idea onto
 the tool registry and the change governor without discarding fail-closed defaults.
 
+## Reviewing the exact change
+
+Open the full file from an inline proposal, the pending proposals panel or a review card. Collapsing the preview releases the rendered text. The server computes the preview from the verified base and proposed text. Missing base fields, a changed file or a snapshot over 400,000 bytes requires a new review. Use a secure browser context for hashing. If the replacement was created but closing the old proposal failed, retry closing it from the same card. The new ID is retained while the card remains open.
+
+Approval records a claim before writing. A workspace file lock serializes review changes made by separate store instances. Concurrent dismissal cannot override it. A retry can finish a recorded application without writing again. If an interrupted document edit or move has no completion receipt, inspect the files and pending undo proposals before proceeding.
+
 ## Modes
 
 | Mode | Workspace writes | Knowledge reads | Exec / desktop control | Mutations |

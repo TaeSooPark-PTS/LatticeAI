@@ -1,3 +1,4 @@
+import { hold } from "@/lib/held";
 import { listSpeechModels, type Segment } from "@/api/speech";
 import { openMicrophone, RATE, readSound, shareSystemSound } from "./audio";
 import { choose, localTime, troubleKey } from "./choose";
@@ -17,7 +18,7 @@ export type MeetingOrder = { title: string; language: string; system?: boolean; 
 const pause = () => new Promise((resolve) => window.setTimeout(resolve, 20));
 
 export async function startMeeting(order: MeetingOrder, handlers: MeetingHandlers): Promise<MeetingRun | null> {
-  const parts: Array<{ close: () => void }> = [];
+  const parts: Array<{ close: () => void }> = [{ close: hold() }];
   let over = false;
   const finish = (trouble: string | null) => {
     if (over) return;

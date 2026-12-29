@@ -19,6 +19,22 @@ use serde_json::{json, Value};
 const OWNER_EMAIL: &str = "owner@lattice.test";
 const MEMBER_EMAIL: &str = "member@lattice.test";
 
+/// Three saved messages, which can be deleted once.
+struct ThreeMessages(std::sync::atomic::AtomicI64);
+
+impl tools::SavedChats for ThreeMessages {
+    fn clear(
+        &self,
+        _: &lattice_auth::Identity,
+        keep_last: i64,
+        _: &axum::http::HeaderMap,
+    ) -> axum::response::Response {
+        let had = self.0.swap(keep_last, std::sync::atomic::Ordering::Relaxed);
+        let body = json!({"status": "cleared", "removed": had - keep_last, "kept": keep_last});
+        axum::response::IntoResponse::into_response(axum::Json(body))
+    }
+}
+
 pub fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures")
 }
@@ -88,7 +104,8 @@ impl Install {
         let member_token = auth.sessions().create(MEMBER_EMAIL, Some(MEMBER_EMAIL));
 
         let workspace = Workspace::new(&agent_root).expect("workspace");
-        let tools = ToolsState::new(Arc::clone(&auth), workspace, &brain_dir);
+        let tools = ToolsState::new(Arc::clone(&auth), workspace, &brain_dir)
+            .with_chats(Arc::new(ThreeMessages(3.into())));
         let mcp = McpState::new(Arc::clone(&auth), &data_dir)
             .with_tools(tools.clone())
             .with_skills_dir(&skills_dir);

@@ -33,7 +33,7 @@ fn a_trigger_output_workflow_reaches_ok_with_step_results() {
         "personal",
         None,
     );
-    let workflow = serde_json::to_value(&workflow).unwrap();
+    let workflow = serde_json::to_value(workflow.unwrap()).unwrap();
     let accepted = start_run(
         &store,
         &workflow,
@@ -91,7 +91,7 @@ fn unknown_kinds_complete_as_manual_and_the_run_is_partial() {
         "personal",
         None,
     );
-    let workflow = serde_json::to_value(&workflow).unwrap();
+    let workflow = serde_json::to_value(workflow.unwrap()).unwrap();
     let accepted = start_run(
         &store,
         &workflow,
@@ -130,7 +130,7 @@ fn resume_executes_the_approved_step_once_and_keeps_prior_outputs() {
         "personal",
         None,
     );
-    let workflow = serde_json::to_value(&workflow).unwrap();
+    let workflow = serde_json::to_value(workflow.unwrap()).unwrap();
     let accepted = start_run(
         &store,
         &workflow,
@@ -173,7 +173,7 @@ fn a_notification_step_writes_the_workspace_timeline() {
         "personal",
         None,
     );
-    let workflow = serde_json::to_value(&workflow).unwrap();
+    let workflow = serde_json::to_value(workflow.unwrap()).unwrap();
     let accepted = start_run(
         &store,
         &workflow,

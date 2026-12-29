@@ -22,6 +22,7 @@ struct Script {
     renders: Arc<Mutex<Vec<Value>>>,
     document: Arc<Mutex<Option<Vec<u8>>>>,
     delay: Duration,
+    failures: Vec<usize>,
 }
 
 impl Script {
@@ -36,7 +37,13 @@ impl Script {
                 b"PK\x03\x04 a real enough document".to_vec(),
             ))),
             delay: Duration::from_millis(0),
+            failures: Vec::new(),
         }
+    }
+
+    fn failing(mut self, calls: &[usize]) -> Self {
+        self.failures = calls.to_vec();
+        self
     }
 
     fn slow(mut self, delay: Duration) -> Self {
@@ -134,7 +141,11 @@ async fn spawn_worker(script: Script) -> String {
                         if !reply.is_empty() {
                             frames.push_str(&format!("data: {}\n\n", json!({"text": reply})));
                         }
-                        frames.push_str("data: [DONE]\n\n");
+                        if script.failures.contains(&script.asked()) {
+                            frames.push_str("data: {\"error\":\"generation failed\"}\n\n");
+                        } else {
+                            frames.push_str("data: [DONE]\n\n");
+                        }
                         AxumResponse::builder()
                             .status(StatusCode::OK)
                             .header("content-type", "text/event-stream")
@@ -296,6 +307,15 @@ impl Install {
             .send()
             .await
             .expect("chat")
+    }
+
+    fn last_answer(&self) -> String {
+        let db =
+            rusqlite::Connection::open(self._data.path().join("knowledge_graph.sqlite")).unwrap();
+        db.query_row(
+            "SELECT content FROM conversation_messages WHERE role = 'assistant' ORDER BY id DESC LIMIT 1",
+            [], |row| row.get(0)
+        ).unwrap()
     }
 
     fn read(&self, relative: &str) -> String {
@@ -718,4 +738,82 @@ async fn the_never_overwrite_rule_still_holds_for_a_generated_file() {
         .unwrap_or_default()
         .contains("새 이름으로 저장했습니다"));
     assert!(install.exists("generated_page.html") && install.exists("generated_page_2.html"));
+}
+
+const REPORT: &str = "분기 보고서 작성해줘";
+
+#[tokio::test]
+async fn round_two_document_failure_returns_partial_response_and_records_the_error() {
+    for text in ["", "PARTIAL REPORT"] {
+        let install = Install::start(Script::new(&[text]).failing(&[1])).await;
+        let (status, answer) = install.chat(ask(REPORT)).await;
+        assert_eq!(status, 502, "{answer}");
+        assert_eq!(answer["response"], text);
+        assert_eq!(answer["error"], "generation failed");
+        assert_eq!(answer["detail"], answer["error"]);
+        assert!(answer["trace_id"].is_string());
+        assert_eq!(install.script.prompts()[0]["mode"], "document");
+        let logged = install.last_answer();
+        assert!(
+            logged.contains(text) && logged.ends_with("[stream_error] generation failed"),
+            "{logged}"
+        );
+    }
+}
+
+async fn check_last_draft(stream: bool) {
+    let script = Script::new(&["GOODDRAFT", "BROKENDRAFT", "REVISED"]).failing(&[2]);
+    let install = Install::start(script).await;
+    assert_eq!(install.chat(ask(REPORT)).await.0, 200);
+    let mut request = ask(REPORT);
+    request["stream"] = json!(stream);
+    let (status, response) = install.chat(request).await;
+    let logged = install.last_answer();
+    assert!(
+        logged.contains("BROKENDRAFT") && logged.ends_with("[stream_error] generation failed"),
+        "{logged}"
+    );
+    assert_eq!(install.chat(ask(REPORT)).await.0, 200);
+    let prompts = install.script.prompts();
+    let context = prompts[2]["context"].as_str().unwrap();
+    assert!(
+        !context.contains("BROKENDRAFT") && !context.contains("[stream_error]"),
+        "{context}"
+    );
+    assert!(context.contains("GOODDRAFT"), "{context}");
+    assert_eq!(status, if stream { 200 } else { 502 });
+    assert!(response.to_string().contains("generation failed"));
+}
+
+#[tokio::test]
+async fn round_two_stream_failure_preserves_the_previous_document() {
+    check_last_draft(true).await;
+}
+
+#[tokio::test]
+async fn round_two_json_failure_preserves_the_previous_document() {
+    check_last_draft(false).await;
+}
+
+#[tokio::test]
+async fn round_two_interrupted_markdown_is_never_saved() {
+    let script = Script::new(&["# Half a note", "Another fragment"]).failing(&[1, 2]);
+    let install = Install::start(script).await;
+    let (status, answer) = install.chat(ask("note.md 파일 만들어줘")).await;
+    assert_eq!(status, 400, "{answer}");
+    assert!(!install.exists("note.md"));
+    assert_eq!(install.script.asked(), 2);
+    assert_eq!(answer["attempts"][0]["outcome"], "unusable");
+    assert_eq!(answer["attempts"][1]["outcome"], "unusable");
+}
+
+#[tokio::test]
+async fn round_two_retry_writes_only_the_completed_markdown() {
+    let script = Script::new(&["# Half a note", "# Complete note"]).failing(&[1]);
+    let install = Install::start(script).await;
+    let (status, answer) = install.chat(ask("note.md 파일 만들어줘")).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(install.read("note.md"), "# Complete note");
+    assert_eq!(install.script.asked(), 2);
+    assert_eq!(answer["generation"]["attempts"][0]["outcome"], "unusable");
 }
