@@ -520,6 +520,7 @@ describe("drawnOver", () => {
 
   it("keeps the color when one of the two cannot be mixed", () => {
     expect(drawnOver("rgba(1, 2, 3, 0.5)", "#000", 0.72)).toBe("rgba(1, 2, 3, 0.5)");
+    expect(drawnOver("#fff", "transparent", 0.72)).toBe("#fff");
   });
 });
 
