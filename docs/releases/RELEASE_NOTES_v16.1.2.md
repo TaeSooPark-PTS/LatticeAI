@@ -48,6 +48,7 @@ Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace
 - Drawing a large memory graph takes less time. Links are painted in one opaque color that matches their earlier look, so each arrowhead is drawn once instead of twice.
 - A paired device that is asked for help while it still works on another request now lets the new one wait up to five seconds. Before, it refused at once and the work stayed on the slower device.
 - Hardware and setup scans look for package managers and developer tools at the same time and give each three seconds. Before, one tool that did not answer kept the page waiting without end.
+- The voice stops sooner when a person speaks while much sound is still waiting. The app read the account again for each 10 ms of waiting sound, which could take seconds. It now reuses that check for up to 5 ms and still checks the permission of each answer for every piece.
 
 ## Data Compatibility & Rollback
 

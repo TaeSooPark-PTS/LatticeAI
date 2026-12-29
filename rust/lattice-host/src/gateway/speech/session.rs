@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::{Message, WebSocket};
 use base64::engine::general_purpose::STANDARD;
@@ -22,6 +22,9 @@ use super::Access;
 
 /// How often the right to be heard is checked while nothing else happens.
 const LOOK: Duration = Duration::from_millis(25);
+/// How long a check of the account counts for sound that piled up. One piece lasts 10 ms, so a
+/// voice at its usual pace is checked for every piece.
+const FRESH: Duration = Duration::from_millis(5);
 /// How long the last words of a meeting may take after the screen is gone.
 const LAST_WORDS: Duration = Duration::from_secs(120);
 const MOST_TEXT_CHARS: usize = 20_000;
@@ -104,6 +107,8 @@ struct Session {
     /// Whether the stop by hand was already seen. Only what was read before it is cut off.
     pulled: bool,
     access: Access,
+    /// When the account was last found to be allowed.
+    checked: Option<Instant>,
     gate: Arc<PublicationGate>,
     notebook: Notebook,
     /// By conversation. Text without one has an empty name.
@@ -154,6 +159,7 @@ pub(super) async fn run(mut socket: WebSocket, parts: Parts) {
         pulled: brake.is_pulled_by_hand(),
         brake,
         access,
+        checked: None,
         gate,
         notebook,
         grants: HashMap::new(),
@@ -206,7 +212,7 @@ impl Session {
         if self
             .brake
             .deadline()
-            .is_some_and(|until| until <= std::time::Instant::now())
+            .is_some_and(|until| until <= Instant::now())
         {
             self.go_on(socket).await?;
         }
@@ -230,8 +236,23 @@ impl Session {
     }
 
     /// Whether everything that is being read aloud may still be heard.
-    fn check(&self) -> Result<(), Revoked> {
+    fn check(&mut self) -> Result<(), Revoked> {
+        self.checked = None;
         self.access.check()?;
+        self.checked = Some(Instant::now());
+        self.check_grants()
+    }
+
+    /// [`Session::check`] for one piece of sound. The account is not read again for every piece
+    /// of a pile, because what the person says waits behind it.
+    fn check_piece(&mut self) -> Result<(), Revoked> {
+        match self.checked {
+            Some(at) if at.elapsed() < FRESH => self.check_grants(),
+            _ => self.check(),
+        }
+    }
+
+    fn check_grants(&self) -> Result<(), Revoked> {
         self.grants
             .values()
             .try_for_each(|grant| grant.permit.check())
@@ -487,7 +508,7 @@ impl Session {
                 if self.muted || epoch < self.generation {
                     return Ok(());
                 }
-                if let Err(revoked) = self.check() {
+                if let Err(revoked) = self.check_piece() {
                     return self.revoke(revoked, socket).await;
                 }
                 let pcm = frame["pcm"].as_str().unwrap_or_default();
