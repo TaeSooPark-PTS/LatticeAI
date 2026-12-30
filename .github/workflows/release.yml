@@ -242,10 +242,8 @@ jobs:
       - name: Cache Cargo registry and Tauri build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            rust
-            src-tauri
-            plugins
+          workspaces: rust
+          key: release-macos-dmg
 
       - name: Set up C++ build tools
         uses: ./.github/actions/setup-cpp
@@ -432,9 +430,8 @@ jobs:
       - name: Cache Cargo registry and Tauri build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            rust
-            src-tauri
+          workspaces: rust
+          cache-targets: false
           key: release-windows-installer
 
       - name: Install Python package
@@ -567,9 +564,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: |
-            rust
-            plugins
+          workspaces: rust
+          cache-targets: false
           key: release-native-${{ matrix.key }}
       - uses: ./.github/actions/setup-cpp
       - run: node scripts/build_native.mjs host

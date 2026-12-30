@@ -2,7 +2,7 @@
 
 # Lattice AI 신뢰 모델
 
-현재 릴리스: **16.1.2 — Trusted Local Workspace**.
+현재 릴리스: **16.1.3 — Trusted Local Workspace**.
 
 Lattice AI는 로컬 우선(local-first)으로 동작하며, 외부 통신을 명시적으로 다루고, 기능을 사용할 수 없을 때는 정직하게 그 상태를 알립니다.
 
@@ -38,6 +38,7 @@ npm 실행기는 프로세스에 명시한 설정을 사용하고 프로젝트�
 - 확장 설정에 옵트인한 뒤의 Docker/Postgres 구성
 - 명시적으로 활성화한 경우의 업데이트 확인
 - 명시적으로 호출한 경우의 마켓플레이스 또는 원격 레지스트리 새로고침
+- 기권(`GroundingVerdict.should_abstain`) 시에만 제안되는 사용자 선택형 CRAG 웹 검색 폴백(`allow_web_fallback: true`): 검색 전 로컬 경로·코드 블록·API/Bearer/JWT 토큰을 마스킹하고 `policy_locked` 상태에서는 비활성화하며, 외부 스니펫을 `sanitize_untrusted_web_text`로 정제한 뒤 활성 로컬 warm 모델이 신뢰 불가 경계 프롬프트로 `[web-N]` 인용 요약을 생성합니다(10초 타임아웃, 실패·비활성 시 목록형 폴백). 모든 결과는 `source: "web"`, `memory_isolated: true`로 표기해 로컬 Brain 메모리와 후속 턴 대화 기록에서 격리합니다.
 
 토큰이 존재한다는 이유만으로 외부 통신이 시작되어서는 안 됩니다.
 

@@ -20,6 +20,7 @@ import {
   parseRunExplanation,
 } from "../brainData";
 import { useConversationSession } from "../conversationSession";
+import { parseWebResults, parseWebSearchOffer } from "../WebFallbackCard";
 import { useHold } from "@/lib/held";
 import { useStickyBottom } from "./useStickyBottom";
 import type {
@@ -58,6 +59,8 @@ export function useBrainChat({
   const conversationId = useConversationSession((state) => state.conversationId);
   const setConversationId = useConversationSession((state) => state.setConversationId);
   const preferLocalOnly = useConversationSession((state) => state.preferLocalOnly);
+  const setPreferLocalOnly = useConversationSession((state) => state.setPreferLocalOnly);
+  const setWebFallbackSession = useConversationSession((state) => state.setWebFallbackSession);
   const draft = useConversationSession((state) => state.draft);
   const setDraft = useConversationSession((state) => state.setDraft);
   const imageData = useConversationSession((state) => state.imageData);
@@ -121,11 +124,23 @@ export function useBrainChat({
     await sendText(lastUser.content);
   }
 
-  async function sendText(text: string, spoken = false) {
+  async function runWebFallback(query: string) {
+    const trimmed = query.trim();
+    if (!trimmed || streaming) return;
+    setWebFallbackSession(true);
+    setPreferLocalOnly(false);
+    await sendText(trimmed, false, { allowWebFallback: true, webSearchQuery: trimmed });
+  }
+
+  async function sendText(
+    text: string,
+    spoken = false,
+    webOpts?: { allowWebFallback?: boolean; webSearchQuery?: string },
+  ) {
     if (!text || streaming) return;
     const activeConversationId = conversationId || `brain-${Date.now()}`;
     if (!conversationId) setConversationId(activeConversationId);
-    if (!modelReady) {
+    if (!modelReady && !webOpts?.allowWebFallback) {
       setMessages((items) => [
         ...items,
         { role: "user", content: text },
@@ -176,7 +191,10 @@ export function useBrainChat({
           conversation_id: activeConversationId,
           image_data: imageData || undefined,
           ...(spoken ? { source: "voice" } : {}),
-          ...(preferLocalOnly ? { network_mode: "local_only" } : {}),
+          ...(preferLocalOnly && !webOpts?.allowWebFallback ? { network_mode: "local_only" } : {}),
+          ...(webOpts?.allowWebFallback
+            ? { allow_web_fallback: true, web_search_query: webOpts.webSearchQuery || text }
+            : {}),
         },
         {
           signal,
@@ -298,8 +316,14 @@ export function useBrainChat({
           || parseGrounding(result.trace);
         const hybridContext = parseHybridContext("hybridContext" in result ? result.hybridContext : null);
         const hybridDone = parseHybridDone("hybridDone" in result ? result.hybridDone : null);
+        const webSearchOffer = parseWebSearchOffer("webSearchOffer" in result ? result.webSearchOffer : null)
+          || parseWebSearchOffer("grounding" in result ? result.grounding : null);
+        const webResults = parseWebResults("webResults" in result ? result.webResults : null);
+        const resolvedWebResults = webResults.length
+          ? webResults
+          : parseWebResults("grounding" in result ? result.grounding : null);
         if (hybridDone) void qc.invalidateQueries({ queryKey: ["networkBoundary"] });
-        if (contextQuality || grounding || hybridContext || hybridDone) {
+        if (contextQuality || grounding || hybridContext || hybridDone || webSearchOffer || resolvedWebResults.length) {
           setMessages((items) => {
             const next = [...items];
             for (let index = next.length - 1; index >= 0; index -= 1) {
@@ -309,6 +333,8 @@ export function useBrainChat({
                   ...current,
                   ...(contextQuality ? { contextQuality } : {}),
                   ...(grounding ? { grounding } : {}),
+                  ...(webSearchOffer ? { webSearchOffer } : {}),
+                  ...(resolvedWebResults.length ? { webResults: resolvedWebResults } : {}),
                   ...(hybridContext && !current.hybridContext ? { hybridContext } : {}),
                   ...(hybridDone && !current.cloudAnswer
                     ? {
@@ -499,6 +525,7 @@ export function useBrainChat({
     proactiveActivities,
     send,
     sendText,
+    runWebFallback,
     regenerate,
     createActionItem,
     handleProactiveAction,

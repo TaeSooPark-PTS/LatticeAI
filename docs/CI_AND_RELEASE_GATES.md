@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-20. Current release: **16.1.2 — Trusted Local Workspace**.
+> **Status: canonical** — updated 2026-12-30. Current release: **16.1.3 — Trusted Local Workspace**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection

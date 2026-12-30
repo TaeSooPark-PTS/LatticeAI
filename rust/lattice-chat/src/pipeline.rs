@@ -33,6 +33,7 @@ mod publish;
 mod retrieval;
 mod reuse;
 mod spatial;
+mod web_fallback;
 
 use model::run_model_turn;
 use publish::TurnAccess;
@@ -119,6 +120,16 @@ async fn respond(
             &state,
             &req,
             &headers,
+            effective_email.as_deref(),
+            workspace.as_deref(),
+        )
+        .await;
+    }
+    if req.allow_web_fallback {
+        return web_fallback::run_web_fallback(
+            &state,
+            &req,
+            lang,
             effective_email.as_deref(),
             workspace.as_deref(),
         )

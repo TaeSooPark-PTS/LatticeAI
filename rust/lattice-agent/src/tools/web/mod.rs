@@ -499,6 +499,39 @@ pub async fn web_fetch(args: &Map<String, Value>) -> Result<Value, ToolError> {
     }))
 }
 
+pub fn detect_search_block(status_code: u16, body: &str) -> Option<(&'static str, &'static str)> {
+    if status_code == 429 {
+        return Some((
+            "web_search_rate_limited",
+            "DuckDuckGo rate limited the search request (HTTP 429). Please retry later.",
+        ));
+    }
+    let lower = body.to_ascii_lowercase();
+    let captcha_markers = [
+        "anomaly-modal",
+        "bots use duckduckgo",
+        "g-recaptcha",
+        "h-captcha",
+        "cf-turnstile",
+        "verify you are human",
+        "unusual traffic",
+        "captcha",
+    ];
+    if captcha_markers.iter().any(|marker| lower.contains(marker)) {
+        return Some((
+            "web_search_captcha",
+            "DuckDuckGo returned a CAPTCHA verification challenge; automated search aborted.",
+        ));
+    }
+    if status_code == 202 && lower.contains("challenge") {
+        return Some((
+            "web_search_captcha",
+            "DuckDuckGo returned a challenge response; automated search aborted.",
+        ));
+    }
+    None
+}
+
 pub async fn web_search(args: &Map<String, Value>) -> Result<Value, ToolError> {
     let raw_query = args::required_str(args, "query")?;
     let query = raw_query.trim().to_string();
@@ -530,6 +563,9 @@ pub async fn web_search(args: &Map<String, Value>) -> Result<Value, ToolError> {
             url_encode_query(&query)
         );
         let fetched = get_with_validated_redirects(&target_url).await?;
+        if let Some((code, msg)) = detect_search_block(fetched.status_code, &fetched.body_text) {
+            return Err(ToolError::tool(format!("{code}: {msg}")));
+        }
         let parsed_json: Value = serde_json::from_str(&fetched.body_text).map_err(|err| {
             ToolError::tool(format!("failed to parse web_search JSON response: {err}"))
         })?;
@@ -543,6 +579,15 @@ pub async fn web_search(args: &Map<String, Value>) -> Result<Value, ToolError> {
             url_encode_query(&query)
         );
         let fetched = get_with_validated_redirects(&ddg_url).await?;
+        if let Some((code, msg)) = detect_search_block(fetched.status_code, &fetched.body_text) {
+            return Err(ToolError::tool(format!("{code}: {msg}")));
+        }
+        if fetched.status_code >= 400 {
+            return Err(ToolError::tool(format!(
+                "web_search_http_error: DuckDuckGo returned HTTP {}",
+                fetched.status_code
+            )));
+        }
         (
             "duckduckgo_html",
             parse_duckduckgo_html(&fetched.body_text, max_results),
@@ -557,6 +602,7 @@ pub async fn web_search(args: &Map<String, Value>) -> Result<Value, ToolError> {
         let (clean_snippet, _) = sanitize_untrusted_web_text(&raw_snippet);
         results.push(json!({
             "rank": rank,
+            "source": "web",
             "citation_id": format!("web:{rank}"),
             "title": clean_title,
             "url": url,

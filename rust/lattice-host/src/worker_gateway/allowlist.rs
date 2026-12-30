@@ -1,7 +1,19 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::sync::OnceLock;
 
 use axum::http::Method;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllowlistError(pub String);
+
+impl fmt::Display for AllowlistError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for AllowlistError {}
 
 pub const FIXTURE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -102,13 +114,17 @@ impl Allowlist {
         }
     }
 
+    pub fn try_shared() -> Result<&'static Allowlist, AllowlistError> {
+        static SHARED: OnceLock<Result<Allowlist, AllowlistError>> = OnceLock::new();
+        SHARED
+            .get_or_init(|| Allowlist::parse(FIXTURE).map_err(AllowlistError))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     pub fn shared() -> &'static Allowlist {
-        static SHARED: OnceLock<Allowlist> = OnceLock::new();
-        SHARED.get_or_init(|| {
-            Allowlist::parse(FIXTURE).unwrap_or_else(|err| {
-                panic!("rust/fixtures/worker_allowlist.json is unusable: {err}")
-            })
-        })
+        Self::try_shared()
+            .unwrap_or_else(|err| panic!("rust/fixtures/worker_allowlist.json is unusable: {err}"))
     }
 
     pub fn routes(&self) -> &[WorkerRoute] {
@@ -155,7 +171,8 @@ mod tests {
 
     #[test]
     fn the_compiled_fixture_parses_and_is_not_empty() {
-        let allowlist = Allowlist::shared();
+        let allowlist = Allowlist::try_shared().expect("compiled worker allowlist fixture");
+        assert!(std::ptr::eq(allowlist, Allowlist::shared()));
         assert!(!allowlist.is_empty());
         assert_eq!(allowlist.len(), 6);
         assert_eq!(allowlist.len(), allowlist.routes().len());

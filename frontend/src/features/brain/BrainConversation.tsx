@@ -47,6 +47,7 @@ import { BrainQuickControls } from "./BrainQuickControls";
 import { CloudAnswerChip } from "./CloudAnswerChip";
 import { CloudBoundaryHint } from "./CloudBoundaryHint";
 import { CreatedFilesCard, MessageBody } from "./MessageMarkdown";
+import { WebFallbackOfferCard, WebFallbackResultsBlock, WebFallbackSessionBadge } from "./WebFallbackCard";
 import { navigateHash } from "./navigation";
 
 export function BrainConversation({
@@ -87,6 +88,7 @@ export function BrainConversation({
   onVerifyModelContinuity,
   onSend,
   onSendText,
+  onRunWebFallback,
   onCreateActionItem,
   onProactiveAction,
   onApprovalResolved,
@@ -140,6 +142,7 @@ export function BrainConversation({
   onVerifyModelContinuity: () => void;
   onSend: () => void;
   onSendText: (text: string) => void;
+  onRunWebFallback?: (query: string) => void;
   onCreateActionItem: (content: string) => void;
   onProactiveAction: (action: BrainProactiveAction) => void;
   onApprovalResolved: (messageIndex: number, resolution: ApprovalResolution) => void;
@@ -264,6 +267,17 @@ export function BrainConversation({
                         {message.role === "assistant" && message.cloudAnswer ? (
                           <CloudAnswerChip language={language} cloudAnswer={message.cloudAnswer} />
                         ) : null}
+                        {message.role === "assistant" && message.webSearchOffer?.suggested && onRunWebFallback ? (
+                          <WebFallbackOfferCard
+                            language={language}
+                            offer={message.webSearchOffer}
+                            streaming={streaming}
+                            onRunWebFallback={onRunWebFallback}
+                          />
+                        ) : null}
+                        {message.role === "assistant" && message.webResults?.length ? (
+                          <WebFallbackResultsBlock language={language} results={message.webResults} />
+                        ) : null}
                       </div>
                       {message.role === "assistant" && message.approval ? (
                         <AgentApprovalCard
@@ -331,6 +345,7 @@ export function BrainConversation({
 
               {modelReady ? null : <ModelMissingNotice language={language} />}
               <CloudBoundaryHint language={language} draft={draft} />
+              <WebFallbackSessionBadge language={language} />
               {feedbackNotice}
               <BrainComposer
                 language={language}
@@ -365,6 +380,7 @@ export function BrainConversation({
                 <div className="brain-writing-desk">
                   <div className="brain-composer-wrapper">
                     <CloudBoundaryHint language={language} draft={draft} />
+                    <WebFallbackSessionBadge language={language} />
                     <BrainComposer
                       language={language}
                       draft={draft}

@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](docs/ko/FEATURE_STATUS.md)
 
-# Lattice AI Feature Status (v16.1.2)
+# Lattice AI Feature Status (v16.1.3)
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
 | Capability | Available today |
 | --- | --- |
@@ -31,8 +31,8 @@ Current release: **16.1.2 — Trusted Local Workspace**.
 
 See the [architecture map](ARCHITECTURE.md) and [41-crate ownership & change-impact map](docs/CRATE_MAP.md) for implementation, the [model guide](docs/MODEL_POLICY.md) for hardware and engine requirements, and the [roadmap](docs/ROADMAP.md) for planned work.
 
-## 16.1.2 implementation boundaries
+## 16.1.3 implementation boundaries
 
-Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, scopes GitHub Actions release Rust caches to avoid 10 GB eviction, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
 The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. Web Studio spans 10 redesigned screens with 100% backend-to-frontend parity. The Brain store retains `KG_DB_FORMAT_VERSION = 5` introduced in 16.1.0 and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.

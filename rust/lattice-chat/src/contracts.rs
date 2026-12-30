@@ -29,6 +29,8 @@ const FIELDS: &[(&str, Kind)] = &[
     ("allow_file_context", Kind::Bool),
     ("network_mode", Kind::OptStr),
     ("spatial_snapshot_id", Kind::OptStr),
+    ("allow_web_fallback", Kind::Bool),
+    ("web_search_query", Kind::OptStr),
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +50,8 @@ pub struct ChatRequest {
     pub allow_file_context: bool,
     pub network_mode: Option<String>,
     pub spatial_snapshot_id: Option<String>,
+    pub allow_web_fallback: bool,
+    pub web_search_query: Option<String>,
 }
 
 impl Default for ChatRequest {
@@ -68,6 +72,8 @@ impl Default for ChatRequest {
             allow_file_context: false,
             network_mode: None,
             spatial_snapshot_id: None,
+            allow_web_fallback: false,
+            web_search_query: None,
         }
     }
 }
@@ -273,6 +279,8 @@ pub fn parse_chat_request(bytes: &[u8]) -> Result<ChatRequest, Response> {
                 Ok(flag) => {
                     if *name == "stream" {
                         request.stream = flag;
+                    } else if *name == "allow_web_fallback" {
+                        request.allow_web_fallback = flag;
                     } else {
                         request.allow_file_context = flag;
                     }
@@ -300,6 +308,7 @@ fn assign_opt(request: &mut ChatRequest, name: &str, value: Option<String>) {
         "image_data" => request.image_data = value,
         "network_mode" => request.network_mode = value,
         "spatial_snapshot_id" => request.spatial_snapshot_id = value,
+        "web_search_query" => request.web_search_query = value,
         _ => {}
     }
 }

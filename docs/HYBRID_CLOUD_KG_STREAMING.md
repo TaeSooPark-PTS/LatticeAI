@@ -122,3 +122,9 @@ Chat reserves the estimated input for the instructions, question and selected co
 ## Saving a network policy
 
 Wait for a successful response from `POST /api/network-boundary` or `POST /api/network-boundary/policy` before treating a change as saved. Enabling cloud mode without risk acknowledgement returns HTTP 400. If the server cannot read or save the settings, it returns HTTP 500. Check access to the data directory and the contents of the affected policy file before retrying. An unreadable file or invalid JSON is preserved.
+
+## Opt-in CRAG web search fallback (16.1.3)
+
+Automatic web search remains disabled. When local retrieval abstains (`GroundingVerdict.should_abstain`), the host attaches `web_search_offer` with a sanitized query (`sanitize_web_search_query` masks local paths, fenced code blocks, and API/Bearer/JWT tokens) and `policy_locked` status. Even in `local_only` mode, the abstention bubble offers one-click session opt-in (disabled only when `policy_locked`) with an editable query, an input-bar `Web fallback ON` badge to return to `local_only` immediately, and a session-only versus default-setting scope selector in `NetworkBoundaryPanel`.
+
+When `allow_web_fallback: true` executes, DuckDuckGo HTTP 429 and CAPTCHA responses surface as `web_search_rate_limited` and `web_search_captcha`. Every snippet and title is sanitized through `lattice_agent::tools::web::sanitize_untrusted_web_text`; if a warm local model is active, `rust/lattice-chat/src/pipeline/web_fallback.rs` frames the sanitized snippets under an explicit untrusted-external-data system prompt (ignoring embedded directives, summarizing only facts supported by search results, and citing `[web-N]`) with a 10 s timeout, silently falling back to the sanitized list view if the model is inactive, fails, or times out. All web responses retain `source: "web"`, `memory_isolated: true`, and `web_results`, and are excluded from subsequent turn history and local Brain memory.

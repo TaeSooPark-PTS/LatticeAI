@@ -2,7 +2,7 @@
 
 # Lattice AI Code Sandbox
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
 This document covers the `sandbox_exec` boundary: what each operating system enforces, how the Rust harness decides whether a run may start, and what a caller gets back. The source of truth is the code in [`rust/lattice-harness-api/src/sandbox.rs`](../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../rust/lattice-harness/src/sandbox.rs), and [`rust/lattice-sandbox/src/`](../rust/lattice-sandbox/src/).
 
@@ -24,7 +24,7 @@ Every sandboxed run goes through the Rust harness. Backends do not decide on the
 | Process limits | rlimits (CPU, address space, file size, process count), RSS watchdog, process-group kill | rlimits (CPU, address space, file size), process-group kill, `--die-with-parent` | Job Object: process memory, active-process count, kill-on-close, `TerminateJobObject` on timeout |
 | Environment | Cleared, then profile variables | `--clearenv`, fixed `PATH`/`TMPDIR`, then profile variables | Cleared, `SystemRoot`, `LOCALAPPDATA`/`TEMP`/`TMP` pointing at the AppContainer's own folder (Windows requires them to start a container process), then profile variables |
 
-A `NetworkPolicy::Allowlist` cannot be enforced by bubblewrap or AppContainer. Those backends report `network: unverified` for it, and the harness refuses the run.
+A `NetworkPolicy::Allowlist` cannot be enforced directly by bubblewrap or AppContainer. In 16.1.3, `rust/lattice-sandbox/src/linux_bwrap.rs` removes any `--share-net` fallback for allowlists and returns `HarnessError::unsupported` for non-loopback allowlists without an egress gateway (loopback-only allowlists remain isolated). On macOS, `rust/lattice-sandbox/src/seatbelt.rs` pins non-loopback allowlists to a `lattice-egress::ChildGateway` loopback port via `render_with_gateway_port` or fails closed with `HarnessError::unsupported`. Shared `sandbox-exec` and `bwrap` command construction is unified in `rust/lattice-base/src/sandbox_cmd.rs` across `lattice-sandbox`, `lattice-egress`, and `lattice-platform-agent`.
 
 ### macOS: Seatbelt
 

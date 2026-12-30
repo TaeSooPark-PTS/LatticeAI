@@ -8,6 +8,193 @@ use lattice_base::zone::Zone;
 const PHRASE_CLOCK_SECS: f64 = 1_000_000_000.0;
 pub const MAX_SUB_QUERIES: usize = 2;
 pub const MAX_EXPANDED_QUERIES: usize = 5;
+pub const MAX_REWRITE_QUERIES: usize = 3;
+pub const QUERY_REWRITE_ENV: &str = "LATTICEAI_QUERY_REWRITE";
+
+pub fn query_rewrite_enabled() -> bool {
+    std::env::var(QUERY_REWRITE_ENV).is_ok_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RewriteMeta {
+    pub attempted: bool,
+    pub adopted: bool,
+    pub queries: Vec<String>,
+    pub latency_ms: u64,
+    pub reason: String,
+}
+
+impl RewriteMeta {
+    pub fn skipped(reason: impl Into<String>) -> Self {
+        Self {
+            attempted: false,
+            adopted: false,
+            queries: Vec::new(),
+            latency_ms: 0,
+            reason: reason.into(),
+        }
+    }
+
+    pub fn as_json(&self) -> Value {
+        json!({
+            "attempted": self.attempted,
+            "adopted": self.adopted,
+            "queries": self.queries,
+            "latency_ms": self.latency_ms,
+            "reason": self.reason,
+        })
+    }
+}
+
+pub fn build_rewrite_prompt(plan: &QueryPlan, reason: Option<&str>) -> String {
+    let reason_note = reason.unwrap_or("insufficient_evidence");
+    format!(
+        "Generate 2 to 3 concise alternative search queries (synonyms or rephrasings) for local knowledge retrieval.\n\
+         Rules:\n\
+         - Return ONLY a JSON array of strings, e.g. [\"query 1\", \"query 2\"].\n\
+         - Preserve every number, version, port, date, and proper noun from the original query.\n\
+         - Do not add explanations or markdown.\n\
+         Original query: {}\n\
+         Previous retrieval issue: {}",
+        plan.standalone, reason_note
+    )
+}
+
+fn is_numeric_anchor(token: &str) -> bool {
+    token.chars().any(|c| c.is_ascii_digit())
+}
+
+fn is_proper_anchor(token: &str, index: usize) -> bool {
+    if token.chars().count() < 2 {
+        return false;
+    }
+    if token.chars().all(|c| !c.is_ascii()) {
+        return false;
+    }
+    let upper_count = token.chars().filter(|c| c.is_ascii_uppercase()).count();
+    let alpha_count = token.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    if alpha_count >= 2 && upper_count == alpha_count {
+        return true;
+    }
+    if upper_count >= 2 {
+        return true;
+    }
+    if index > 0
+        && token.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+        && !STOPWORDS.contains(&token.to_ascii_lowercase().as_str())
+    {
+        return true;
+    }
+    false
+}
+
+pub fn extract_preserved_anchors(query: &str) -> (Vec<String>, Vec<String>) {
+    let mut numeric = Vec::new();
+    let mut proper = Vec::new();
+    let mut seen_num = BTreeSet::new();
+    let mut seen_prop = BTreeSet::new();
+    for (idx, token) in raw_tokens(query).enumerate() {
+        let lower = token.to_ascii_lowercase();
+        if is_numeric_anchor(token) {
+            if seen_num.insert(lower.clone()) {
+                numeric.push(lower);
+            }
+        } else if is_proper_anchor(token, idx) && seen_prop.insert(lower.clone()) {
+            proper.push(lower);
+        }
+    }
+    (numeric, proper)
+}
+
+fn preserves_anchors(candidate: &str, numeric: &[String], proper: &[String]) -> bool {
+    let lower = candidate.to_ascii_lowercase();
+    if !numeric.iter().all(|anchor| lower.contains(anchor.as_str())) {
+        return false;
+    }
+    if proper.is_empty() {
+        return true;
+    }
+    let kept = proper
+        .iter()
+        .filter(|anchor| lower.contains(anchor.as_str()))
+        .count();
+    if proper.len() <= 2 {
+        kept == proper.len()
+    } else {
+        kept * 2 >= proper.len()
+    }
+}
+
+fn extract_raw_rewrite_list(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    if let Ok(parsed) = serde_json::from_str::<Vec<String>>(trimmed) {
+        return parsed;
+    }
+    if let (Some(start), Some(end)) = (trimmed.find('['), trimmed.rfind(']')) {
+        if start < end {
+            if let Ok(parsed) = serde_json::from_str::<Vec<String>>(&trimmed[start..=end]) {
+                return parsed;
+            }
+        }
+    }
+    trimmed
+        .lines()
+        .map(|line| {
+            let s = line.trim();
+            let s = s.trim_start_matches(['-', '*', '•', ' ']);
+            let s = if let Some(rest) = s
+                .split_once(". ")
+                .and_then(|(num, rest)| num.chars().all(|c| c.is_ascii_digit()).then_some(rest))
+            {
+                rest
+            } else {
+                s
+            };
+            s.trim()
+                .trim_end_matches(',')
+                .trim_matches(['"', '\'', '`'])
+                .trim()
+                .to_string()
+        })
+        .filter(|line| !line.is_empty() && !line.starts_with("```") && line != "[" && line != "]")
+        .collect()
+}
+
+pub fn parse_rewrite_candidates(raw: &str, plan: &QueryPlan) -> Vec<String> {
+    let (numeric, proper) = extract_preserved_anchors(&plan.standalone);
+    let mut existing: BTreeSet<String> = plan
+        .expanded_queries()
+        .into_iter()
+        .map(|q| q.trim().to_lowercase())
+        .collect();
+    existing.insert(plan.standalone.trim().to_lowercase());
+    existing.insert(plan.original.trim().to_lowercase());
+
+    let mut out = Vec::new();
+    for item in extract_raw_rewrite_list(raw) {
+        let cleaned: String = item.split_whitespace().collect::<Vec<_>>().join(" ");
+        let trimmed = cleaned.trim();
+        if trimmed.chars().count() < 2 || trimmed.chars().count() > 160 {
+            continue;
+        }
+        if !preserves_anchors(trimmed, &numeric, &proper) {
+            continue;
+        }
+        let key = trimmed.to_lowercase();
+        if existing.insert(key) {
+            out.push(trimmed.to_string());
+            if out.len() >= MAX_REWRITE_QUERIES {
+                break;
+            }
+        }
+    }
+    out
+}
 const MAX_CARRIED_TERMS: usize = 8;
 const HISTORY_LOOKBACK: usize = 6;
 const FOLLOW_UP_MAX_TERMS: usize = 3;
@@ -713,6 +900,25 @@ mod tests {
             parse_time_intent(&kept.standalone, PHRASE_CLOCK_SECS, Zone::UTC)
                 .window
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn parse_rewrite_candidates_handles_json_newline_fallback_and_anchor_preservation() {
+        let plan = plan_query("What loopback port 4825 does Atlas use?", &[]);
+        let json_out = r#"["Atlas loopback port 4825 config", "port 9999 unrelated", "Atlas service port 4825"]"#;
+        let parsed = parse_rewrite_candidates(json_out, &plan);
+        assert_eq!(
+            parsed,
+            vec!["Atlas loopback port 4825 config", "Atlas service port 4825",]
+        );
+
+        let fallback =
+            "1. Atlas port 4825 binding\n2. generic port without name\n3. Atlas 4825 listener\n";
+        let fallback_parsed = parse_rewrite_candidates(fallback, &plan);
+        assert_eq!(
+            fallback_parsed,
+            vec!["Atlas port 4825 binding", "Atlas 4825 listener"]
         );
     }
 }

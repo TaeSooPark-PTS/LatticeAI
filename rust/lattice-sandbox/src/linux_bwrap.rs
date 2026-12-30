@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lattice_base::sandbox_cmd::{bwrap_base_args, is_loopback_host};
 use lattice_harness_api::code::{
     ExecRequest, ExecResult, SandboxExecutor, SandboxKind, SandboxProfile,
 };
@@ -45,31 +46,26 @@ fn bind_args(args: &mut Vec<String>, flag: &str, roots: &[String]) {
     }
 }
 
+fn network_policy_supported(policy: &NetworkPolicy) -> bool {
+    match policy {
+        NetworkPolicy::DenyAll | NetworkPolicy::LoopbackOnly => true,
+        NetworkPolicy::Allowlist { hosts } => hosts.iter().all(|h| is_loopback_host(h)),
+    }
+}
+
 pub fn build_bwrap_spec(
     request: &ExecRequest,
     program: &Path,
     cwd: &Path,
     seccomp_fd: Option<i32>,
 ) -> HarnessResult<BwrapSpec> {
-    let mut args: Vec<String> = [
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-        "--clearenv",
-    ]
-    .iter()
-    .map(|arg| arg.to_string())
-    .collect();
-    let network_isolated = !matches!(request.profile.network, NetworkPolicy::Allowlist { .. });
-    if !network_isolated {
-        args.push("--share-net".to_string());
+    if !network_policy_supported(&request.profile.network) {
+        return Err(HarnessError::unsupported(
+            "linux bwrap cannot enforce non-loopback host allowlist without egress gateway",
+        ));
     }
+    let mut args = bwrap_base_args(true);
+    let network_isolated = true;
     for dir in SYSTEM_RO_DIRS {
         if Path::new(dir).exists() {
             args.push("--ro-bind".to_string());
@@ -124,7 +120,7 @@ pub fn bwrap_isolation(profile: &SandboxProfile, bwrap_available: bool) -> Sandb
             IsolationLevel::Unverified
         }
     };
-    let network_ok = !matches!(profile.network, NetworkPolicy::Allowlist { .. });
+    let network_ok = network_policy_supported(&profile.network);
     SandboxIsolation {
         backend: SandboxBackend::LinuxBwrap,
         filesystem: level(native),
@@ -319,20 +315,29 @@ mod tests {
     }
 
     #[test]
-    fn loopback_keeps_the_private_network_namespace_and_allowlists_share_it() {
+    fn loopback_keeps_private_netns_and_non_loopback_allowlist_is_rejected() {
         let dir = tempfile::tempdir().expect("dir");
         let mut request = request_in(dir.path(), dir.path());
         request.profile.network = NetworkPolicy::LoopbackOnly;
         let spec = build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None)
             .expect("loopback spec");
+        assert!(spec.network_isolated);
         assert!(!spec.args.contains(&"--share-net".to_string()));
+
+        request.profile.network = NetworkPolicy::Allowlist {
+            hosts: vec!["127.0.0.1:4825".into(), "localhost:8080".into()],
+        };
+        let loopback_allow = build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None)
+            .expect("loopback allowlist spec");
+        assert!(loopback_allow.network_isolated);
+        assert!(!loopback_allow.args.contains(&"--share-net".to_string()));
+
         request.profile.network = NetworkPolicy::Allowlist {
             hosts: vec!["example.com".into()],
         };
-        let shared = build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None)
-            .expect("allowlist spec");
-        assert!(!shared.network_isolated);
-        assert!(shared.args.contains(&"--share-net".to_string()));
+        let err = build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None)
+            .expect_err("non-loopback allowlist must be rejected without --share-net");
+        assert!(err.to_string().contains("non-loopback host allowlist"));
         let isolation = bwrap_isolation(&request.profile, true);
         assert_eq!(isolation.network, IsolationLevel::Unverified);
         assert!(isolation.unmet().contains(&"network"));

@@ -150,9 +150,12 @@ fn launcher(program: &OsStr, reach: ChildReach<'_>) -> Command {
         // WHY: a program that is missing must fail to start, not end with a code of the launcher.
         return Command::new(Path::new("/nonexistent").join(program));
     };
-    let mut command = Command::new("/usr/bin/sandbox-exec");
-    command.arg("-p").arg(profile(reach)).arg(found);
-    command
+    lattice_base::sandbox_cmd::seatbelt_command(
+        lattice_base::sandbox_cmd::sandbox_exec_path(),
+        &profile(reach),
+        &[],
+        &found,
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -240,10 +243,9 @@ fn profile(reach: ChildReach<'_>) -> String {
             "(allow network-outbound (remote unix-socket (subpath \"/private/tmp\")))\n",
             "(allow network-outbound (remote unix-socket (subpath \"/private/var/folders\")))\n",
         )),
-        ChildReach::Through(gateway) => rules.push_str(&format!(
-            "(allow network-outbound (remote ip \"localhost:{}\"))\n",
-            gateway.address.port()
-        )),
+        ChildReach::Through(gateway) => rules.push_str(
+            &lattice_base::sandbox_cmd::seatbelt_loopback_port_rule(gateway.address.port()),
+        ),
     }
     rules
 }
@@ -329,6 +331,11 @@ impl ChildGateway {
         command.env("no_proxy", "localhost,127.0.0.1,::1");
         // WHY: Node ignores the variables of a proxy unless this one is set.
         command.env("NODE_USE_ENV_PROXY", "1");
+    }
+
+    /// The loopback port this gateway listens on, suitable for pinning a sandbox rule.
+    pub fn port(&self) -> u16 {
+        self.address.port()
     }
 
     /// The address that a program takes as its proxy. It holds the password of this gateway.

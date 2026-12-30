@@ -13,6 +13,7 @@ pub mod pyutil;
 pub mod redact;
 pub mod resource;
 pub mod runtime;
+pub mod sandbox_cmd;
 pub mod store;
 pub mod tokens;
 pub mod zone;

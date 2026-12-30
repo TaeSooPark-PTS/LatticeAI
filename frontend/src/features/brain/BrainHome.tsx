@@ -226,6 +226,7 @@ export function BrainHome({
         onVerifyModelContinuity={() => void proof.verifyModelContinuity()}
         onSend={() => void chat.send()}
         onSendText={(text) => void chat.sendText(text)}
+        onRunWebFallback={chat.runWebFallback}
         onCreateActionItem={(content) => void chat.createActionItem(content)}
         onProactiveAction={(action) => void chat.handleProactiveAction(action)}
         onApprovalResolved={chat.handleApprovalResolved}

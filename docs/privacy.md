@@ -2,7 +2,7 @@
 
 # Privacy and Data Policy
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
 ## Summary
 

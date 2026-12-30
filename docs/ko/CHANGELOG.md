@@ -5,6 +5,15 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [16.1.3] - 2026-12-30
+
+- **샌드박스 네트워크 격리 및 명령 빌더 단일화**: `rust/lattice-sandbox/src/linux_bwrap.rs`에서 `NetworkPolicy::Allowlist`의 `--share-net` 폴백을 제거(게이트웨이 없는 비-루프백 Allowlist는 `HarnessError::unsupported` 반환)하고, `rust/lattice-sandbox/src/seatbelt.rs`에 `ChildGateway` 루프백 포트 고정 경로를 추가했습니다. `rust/lattice-base/src/sandbox_cmd.rs`로 `sandbox-exec`/`bwrap` 빌더를 단일화하고 `rust/lattice-agent/src/tools/desktop.rs`의 `/usr/bin/osascript` 절대경로·`env_clear()` 및 `open_with` 화이트리스트 검증을 적용했습니다.
+- **안정성 및 백엔드 오류 처리**: `rust/lattice-host/src/worker_gateway/allowlist.rs`에 `Allowlist::try_shared()`를 추가하고, `lattice-harness-api` 및 `rust/lattice-backends/src/anthropic.rs`에서 `StopReason::PauseTurn`·`StopReason::ServerTimeout` 구분, `incomplete: true` 스트림 필터링, `stop_details.resumption`과 `output_config` 병용 방지 분기를 구현했습니다. `.await` 경계를 넘는 `std::sync::MutexGuard`가 없음을 전수 확인했습니다.
+- **확장·Python 워커·CLI 품질**: `vscode-extension/client.ts`의 모든 `any`/`Promise<any>`를 명시적 인터페이스로 교체했고, `latticeai/worker_app.py`의 광범위한 `except Exception`을 세분화해 취소·타임아웃·OOM·잘못된 요청 상태를 HTTP/SSE로 명확히 노출하며, `bin/ltcai.js`에 `venv`/`pip` 복구 안내와 순수 Node `PATH` 탐색 폴백을 추가했습니다.
+- **릴리스 CI 캐시 최적화**: `.github/workflows/release.yml`의 Linux `native-host`·`windows-installer`에 `workspaces: rust`, `cache-targets: false`를 적용하고 `macos-dmg`는 `workspaces: rust`·`key: release-macos-dmg`로 축소해 10GB 캐시 밀림을 방지했습니다.
+- **사용자 선택형 CRAG 웹 검색 폴백**: 자동 웹 검색 OFF를 유지하고, `GroundingVerdict.should_abstain`일 때만 로컬 경로·코드 블록·토큰이 마스킹된 `web_search_offer`를 첨부합니다. DuckDuckGo 429/CAPTCHA 예외 처리, `local_only` 원클릭 세션 전환(`policy_locked`일 때만 비활성화), 입력창 `웹 폴백 ON` 배지 즉시 복귀, 설정의 현재 대화/기본 설정 범위 선택, `sanitize_untrusted_web_text` 정제 스니펫과 신뢰 불가 경계 프롬프트 기반 활성 로컬 warm 모델 종합 요약(10초 타임아웃·실패/비활성 시 목록형 폴백·`[web-N]` 인용), 그리고 `source: "web"`·`memory_isolated: true` 결과의 후속 턴 메모리 격리를 구현했습니다.
+- **선택형 로컬 LLM 의미 쿼리 재작성**: `LATTICEAI_QUERY_REWRITE`(Fast 모드 기본 OFF) 플래그를 추가해 1·2차 검색 모두 불충분하고 로컬 모델이 warm 상태일 때 최대 1회(2.5초 타임아웃, 클라우드 폴백 금지) 재작성을 수행하고 `candidate.improves_on(&verdict)`일 때만 채택합니다. 로컬 `qwen2.5:3b` 실측 결과(`datasets/rag_eval_v1.json` Recall@5 `0.9496`, p95 `14.76 ms → 1491.54 ms`, 채택률 `1.76%`; `datasets/rag_eval_ko_v1.json` Recall@5 `1.0000`, p95 `8.49 ms → 978.71 ms`, 채택률 `0.00%`)에 따라 Fast 모드 기본 OFF를 유지합니다.
+
 ## [16.1.2] - 2026-12-29
 
 - Linux 데스크톱의 단일 인스턴스 플러그인은 `zbus`와 `zbus_macros`를 5.19.0에서 5.19.1로 올려 RUSTSEC-2026-0724를 해결합니다. 네이티브 Linux 데스크톱과 비밀 저장소는 이미 수정된 `zbus` 6.9.0을 사용합니다. 두 경로 모두 유지합니다.

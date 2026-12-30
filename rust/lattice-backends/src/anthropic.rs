@@ -151,9 +151,55 @@ fn stop_reason(reason: Option<&str>) -> StopReason {
         Some("tool_use") => StopReason::ToolUse,
         Some("max_tokens") => StopReason::MaxTokens,
         Some("stop_sequence") => StopReason::StopSequence,
+        Some("pause_turn") => StopReason::PauseTurn,
+        Some("server_timeout") => StopReason::ServerTimeout,
         Some("refusal") => StopReason::Error,
         _ => StopReason::EndTurn,
     }
+}
+
+fn is_incomplete_event(event: &Value) -> bool {
+    event.get("incomplete").and_then(Value::as_bool) == Some(true)
+        || event
+            .get("delta")
+            .and_then(|d| d.get("incomplete"))
+            .and_then(Value::as_bool)
+            == Some(true)
+        || event
+            .get("content_block")
+            .and_then(|b| b.get("incomplete"))
+            .and_then(Value::as_bool)
+            == Some(true)
+}
+
+fn extract_resumption(event: &Value) -> Option<Value> {
+    let from_delta = event
+        .get("delta")
+        .and_then(|d| d.get("stop_details"))
+        .and_then(|details| details.get("resumption"));
+    let from_root = event
+        .get("stop_details")
+        .and_then(|details| details.get("resumption"));
+    from_delta
+        .or(from_root)
+        .filter(|value| !value.is_null())
+        .cloned()
+}
+
+fn apply_resumption(
+    body: &mut Map<String, Value>,
+    resumption: Option<&Value>,
+) -> HarnessResult<()> {
+    let Some(token) = resumption.filter(|value| !value.is_null()) else {
+        return Ok(());
+    };
+    if body.contains_key("output_config") {
+        return Err(HarnessError::invalid(
+            "anthropic resumption cannot be combined with output_config",
+        ));
+    }
+    body.insert("resumption".into(), token.clone());
+    Ok(())
 }
 
 fn usage_of(usage: &Value) -> TokenUsage {
@@ -205,6 +251,7 @@ struct StreamState {
     text: String,
     blocks: BTreeMap<u64, (String, String, String)>,
     stop: Option<String>,
+    resumption: Option<Value>,
     usage: TokenUsage,
     failure: Option<HarnessError>,
 }
@@ -227,6 +274,9 @@ impl StreamState {
     }
 
     fn feed(&mut self, event: &Value, sink: Option<&Arc<dyn TokenSink>>) -> bool {
+        if is_incomplete_event(event) {
+            return true;
+        }
         let index = event.get("index").and_then(Value::as_u64).unwrap_or(0);
         match event.get("type").and_then(Value::as_str) {
             Some("message_start") => {
@@ -283,6 +333,9 @@ impl StreamState {
                     .and_then(Value::as_str)
                 {
                     self.stop = Some(reason.to_string());
+                }
+                if let Some(resumption) = extract_resumption(event) {
+                    self.resumption = Some(resumption);
                 }
                 if let Some(usage) = event.get("usage") {
                     self.merge_usage(usage);
@@ -347,6 +400,16 @@ impl AnthropicBackend {
         messages: &[ChatMessage],
         stream: bool,
     ) -> HarnessResult<Value> {
+        self.body_with_resumption(request, messages, stream, None)
+    }
+
+    fn body_with_resumption(
+        &self,
+        request: &GenerationRequest,
+        messages: &[ChatMessage],
+        stream: bool,
+        resumption: Option<&Value>,
+    ) -> HarnessResult<Value> {
         let (system, conversation) = wire_conversation(&self.config.profile, messages)?;
         let mut body = Map::new();
         body.insert("model".into(), json!(self.config.wire_model));
@@ -389,6 +452,7 @@ impl AnthropicBackend {
             }
             other => return Err(unsupported_constraint(BACKEND, other)),
         }
+        apply_resumption(&mut body, resumption)?;
         Ok(Value::Object(body))
     }
 
@@ -534,5 +598,93 @@ impl ModelBackend for AnthropicBackend {
 
     fn unload<'a>(&'a self) -> BoxFuture<'a, HarnessResult<()>> {
         Box::pin(async move { Ok(()) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct CaptureSink(Mutex<String>);
+
+    impl TokenSink for CaptureSink {
+        fn on_text(&self, delta: &str) {
+            self.0.lock().expect("sink").push_str(delta);
+        }
+    }
+
+    #[test]
+    fn stop_reason_distinguishes_pause_turn_and_server_timeout() {
+        assert_eq!(stop_reason(Some("pause_turn")), StopReason::PauseTurn);
+        assert_eq!(
+            stop_reason(Some("server_timeout")),
+            StopReason::ServerTimeout
+        );
+        assert_eq!(stop_reason(Some("end_turn")), StopReason::EndTurn);
+        assert_eq!(stop_reason(Some("refusal")), StopReason::Error);
+    }
+
+    #[test]
+    fn stream_state_filters_incomplete_events_and_captures_resumption() {
+        let capture = Arc::new(CaptureSink(Mutex::new(String::new())));
+        let sink: Arc<dyn TokenSink> = capture.clone();
+        let mut state = StreamState::default();
+        assert!(state.feed(
+            &json!({
+                "type": "content_block_delta",
+                "incomplete": true,
+                "delta": {"type": "text_delta", "text": "discard-me"}
+            }),
+            Some(&sink)
+        ));
+        assert!(state.feed(
+            &json!({
+                "type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "partial-drop", "incomplete": true}
+            }),
+            Some(&sink)
+        ));
+        assert!(state.feed(
+            &json!({
+                "type": "content_block_delta",
+                "delta": {"type": "text_delta", "text": "kept"}
+            }),
+            Some(&sink)
+        ));
+        assert!(state.feed(
+            &json!({
+                "type": "message_delta",
+                "delta": {
+                    "stop_reason": "server_timeout",
+                    "stop_details": {"resumption": "res_tok_123"}
+                },
+                "usage": {"output_tokens": 5}
+            }),
+            Some(&sink)
+        ));
+        assert_eq!(state.resumption, Some(json!("res_tok_123")));
+        assert_eq!(*capture.0.lock().expect("capture"), "kept");
+        let outcome = state.finish().expect("finish");
+        assert_eq!(outcome.text, "kept");
+        assert_eq!(outcome.stop_reason, StopReason::ServerTimeout);
+    }
+
+    #[test]
+    fn resumption_cannot_be_combined_with_output_config() {
+        let mut with_output_config = Map::new();
+        with_output_config.insert(
+            "output_config".into(),
+            json!({"format": {"type": "json_schema", "schema": {"type": "object"}}}),
+        );
+        let err = apply_resumption(&mut with_output_config, Some(&json!("res_tok_1")))
+            .expect_err("must reject resumption + output_config");
+        assert!(err.to_string().contains("output_config"));
+        assert!(with_output_config.get("resumption").is_none());
+
+        let mut plain = Map::new();
+        apply_resumption(&mut plain, Some(&json!("res_tok_1"))).expect("resumption alone allowed");
+        assert_eq!(plain.get("resumption"), Some(&json!("res_tok_1")));
+        assert!(plain.get("output_config").is_none());
     }
 }

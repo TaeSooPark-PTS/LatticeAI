@@ -14,6 +14,7 @@ use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 
 type Captured = Arc<Mutex<Vec<Value>>>;
+static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn listen(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -298,6 +299,7 @@ async fn a_streamed_follow_up_is_rewritten_with_the_earlier_topic() {
 
 #[tokio::test]
 async fn an_unsupported_records_question_abstains_both_ways_and_stays_abstaining() {
+    let _env_guard = ENV_LOCK.lock().await;
     let rig = Rig::start(Some("demo"), false).await;
     rig.seed("Garden", &["Tomatoes need water twice a week"], json!({}));
     let question = "What do my notes say about the Zanzibar tariff quota?";
@@ -390,6 +392,7 @@ async fn unrelated_shareable_notes_do_not_satisfy_the_gate_for_the_provider() {
 
 #[tokio::test]
 async fn a_records_question_abstains_when_retrieval_itself_fails() {
+    let _env_guard = ENV_LOCK.lock().await;
     let rig = Rig::start(Some("demo"), false).await;
     rig.seed("Garden", &["Tomatoes need water twice a week"], json!({}));
     rusqlite::Connection::open(rig._data.path().join("knowledge_graph.sqlite"))
@@ -512,4 +515,119 @@ async fn the_cloud_rechecks_the_source_after_a_sensitivity_change() {
         assert_eq!(ids.iter().any(|n| n == &id), !marked, "{body}");
         assert_eq!(ids.iter().any(|n| n == "section:tariff"), !marked, "{body}");
     }
+}
+
+#[tokio::test]
+async fn abstention_attaches_masked_web_search_offer_and_opt_in_web_fallback_is_isolated() {
+    let _env_guard = ENV_LOCK.lock().await;
+    let rig = Rig::start(Some("demo"), false).await;
+    rig.seed("Garden", &["Tomatoes need water twice a week"], json!({}));
+
+    let abstained = rig
+        .json(json!({
+            "message": "What do my notes say about Mars budget /Users/me/secret.txt sk-live-1234567890abcdef?",
+            "stream": false,
+            "model": "demo",
+            "conversation_id": "c-web-iso",
+        }))
+        .await;
+    assert_eq!(abstained["abstention"]["abstained"], true, "{abstained}");
+    let offer = &abstained["web_search_offer"];
+    assert_eq!(offer["suggested"], true, "{abstained}");
+    let suggested_q = offer["query"].as_str().expect("suggested query");
+    assert!(suggested_q.contains("Mars budget"), "{suggested_q}");
+    assert!(!suggested_q.contains("/Users/me"), "{suggested_q}");
+    assert!(!suggested_q.contains("sk-live-"), "{suggested_q}");
+
+    let web_stub = axum::Router::new().route(
+        "/search",
+        axum::routing::get(|| async {
+            axum::Json(json!({
+                "results": [{
+                    "title": "Mars 2026 Budget Report",
+                    "url": "https://example.com/mars",
+                    "snippet": "Mars mission budget is 42 billion credits."
+                }]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let origin = format!("http://{}", listener.local_addr().expect("addr"));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, web_stub).await;
+    });
+
+    std::env::set_var("LATTICEAI_WEB_ALLOW_LOOPBACK", "1");
+    std::env::set_var("LATTICEAI_WEB_SEARCH_ENDPOINT", format!("{origin}/search"));
+    let web_reply = rig
+        .json(json!({
+            "message": "Mars budget",
+            "stream": false,
+            "model": "demo",
+            "conversation_id": "c-web-iso",
+            "allow_web_fallback": true,
+            "web_search_query": "Mars 2026 budget",
+        }))
+        .await;
+    std::env::remove_var("LATTICEAI_WEB_SEARCH_ENDPOINT");
+    std::env::remove_var("LATTICEAI_WEB_ALLOW_LOOPBACK");
+
+    assert_eq!(web_reply["source"], "web", "{web_reply}");
+    assert_eq!(web_reply["memory_isolated"], true, "{web_reply}");
+    assert_eq!(web_reply["grounding"]["synthesized"], true, "{web_reply}");
+    assert_eq!(web_reply["response"], "ok", "{web_reply}");
+    assert_eq!(web_reply["web_results"][0]["source"], "web", "{web_reply}");
+    assert_eq!(
+        web_reply["web_results"][0]["title"],
+        "Mars 2026 Budget Report"
+    );
+
+    rig.post(json!({
+        "message": "Tomatoes watering schedule",
+        "stream": false,
+        "model": "demo",
+        "conversation_id": "c-web-iso",
+    }))
+    .await;
+    let bodies = rig.local.lock().unwrap().clone();
+    let last_body = bodies.last().expect("local body");
+    let history_json = last_body["messages"].to_string();
+    assert!(
+        !history_json.contains("42 billion credits"),
+        "web fallback result leaked into subsequent turn history: {history_json}"
+    );
+}
+
+#[tokio::test]
+async fn query_rewrite_runs_only_when_enabled_and_warm_local_model_is_available() {
+    let _env_guard = ENV_LOCK.lock().await;
+    let rig = Rig::start(Some("demo"), false).await;
+    rig.seed("Garden", &["Tomatoes need water twice a week"], json!({}));
+
+    std::env::remove_var("LATTICEAI_QUERY_REWRITE");
+    let off = rig
+        .json(json!({
+            "message": "What do my notes say about Jupiter orbital telemetry 2026?",
+            "stream": false,
+            "model": "demo",
+        }))
+        .await;
+    let off_sr = &off["trace"]["context_assembly"]["self_rag"];
+    assert_eq!(off_sr["attempts"], 2, "{off_sr}");
+    assert_eq!(off_sr["rewrite"]["attempted"], false, "{off_sr}");
+    assert_eq!(off_sr["rewrite"]["reason"], "disabled", "{off_sr}");
+
+    std::env::set_var("LATTICEAI_QUERY_REWRITE", "1");
+    let on = rig
+        .json(json!({
+            "message": "What do my notes say about Jupiter orbital telemetry 2026?",
+            "stream": false,
+            "model": "demo",
+        }))
+        .await;
+    std::env::remove_var("LATTICEAI_QUERY_REWRITE");
+    let on_sr = &on["trace"]["context_assembly"]["self_rag"];
+    assert_eq!(on_sr["rewrite"]["attempted"], true, "{on_sr}");
 }

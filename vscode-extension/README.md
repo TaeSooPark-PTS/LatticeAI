@@ -16,7 +16,7 @@ Changing servers clears the previous authorization while the extension looks up 
 
 ## Current Release
 
-**16.1.2 — Trusted Local Workspace**
+**16.1.3 — Trusted Local Workspace**
 
 The extension rechecks credentials on connection and prevents unapproved or interrupted operations from reporting success. The host owns the saved network and workspace policies.
 

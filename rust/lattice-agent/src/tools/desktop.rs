@@ -161,8 +161,10 @@ async fn bridge_post_act(base: &str, payload: Value) -> Result<Value, ToolError>
 }
 
 async fn query_macos_frontmost_app() -> Option<String> {
-    let mut child = tokio::process::Command::new("osascript");
+    let mut child = tokio::process::Command::new("/usr/bin/osascript");
     child
+        .env_clear()
+        .stdin(std::process::Stdio::null())
         .args([
             "-e",
             "tell application \"System Events\" to get name of first application process whose frontmost is true",
@@ -298,8 +300,97 @@ fn page_opener(address: &str, app: &str) -> Vec<String> {
     }
 }
 
+fn has_control_char(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
+fn validate_opener_command<'a>(
+    command: &'a [String],
+    failure: &str,
+) -> Result<(&'a str, &'a [String]), ToolError> {
+    let Some((program, rest)) = command.split_first() else {
+        return Err(ToolError::tool(format!("{failure}: empty opener command")));
+    };
+    if rest.is_empty() || rest.iter().any(|arg| has_control_char(arg)) {
+        return Err(ToolError::tool(format!(
+            "{failure}: invalid opener arguments"
+        )));
+    }
+    match program.as_str() {
+        "open" | "/usr/bin/open" => {
+            let valid = match rest {
+                [target] => !target.is_empty() && !target.starts_with('-'),
+                [flag, app] => flag == "-a" && !app.is_empty() && !app.starts_with('-'),
+                [flag, app, target] => {
+                    flag == "-a"
+                        && !app.is_empty()
+                        && !app.starts_with('-')
+                        && !target.is_empty()
+                        && !target.starts_with('-')
+                }
+                _ => false,
+            };
+            if !valid {
+                return Err(ToolError::tool(format!(
+                    "{failure}: disallowed arguments for open"
+                )));
+            }
+            let resolved = if std::path::Path::new("/usr/bin/open").is_file() {
+                "/usr/bin/open"
+            } else {
+                program.as_str()
+            };
+            Ok((resolved, rest))
+        }
+        "xdg-open" | "/usr/bin/xdg-open" => {
+            let valid = matches!(rest, [target] if !target.is_empty() && !target.starts_with('-'));
+            if !valid {
+                return Err(ToolError::tool(format!(
+                    "{failure}: disallowed arguments for xdg-open"
+                )));
+            }
+            Ok((program.as_str(), rest))
+        }
+        "rundll32" => {
+            let valid = matches!(
+                rest,
+                [entry, target]
+                    if entry == "url.dll,FileProtocolHandler"
+                        && (target.starts_with("http://") || target.starts_with("https://"))
+            );
+            if !valid {
+                return Err(ToolError::tool(format!(
+                    "{failure}: disallowed arguments for rundll32"
+                )));
+            }
+            Ok((program.as_str(), rest))
+        }
+        "cmd" => {
+            let valid = matches!(
+                rest,
+                [c, start, title, target]
+                    if c.eq_ignore_ascii_case("/c")
+                        && start.eq_ignore_ascii_case("start")
+                        && title.is_empty()
+                        && !target.is_empty()
+                        && !target.starts_with('-')
+                        && !target.contains(['&', '|', '<', '>', '^', '%', '"'])
+            );
+            if !valid {
+                return Err(ToolError::tool(format!(
+                    "{failure}: disallowed arguments for cmd"
+                )));
+            }
+            Ok((program.as_str(), rest))
+        }
+        _ => Err(ToolError::tool(format!(
+            "{failure}: disallowed opener program '{program}'"
+        ))),
+    }
+}
+
 async fn open_with(command: Vec<String>, failure: &str, fallback: &str) -> Result<(), ToolError> {
-    let (program, rest) = command.split_first().expect("opener is never empty");
+    let (program, rest) = validate_opener_command(&command, failure)?;
     let mut child = tokio::process::Command::new(program);
     child.args(rest).kill_on_drop(true);
     let output = match tokio::time::timeout(OPEN_TIMEOUT, child.output()).await {
@@ -527,6 +618,63 @@ pub(crate) mod tests {
             "{}",
             error.message
         );
+    }
+
+    #[test]
+    fn opener_validation_enforces_program_and_argument_allowlists() {
+        assert!(validate_opener_command(
+            &[
+                "open".into(),
+                "-a".into(),
+                "Safari".into(),
+                "https://example.com".into()
+            ],
+            "fail"
+        )
+        .is_ok());
+        assert!(validate_opener_command(
+            &["xdg-open".into(), "https://example.com".into()],
+            "fail"
+        )
+        .is_ok());
+        assert!(validate_opener_command(
+            &[
+                "rundll32".into(),
+                "url.dll,FileProtocolHandler".into(),
+                "https://example.com".into()
+            ],
+            "fail"
+        )
+        .is_ok());
+        for bad in [
+            vec!["sh".into(), "-c".into(), "id".into()],
+            vec!["open".into(), "--args".into(), "evil".into()],
+            vec![
+                "open".into(),
+                "-a".into(),
+                "-n".into(),
+                "https://example.com".into(),
+            ],
+            vec!["open".into(), "https://example.com\n--evil".into()],
+            vec!["xdg-open".into(), "--help".into()],
+            vec![
+                "rundll32".into(),
+                "url.dll,FileProtocolHandler".into(),
+                "file:///etc/passwd".into(),
+            ],
+            vec![
+                "cmd".into(),
+                "/c".into(),
+                "start".into(),
+                "".into(),
+                "calc&whoami".into(),
+            ],
+        ] {
+            assert!(
+                validate_opener_command(&bad, "fail").is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
     }
 
     pub(crate) static BRIDGE_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

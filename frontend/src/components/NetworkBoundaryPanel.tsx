@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { t, type Language } from "@/i18n";
+import { useConversationSession } from "@/features/brain/conversationSession";
 import { useAppStore } from "@/store/appStore";
 
 const RISK_VARIANT: Record<string, "success" | "warning" | "danger"> = {
@@ -45,7 +46,11 @@ export function NetworkBoundaryPanel() {
   const origin = useAppStore((store) => store.apiBase) || window.location.origin;
   const [selected, setSelected] = React.useState<string | null>(null);
   const [acknowledged, setAcknowledged] = React.useState(false);
+  const [applyScope, setApplyScope] = React.useState<"default" | "session">("default");
+  const [sessionApplied, setSessionApplied] = React.useState(false);
   const [probe, setProbe] = React.useState("");
+  const setPreferLocalOnly = useConversationSession((store) => store.setPreferLocalOnly);
+  const setWebFallbackSession = useConversationSession((store) => store.setWebFallbackSession);
 
   const state = useQuery({ queryKey: ["networkBoundary", workspaceId], queryFn: latticeApi.networkBoundary });
   const cloud = useQuery({ queryKey: ["cloudStatus"], queryFn: latticeApi.cloudStatus });
@@ -176,6 +181,7 @@ export function NetworkBoundaryPanel() {
                 onClick={() => {
                   setSelected(option.id);
                   setAcknowledged(false);
+                  setSessionApplied(false);
                   apply.reset();
                 }}
                 className={`settings-dial-option ${isDraft ? "is-active" : ""}`}
@@ -215,10 +221,51 @@ export function NetworkBoundaryPanel() {
           </div>
         ) : null}
 
+        <div
+          className="flex flex-wrap gap-2"
+          role="radiogroup"
+          aria-label={t(language, "system.network.scope.aria")}
+        >
+          <label className="flex items-center gap-1.5 text-xs">
+            <input
+              type="radio"
+              name="network-boundary-scope"
+              data-testid="network-boundary-scope-session"
+              checked={applyScope === "session"}
+              onChange={() => {
+                setApplyScope("session");
+                setSessionApplied(false);
+              }}
+            />
+            {t(language, "system.network.scope.session")}
+          </label>
+          <label className="flex items-center gap-1.5 text-xs">
+            <input
+              type="radio"
+              name="network-boundary-scope"
+              data-testid="network-boundary-scope-default"
+              checked={applyScope === "default"}
+              onChange={() => {
+                setApplyScope("default");
+                setSessionApplied(false);
+              }}
+            />
+            {t(language, "system.network.scope.default")}
+          </label>
+        </div>
+
         <Button
           data-testid="network-boundary-apply"
-          disabled={unchanged || blocked || apply.isPending}
-          onClick={() => apply.mutate({ mode: draft, ack: acknowledged })}
+          disabled={(applyScope === "default" && unchanged) || blocked || apply.isPending}
+          onClick={() => {
+            if (applyScope === "session") {
+              setPreferLocalOnly(draft === "local_only");
+              setWebFallbackSession(draft !== "local_only");
+              setSessionApplied(true);
+              return;
+            }
+            apply.mutate({ mode: draft, ack: acknowledged });
+          }}
         >
           {t(language, "system.network.apply")}
         </Button>
@@ -228,8 +275,12 @@ export function NetworkBoundaryPanel() {
             <EmptyState title={t(language, "ui.requestUnavailable")} detail={apply.data.error} />
           ) : null}
         </div>
-        <div role="status" className={apply.data?.ok ? "" : "sr-only"}>
-          {apply.data?.ok ? (
+        <div role="status" className={apply.data?.ok || sessionApplied ? "" : "sr-only"}>
+          {sessionApplied ? (
+            <Badge variant="success" data-testid="network-boundary-session-applied">
+              {t(language, "system.network.scope.sessionApplied")}
+            </Badge>
+          ) : apply.data?.ok ? (
             <Badge variant="success" data-testid="network-boundary-applied">
               {t(language, "ui.requestCompleted")}
             </Badge>

@@ -582,4 +582,27 @@ describe("Cloud session meter", () => {
     renderPanel();
     expect(await screen.findByText("Cloud session usage is unavailable.")).toBeTruthy();
   });
+
+  it("supports applying changes to the current conversation only or saving as default", async () => {
+    const { useConversationSession } = await import("@/features/brain/conversationSession");
+    useConversationSession.getState().resetConversation();
+    mockGet("local_only");
+    const setter = mockSet(true);
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId("network-boundary-panel")).toBeTruthy());
+    await userEvent.click(screen.getByTestId("network-boundary-option-cloud_allowed"));
+    await userEvent.click(screen.getByTestId("network-boundary-ack"));
+    await userEvent.click(screen.getByTestId("network-boundary-scope-session"));
+    await userEvent.click(screen.getByTestId("network-boundary-apply"));
+
+    expect(setter).not.toHaveBeenCalled();
+    expect(screen.getByTestId("network-boundary-session-applied")).toBeTruthy();
+    expect(useConversationSession.getState().webFallbackSession).toBe(true);
+    expect(useConversationSession.getState().preferLocalOnly).toBe(false);
+
+    await userEvent.click(screen.getByTestId("network-boundary-scope-default"));
+    await userEvent.click(screen.getByTestId("network-boundary-apply"));
+    await waitFor(() => expect(setter).toHaveBeenCalledWith("cloud_allowed", true));
+  });
 });
