@@ -126,8 +126,14 @@ async fn respond(
         .await;
     }
     if req.allow_web_fallback {
-        let model_label = req.model.as_deref().unwrap_or("web-fallback");
-        return web_fallback::run_web_fallback(&req, model_label, lang).await;
+        return web_fallback::run_web_fallback(
+            &state,
+            &req,
+            lang,
+            effective_email.as_deref(),
+            workspace.as_deref(),
+        )
+        .await;
     }
     if is_current_url_request(&req.message) && req.client_url.is_some() {
         return current_url(&state, &req, &meta).await;

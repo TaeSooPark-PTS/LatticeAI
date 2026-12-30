@@ -57,7 +57,8 @@ External communication requires configuration plus a user/admin action:
 - Brain Network peer actions after pairing;
 - Docker/Postgres setup after opt-in scale configuration;
 - update checks only when enabled;
-- marketplace or remote registry refreshes only when invoked.
+- marketplace or remote registry refreshes only when invoked;
+- opt-in CRAG web search fallback (`allow_web_fallback: true`) offered only on abstention (`GroundingVerdict.should_abstain`), with local file paths, fenced code blocks, and API/Bearer/JWT secrets masked before search, disabled when `policy_locked`, untrusted web snippets sanitized with `sanitize_untrusted_web_text` before optional warm local-model `[web-N]` synthesis (10 s timeout, silent list fallback), and every result tagged `source: "web"` and `memory_isolated: true` so it never enters local Brain memory or subsequent turn history.
 
 Token presence alone must not start external communication.
 

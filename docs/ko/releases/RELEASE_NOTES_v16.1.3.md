@@ -29,6 +29,7 @@ Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경
   - DuckDuckGo HTTP 429 및 CAPTCHA/봇 차단 응답을 `web_search_rate_limited` / `web_search_captcha` 오류로 명시 처리합니다.
   - `local_only` 모드에서도 버튼을 노출하며(`policy_locked`일 때만 비활성화), 클릭 1회로 세션 단위 웹 폴백을 켜고 검색어를 수정해 실행할 수 있습니다. 입력창 근처 `웹 폴백 ON` 배지 클릭 시 `local_only`로 즉시 복귀하며, 네트워크 경계 설정에서 현재 대화에만 적용 / 기본 설정으로 저장을 선택할 수 있습니다.
   - 웹 결과는 `source: "web"`, `memory_isolated: true`로 표기해 로컬 근거와 분리하고 후속 턴 대화 기록 및 메모리에서 격리합니다.
+  - 웹 검색 결과가 있고 로컬 warm 모델이 활성 상태일 때 `rust/lattice-chat/src/pipeline/web_fallback.rs`는 모든 제목·스니펫을 `lattice_agent::tools::web::sanitize_untrusted_web_text`로 정제한 뒤 신뢰할 수 없는 외부 데이터 경계 프롬프트(스니펫 내부 지시 무시, 검색 결과에 근거한 사실만 요약, 모든 주장에 `[web-N]` 인용 표기)로 10초 타임아웃 내 종합 답변을 생성합니다. 모델이 비활성이거나 호출 실패·타임아웃 시 기존 정제 목록형 답변으로 조용히 폴백하며 `source: "web"`, `memory_isolated: true`, `web_results` 메타는 그대로 유지합니다.
 - **선택형 로컬 LLM 의미 쿼리 재작성(저재현율 폴백)**:
   - `LATTICEAI_QUERY_REWRITE` 환경 변수로 제어합니다(Fast 모드 기본 OFF). 1차·확장 2차 검색이 모두 불충분하고 로컬 모델이 warm 상태일 때만 최대 1회 `rewrite_queries`를 호출(2.5초 타임아웃, 클라우드 폴백 금지)하며, JSON 배열 파싱(줄바꿈 폴백)과 고유명사·숫자 보존 필터를 거쳐 `candidate.improves_on(&verdict)`일 때만 채택합니다.
   - 로컬 Ollama `qwen2.5:3b` warm 환경 실측 결과(`datasets/rag_eval_v1.json` 320문항·248 채점, `datasets/rag_eval_ko_v1.json` 28문항·26 채점): Recall@5는 영어 `0.9496`, 한국어 `1.0000`으로 동일했고 p95 지연은 영어 `14.76 ms → 1491.54 ms`(채택률 `1.76%`), 한국어 `8.49 ms → 978.71 ms`(채택률 `0.00%`)로 증가해 Fast 모드 기본 OFF 유지 근거를 확인했습니다.

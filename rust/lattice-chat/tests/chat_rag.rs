@@ -576,6 +576,8 @@ async fn abstention_attaches_masked_web_search_offer_and_opt_in_web_fallback_is_
 
     assert_eq!(web_reply["source"], "web", "{web_reply}");
     assert_eq!(web_reply["memory_isolated"], true, "{web_reply}");
+    assert_eq!(web_reply["grounding"]["synthesized"], true, "{web_reply}");
+    assert_eq!(web_reply["response"], "ok", "{web_reply}");
     assert_eq!(web_reply["web_results"][0]["source"], "web", "{web_reply}");
     assert_eq!(
         web_reply["web_results"][0]["title"],

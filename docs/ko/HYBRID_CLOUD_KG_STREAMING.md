@@ -112,3 +112,9 @@ export LATTICEAI_CLOUD_MAX_TOKENS_PER_SESSION=50000
 ## 네트워크 정책 저장
 
 `POST /api/network-boundary` 또는 `POST /api/network-boundary/policy`에서 성공 응답을 받은 뒤에 변경 사항을 저장한 것으로 처리합니다. 위험에 동의하지 않고 클라우드 모드를 켜면 HTTP 400을 반환합니다. 설정을 읽거나 저장할 수 없으면 HTTP 500을 반환합니다. 다시 시도하기 전에 데이터 디렉터리의 접근 권한과 해당 정책 파일의 내용을 점검하세요. 읽을 수 없거나 JSON 형식이 잘못된 파일은 그대로 보존합니다.
+
+## 사용자 선택형 CRAG 웹 검색 폴백 (16.1.3)
+
+자동 웹 검색은 항상 꺼져 있습니다. 로컬 검색이 근거 부족으로 기권(`GroundingVerdict.should_abstain`)할 때만 호스트가 민감 정보(로컬 경로, 코드 블록, API/Bearer/JWT 토큰)를 마스킹한 검색어(`sanitize_web_search_query`)와 `policy_locked` 상태를 담은 `web_search_offer`를 첨부합니다. `local_only` 모드에서도 기권 버블에서 원클릭으로 세션 단위 웹 폴백을 켜고 검색어를 수정 실행할 수 있으며(`policy_locked`일 때만 비활성화), 입력창 근처 `웹 폴백 ON` 배지 클릭으로 즉시 `local_only`로 복귀하고 `NetworkBoundaryPanel`에서 현재 대화에만 적용 / 기본 설정으로 저장을 선택할 수 있습니다.
+
+`allow_web_fallback: true` 실행 시 DuckDuckGo HTTP 429·CAPTCHA 응답은 `web_search_rate_limited`·`web_search_captcha` 오류로 명시 처리됩니다. 반환된 모든 제목과 스니펫은 `lattice_agent::tools::web::sanitize_untrusted_web_text`로 정제되며, 활성 로컬 warm 모델이 있으면 `rust/lattice-chat/src/pipeline/web_fallback.rs`가 신뢰할 수 없는 외부 데이터 경계 프롬프트(스니펫 내부 지시 무시, 검색 결과에 근거한 사실만 요약, `[web-N]` 인용 표기)로 10초 타임아웃 내 종합 답변을 생성합니다. 모델이 비활성이거나 호출 실패·타임아웃 시 기존 정제 목록형 답변으로 조용히 폴백합니다. 모든 웹 응답은 `source: "web"`, `memory_isolated: true`, `web_results` 메타를 유지하며 후속 턴 대화 기록과 로컬 Brain 메모리에서 완전히 격리됩니다.
