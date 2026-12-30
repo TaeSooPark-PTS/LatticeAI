@@ -173,11 +173,13 @@ fn platform(room: &Room, program: &Path, cwd: &Path) -> HarnessResult<Command> {
         rules.push_str(GPU_RULES);
     }
     rules.push_str(&door_rules(room)?);
-    let mut command = Command::new("/usr/bin/sandbox-exec");
+    let mut command = lattice_base::sandbox_cmd::seatbelt_command(
+        lattice_base::sandbox_cmd::sandbox_exec_path(),
+        &rules,
+        &[],
+        program,
+    );
     command
-        .arg("-p")
-        .arg(rules)
-        .arg(program)
         .current_dir(cwd)
         .env_clear()
         .envs(room.env.iter().cloned());

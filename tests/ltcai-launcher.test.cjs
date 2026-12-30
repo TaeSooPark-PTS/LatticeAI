@@ -2,7 +2,13 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const test = require("node:test");
 
-const { workerPlan, needsWorker } = require(path.join(__dirname, "..", "bin", "ltcai.js"));
+const {
+  workerPlan,
+  needsWorker,
+  formatBootstrapFailure,
+  findHostInPath,
+  whichHost,
+} = require(path.join(__dirname, "..", "bin", "ltcai.js"));
 
 test("non Apple Silicon hosts never prepare a Python worker", () => {
   for (const [platform, arch] of [["linux", "x64"], ["win32", "x64"], ["darwin", "x64"], ["linux", "arm64"]]) {
@@ -195,4 +201,26 @@ test("project dotenv cannot redirect the explicitly selected host", t => {
     path.resolve(__dirname, "../bin/ltcai.js"), "--version",
   ], { cwd, encoding: "utf8", env: { HOME: cwd, LTCAI_HOST: process.execPath, LTCAI_SKIP_HOST_BUILD: "1" } });
   assert.equal(output.trim(), process.version);
+});
+
+test("formatBootstrapFailure reports failure cause and recovery commands", () => {
+  const msg = formatBootstrapFailure("pip dependency install", { ok: false, status: 1, signal: null, error: null }, "/tmp/ltcai-venv");
+  assert.match(msg, /pip dependency install/);
+  assert.match(msg, /exit code 1/);
+  assert.match(msg, /\/tmp\/ltcai-venv/);
+  assert.match(msg, /LATTICEAI_WORKER_MODE=disabled/);
+  const sigMsg = formatBootstrapFailure("venv creation", { ok: false, status: null, signal: "SIGKILL", error: null }, "/tmp/v");
+  assert.match(sigMsg, /SIGKILL/);
+});
+
+test("findHostInPath and whichHost fall back to Node PATH scanning when which is unavailable", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ltcai-path-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const binName = process.platform === "win32" ? "lattice-host.exe" : "lattice-host";
+  const fakeBin = path.join(dir, binName);
+  fs.writeFileSync(fakeBin, "#!/bin/sh\necho ok\n");
+  if (process.platform !== "win32") fs.chmodSync(fakeBin, 0o755);
+  assert.equal(findHostInPath({ PATH: dir }), fakeBin);
+  assert.equal(whichHost({ PATH: dir }), fakeBin);
+  assert.equal(findHostInPath({ PATH: path.join(dir, "missing") }), null);
 });

@@ -33,6 +33,7 @@ mod publish;
 mod retrieval;
 mod reuse;
 mod spatial;
+mod web_fallback;
 
 use model::run_model_turn;
 use publish::TurnAccess;
@@ -123,6 +124,10 @@ async fn respond(
             workspace.as_deref(),
         )
         .await;
+    }
+    if req.allow_web_fallback {
+        let model_label = req.model.as_deref().unwrap_or("web-fallback");
+        return web_fallback::run_web_fallback(&req, model_label, lang).await;
     }
     if is_current_url_request(&req.message) && req.client_url.is_some() {
         return current_url(&state, &req, &meta).await;

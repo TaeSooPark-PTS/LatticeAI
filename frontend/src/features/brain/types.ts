@@ -15,6 +15,23 @@ export type Message = {
   runExplanation?: MessageRunExplanation;
   hybridContext?: MessageHybridContext;
   cloudAnswer?: MessageCloudAnswer;
+  webSearchOffer?: MessageWebSearchOffer;
+  webResults?: MessageWebResult[];
+};
+
+export type MessageWebSearchOffer = {
+  suggested: boolean;
+  query: string;
+  reason: string;
+  policyLocked: boolean;
+};
+
+export type MessageWebResult = {
+  source: "web";
+  citationId: string;
+  title: string;
+  url: string;
+  snippet: string;
 };
 
 export type MessageHybridContext = {

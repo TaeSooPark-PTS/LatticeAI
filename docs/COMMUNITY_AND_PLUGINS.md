@@ -2,7 +2,7 @@
 
 # Community And Plugins
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
 LatticeAI defines a clear path from a local-first Rust-host Digital Brain
 platform to a governed product ecosystem. The immediate goal is small and

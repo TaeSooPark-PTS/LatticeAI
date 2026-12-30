@@ -165,6 +165,56 @@ def _vlm_step() -> Any:
         return None
 
 
+_LOADER_ERRORS = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    KeyError,
+    AttributeError,
+    LookupError,
+)
+
+
+def _http_error_for(exc: BaseException) -> HTTPException:
+    if isinstance(exc, asyncio.CancelledError):
+        return HTTPException(status_code=499, detail="request cancelled")
+    if isinstance(exc, TimeoutError):
+        return HTTPException(
+            status_code=504, detail=f"timeout: {exc or 'request timed out'}"
+        )
+    if isinstance(exc, (KeyError, FileNotFoundError)):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, (ValueError, TypeError)):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, MemoryError):
+        return HTTPException(status_code=503, detail=f"out of memory: {exc}")
+    return HTTPException(status_code=503, detail=f"{type(exc).__name__}: {exc}")
+
+
+def _sse_error_payload(exc: BaseException) -> Dict[str, Any]:
+    if isinstance(exc, asyncio.CancelledError):
+        return {
+            "error": "request cancelled",
+            "error_type": "cancelled",
+            "cancelled": True,
+        }
+    if isinstance(exc, TimeoutError):
+        return {
+            "error": str(exc) or "request timed out",
+            "error_type": "timeout",
+            "timeout": True,
+        }
+    if isinstance(exc, (KeyError, FileNotFoundError)):
+        return {"error": str(exc), "error_type": "not_found"}
+    if isinstance(exc, (ValueError, TypeError)):
+        return {"error": str(exc), "error_type": "invalid_request"}
+    if isinstance(exc, MemoryError):
+        return {"error": str(exc) or "out of memory", "error_type": "out_of_memory"}
+    return {"error": str(exc), "error_type": type(exc).__name__}
+
+
 class MlxRuntime:
     def __init__(
         self,
@@ -279,8 +329,8 @@ class MlxRuntime:
         for loader in order:
             try:
                 handle = self._load_with(loader, path, draft_path)
-            except Exception as exc:
-                errors.append(f"{loader} failed ({exc})")
+            except _LOADER_ERRORS as exc:
+                errors.append(f"{loader} failed ({type(exc).__name__}: {exc})")
                 continue
             handle.loader_reason = reason
             if errors:
@@ -415,7 +465,7 @@ class MlxRuntime:
                 text = getattr(response, "text", "")
                 if text:
                     yield str(text)
-        except Exception:
+        except BaseException:
             failed = True
             raise
         finally:
@@ -643,8 +693,19 @@ def create_worker_app(
 
         try:
             return await on_models(load_with_limits)
-        except Exception as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except (
+            asyncio.CancelledError,
+            TimeoutError,
+            KeyError,
+            FileNotFoundError,
+            ValueError,
+            TypeError,
+            MemoryError,
+            RuntimeError,
+            OSError,
+            ImportError,
+        ) as exc:
+            raise _http_error_for(exc) from exc
 
     @app.post("/mlx/unload")
     async def mlx_unload(req: UnloadRequest, request: Request) -> Dict[str, Any]:
@@ -659,10 +720,19 @@ def create_worker_app(
         metrics: Dict[str, Any] = {}
         try:
             text = await on_models(mlx.generate, req, metrics)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except Exception as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except (
+            asyncio.CancelledError,
+            TimeoutError,
+            KeyError,
+            FileNotFoundError,
+            ValueError,
+            TypeError,
+            MemoryError,
+            RuntimeError,
+            OSError,
+            ImportError,
+        ) as exc:
+            raise _http_error_for(exc) from exc
         return {"text": text, "model_id": req.model_id, "metrics": metrics}
 
     @app.post("/mlx/stream")
@@ -678,8 +748,24 @@ def create_worker_app(
             try:
                 async for piece in stream:
                     yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
-            except Exception as exc:
-                yield f"data: {json.dumps({'error': str(exc)})}\n\n"
+            except (
+                asyncio.CancelledError,
+                TimeoutError,
+                KeyError,
+                FileNotFoundError,
+                ValueError,
+                TypeError,
+                MemoryError,
+                RuntimeError,
+                OSError,
+                ImportError,
+            ) as exc:
+                payload = _sse_error_payload(exc)
+                if payload.get("cancelled"):
+                    metrics["cancelled"] = True
+                elif payload.get("timeout"):
+                    metrics["timed_out"] = True
+                yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
             finally:
                 await stream.aclose()
             yield f"data: {json.dumps({'metrics': metrics}, ensure_ascii=False)}\n\n"

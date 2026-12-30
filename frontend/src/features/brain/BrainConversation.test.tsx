@@ -459,4 +459,38 @@ describe("BrainConversation save to Brain", () => {
     expect(save.disabled).toBe(true);
     expect(onIngestNote).toHaveBeenCalledTimes(2);
   });
+
+  it("renders web search offer on abstention bubbles and separated web results", () => {
+    const onRunWebFallback = vi.fn();
+    renderConversation({
+      messages: [
+        assistantMessage({
+          content: "근거 없음",
+          webSearchOffer: {
+            suggested: true,
+            query: "Rust 2026",
+            reason: "no_retrieved_evidence",
+            policyLocked: false,
+          },
+        }),
+        assistantMessage({
+          content: "웹 결과",
+          webResults: [
+            {
+              source: "web",
+              citationId: "web:1",
+              title: "Rust Docs",
+              url: "https://rust-lang.org",
+              snippet: "Rust release notes",
+            },
+          ],
+        }),
+      ],
+      onRunWebFallback,
+    });
+    expect(screen.getByTestId("web-fallback-offer")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("web-fallback-run-btn"));
+    expect(onRunWebFallback).toHaveBeenCalledWith("Rust 2026");
+    expect(screen.getByTestId("web-source-badge").getAttribute("data-source")).toBe("web");
+  });
 });

@@ -280,3 +280,18 @@ fn duckduckgo_html_parser_extracts_titles_unwrapped_urls_and_snippets() {
     assert_eq!(parsed[0].1, "https://example.com/rust");
     assert_eq!(parsed[0].2, "Fast local-first workspace architecture.");
 }
+
+#[test]
+fn detect_search_block_flags_429_and_duckduckgo_captcha_challenges() {
+    let rate_limited = detect_search_block(429, "Too Many Requests").expect("429 detected");
+    assert_eq!(rate_limited.0, "web_search_rate_limited");
+
+    let captcha = detect_search_block(
+        202,
+        "<div class='anomaly-modal'>Unfortunately, bots use DuckDuckGo too.</div>",
+    )
+    .expect("captcha detected");
+    assert_eq!(captcha.0, "web_search_captcha");
+
+    assert!(detect_search_block(200, "<div class='result__a'>Normal result</div>").is_none());
+}

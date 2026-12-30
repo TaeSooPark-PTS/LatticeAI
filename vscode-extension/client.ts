@@ -13,6 +13,223 @@ export interface ModelInfo {
   internet_requirement?: string;
 }
 
+export interface HttpError extends Error {
+  status?: number;
+}
+
+export interface HealthResponse {
+  status?: string;
+  version?: string;
+  [key: string]: unknown;
+}
+
+export interface ModelMutationResponse {
+  status?: string;
+  model_id?: string;
+  detail?: string;
+  [key: string]: unknown;
+}
+
+export interface ChatResponse {
+  response: string;
+  grounding?: unknown;
+  [key: string]: unknown;
+}
+
+export interface ChatStreamFrame {
+  chunk?: string;
+  error?: string;
+  grounding?: unknown;
+  [key: string]: unknown;
+}
+
+export interface GardenSaveResponse {
+  folder?: string;
+  filename?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface GardenTreeResponse {
+  [key: string]: unknown;
+}
+
+export interface WorkspaceSendResponse {
+  status?: string;
+  detail?: string;
+  [key: string]: unknown;
+}
+
+export interface WorkspaceStatusResponse {
+  connected?: boolean;
+  status?: string;
+  index_status?: string;
+  detail?: string;
+  [key: string]: unknown;
+}
+
+export interface AgentApprovalInfo {
+  token?: string;
+  plan_summary?: string;
+  expires_at?: string;
+  [key: string]: unknown;
+}
+
+export interface AgentRunResponse {
+  status?: string;
+  run_id?: string;
+  context_id?: string;
+  response?: string;
+  final_message?: string;
+  final_state?: string;
+  approval?: AgentApprovalInfo;
+  created_files?: unknown[];
+  steps?: unknown[];
+  explanation?: unknown;
+  [key: string]: unknown;
+}
+
+export interface AgentStepPayload {
+  action?: string;
+  state?: string;
+  detail?: string;
+  [key: string]: unknown;
+}
+
+export interface AgentStreamFrame {
+  agent?: AgentRunResponse;
+  action?: string;
+  state?: string;
+  detail?: string;
+  [key: string]: unknown;
+}
+
+export interface PendingApprovalRecord {
+  run_id?: string;
+  id?: string;
+  plan_summary?: string;
+  summary?: string;
+  goal?: string;
+  expires_at?: string;
+  approval?: AgentApprovalInfo;
+  steps?: unknown;
+  [key: string]: unknown;
+}
+
+export interface ApprovalsListResponse {
+  pending?: PendingApprovalRecord[];
+  [key: string]: unknown;
+}
+
+export interface ResumeAgentPayload {
+  run_id?: string;
+  approval_token?: string;
+  context_id?: string;
+  approved?: boolean;
+  approve?: boolean;
+  edited_plan?: Record<string, unknown> | unknown[];
+}
+
+export interface ResumeAgentResponse {
+  status?: string;
+  response?: string;
+  final_message?: string;
+  [key: string]: unknown;
+}
+
+export interface EvidenceActionsResponse {
+  actions?: unknown[];
+  [key: string]: unknown;
+}
+
+export interface ProposalPayload {
+  diff?: string | string[];
+  path?: string;
+  target?: string;
+  change_class?: string;
+  [key: string]: unknown;
+}
+
+export interface ProposalRecord {
+  id?: string;
+  title?: string;
+  path?: string;
+  payload?: ProposalPayload;
+  provenance?: Record<string, unknown>;
+  created_at?: string;
+  createdAt?: string;
+  [key: string]: unknown;
+}
+
+export type ProposalsListResponse =
+  | { items?: ProposalRecord[]; [key: string]: unknown }
+  | ProposalRecord[];
+
+export interface ProposalActionResponse {
+  status?: string;
+  path?: string;
+  id?: string;
+  [key: string]: unknown;
+}
+
+export interface MemoryRecord {
+  id?: string;
+  title?: string;
+  content?: string;
+  kind?: string;
+  [key: string]: unknown;
+}
+
+export type MemoriesListResponse =
+  | { memories?: MemoryRecord[]; [key: string]: unknown }
+  | MemoryRecord[];
+
+export interface IngestFolderResponse {
+  approval_token?: string;
+  token?: string;
+  message?: string;
+  detail?: string;
+  job_id?: string;
+  queued?: number;
+  total?: number;
+  [key: string]: unknown;
+}
+
+export interface IngestionJobResponse {
+  job_id?: string;
+  status?: string;
+  queued?: number;
+  total?: number;
+  [key: string]: unknown;
+}
+
+export interface DocumentReportResponse {
+  status?: string;
+  [key: string]: unknown;
+}
+
+export interface SetupScanResponse {
+  [key: string]: unknown;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function extractErrorDetail(parsed: unknown, fallback: string, status: number): string {
+  const record = asRecord(parsed);
+  const detail = record.detail ?? record.error ?? fallback;
+  return String(detail || `HTTP ${status}`);
+}
+
+function createHttpError(message: string, status: number): HttpError {
+  const error: HttpError = new Error(message);
+  error.status = status;
+  return error;
+}
+
 const MAX_APPROVAL_TOKENS = 256;
 const APPROVAL_TOKEN_TTL_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -111,8 +328,8 @@ export class LatticeAIClient {
     return this._post("/agents/api/code/outline", { filename, text, first_line: firstLine });
   }
 
-  async health(): Promise<any> {
-    return this._get("/health");
+  async health(): Promise<HealthResponse> {
+    return this._get<HealthResponse>("/health");
   }
 
   async isAlive(): Promise<boolean> {
@@ -126,7 +343,7 @@ export class LatticeAIClient {
 
 
   async listModels(): Promise<{ recommended: ModelInfo[]; loaded: string[]; current: string }> {
-    return this._get("/models");
+    return this._get<{ recommended: ModelInfo[]; loaded: string[]; current: string }>("/models");
   }
 
   async getCurrentModel(): Promise<string> {
@@ -134,13 +351,13 @@ export class LatticeAIClient {
     return models.current;
   }
 
-  async loadModel(modelId: string, adapterPath?: string): Promise<any> {
-    return this._post("/models/load", { model_id: modelId, adapter_path: adapterPath });
+  async loadModel(modelId: string, adapterPath?: string): Promise<ModelMutationResponse> {
+    return this._post<ModelMutationResponse>("/models/load", { model_id: modelId, adapter_path: adapterPath });
   }
 
 
-  async unloadModel(modelId: string): Promise<any> {
-    return this._delete(`/models/unload/${encodeURIComponent(modelId)}`);
+  async unloadModel(modelId: string): Promise<ModelMutationResponse> {
+    return this._delete<ModelMutationResponse>(`/models/unload/${encodeURIComponent(modelId)}`);
   }
 
 
@@ -150,14 +367,14 @@ export class LatticeAIClient {
     maxTokens = 2048,
     temperature = 0.2
   ): Promise<string> {
-    const res = await this._post("/chat", {
+    const res = await this._post<ChatResponse>("/chat", {
       message,
       context,
       max_tokens: maxTokens,
       temperature,
       stream: false,
     });
-    return res.response as string;
+    return res.response;
   }
 
   async chat(
@@ -165,8 +382,8 @@ export class LatticeAIClient {
     context?: string,
     maxTokens = 2048,
     temperature = 0.2
-  ): Promise<any> {
-    return this._post("/chat", {
+  ): Promise<ChatResponse> {
+    return this._post<ChatResponse>("/chat", {
       message,
       context,
       max_tokens: maxTokens,
@@ -181,7 +398,7 @@ export class LatticeAIClient {
     context?: string,
     maxTokens = 2048,
     temperature = 0.2,
-    options: { signal?: AbortSignal; onGrounding?: (payload: unknown) => void } = {}
+    options: { signal?: AbortSignal; onGrounding?: (payload: ChatStreamFrame) => void } = {}
   ): AsyncGenerator<string> {
     const body = JSON.stringify({
       message,
@@ -193,7 +410,7 @@ export class LatticeAIClient {
     });
 
     const version = this.connectionVersion;
-    for await (const { data } of this._streamEvents("/chat", body, options.signal)) {
+    for await (const { data } of this._streamEvents<ChatStreamFrame>("/chat", body, options.signal)) {
       this.checkConnection(version);
       if (data?.error) throw new Error(String(data.error));
       if (data?.grounding) options.onGrounding?.(data);
@@ -202,12 +419,12 @@ export class LatticeAIClient {
   }
 
 
-  async garden(rawData: string, category?: string): Promise<any> {
-    return this._post("/garden", { raw_data: rawData, category });
+  async garden(rawData: string, category?: string): Promise<GardenSaveResponse> {
+    return this._post<GardenSaveResponse>("/garden", { raw_data: rawData, category });
   }
 
-  async gardenTree(): Promise<any> {
-    return this._get("/garden/tree");
+  async gardenTree(): Promise<GardenTreeResponse> {
+    return this._get<GardenTreeResponse>("/garden/tree");
   }
 
 
@@ -220,12 +437,12 @@ export class LatticeAIClient {
     prompt?: string;
     extension_version?: string;
     workspace_folder?: string;
-  }): Promise<any> {
-    return this._post("/workspace/vscode/send", payload);
+  }): Promise<WorkspaceSendResponse> {
+    return this._post<WorkspaceSendResponse>("/workspace/vscode/send", payload);
   }
 
-  async workspaceStatus(): Promise<any> {
-    return this._get("/workspace/vscode/status");
+  async workspaceStatus(): Promise<WorkspaceStatusResponse> {
+    return this._get<WorkspaceStatusResponse>("/workspace/vscode/status");
   }
 
   async reportWorkspaceStatus(payload: {
@@ -235,8 +452,8 @@ export class LatticeAIClient {
     extension_version?: string;
     active_file?: string;
     detail?: string;
-  }): Promise<any> {
-    return this._post("/workspace/vscode/status", payload);
+  }): Promise<WorkspaceStatusResponse> {
+    return this._post<WorkspaceStatusResponse>("/workspace/vscode/status", payload);
   }
 
 
@@ -245,9 +462,9 @@ export class LatticeAIClient {
     planning_model?: string;
     executing_model?: string;
     reviewing_model?: string;
-  } = {}): Promise<any> {
+  } = {}): Promise<AgentRunResponse> {
     const version = this.connectionVersion;
-    const result = await this._post("/agent", {
+    const result = await this._post<AgentRunResponse>("/agent", {
       message,
       source: "vscode",
       human_in_loop: opts.human_in_loop ?? false,
@@ -265,37 +482,31 @@ export class LatticeAIClient {
     return result;
   }
 
-  async listApprovals(): Promise<any> {
-    return this._get("/agent/approvals");
+  async listApprovals(): Promise<ApprovalsListResponse> {
+    return this._get<ApprovalsListResponse>("/agent/approvals");
   }
 
-  async resumeAgent(payload: {
-    run_id?: string;
-    approval_token?: string;
-    context_id?: string;
-    approved?: boolean;
-    approve?: boolean;
-    edited_plan?: any;
-  }): Promise<any> {
+  async resumeAgent(payload: ResumeAgentPayload): Promise<ResumeAgentResponse> {
     const runId = payload.run_id || payload.context_id || "";
     const cached = runId ? this.takeCachedApprovalToken(runId) : undefined;
     const token = payload.approval_token || cached;
-    const body: any = {
+    const approved = payload.approved ?? payload.approve ?? true;
+    const body: ResumeAgentPayload = {
       run_id: payload.run_id,
       approval_token: token,
       context_id: payload.context_id,
-      approved: payload.approved ?? payload.approve ?? true,
+      approved,
+      approve: approved,
       edited_plan: payload.edited_plan,
     };
-    body.approve = body.approved;
-    return this._post("/agent/resume", body);
+    return this._post<ResumeAgentResponse>("/agent/resume", body);
   }
 
   async runAgentLive(
     message: string,
-    onStep: (step: any) => void,
+    onStep: (step: AgentStepPayload) => void,
     opts: { human_in_loop?: boolean; project_id?: string } = {}
-  ): Promise<any> {
+  ): Promise<AgentRunResponse | null> {
     const body = JSON.stringify({
       message,
       source: "vscode",
@@ -304,8 +515,8 @@ export class LatticeAIClient {
       project_id: opts.project_id,
     });
     const version = this.connectionVersion;
-    let final: any = null;
-    for await (const frame of this._streamEvents("/agent", body)) {
+    let final: AgentRunResponse | null = null;
+    for await (const frame of this._streamEvents<AgentStreamFrame>("/agent", body)) {
       this.checkConnection(version);
       if (frame.event === "agent_step") {
         onStep(frame.data);
@@ -329,8 +540,8 @@ export class LatticeAIClient {
   }
 
 
-  async evidenceActions(question: string, sourceIds: string[], language = "ko"): Promise<any> {
-    return this._post("/api/evidence/actions", {
+  async evidenceActions(question: string, sourceIds: string[], language = "ko"): Promise<EvidenceActionsResponse> {
+    return this._post<EvidenceActionsResponse>("/api/evidence/actions", {
       question,
       source_ids: sourceIds,
       language,
@@ -338,24 +549,24 @@ export class LatticeAIClient {
   }
 
 
-  async listProposals(): Promise<any> {
-    return this._get("/api/proposals");
+  async listProposals(): Promise<ProposalsListResponse> {
+    return this._get<ProposalsListResponse>("/api/proposals");
   }
 
-  async proposal(itemId: string): Promise<any> {
-    return this._get(`/api/proposals/${encodeURIComponent(itemId)}`);
+  async proposal(itemId: string): Promise<ProposalRecord> {
+    return this._get<ProposalRecord>(`/api/proposals/${encodeURIComponent(itemId)}`);
   }
 
-  async listMemories(): Promise<any> {
-    return this._get("/workspace/memories");
+  async listMemories(): Promise<MemoriesListResponse> {
+    return this._get<MemoriesListResponse>("/workspace/memories");
   }
 
-  async approveProposal(itemId: string): Promise<any> {
-    return this._post(`/api/proposals/${encodeURIComponent(itemId)}/approve`, {});
+  async approveProposal(itemId: string): Promise<ProposalActionResponse> {
+    return this._post<ProposalActionResponse>(`/api/proposals/${encodeURIComponent(itemId)}/approve`, {});
   }
 
-  async rejectProposal(itemId: string, reason = ""): Promise<any> {
-    return this._post(`/api/proposals/${encodeURIComponent(itemId)}/reject`, { reason });
+  async rejectProposal(itemId: string, reason = ""): Promise<ProposalActionResponse> {
+    return this._post<ProposalActionResponse>(`/api/proposals/${encodeURIComponent(itemId)}/reject`, { reason });
   }
 
 
@@ -365,8 +576,8 @@ export class LatticeAIClient {
     approved?: boolean;
     approval_token?: string;
     background?: boolean;
-  }): Promise<any> {
-    return this._post("/api/ingestion/folder", {
+  }): Promise<IngestFolderResponse> {
+    return this._post<IngestFolderResponse>("/api/ingestion/folder", {
       path: payload.path,
       recursive: payload.recursive ?? true,
       approved: payload.approved ?? false,
@@ -375,30 +586,30 @@ export class LatticeAIClient {
     });
   }
 
-  async ingestionJob(jobId: string): Promise<any> {
-    return this._get(`/api/ingestion/jobs/${encodeURIComponent(jobId)}`);
+  async ingestionJob(jobId: string): Promise<IngestionJobResponse> {
+    return this._get<IngestionJobResponse>(`/api/ingestion/jobs/${encodeURIComponent(jobId)}`);
   }
 
 
-  async reportDocument(report: { client: "vscode"; on?: boolean; document?: object }): Promise<any> {
-    return this._post("/api/documents/reports", report);
+  async reportDocument(report: { client: "vscode"; on?: boolean; document?: object }): Promise<DocumentReportResponse> {
+    return this._post<DocumentReportResponse>("/api/documents/reports", report);
   }
 
-  async setupScan(): Promise<any> {
-    return this._get("/setup/scan");
+  async setupScan(): Promise<SetupScanResponse> {
+    return this._get<SetupScanResponse>("/setup/scan");
   }
 
 
-  private _get(path: string): Promise<any> {
-    return new Promise((resolve, reject) => {
+  private _get<T>(path: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       const url = new URL(this.baseUrl + path);
       const mod = url.protocol === "https:" ? https : http;
       let settled = false;
-      const finish = (err: Error | null, value?: any) => {
+      const finish = (err: Error | null, value?: T) => {
         if (settled) return;
         settled = true;
         if (err) reject(err);
-        else resolve(value);
+        else resolve(value as T);
       };
       const req = mod.request(
         {
@@ -418,18 +629,15 @@ export class LatticeAIClient {
             if (!res.complete) finish(new Error("Response closed prematurely"));
           });
           res.on("end", () => {
-            let parsed: any;
+            let parsed: unknown;
             try { parsed = JSON.parse(data); } catch { parsed = undefined; }
             const status = res.statusCode ?? 0;
             if (status >= 400) {
-              const detail = parsed?.detail ?? parsed?.error ?? data;
-              const error: any = new Error(String(detail || `HTTP ${status}`));
-              error.status = status;
-              finish(error);
+              finish(createHttpError(extractErrorDetail(parsed, data, status), status));
               return;
             }
             if (parsed === undefined) finish(new Error(data || "Invalid JSON response"));
-            else finish(null, parsed);
+            else finish(null, parsed as T);
           });
         }
       );
@@ -439,17 +647,17 @@ export class LatticeAIClient {
     });
   }
 
-  private _post(path: string, body: any): Promise<any> {
-    return new Promise((resolve, reject) => {
+  private _post<T>(path: string, body: unknown): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       const bodyStr = JSON.stringify(body);
       const url = new URL(this.baseUrl + path);
       const mod = url.protocol === "https:" ? https : http;
       let settled = false;
-      const finish = (err: Error | null, value?: any) => {
+      const finish = (err: Error | null, value?: T) => {
         if (settled) return;
         settled = true;
         if (err) reject(err);
-        else resolve(value);
+        else resolve(value as T);
       };
       const req = mod.request(
         {
@@ -472,18 +680,15 @@ export class LatticeAIClient {
             if (!res.complete) finish(new Error("Response closed prematurely"));
           });
           res.on("end", () => {
-            let parsed: any;
+            let parsed: unknown;
             try { parsed = JSON.parse(data); } catch { parsed = undefined; }
             const status = res.statusCode ?? 0;
             if (status >= 400) {
-              const detail = parsed?.detail ?? parsed?.error ?? data;
-              const error: any = new Error(String(detail || `HTTP ${status}`));
-              error.status = status;
-              finish(error);
+              finish(createHttpError(extractErrorDetail(parsed, data, status), status));
               return;
             }
             if (parsed === undefined) finish(new Error(data || "Invalid JSON response"));
-            else finish(null, parsed);
+            else finish(null, parsed as T);
           });
         }
       );
@@ -494,19 +699,19 @@ export class LatticeAIClient {
     });
   }
 
-  private async *_streamEvents(
+  private async *_streamEvents<T>(
     path: string,
     body: string,
     signal?: AbortSignal
-  ): AsyncGenerator<{ event: string; data: any }> {
+  ): AsyncGenerator<{ event: string; data: T }> {
     const url = new URL(this.baseUrl + path);
     const mod = url.protocol === "https:" ? https : http;
 
     signal?.throwIfAborted();
-    const frames: Array<{ event: string; data: any }> = [];
+    const frames: Array<{ event: string; data: T }> = [];
     let resolve: (() => void) | null = null;
     let done = false;
-    let failure: Error | null = null;
+    let failure: HttpError | null = null;
 
     const wake = () => {
       resolve?.();
@@ -527,8 +732,7 @@ export class LatticeAIClient {
       },
       (res) => {
         if ((res.statusCode ?? 500) >= 400) {
-          failure = new Error(`HTTP ${res.statusCode}`);
-          (failure as any).status = res.statusCode;
+          failure = createHttpError(`HTTP ${res.statusCode}`, res.statusCode ?? 500);
           done = true;
           wake();
           res.resume();
@@ -554,7 +758,7 @@ export class LatticeAIClient {
               done = true;
             } else {
               try {
-                frames.push({ event, data: JSON.parse(payload) });
+                frames.push({ event, data: JSON.parse(payload) as T });
               } catch {}
             }
             wake();
@@ -607,16 +811,16 @@ export class LatticeAIClient {
     }
   }
 
-  private _delete(path: string): Promise<any> {
-    return new Promise((resolve, reject) => {
+  private _delete<T>(path: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       const url = new URL(this.baseUrl + path);
       const mod = url.protocol === "https:" ? https : http;
       let settled = false;
-      const finish = (err: Error | null, value?: any) => {
+      const finish = (err: Error | null, value?: T) => {
         if (settled) return;
         settled = true;
         if (err) reject(err);
-        else resolve(value);
+        else resolve(value as T);
       };
       const req = mod.request(
         {
@@ -636,18 +840,15 @@ export class LatticeAIClient {
             if (!res.complete) finish(new Error("Response closed prematurely"));
           });
           res.on("end", () => {
-            let parsed: any;
+            let parsed: unknown;
             try { parsed = JSON.parse(data); } catch { parsed = undefined; }
             const status = res.statusCode ?? 0;
             if (status >= 400) {
-              const detail = parsed?.detail ?? parsed?.error ?? data;
-              const error: any = new Error(String(detail || `HTTP ${status}`));
-              error.status = status;
-              finish(error);
+              finish(createHttpError(extractErrorDetail(parsed, data, status), status));
               return;
             }
             if (parsed === undefined) finish(new Error(data || "Invalid JSON response"));
-            else finish(null, parsed);
+            else finish(null, parsed as T);
           });
         }
       );

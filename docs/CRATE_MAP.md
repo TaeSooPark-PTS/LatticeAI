@@ -2,7 +2,7 @@
 
 # Lattice AI 41-Crate Ownership & Change-Impact Map
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
 Lattice AI organizes its Rust backend into **41 workspace crates** under [`rust/Cargo.toml`](../rust/Cargo.toml) plus one standalone desktop shell crate in [`src-tauri/Cargo.toml`](../src-tauri/Cargo.toml). This guide explains **what each crate owns**, **which crates depend on it**, and **what breaks or must be re-verified when you modify it**.
 
@@ -457,7 +457,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 
 ---
 
-## 16.1.2 Feature-to-Crate Quick Impact Lookup
+## 16.1.3 Feature-to-Crate Quick Impact Lookup
 
 Use this table to see which crates, OpenAPI specs, and frontend areas move together when working on a feature:
 

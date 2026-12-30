@@ -126,7 +126,7 @@ export const streamChat = holding(async function streamChat(body: Record<string,
   });
   if (!res.ok || !res.body || !(res.headers.get("content-type") || "").includes("text/event-stream")) {
     const payload = await res.json().catch(() => null);
-    return { source: "live", text: typeof payload?.response === "string" ? payload.response : "", trace: payload?.trace ?? null, agent: null, grounding: null, contextQuality: null, hybridContext: null, hybridDone: null, error: payload?.error || payload?.detail || res.statusText || t(uiLanguage(), "api.error.interrupted"), malformedFrames: 0 };
+    return { source: "live", text: typeof payload?.response === "string" ? payload.response : "", trace: payload?.trace ?? null, agent: null, grounding: payload?.grounding ?? null, contextQuality: null, hybridContext: null, hybridDone: null, webSearchOffer: payload?.web_search_offer ?? null, webResults: payload?.web_results ?? null, error: payload?.error || payload?.detail || res.statusText || t(uiLanguage(), "api.error.interrupted"), malformedFrames: 0 };
   }
   let text = "";
   let trace: unknown = null;
@@ -135,8 +135,10 @@ export const streamChat = holding(async function streamChat(body: Record<string,
   let grounding: unknown = null;
   let hybridContext: unknown = null;
   let hybridDone: unknown = null;
+  let webSearchOffer: unknown = null;
+  let webResults: unknown = null;
   let malformedFrames = 0;
-  const result = (error?: string) => ({ source: "live", text, trace, agent, contextQuality, grounding, hybridContext, hybridDone, malformedFrames, error });
+  const result = (error?: string) => ({ source: "live", text, trace, agent, contextQuality, grounding, hybridContext, hybridDone, webSearchOffer, webResults, malformedFrames, error });
   const interrupted = () => t(uiLanguage(), "api.error.interrupted");
   try {
     for await (const frame of readEventStream(res.body)) {
@@ -196,6 +198,12 @@ export const streamChat = holding(async function streamChat(body: Record<string,
       }
       if (data.grounding && typeof data.grounding === "object") {
         grounding = data.grounding;
+      }
+      if (data.web_search_offer && typeof data.web_search_offer === "object") {
+        webSearchOffer = data.web_search_offer;
+      }
+      if (Array.isArray(data.web_results)) {
+        webResults = data.web_results;
       }
       if (data.agent && typeof data.agent === "object") {
         agent = data.agent as ChatAgentPayload;

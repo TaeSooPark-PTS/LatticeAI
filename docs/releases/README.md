@@ -6,6 +6,7 @@ Per-version release notes for Lattice AI (`v13.0.0` and later). The rolling summ
 
 | Version | Theme | Note |
 | --- | --- | --- |
+| 16.1.3 | Trusted Local Workspace | [RELEASE_NOTES_v16.1.3.md](./RELEASE_NOTES_v16.1.3.md) |
 | 16.1.2 | Trusted Local Workspace | [RELEASE_NOTES_v16.1.2.md](./RELEASE_NOTES_v16.1.2.md) |
 | 16.1.1 | Trusted Local Workspace | [RELEASE_NOTES_v16.1.1.md](./RELEASE_NOTES_v16.1.1.md) |
 | 16.1.0 | Trusted Local Workspace | [RELEASE_NOTES_v16.1.0.md](./RELEASE_NOTES_v16.1.0.md) |

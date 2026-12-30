@@ -29,6 +29,22 @@ The Windows job builds without bundling, signs the application, bundles the sign
 
 Dependency Audit publishes CycloneDX inventories for the Cargo lockfiles of the host, the desktop app and the packs and for the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
 
+## v16.1.3 — Trusted Local Workspace (2026-12-30)
+
+Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, reduces GitHub Actions release cache pressure, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+
+```text
+dist/ltcai-16.1.3-py3-none-any.whl
+dist/ltcai-16.1.3.tar.gz
+dist/ltcai-16.1.3.vsix
+ltcai-16.1.3.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.3_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.3_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.3_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.1.3.md).
+
 ## v16.1.2 — Trusted Local Workspace (2026-12-29)
 
 Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.

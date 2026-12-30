@@ -2,21 +2,21 @@
 
 # Lattice AI 갭 로드맵
 
-> **상태: 참고 문서** — **v16.1.2 — Trusted Local Workspace** (2026-12-29) 기준으로 갱신된 갭 인벤토리입니다.
+> **상태: 참고 문서** — **v16.1.3 — Trusted Local Workspace** (2026-12-30) 기준으로 갱신된 갭 인벤토리입니다.
 
-기준 시점: **2026-12-29**, **16.1.2 — Trusted Local Workspace** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 및 변경 영향도 지도는 [`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md), [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
+기준 시점: **2026-12-30**, **16.1.3 — Trusted Local Workspace** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 및 변경 영향도 지도는 [`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md), [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
 
 난이도: **S** 집중 변경 1건 · **M** 수직 슬라이스 · **L** 복합 프로그램(자격 증명, 모델 하네스, 인덱스 포맷 또는 플랫폼 포트).
 
 ---
 
-## 16.1.2 구현 경계
+## 16.1.3 구현 경계
 
-Lattice AI 16.1.2는 로컬 작업공간의 보호와 메모리 사용량을 개선합니다. 작업공간 상태를 SQLite의 개별 레코드로 읽고 쓰고, 검토 건수는 한 스냅샷을 사용하며 검색의 중복 점수 버퍼를 줄입니다. 파일 제안은 정확한 원본과 작업공간 소유권을 확인하고, 클라우드 요청은 저장된 로컬 전용 정책을 완화할 수 없으며, 중단된 복원은 복구 자료를 보존합니다. 한국어 키워드 분석, 모델 수명 주기, 채팅 문맥 제한과 데스크톱 입력·트레이 동작도 개선했습니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경로를 강화하고, 백엔드·워커 오류 처리를 정교화하며, GitHub Actions 릴리스 Rust 캐시 범위를 축소해 10 GB 캐시 밀림을 방지하고, 사용자 선택형 CRAG 웹 검색 폴백과 저재현율 턴용 로컬 LLM 의미 쿼리 재작성을 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
 
 Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 순수 Rust 3D `.glb` 내보내기, `lattice-host::gateway::spatial`은 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 웹 스튜디오는 10개 전면 개편 화면과 백엔드-프런트엔드 100% 패리티를 제공합니다. Brain 저장소는 16.1.0에서 도입된 `KG_DB_FORMAT_VERSION = 5`를 유지하며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
-## 최근 완료 항목 (`v13.0.0` – `v16.1.2`) — 다시 열지 말 것
+## 최근 완료 항목 (`v13.0.0` – `v16.1.3`) — 다시 열지 말 것
 
 | 항목 | 출시 버전 | 해결 내용 |
 | --- | --- | --- |

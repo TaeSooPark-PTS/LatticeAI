@@ -25,9 +25,36 @@ function applyExtraPath() {
   process.env.PATH = current.join(sep);
 }
 
-function runSync(cmd, args, options = {}) {
+function runSyncDetailed(cmd, args, options = {}) {
   const result = spawnSync(cmd, args, { stdio: "inherit", ...options });
-  return result.status === 0;
+  return {
+    ok: result.status === 0 && !result.error,
+    status: result.status,
+    signal: result.signal,
+    error: result.error || null,
+  };
+}
+
+function runSync(cmd, args, options = {}) {
+  return runSyncDetailed(cmd, args, options).ok;
+}
+
+function formatBootstrapFailure(step, detail, venvDir = managedVenv) {
+  const cause = detail.error
+    ? detail.error.message
+    : detail.signal
+      ? `terminated by signal ${detail.signal}`
+      : `exit code ${detail.status ?? "unknown"}`;
+  const cleanCmd = process.platform === "win32"
+    ? `rmdir /s /q "${venvDir}"`
+    : `rm -rf "${venvDir}"`;
+  return [
+    `[LTCAI] Python worker bootstrap failed during ${step} (${cause}).`,
+    "  Recovery steps:",
+    `  1. Remove any partial environment and retry: ${cleanCmd}`,
+    "  2. Verify network/proxy access or point to a working Python via PYTHON=/path/to/python3 (or LATTICEAI_WORKER_PYTHON).",
+    "  3. To launch without the optional Python MLX worker, set LATTICEAI_WORKER_MODE=disabled or LTCAI_SKIP_NPM_BOOTSTRAP=1.",
+  ].join("\n");
 }
 
 function canImport(python, moduleName) {
@@ -41,7 +68,11 @@ function ensureManagedPython() {
     fs.mkdirSync(path.dirname(managedVenv), { recursive: true });
     const bootstrap = process.env.PYTHON || "python3";
     console.log(`[LTCAI] Creating Python environment at ${managedVenv}`);
-    if (!runSync(bootstrap, ["-m", "venv", managedVenv])) return null;
+    const created = runSyncDetailed(bootstrap, ["-m", "venv", managedVenv]);
+    if (!created.ok) {
+      console.error(formatBootstrapFailure("venv creation", created, managedVenv));
+      return null;
+    }
   }
 
   if (!canImport(managedPython, "fastapi")) {
@@ -51,8 +82,16 @@ function ensureManagedPython() {
       process.exit(1);
     }
     console.log("[LTCAI] Installing Python dependencies. This can take a few minutes on first run.");
-    if (!runSync(managedPython, ["-m", "pip", "install", "--upgrade", "pip"])) process.exit(1);
-    if (!runSync(managedPython, ["-m", "pip", "install", "-r", requirements])) process.exit(1);
+    const upgraded = runSyncDetailed(managedPython, ["-m", "pip", "install", "--upgrade", "pip"]);
+    if (!upgraded.ok) {
+      console.error(formatBootstrapFailure("pip upgrade", upgraded, managedVenv));
+      process.exit(1);
+    }
+    const installed = runSyncDetailed(managedPython, ["-m", "pip", "install", "-r", requirements]);
+    if (!installed.ok) {
+      console.error(formatBootstrapFailure("pip dependency install", installed, managedVenv));
+      process.exit(1);
+    }
   }
 
   return managedPython;
@@ -100,12 +139,49 @@ function prepareWorker(env) {
   }
 }
 
-function whichHost() {
-  const tool = process.platform === "win32" ? "where" : "which";
-  const result = spawnSync(tool, ["lattice-host"], { encoding: "utf8" });
-  if (result.status !== 0) return null;
-  const found = String(result.stdout || "").split(/\r?\n/).map((line) => line.trim()).find(Boolean);
-  return found && fs.existsSync(found) ? found : null;
+function isExecutableFile(filePath, platform = process.platform) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (platform === "win32") return true;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findHostInPath(env = process.env, platform = process.platform) {
+  const rawPath = env.PATH || env.Path || "";
+  if (!rawPath) return null;
+  const dirs = rawPath.split(path.delimiter).map((entry) => entry.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  const names = platform === "win32"
+    ? (() => {
+        const exts = (env.PATHEXT || ".EXE;.CMD;.BAT;.COM")
+          .split(";")
+          .map((ext) => ext.trim())
+          .filter(Boolean);
+        return ["lattice-host.exe", ...exts.map((ext) => `lattice-host${ext.toLowerCase()}`), ...exts.map((ext) => `lattice-host${ext}`)];
+      })()
+    : ["lattice-host"];
+  const uniqueNames = [...new Set(names)];
+  for (const dir of dirs) {
+    for (const name of uniqueNames) {
+      const candidate = path.join(dir, name);
+      if (isExecutableFile(candidate, platform)) return candidate;
+    }
+  }
+  return null;
+}
+
+function whichHost(env = process.env, platform = process.platform) {
+  const tool = platform === "win32" ? "where" : "which";
+  const result = spawnSync(tool, ["lattice-host"], { encoding: "utf8", env });
+  if (result.status === 0 && !result.error) {
+    const found = String(result.stdout || "").split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    if (found && fs.existsSync(found)) return found;
+  }
+  return findHostInPath(env, platform);
 }
 
 function existingHostBinary() {
@@ -220,4 +296,4 @@ if (require.main === module) {
   run(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }
 
-module.exports = { run, workerPlan, needsWorker };
+module.exports = { run, workerPlan, needsWorker, formatBootstrapFailure, findHostInPath, whichHost };

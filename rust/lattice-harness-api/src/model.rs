@@ -466,6 +466,8 @@ pub enum StopReason {
     ToolUse,
     MaxTokens,
     StopSequence,
+    PauseTurn,
+    ServerTimeout,
     Cancelled,
     Error,
 }

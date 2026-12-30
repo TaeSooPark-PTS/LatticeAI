@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_search::history::{history as read_history, HistoryScope};
@@ -6,7 +7,9 @@ use lattice_search::mmr::{diversify, DiversityConfig};
 use lattice_search::query_embed::{
     resolve_query_embedding_in, QueryEmbedResolution, SemanticIndex,
 };
-use lattice_search::query_plan::QueryPlan;
+use lattice_search::query_plan::{
+    build_rewrite_prompt, parse_rewrite_candidates, query_rewrite_enabled, QueryPlan, RewriteMeta,
+};
 use lattice_search::self_rag::{assess, is_evidence, owner_of, Sufficiency};
 use lattice_search::service::Scope;
 use lattice_search::{ContextRequest, LeaveOut};
@@ -19,6 +22,7 @@ use crate::state::ChatState;
 
 const HISTORY_MESSAGES: usize = 6;
 const HISTORY_MESSAGE_CHARS: usize = 500;
+const REWRITE_TIMEOUT: Duration = Duration::from_millis(2_500);
 pub(crate) const IMAGE_MARKER: &str = "\n[Image attached]";
 
 /// The query vector of a turn, with the newest chunks the caller may read that have none yet.
@@ -252,12 +256,94 @@ fn evidence_only(request: &ContextRequest) -> ContextRequest {
     }
 }
 
+pub(crate) async fn rewrite_queries(
+    state: &ChatState,
+    local_model_id: Option<&str>,
+    plan: &QueryPlan,
+    verdict: &Sufficiency,
+    email: Option<&str>,
+    workspace: Option<&str>,
+) -> RewriteMeta {
+    if !query_rewrite_enabled() {
+        return RewriteMeta::skipped("disabled");
+    }
+    let Some(model_id) = local_model_id.map(str::trim).filter(|id| !id.is_empty()) else {
+        return RewriteMeta::skipped("no_warm_local_model");
+    };
+    if state.model_profile(model_id).off_device {
+        return RewriteMeta::skipped("cloud_model_disallowed");
+    }
+    let Some(worker) = state.worker_for(email, workspace) else {
+        return RewriteMeta::skipped("no_warm_local_model");
+    };
+    let reason = verdict
+        .reason
+        .map(lattice_search::grounding::abstention_reason_slug);
+    let prompt = build_rewrite_prompt(plan, reason);
+    let started = Instant::now();
+    let completion = tokio::time::timeout(
+        REWRITE_TIMEOUT,
+        super::model::collect_completion(
+            Some(&worker),
+            Some(model_id),
+            &prompt,
+            "You rewrite search queries for local retrieval. Output only a JSON string array.",
+            128,
+            0.1,
+            None,
+            false,
+            crate::worker::ChatLayout::Legacy,
+        ),
+    )
+    .await;
+    let latency_ms = started.elapsed().as_millis() as u64;
+    let Ok(done) = completion else {
+        return RewriteMeta {
+            attempted: true,
+            adopted: false,
+            queries: Vec::new(),
+            latency_ms,
+            reason: "timeout".to_string(),
+        };
+    };
+    if done.error.is_some() || done.text.trim().is_empty() {
+        return RewriteMeta {
+            attempted: true,
+            adopted: false,
+            queries: Vec::new(),
+            latency_ms,
+            reason: "local_model_unavailable".to_string(),
+        };
+    }
+    let queries = parse_rewrite_candidates(&done.text, plan);
+    if queries.is_empty() {
+        return RewriteMeta {
+            attempted: true,
+            adopted: false,
+            queries,
+            latency_ms,
+            reason: "no_valid_candidates".to_string(),
+        };
+    }
+    RewriteMeta {
+        attempted: true,
+        adopted: false,
+        queries,
+        latency_ms,
+        reason: "ok".to_string(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn retrieve_gated(
     state: &ChatState,
     plan: &QueryPlan,
     request: &ContextRequest,
     required: bool,
     export: Option<&crate::boundary::HybridPolicy>,
+    local_model_id: Option<&str>,
+    email: Option<&str>,
+    workspace: Option<&str>,
 ) -> Gated {
     let evidence = required.then(|| evidence_only(request));
     let request = evidence.as_ref().unwrap_or(request);
@@ -295,7 +381,7 @@ pub(crate) async fn retrieve_gated(
     };
     let first = verdict.as_json();
     let mut selected = "first";
-    let (found, verdict) = match retrieve(state, &expanded, true, export).await {
+    let (mut found, mut verdict) = match retrieve(state, &expanded, true, export).await {
         Some(retried) => {
             let candidate = sufficiency(state, plan, &expanded, &retried);
             if candidate.improves_on(&verdict) {
@@ -307,11 +393,47 @@ pub(crate) async fn retrieve_gated(
         }
         None => (found, verdict),
     };
+    let mut attempts = 2usize;
+    let mut chosen_queries = expanded.sub_queries;
+    let mut rewrite_meta = RewriteMeta::skipped("sufficient_after_expand");
+    if !verdict.sufficient {
+        rewrite_meta =
+            rewrite_queries(state, local_model_id, plan, &verdict, email, workspace).await;
+        if !rewrite_meta.queries.is_empty() {
+            attempts = 3;
+            let rewritten = ContextRequest {
+                sub_queries: rewrite_meta.queries.clone(),
+                ..request.clone()
+            };
+            if let Some(retried) = retrieve(state, &rewritten, true, export).await {
+                let candidate = sufficiency(state, plan, &rewritten, &retried);
+                if candidate.improves_on(&verdict) {
+                    selected = "rewrite";
+                    rewrite_meta.adopted = true;
+                    chosen_queries = rewrite_meta.queries.clone();
+                    found = retried;
+                    verdict = candidate;
+                } else {
+                    rewrite_meta.reason = "not_improved".to_string();
+                }
+            } else {
+                rewrite_meta.reason = "retrieval_empty".to_string();
+            }
+        }
+    }
     Gated {
-        report: json!({"required": true,"attempts":2, "retried": true, "first":first,"selected":selected,"verdict": verdict.as_json()}),
+        report: json!({
+            "required": true,
+            "attempts": attempts,
+            "retried": true,
+            "first": first,
+            "selected": selected,
+            "verdict": verdict.as_json(),
+            "rewrite": rewrite_meta.as_json(),
+        }),
         abstention: (!verdict.sufficient).then(|| verdict.clone()),
         found: Some(found),
-        expanded: Some(expanded.sub_queries),
+        expanded: Some(chosen_queries),
     }
 }
 

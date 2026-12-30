@@ -39,6 +39,13 @@ pub struct ClaimSupportVerdict {
     pub polarity_mismatch: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WebSearchOffer {
+    pub suggested: bool,
+    pub query: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GroundingVerdict {
     pub should_abstain: bool,
@@ -51,6 +58,161 @@ pub struct GroundingVerdict {
     pub citation_recall: f64,
     pub superseded_citation_leaks: usize,
     pub claim_verdicts: Vec<ClaimSupportVerdict>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_search_offer: Option<WebSearchOffer>,
+}
+
+fn strip_fenced_code_blocks(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find("```") {
+        out.push_str(&rest[..start]);
+        out.push(' ');
+        let after = &rest[start + 3..];
+        if let Some(end) = after.find("```") {
+            rest = &after[end + 3..];
+        } else {
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn looks_like_local_path(token: &str) -> bool {
+    let trimmed = token
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';' | '`'));
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        return false;
+    }
+    if trimmed.starts_with("~/")
+        || trimmed.starts_with("./")
+        || trimmed.starts_with("../")
+        || trimmed.starts_with("/Users/")
+        || trimmed.starts_with("/home/")
+        || trimmed.starts_with("/var/")
+        || trimmed.starts_with("/tmp/")
+        || trimmed.starts_with("/etc/")
+        || trimmed.starts_with("/opt/")
+        || trimmed.starts_with("/private/")
+        || trimmed.starts_with("\\\\")
+    {
+        return true;
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        return true;
+    }
+    trimmed.starts_with('/') && trimmed.matches('/').count() >= 2
+}
+
+fn looks_like_secret_token(token: &str) -> bool {
+    let trimmed = token
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';' | '`'));
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if [
+        "sk-",
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "github_pat_",
+        "xoxb-",
+        "xoxp-",
+        "akia",
+        "eyj",
+        "aiza",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix) && trimmed.len() >= 12)
+    {
+        return true;
+    }
+    if let Some((key, value)) = trimmed.split_once('=') {
+        let key_lower = key.to_ascii_lowercase();
+        if !value.is_empty()
+            && [
+                "token", "secret", "apikey", "api_key", "password", "passwd", "auth",
+            ]
+            .iter()
+            .any(|k| key_lower.contains(k))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn sanitize_web_search_query(raw: &str) -> String {
+    let no_fences = strip_fenced_code_blocks(raw);
+    let mut kept = Vec::new();
+    let mut skip_next_bearer = false;
+    for token in no_fences.split_whitespace() {
+        if skip_next_bearer {
+            skip_next_bearer = false;
+            continue;
+        }
+        let cleaned = token.trim_matches('`');
+        if cleaned.eq_ignore_ascii_case("bearer") {
+            skip_next_bearer = true;
+            continue;
+        }
+        if looks_like_local_path(cleaned) || looks_like_secret_token(cleaned) {
+            continue;
+        }
+        kept.push(cleaned);
+    }
+    let joined = kept.join(" ");
+    let trimmed = joined.trim();
+    if trimmed.chars().count() <= 160 {
+        trimmed.to_string()
+    } else {
+        trimmed
+            .chars()
+            .take(160)
+            .collect::<String>()
+            .trim()
+            .to_string()
+    }
+}
+
+pub fn abstention_reason_slug(reason: AbstentionReason) -> &'static str {
+    match reason {
+        AbstentionReason::NoRetrievedEvidence => "no_retrieved_evidence",
+        AbstentionReason::OnlySupersededEvidence => "only_superseded_evidence",
+        AbstentionReason::InsufficientQueryAlignment => "insufficient_query_alignment",
+        AbstentionReason::UnsupportedAnswerClaims => "unsupported_answer_claims",
+    }
+}
+
+pub fn build_web_search_offer(
+    raw_query: &str,
+    reason: Option<AbstentionReason>,
+) -> Option<WebSearchOffer> {
+    let query = sanitize_web_search_query(raw_query);
+    if query.is_empty() {
+        return None;
+    }
+    let reason = reason
+        .map(abstention_reason_slug)
+        .unwrap_or("insufficient_evidence")
+        .to_string();
+    Some(WebSearchOffer {
+        suggested: true,
+        query,
+        reason,
+    })
 }
 
 const STOPWORDS: &[&str] = &[
@@ -326,6 +488,10 @@ pub fn verify_grounding_and_abstention(
             citation_recall: 0.0,
             superseded_citation_leaks: 0,
             claim_verdicts: Vec::new(),
+            web_search_offer: build_web_search_offer(
+                query,
+                Some(AbstentionReason::NoRetrievedEvidence),
+            ),
         };
     }
 
@@ -344,6 +510,10 @@ pub fn verify_grounding_and_abstention(
             citation_recall: 0.0,
             superseded_citation_leaks: cited_ids.len(),
             claim_verdicts: Vec::new(),
+            web_search_offer: build_web_search_offer(
+                query,
+                Some(AbstentionReason::OnlySupersededEvidence),
+            ),
         };
     }
 
@@ -388,6 +558,10 @@ pub fn verify_grounding_and_abstention(
             citation_recall: 0.0,
             superseded_citation_leaks: 0,
             claim_verdicts: Vec::new(),
+            web_search_offer: build_web_search_offer(
+                query,
+                Some(AbstentionReason::InsufficientQueryAlignment),
+            ),
         };
     }
 
@@ -403,6 +577,7 @@ pub fn verify_grounding_and_abstention(
             citation_recall: 1.0,
             superseded_citation_leaks: 0,
             claim_verdicts: Vec::new(),
+            web_search_offer: None,
         };
     };
 
@@ -547,6 +722,12 @@ pub fn verify_grounding_and_abstention(
         (None, None, None)
     };
 
+    let web_search_offer = if should_abstain {
+        build_web_search_offer(query, reason)
+    } else {
+        None
+    };
+
     GroundingVerdict {
         should_abstain,
         abstention_reason: reason,
@@ -558,6 +739,7 @@ pub fn verify_grounding_and_abstention(
         citation_recall,
         superseded_citation_leaks,
         claim_verdicts,
+        web_search_offer,
     }
 }
 
@@ -652,6 +834,22 @@ mod tests {
         );
         assert!(inverted_polarity.should_abstain);
         assert!(inverted_polarity.claim_verdicts[0].polarity_mismatch);
+        assert!(inverted_polarity.web_search_offer.is_some());
+        assert!(valid.web_search_offer.is_none());
+    }
+
+    #[test]
+    fn web_search_query_sanitization_masks_paths_tokens_and_code_blocks() {
+        let raw = "What is Rust 2026 edition? /Users/alice/secret/file.rs C:\\Users\\bob\\key.txt ./local.env sk-live-1234567890abcdef Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig api_key=secret123 ```rust\nlet x = 42;\n```";
+        let sanitized = sanitize_web_search_query(raw);
+        assert!(sanitized.contains("What is Rust 2026 edition?"));
+        assert!(!sanitized.contains("/Users/alice"));
+        assert!(!sanitized.contains("C:\\Users\\bob"));
+        assert!(!sanitized.contains("./local.env"));
+        assert!(!sanitized.contains("sk-live-"));
+        assert!(!sanitized.contains("eyJhbGci"));
+        assert!(!sanitized.contains("api_key="));
+        assert!(!sanitized.contains("let x = 42"));
     }
 }
 

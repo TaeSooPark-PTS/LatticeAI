@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
 
+use lattice_base::sandbox_cmd::{
+    is_loopback_host, seatbelt_loopback_port_rule, seatbelt_loopback_rules,
+};
 use lattice_harness_api::code::SandboxProfile;
 use lattice_harness_api::security::NetworkPolicy;
 use lattice_harness_api::{HarnessError, HarnessResult};
@@ -28,8 +31,6 @@ const DEVICE_READ: &[&str] = &[
 ];
 
 const DEVICE_WRITE: &[&str] = &["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper"];
-
-const LOOPBACK_HOSTS: &[&str] = &["localhost", "127.0.0.1", "::1"];
 
 const ROOT_LINKS: &[&str] = &["/", "/private", "/var", "/tmp", "/etc"];
 
@@ -121,23 +122,24 @@ fn literals(paths: &[&str]) -> String {
 }
 
 pub fn network_rules(policy: &NetworkPolicy) -> HarnessResult<String> {
-    let loopback = concat!(
-        "(allow network-outbound (remote ip \"localhost:*\"))\n",
-        "(allow network-inbound (local ip \"localhost:*\"))\n",
-        "(allow network-bind (local ip \"localhost:*\"))\n"
-    );
+    network_rules_with_gateway_port(policy, None)
+}
+
+pub fn network_rules_with_gateway_port(
+    policy: &NetworkPolicy,
+    gateway_port: Option<u16>,
+) -> HarnessResult<String> {
     match policy {
         NetworkPolicy::DenyAll => Ok(String::new()),
-        NetworkPolicy::LoopbackOnly => Ok(loopback.to_string()),
+        NetworkPolicy::LoopbackOnly => Ok(seatbelt_loopback_rules().to_string()),
         NetworkPolicy::Allowlist { hosts } => {
-            if hosts.iter().all(|h| {
-                let host = h.rsplit_once(':').map_or(h.as_str(), |(host, _)| host);
-                LOOPBACK_HOSTS.contains(&host.trim_matches(['[', ']']))
-            }) {
-                Ok(loopback.to_string())
+            if hosts.iter().all(|h| is_loopback_host(h)) {
+                Ok(seatbelt_loopback_rules().to_string())
+            } else if let Some(port) = gateway_port.filter(|p| *p > 0) {
+                Ok(seatbelt_loopback_port_rule(port))
             } else {
                 Err(HarnessError::unsupported(
-                    "seatbelt cannot enforce a host allowlist beyond loopback",
+                    "seatbelt cannot enforce a host allowlist beyond loopback without a local egress gateway",
                 ))
             }
         }
@@ -145,6 +147,14 @@ pub fn network_rules(policy: &NetworkPolicy) -> HarnessResult<String> {
 }
 
 pub fn render(profile: &SandboxProfile, program: &Path) -> HarnessResult<String> {
+    render_with_gateway_port(profile, program, None)
+}
+
+pub fn render_with_gateway_port(
+    profile: &SandboxProfile,
+    program: &Path,
+    gateway_port: Option<u16>,
+) -> HarnessResult<String> {
     let read_roots = canonical_roots(&profile.read_roots, "read")?;
     let write_roots = canonical_roots(&profile.write_roots, "write")?;
     let program_path = program;
@@ -186,7 +196,10 @@ pub fn render(profile: &SandboxProfile, program: &Path) -> HarnessResult<String>
         "(allow file-ioctl{})\n",
         literals(&["/dev/tty", "/dev/dtracehelper"])
     ));
-    text.push_str(&network_rules(&profile.network)?);
+    text.push_str(&network_rules_with_gateway_port(
+        &profile.network,
+        gateway_port,
+    )?);
     Ok(text)
 }
 
@@ -222,4 +235,30 @@ pub fn kernel_violations(log: &str, pid: u32) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_loopback_allowlist_requires_gateway_port_and_pins_only_that_port() {
+        let policy = NetworkPolicy::Allowlist {
+            hosts: vec!["api.example.com".into()],
+        };
+        let err = network_rules(&policy).expect_err("must reject without gateway");
+        assert!(err.to_string().contains("local egress gateway"));
+
+        let zero_err =
+            network_rules_with_gateway_port(&policy, Some(0)).expect_err("port 0 rejected");
+        assert!(zero_err.to_string().contains("local egress gateway"));
+
+        let pinned =
+            network_rules_with_gateway_port(&policy, Some(54321)).expect("pinned to gateway port");
+        assert_eq!(
+            pinned,
+            "(allow network-outbound (remote ip \"localhost:54321\"))\n"
+        );
+        assert!(!pinned.contains("localhost:*"));
+    }
 }

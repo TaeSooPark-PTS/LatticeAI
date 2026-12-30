@@ -210,6 +210,9 @@ pub(crate) async fn run_model_turn(
         &context_request,
         graph_has_to_know,
         export.as_ref(),
+        (!profile.off_device && !model_id.is_empty()).then_some(model_id.as_str()),
+        effective_email.as_deref(),
+        workspace_id.as_deref(),
     )
     .await;
     let cloud_plan = gated.plan_for(&query_plan);

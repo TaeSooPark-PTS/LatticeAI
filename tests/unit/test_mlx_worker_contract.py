@@ -388,3 +388,99 @@ def test_concurrent_loads_keep_memory_limits_with_their_model(tmp_path: Path) ->
         assert events[start : start + 3] == [
             (action, limit) for action in ("plan", "load", "describe")
         ]
+
+
+def test_worker_exposes_distinct_error_statuses_and_stream_error_types(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import json
+
+    class FailingRuntime(FakeMlxRuntime):
+        def __init__(self) -> None:
+            super().__init__()
+            self.load_exc: Optional[BaseException] = None
+            self.gen_exc: Optional[BaseException] = None
+            self.stream_exc: Optional[BaseException] = None
+
+        def load(
+            self, model_id: str, path: str, draft_path: Optional[str] = None
+        ) -> str:
+            if self.load_exc is not None:
+                raise self.load_exc
+            return super().load(model_id, path, draft_path)
+
+        def generate(self, req: GenerateRequest, metrics: Optional[dict] = None) -> str:
+            if self.gen_exc is not None:
+                raise self.gen_exc
+            return super().generate(req, metrics)
+
+        def stream(
+            self,
+            req: GenerateRequest,
+            cancelled: Optional[Callable[[], bool]] = None,
+            metrics: Optional[dict] = None,
+        ) -> Iterator[str]:
+            if self.stream_exc is not None:
+                raise self.stream_exc
+            yield from super().stream(req, cancelled, metrics)
+
+    runtime = FailingRuntime()
+    env = {"HOME": str(tmp_path), "LATTICEAI_MODEL_DIRS": str(tmp_path)}
+    app = create_worker_app(runtime=runtime, token="t", env=env)
+    headers = {WORKER_TOKEN_HEADER: "t"}
+
+    with TestClient(app, headers=headers) as client:
+        for exc, status in [
+            (ValueError("bad cfg"), 400),
+            (TimeoutError("load timed out"), 504),
+            (asyncio.CancelledError(), 499),
+            (MemoryError("gpu oom"), 503),
+            (RuntimeError("metal crash"), 503),
+        ]:
+            runtime.load_exc = exc
+            res = client.post(
+                "/mlx/load", json={"model_id": "m", "path": str(tmp_path)}
+            )
+            assert res.status_code == status, (exc, res.status_code, res.text)
+
+        for exc, status in [
+            (KeyError("missing"), 404),
+            (ValueError("bad prompt"), 400),
+            (TimeoutError("gen timed out"), 504),
+            (asyncio.CancelledError(), 499),
+            (MemoryError("oom"), 503),
+        ]:
+            runtime.gen_exc = exc
+            res = client.post("/mlx/generate", json={"model_id": "m", "message": "hi"})
+            assert res.status_code == status, (exc, res.status_code, res.text)
+
+        for exc, expected_type in [
+            (TimeoutError("stream timeout"), "timeout"),
+            (ValueError("bad input"), "invalid_request"),
+            (MemoryError("oom"), "out_of_memory"),
+            (RuntimeError("metal fault"), "RuntimeError"),
+        ]:
+            runtime.stream_exc = exc
+            res = client.post("/mlx/stream", json={"model_id": "m", "message": "hi"})
+            assert res.status_code == 200
+            frames = [
+                json.loads(line[6:])
+                for line in res.text.splitlines()
+                if line.startswith("data: ") and line != "data: [DONE]"
+            ]
+            err_frame = next(f for f in frames if "error" in f)
+            assert err_frame["error_type"] == expected_type
+
+
+def test_load_weights_records_loader_exception_type() -> None:
+    class FallbackRuntime(MlxRuntime):
+        def _load_with(self, loader: str, path: str, draft_path: Optional[str]):
+            if loader == "mlx_vlm":
+                raise ImportError("no mlx_vlm")
+            return LoadedHandle("mlx_lm", None, None)
+
+    runtime = FallbackRuntime()
+    handle = runtime._load_weights("/tmp/nonexistent", None)
+    assert handle.loader_kind == "mlx_lm"
+    assert "ImportError: no mlx_vlm" in handle.loader_reason

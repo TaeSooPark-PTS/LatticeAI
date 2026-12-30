@@ -690,4 +690,62 @@ describe("useBrainChat retrieval firing", () => {
     await ask([{ kind: "trace", trace: { mode: "none" } }, { kind: "chunk", text: "답" }]);
     expect(useAppStore.getState().activeFiringTrace).toBeNull();
   });
+
+  it("runs opt-in web fallback in session scope and attaches web_search_offer and web_results", async () => {
+    const stream = fakeChatStream({
+      frames: [{ kind: "chunk", text: "웹 검색 결과" }],
+      result: {
+        webSearchOffer: {
+          suggested: true,
+          query: "masked query",
+          reason: "no_retrieved_evidence",
+          policy_locked: false,
+        },
+        webResults: [
+          {
+            source: "web",
+            citation_id: "web:1",
+            title: "Web Title",
+            url: "https://example.com",
+            snippet: "Snippet",
+          },
+        ],
+      } as never,
+    });
+    vi.spyOn(latticeApi, "streamChat").mockImplementation(stream.streamChat as never);
+    const { result } = setup({ modelReady: false });
+
+    await act(async () => {
+      await result.current.runWebFallback("   ");
+    });
+    expect(stream.calls).toHaveLength(0);
+
+    await act(async () => {
+      await result.current.runWebFallback("masked query");
+    });
+    expect(stream.calls[0]).toMatchObject({
+      message: "masked query",
+      allow_web_fallback: true,
+      web_search_query: "masked query",
+    });
+    expect(result.current.messages.at(-1)?.webSearchOffer?.query).toBe("masked query");
+    expect(result.current.messages.at(-1)?.webResults?.[0]?.source).toBe("web");
+
+    const fallbackFromGrounding = fakeChatStream({
+      frames: [{ kind: "chunk", text: "근거" }],
+      result: {
+        grounding: {
+          status: "web_fallback",
+          web_search_offer: { suggested: true, query: "from-grounding", reason: "no_retrieved_evidence" },
+          web_results: [{ title: "G", url: "https://g.test", snippet: "S" }],
+        },
+      } as never,
+    });
+    vi.spyOn(latticeApi, "streamChat").mockImplementation(fallbackFromGrounding.streamChat as never);
+    await act(async () => {
+      await result.current.sendText("질문", false, { allowWebFallback: true });
+    });
+    expect(result.current.messages.at(-1)?.webSearchOffer?.query).toBe("from-grounding");
+    expect(result.current.messages.at(-1)?.webResults?.[0]?.title).toBe("G");
+  });
 });

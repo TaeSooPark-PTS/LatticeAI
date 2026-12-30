@@ -2,15 +2,15 @@
 
 # Privacy
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, spatial bookmarks, 3D exports, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can
 contact third parties, and those paths are listed below.
 
-## 16.1.2 implementation boundaries
+## 16.1.3 implementation boundaries
 
-Lattice AI 16.1.2 hardens the local workspace and improves memory use. Workspace state is read and written in individual SQLite records; review counts reuse a single snapshot and search avoids redundant scoring buffers. File proposals check exact base content and workspace ownership, cloud requests cannot override the saved local-only policy, and interrupted restores retain recovery material. Korean keyword analysis, model lifecycle, chat context limits, and desktop input and tray behavior are improved. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, scopes GitHub Actions release Rust caches to avoid 10 GB eviction, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
 The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit` (strictly read-only, zero downloads), and DFlash-2 speculative decoding, and `lattice-harness` owns governed orchestration. Spatial bookmarks (`spatial_bookmarks`), export metadata (`spatial_export_jobs`), and generated `.glb`/`.blend` artifacts remain strictly local to your data directory; opt-in Blender 5.3.1 runs with `--offline-mode` inside a network-denied OS sandbox. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 

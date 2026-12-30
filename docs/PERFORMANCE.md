@@ -414,6 +414,19 @@ Search found the evidence for 75 of the 80 questions, so no model can reach 100%
 
 `write_vectors_with`, 384 dimensions, development build, two runs each: 1,000 chunks took 22.1 and 22.0 ms before and 21.7 and 20.9 ms after the change, which is no real difference. 10,000 chunks took 293.8 and 291.9 ms before and 229.7 and 238.1 ms after, about 20% less. The time to compute the embeddings is not included.
 
+### LLM query rewrite benchmark (16.1.3)
+
+Measured with `cargo test --release --locked --manifest-path rust/Cargo.toml -p lattice-search --features eval --test rag_rewrite_bench -- --ignored --nocapture` against warm local Ollama `qwen2.5:3b` (2.5 s rewrite timeout, local-only, no cloud fallback) across `datasets/rag_eval_v1.json` (320 queries, 248 scored) and `datasets/rag_eval_ko_v1.json` (28 queries, 26 scored):
+
+| Dataset | Mode | Scored Queries | Recall@5 | Overall p95 (ms) | Triggered | Adopted (Hit Rate) | Recall Improved | Rewrite p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `datasets/rag_eval_v1.json` | Rewrite OFF | 248 | `0.9496` | `14.76` | `0` | `0 (0.00%)` | `0` | `0.00` |
+| `datasets/rag_eval_v1.json` | Rewrite ON (`qwen2.5:3b`) | 248 | `0.9496` | `1491.54` | `170` | `3 (1.76%)` | `0` | `1571.00` |
+| `datasets/rag_eval_ko_v1.json` | Rewrite OFF | 26 | `1.0000` | `8.49` | `0` | `0 (0.00%)` | `0` | `0.00` |
+| `datasets/rag_eval_ko_v1.json` | Rewrite ON (`qwen2.5:3b`) | 26 | `1.0000` | `978.71` | `6` | `0 (0.00%)` | `0` | `1055.00` |
+
+Rule-based + expanded retrieval already delivers `0.9496` (EN) and `1.0000` (KO) Recall@5 under `15 ms` p95, whereas LLM rewrite adds `~1.0-1.5 s` p95 latency on insufficient/abstention turns for `1.76%` adoption (`0` recall uplift on the benchmark sets). `LATTICEAI_QUERY_REWRITE` therefore stays default OFF in Fast mode (opt-in via `LATTICEAI_QUERY_REWRITE=1`). On the frontend side, Vite 8.4.5 (Rolldown) already keeps `three`, `cytoscape`, and `reactflow` in lazy chunks off first paint (`149.8 KiB` initial static gzip JS within the `150.0 KiB` budget); forcing static `manualChunks` regressed initial gzip JS to `155.0-197.7 KiB` and was not adopted.
+
 ### 25-task adaptive harness matrix (WP1.1, WP1.2, WP2.4)
 
 Measured with `scripts/benchmark_adaptive_harness.py` against pinned `llama-server` 9270 (16,384 ctx, 1 slot, `--reasoning off --cache-ram 0`, `LATTICEAI_AGENT_EXECUTE_TOKENS=512`, `LATTICEAI_AGENT_VERIFY_TOKENS=256`):

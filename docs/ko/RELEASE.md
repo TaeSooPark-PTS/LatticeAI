@@ -29,6 +29,22 @@
 
 Dependency Audit에서 Python과 npm 외에 호스트, 데스크톱 앱, 팩의 Cargo 잠금 파일과 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
 
+## v16.1.3 — Trusted Local Workspace (2026-12-30)
+
+Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경로를 강화하고, 백엔드·워커 오류 처리를 정교화하며, GitHub Actions 릴리스 캐시 밀림을 해결하고, 사용자 선택형 CRAG 웹 검색 폴백과 저재현율 턴용 로컬 LLM 의미 쿼리 재작성을 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+
+```text
+dist/ltcai-16.1.3-py3-none-any.whl
+dist/ltcai-16.1.3.tar.gz
+dist/ltcai-16.1.3.vsix
+ltcai-16.1.3.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.1.3_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.1.3_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.1.3_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.1.3.md).
+
 ## v16.1.2 — Trusted Local Workspace (2026-12-29)
 
 Lattice AI 16.1.2는 로컬 작업공간의 보호와 메모리 사용량을 개선합니다. 작업공간 상태를 SQLite의 개별 레코드로 읽고 쓰고, 검토 건수는 한 스냅샷을 사용하며 검색의 중복 점수 버퍼를 줄입니다. 파일 제안은 정확한 원본과 작업공간 소유권을 확인하고, 클라우드 요청은 저장된 로컬 전용 정책을 완화할 수 없으며, 중단된 복원은 복구 자료를 보존합니다. 한국어 키워드 분석, 모델 수명 주기, 채팅 문맥 제한과 데스크톱 입력·트레이 동작도 개선했습니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.

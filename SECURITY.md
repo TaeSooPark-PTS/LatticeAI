@@ -5,9 +5,9 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **16.1.2 — Trusted Local Workspace**.
+Current release: **16.1.3 — Trusted Local Workspace**.
 
-## 16.1.2 implementation boundaries
+## 16.1.3 implementation boundaries
 
 The Linux desktop single-instance plugin now resolves `zbus` and `zbus_macros` 5.19.1 rather than 5.19.0, addressing RUSTSEC-2026-0724. Native Linux desktop and vault paths already use patched `zbus` 6.9.0. Both paths remain enabled.
 
@@ -19,7 +19,7 @@ The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 16.1.2** (the
+The public Git tree keeps release history from **13.0.0 through 16.1.3** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 16.x, 15.x, 14.x, and 13.x lines receive fixes.**
 

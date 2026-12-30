@@ -207,8 +207,8 @@ describe("streamChat error and edge paths", () => {
       'data: {"text":"추가"}\n\n',
       'data: {"nothing_here":1}\n\n',
       "data: [1,2,3]\n\n",
-      'data: {"trace":{"nodes":2},"context_quality":{"level":"strong"},"grounding":{"used":true}}\n\n',
-      'data: {"context_quality":"not-an-object","grounding":7,"agent":"not-an-object"}\n\n',
+      'data: {"trace":{"nodes":2},"context_quality":{"level":"strong"},"grounding":{"used":true},"web_search_offer":{"suggested":true,"query":"q"},"web_results":[{"source":"web","title":"t"}]}\n\n',
+      'data: {"context_quality":"not-an-object","grounding":7,"agent":"not-an-object","web_search_offer":"bad","web_results":"bad"}\n\n',
       'event: agent_step\ndata: {"phase":"plan"}\n\n',
       'data: {"agent":{"status":"ok","final_state":"DONE"}}\n\n',
     ])));
@@ -219,6 +219,8 @@ describe("streamChat error and edge paths", () => {
     expect(result.trace).toEqual({ nodes: 2 });
     expect(result.contextQuality).toEqual({ level: "strong" });
     expect(result.grounding).toEqual({ used: true });
+    expect(result.webSearchOffer).toEqual({ suggested: true, query: "q" });
+    expect(result.webResults).toEqual([{ source: "web", title: "t" }]);
     expect(result.agent).toMatchObject({ final_state: "DONE" });
     expect(result.malformedFrames).toBe(0);
   });

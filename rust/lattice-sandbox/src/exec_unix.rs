@@ -64,11 +64,13 @@ pub(crate) async fn launch(
     profile: &str,
 ) -> HarnessResult<RawOutcome> {
     let plan = RlimitPlan::from_limits(&request.profile.limits, limits::user_process_count());
-    let mut command = tokio::process::Command::new(&config.sandbox_exec);
+    let mut command = tokio::process::Command::from(lattice_base::sandbox_cmd::seatbelt_command(
+        &config.sandbox_exec,
+        profile,
+        &[],
+        program,
+    ));
     command
-        .arg("-p")
-        .arg(profile)
-        .arg(program)
         .args(&request.args)
         .current_dir(cwd)
         .env_clear()

@@ -139,14 +139,14 @@ fn mac_command(program: &Path, root: &Path) -> io::Result<Command> {
 (allow file-read* file-write* (subpath (param "ROOT")))
 (allow file-write-data (literal "/dev/null"))
 "#;
-    let mut command = Command::new("/usr/bin/sandbox-exec");
-    command
-        .arg("-D")
-        .arg(format!("EXEC={}", program.display()))
-        .arg("-D")
-        .arg(format!("ROOT={}", root.display()))
-        .args(["-p", profile])
-        .arg(program);
+    let exec_param = program.display().to_string();
+    let root_param = root.display().to_string();
+    let command = lattice_base::sandbox_cmd::seatbelt_command(
+        lattice_base::sandbox_cmd::sandbox_exec_path(),
+        profile,
+        &[("EXEC", &exec_param), ("ROOT", &root_param)],
+        program,
+    );
     Ok(command)
 }
 
@@ -182,35 +182,30 @@ fn linux_command(program: &Path, root: &Path) -> io::Result<(Command, std::fs::F
     emit(6, 0, 0, 0x7fff0000)?;
     filter.rewind()?;
     let fd = filter.as_raw_fd();
-    let mut cmd = Command::new("/usr/bin/bwrap");
-    cmd.args([
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-    ]);
+    let mut args = lattice_base::sandbox_cmd::bwrap_base_args(false);
     for path in ["/usr", "/lib", "/lib64", "/bin"] {
         if Path::new(path).exists() {
-            cmd.args(["--ro-bind", path, path]);
+            args.extend(["--ro-bind".to_string(), path.to_string(), path.to_string()]);
         }
     }
-    cmd.arg("--ro-bind")
-        .arg(program)
-        .arg(program)
-        .arg("--bind")
-        .arg(root)
-        .arg(root)
-        .arg("--chdir")
-        .arg(root)
-        .arg("--seccomp")
-        .arg(fd.to_string())
-        .arg("--")
-        .arg(program);
+    let program_str = program.to_string_lossy().into_owned();
+    let root_str = root.to_string_lossy().into_owned();
+    args.extend([
+        "--ro-bind".to_string(),
+        program_str.clone(),
+        program_str.clone(),
+        "--bind".to_string(),
+        root_str.clone(),
+        root_str.clone(),
+        "--chdir".to_string(),
+        root_str,
+        "--seccomp".to_string(),
+        fd.to_string(),
+        "--".to_string(),
+        program_str,
+    ]);
+    let mut cmd =
+        lattice_base::sandbox_cmd::bwrap_command(lattice_base::sandbox_cmd::bwrap_path(), &args);
     unsafe extern "C" {
         fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
@@ -284,4 +279,51 @@ pub(crate) fn over_memory_limit(pid: u32) -> bool {
         )
     };
     written == size && info[1] > 512 * 1024 * 1024
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isolated_prepare_uses_unified_sandbox_builder_and_blocks_unsafe_inputs() {
+        let err = prepare("npx", &[], &BTreeMap::new())
+            .err()
+            .expect("npx launcher blocked");
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+
+        let mut bad_env = BTreeMap::new();
+        bad_env.insert(
+            "DYLD_INSERT_LIBRARIES".to_string(),
+            "/tmp/evil.dylib".to_string(),
+        );
+        let env_err = prepare("/bin/echo", &["ok".to_string()], &bad_env)
+            .err()
+            .expect("unsafe env blocked");
+        assert_eq!(env_err.kind(), io::ErrorKind::PermissionDenied);
+
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            let launch = prepare("/bin/echo", &["hello".to_string()], &BTreeMap::new())
+                .expect("prepare succeeds for /bin/echo");
+            #[cfg(target_os = "macos")]
+            assert_eq!(
+                launch.command.get_program(),
+                lattice_base::sandbox_cmd::sandbox_exec_path()
+            );
+            #[cfg(target_os = "linux")]
+            {
+                assert_eq!(
+                    launch.command.get_program(),
+                    lattice_base::sandbox_cmd::bwrap_path()
+                );
+                let args: Vec<String> = launch
+                    .command
+                    .get_args()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect();
+                assert!(!args.contains(&"--share-net".to_string()));
+            }
+        }
+    }
 }

@@ -34,7 +34,8 @@ pub(crate) async fn abstention_response(
     workspace_id: Option<&str>,
     meta: &HistoryMeta<'_>,
 ) -> Response {
-    let grounding = json!({
+    let offer = super::web_fallback::offer_for_abstention(&req.message, &reason);
+    let mut grounding = json!({
         "status": "no_context",
         "label": "근거 없음",
         "source_ids": [],
@@ -42,6 +43,9 @@ pub(crate) async fn abstention_response(
         "overlap": 0.0,
         "reason": message,
     });
+    if let (Some(obj), Some(offer_val)) = (grounding.as_object_mut(), offer.as_ref()) {
+        obj.insert("web_search_offer".into(), offer_val.clone());
+    }
     let mut trace = trace_seed.clone();
     if let Some(object) = trace.as_object_mut() {
         for key in ["source_files", "graph_nodes", "graph_edges"] {
@@ -72,6 +76,9 @@ pub(crate) async fn abstention_response(
         body.insert("context_quality", context_quality.clone());
         body.insert("grounding", grounding);
         body.insert("abstention", abstention);
+        if let Some(offer_val) = offer {
+            body.insert("web_search_offer", offer_val);
+        }
         let trailer = serde_json::to_value(body).unwrap_or(Value::Null);
         lattice_base::resource::tasks::spawn(
             "chat.abstain",
@@ -90,6 +97,9 @@ pub(crate) async fn abstention_response(
     body.insert("context_quality", context_quality.clone());
     body.insert("grounding", grounding);
     body.insert("abstention", abstention);
+    if let Some(offer_val) = offer {
+        body.insert("web_search_offer", offer_val);
+    }
     json_body(
         StatusCode::OK,
         &serde_json::to_value(body).unwrap_or(Value::Null),

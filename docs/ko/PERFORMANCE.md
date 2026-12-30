@@ -355,6 +355,19 @@ MLX에서는 `q8`이 `f16`과 바이트 단위로 동일(0/33 변동)하지만 �
 
 `write_vectors_with`를 384차원, 개발 빌드로 두 번씩 쟀다. 조각 1,000개는 고치기 전 22.1ms와 22.0ms, 고친 뒤 21.7ms와 20.9ms로 차이가 없다. 10,000개는 293.8ms와 291.9ms에서 229.7ms와 238.1ms로 약 20% 줄었다. 임베딩을 계산하는 시간은 넣지 않았다.
 
+### LLM 쿼리 재작성 벤치마크 (16.1.3)
+
+warm 상태의 로컬 Ollama `qwen2.5:3b`(재작성 타임아웃 2.5초, 로컬 전용·클라우드 폴백 금지)에서 `cargo test --release --locked --manifest-path rust/Cargo.toml -p lattice-search --features eval --test rag_rewrite_bench -- --ignored --nocapture`로 `datasets/rag_eval_v1.json`(320문항, 248 채점)과 `datasets/rag_eval_ko_v1.json`(28문항, 26 채점)을 실측했다.
+
+| 데이터셋 | 모드 | 채점 문항 | Recall@5 | 전체 p95 (ms) | 트리거 수 | 채택 수(적중률) | 재현율 개선 | 재작성 p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `datasets/rag_eval_v1.json` | Rewrite OFF | 248 | `0.9496` | `14.76` | `0` | `0 (0.00%)` | `0` | `0.00` |
+| `datasets/rag_eval_v1.json` | Rewrite ON (`qwen2.5:3b`) | 248 | `0.9496` | `1491.54` | `170` | `3 (1.76%)` | `0` | `1571.00` |
+| `datasets/rag_eval_ko_v1.json` | Rewrite OFF | 26 | `1.0000` | `8.49` | `0` | `0 (0.00%)` | `0` | `0.00` |
+| `datasets/rag_eval_ko_v1.json` | Rewrite ON (`qwen2.5:3b`) | 26 | `1.0000` | `978.71` | `6` | `0 (0.00%)` | `0` | `1055.00` |
+
+규칙+확장 검색만으로 이미 `15 ms` 미만 p95에서 영어 `0.9496`, 한국어 `1.0000`의 Recall@5를 달성하는 반면, LLM 재작성은 근거 부족·기권 턴에서 약 `1.0~1.5초`의 p95 지연을 추가하면서도 채택률이 `1.76%`(벤치마크 재현율 향상 `0`건)에 그쳐 Fast 모드 기본값은 OFF(`LATTICEAI_QUERY_REWRITE=1` 옵트인)로 유지한다. 프론트엔드 번들의 경우 Vite 8.4.5(Rolldown)가 `three`, `cytoscape`, `reactflow`를 이미 초기 로딩 밖 지연 청크로 분리해 초기 정적 gzip JS `149.8 KiB`(예산 `150.0 KiB`)를 지키며, 정적 `manualChunks` 강제 지정 시 `155.0~197.7 KiB`로 회귀해 미적용했다.
+
 ### 25과제 적응형 하네스 행렬 (WP1.1, WP1.2, WP2.4)
 
 `scripts/benchmark_adaptive_harness.py`로 고정 `llama-server` 9270(16,384 문맥, 1슬롯, `--reasoning off --cache-ram 0`, `LATTICEAI_AGENT_EXECUTE_TOKENS=512`, `LATTICEAI_AGENT_VERIFY_TOKENS=256`)에서 측정했다.
