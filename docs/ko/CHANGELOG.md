@@ -7,6 +7,7 @@
 
 ## [16.1.3] - 2026-12-30
 
+- **의존성 보안 패치 (`RUSTSEC-2026-0740`, `RUSTSEC-2026-0741`)**: `zbus`를 `6.11.0`(`lattice-vault`, `lattice-desktop-linux`, `rust/Cargo.lock`, `rust/fuzz/Cargo.lock`, `src-tauri/Cargo.lock`) 및 `5.19.2` + `zvariant` `5.15.2`(`src-tauri/Cargo.lock`)로 올렸습니다.
 - **샌드박스 네트워크 격리 및 명령 빌더 단일화**: `rust/lattice-sandbox/src/linux_bwrap.rs`에서 `NetworkPolicy::Allowlist`의 `--share-net` 폴백을 제거(게이트웨이 없는 비-루프백 Allowlist는 `HarnessError::unsupported` 반환)하고, `rust/lattice-sandbox/src/seatbelt.rs`에 `ChildGateway` 루프백 포트 고정 경로를 추가했습니다. `rust/lattice-base/src/sandbox_cmd.rs`로 `sandbox-exec`/`bwrap` 빌더를 단일화하고 `rust/lattice-agent/src/tools/desktop.rs`의 `/usr/bin/osascript` 절대경로·`env_clear()` 및 `open_with` 화이트리스트 검증을 적용했습니다.
 - **안정성 및 백엔드 오류 처리**: `rust/lattice-host/src/worker_gateway/allowlist.rs`에 `Allowlist::try_shared()`를 추가하고, `lattice-harness-api` 및 `rust/lattice-backends/src/anthropic.rs`에서 `StopReason::PauseTurn`·`StopReason::ServerTimeout` 구분, `incomplete: true` 스트림 필터링, `stop_details.resumption`과 `output_config` 병용 방지 분기를 구현했습니다. `.await` 경계를 넘는 `std::sync::MutexGuard`가 없음을 전수 확인했습니다.
 - **확장·Python 워커·CLI 품질**: `vscode-extension/client.ts`의 모든 `any`/`Promise<any>`를 명시적 인터페이스로 교체했고, `latticeai/worker_app.py`의 광범위한 `except Exception`을 세분화해 취소·타임아웃·OOM·잘못된 요청 상태를 HTTP/SSE로 명확히 노출하며, `bin/ltcai.js`에 `venv`/`pip` 복구 안내와 순수 Node `PATH` 탐색 폴백을 추가했습니다.

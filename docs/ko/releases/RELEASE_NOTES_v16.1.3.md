@@ -8,6 +8,8 @@ Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경
 
 ## 변경 사항
 
+- **의존성 보안 패치 (`RUSTSEC-2026-0740`, `RUSTSEC-2026-0741`)**:
+  - `zbus`를 `6.11.0`(`lattice-vault`, `lattice-desktop-linux`, `rust/Cargo.lock`, `rust/fuzz/Cargo.lock`, `src-tauri/Cargo.lock`) 및 `5.19.2` + `zvariant` `5.15.2`(`src-tauri/Cargo.lock`)로 올려 `RUSTSEC-2026-0740`과 `RUSTSEC-2026-0741`을 해결했습니다.
 - **샌드박스 네트워크 격리 및 명령 빌더 단일화**:
   - `rust/lattice-sandbox/src/linux_bwrap.rs`에서 `NetworkPolicy::Allowlist`의 `--share-net` 폴백을 제거했습니다. 이그레스 게이트웨이 없는 비-루프백 Allowlist는 `HarnessError::unsupported`로 명시 거부하고, 루프백 전용 Allowlist는 네트워크 격리를 유지합니다.
   - `rust/lattice-sandbox/src/seatbelt.rs`에 `network_rules_with_gateway_port()`와 `render_with_gateway_port()`를 추가해 비-루프백 Allowlist를 `lattice-egress::ChildGateway` 루프백 포트에 고정하거나 `HarnessError::unsupported`로 차단합니다.

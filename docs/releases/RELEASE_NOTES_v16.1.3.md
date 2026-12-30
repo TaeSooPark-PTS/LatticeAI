@@ -8,6 +8,8 @@ Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths,
 
 ## Changes
 
+- **Dependency security (`RUSTSEC-2026-0740`, `RUSTSEC-2026-0741`)**:
+  - Updated `zbus` to `6.11.0` (`lattice-vault`, `lattice-desktop-linux`, `rust/Cargo.lock`, `rust/fuzz/Cargo.lock`, `src-tauri/Cargo.lock`) and `5.19.2` + `zvariant` `5.15.2` (`src-tauri/Cargo.lock`) to resolve `RUSTSEC-2026-0740` and `RUSTSEC-2026-0741`.
 - **Sandbox network isolation & unified command builders**:
   - `rust/lattice-sandbox/src/linux_bwrap.rs` removes the `--share-net` fallback for `NetworkPolicy::Allowlist`; non-loopback allowlists without an egress gateway return `HarnessError::unsupported` explicitly while loopback-only allowlists stay isolated.
   - `rust/lattice-sandbox/src/seatbelt.rs` adds `network_rules_with_gateway_port()` and `render_with_gateway_port()` so non-loopback allowlists pin to a `lattice-egress::ChildGateway` loopback port or fail closed with `HarnessError::unsupported`.

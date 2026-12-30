@@ -30,7 +30,7 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Secu
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tokio = { workspace = true }
-zbus = { version = "=6.9.0", default-features = false, features = ["tokio"] }
+zbus = { version = "=6.11.0", default-features = false, features = ["tokio"] }
 
 [lints]
 workspace = true

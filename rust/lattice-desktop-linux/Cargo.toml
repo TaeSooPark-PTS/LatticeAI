@@ -33,7 +33,7 @@ x11rb = { version = "=0.14.0", features = [
   "xkb",
   "xtest",
 ] }
-zbus = { version = "=6.9.0", default-features = false, features = ["tokio"] }
+zbus = { version = "=6.11.0", default-features = false, features = ["tokio"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }
