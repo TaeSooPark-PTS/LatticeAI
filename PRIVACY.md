@@ -2,15 +2,15 @@
 
 # Privacy
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, spatial bookmarks, 3D exports, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can
 contact third parties, and those paths are listed below.
 
-## 16.1.3 implementation boundaries
+## 16.2.0 implementation boundaries
 
-Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, scopes GitHub Actions release Rust caches to avoid 10 GB eviction, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+Lattice AI 16.2.0 focuses on a low-maintenance local model runtime experience: read-only local model auto-discovery (managed store, Hugging Face cache, LM Studio, Ollama `/api/tags`, deduplicated custom folders, and strictly opt-in `~/Downloads` that is never scanned on startup to avoid unsolicited macOS TCC prompts), budget-driven multi-model residency with LRU eviction, canonical read-only external model allowlists across the MLX worker and OS sandboxes, and strictly opt-in Anthropic Resumable Messages Beta (`resumption-2026-10-08`, OFF by default and OFF for normal chat). The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
 The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.md`](docs/CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit` (strictly read-only, zero downloads), and DFlash-2 speculative decoding, and `lattice-harness` owns governed orchestration. Spatial bookmarks (`spatial_bookmarks`), export metadata (`spatial_export_jobs`), and generated `.glb`/`.blend` artifacts remain strictly local to your data directory; opt-in Blender 5.3.1 runs with `--offline-mode` inside a network-denied OS sandbox. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
@@ -28,7 +28,7 @@ Stored local data can include:
 - uploaded document blobs and extracted text;
 - audit logs and admin operation events;
 - backups and encrypted `.latticebrain` archives;
-- model/runtime status metadata.
+- model/runtime status metadata and optional local model discovery settings (`local_model_discovery.json` storing user-selected custom watch folders and the off-by-default `include_downloads` preference).
 
 ## Multi-User Visibility
 

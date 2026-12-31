@@ -5,9 +5,11 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
-## 16.1.3 implementation boundaries
+## 16.2.0 implementation boundaries
+
+External local model directories (managed store, Hugging Face cache, LM Studio, user-configured watch folders in `local_model_discovery.json` / `LATTICEAI_MODEL_DIRS`, and strictly opt-in `~/Downloads`) are validated canonically and granted strictly read-only across `latticeai/worker_app.py`, `rust/lattice-base/src/sandbox_cmd.rs`, `rust/lattice-sandbox/src/seatbelt.rs` (`file-read*` + scoped `file-read-metadata`, never write/exec), and `rust/lattice-sandbox/src/linux_bwrap.rs` (`--ro-bind` only). Paths outside allowlisted roots, `..` traversal, symlink escapes, `/`, and non-opted-in `~/Downloads` are rejected. Opt-in Anthropic Resumable Messages Beta (`resumption-2026-10-08`) stays OFF by default and OFF for normal chat, enforcing hard resume, token, and optional cost caps.
 
 The Linux desktop single-instance plugin now resolves `zbus` and `zbus_macros` 5.19.1 rather than 5.19.0, addressing RUSTSEC-2026-0724. Native Linux desktop and vault paths already use patched `zbus` 6.9.0. Both paths remain enabled.
 
@@ -19,13 +21,14 @@ The Rust workspace contains 41 crates with explicit ownership ([`docs/CRATE_MAP.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 16.1.3** (the
+The public Git tree keeps release history from **13.0.0 through 16.2.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 16.x, 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 16.1.x (latest) | Supported |
+| 16.2.x (latest) | Supported |
+| 16.1.x | Supported |
 | 16.0.x | Supported |
 | 15.9.x | Supported |
 | 15.6.x | Supported |
@@ -109,7 +112,7 @@ responsibilities map to explicit domain addresses:
 | Host header | Allowlisted on every route | The sealed router answers only `localhost`, IP literals, the bind name, trusted-origin hosts, and `LATTICEAI_ALLOWED_HOSTS`; any other `Host` gets `421 host_not_allowed`, which blocks DNS rebinding |
 | Per-install token | Required for the desktop app and `ltcai serve` in local-owner mode | 256-bit token in `<data_dir>/install_token` (`0600`), published with the port in `~/.ltcai/host.json`; every route except the app shell, static assets, and health probes needs `Authorization: Bearer`, `X-Lattice-Token`, or the `SameSite=Strict` pairing cookie. Set `LATTICEAI_LOCAL_TOKEN=off` only for trusted single-user setups |
 | CSRF protection | Simple-request and origin guard | Every `POST`/`PUT`/`PATCH`/`DELETE` without bearer auth must be JSON, carry `X-Lattice-Client`, or come from a trusted same-site `Origin`; cookie-backed requests then also pass the origin check. Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`) |
-| MLX worker | Token required, loopback port `4826` | The supervisor generates `LATTICEAI_WORKER_TOKEN` per launch; the worker refuses every call without it (`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1` is a development-only opt-out) and loads models only from the Lattice/Hugging Face caches or `LATTICEAI_MODEL_DIRS` |
+| MLX worker | Token required, loopback port `4826` | The supervisor generates `LATTICEAI_WORKER_TOKEN` per launch; the worker refuses every call without it (`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1` is a development-only opt-out) and canonicalizes model paths against the Lattice/Hugging Face/LM Studio caches, `LATTICEAI_MODEL_DIRS`, live `local_model_discovery.json` custom dirs, and opted-in `~/Downloads`, rejecting traversal and symlink escapes |
 | Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards). `capabilities/default.json` grants local access. At startup the shell adds remote IPC for the selected origin and main window alone. The page cannot change the tray, its menus or the window |
 | Managed llama.cpp engine | Loopback, random port, per-launch key | The host starts `llama-server` on `127.0.0.1` with a free port and a random 256-bit key passed through `LLAMA_API_KEY`, never on the command line. A pinned build whose manifest or SHA-256 does not match is refused. A build without `--api-key` is not launched |
 | API key storage | OS keyring (`KeychainSecretStore`) with `0600` atomic fallback | Managed via auth-guarded `POST/DELETE /api/cloud/config`; secrets are never logged or returned in plaintext API responses |

@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod delegate;
+pub mod discovery;
 pub mod eye;
 pub mod fit_api;
 pub mod fit_launch;
@@ -14,6 +15,7 @@ pub mod hw_measure;
 pub mod image;
 pub mod llama_server;
 pub mod load;
+mod local_hub;
 pub mod mlx;
 pub mod offline;
 pub mod progress;
@@ -355,15 +357,19 @@ pub struct ModelRuntime {
     healer: heal::Healer,
     replacements: [tokio::sync::Mutex<()>; 2],
     eye: eye::Eye,
+    data_dir: PathBuf,
+    discovery_cache: std::sync::Mutex<Option<discovery::DiscoverySnapshot>>,
+    transition: local_hub::TransitionGate,
+    residency: local_hub::ResidencyTracker,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
 
 impl ModelRuntime {
     pub fn new(mut config: RuntimeConfig, client: lattice_egress::Client, mlx: MlxClient) -> Self {
-        let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
-            .and_then(|value| value.trim().parse::<usize>().ok())
-            .unwrap_or(1);
+        let explicit_max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
+            .and_then(|value| value.trim().parse::<usize>().ok());
+        let max_local = explicit_max_local.unwrap_or(1);
         let data_dir = config
             .scratch_dir
             .parent()
@@ -378,6 +384,9 @@ impl ModelRuntime {
         let published = servers.published();
         let base = Arc::clone(&config.env);
         config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
+        let resolved_data_dir = data_dir
+            .clone()
+            .unwrap_or_else(|| config.home.join(".ltcai"));
         Self {
             eye: eye::Eye::new(servers.clone(), eye::IDLE),
             servers,
@@ -396,6 +405,10 @@ impl ModelRuntime {
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             healer: heal::Healer::default(),
             replacements: Default::default(),
+            data_dir: resolved_data_dir,
+            discovery_cache: std::sync::Mutex::new(None),
+            transition: local_hub::TransitionGate::default(),
+            residency: local_hub::ResidencyTracker::new(explicit_max_local),
         }
     }
 
@@ -536,30 +549,10 @@ impl ModelRuntime {
     }
 
     pub async fn unload_for(&self, model_id: &str, owner: Option<&str>) -> Value {
-        let plain = model_id
-            .split_once("::")
-            .map_or(model_id, |(plain, _)| plain);
-        self.board.request_cancel(plain);
-        let _turn = self
-            .replacement(plain.split(':').next().unwrap_or_default())
-            .await;
-        let scoped = owner.map(|owner| format!("{plain}::{owner}"));
-        let id = match scoped.as_deref() {
-            Some(key) if self.registry.contains(key) => key,
-            Some(_) if !self.registry.contains(plain) => {
-                return json!({"status":"ok","unloaded":plain,"process_released":false})
-            }
-            Some(_) => plain,
-            None => model_id,
-        };
-        let mut result = self.release_model(id).await;
-        if owner.is_some() {
-            result["unloaded"] = json!(plain);
-        }
-        result
+        self.unload_serialized(model_id, owner).await
     }
 
-    async fn release_model(&self, model_id: &str) -> Value {
+    pub(super) async fn release_model(&self, model_id: &str) -> Value {
         let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));
         {
             let mut meta = self
@@ -578,17 +571,27 @@ impl ModelRuntime {
                 .and_then(|key| self.registry.remove(key))
         });
         self.healer.forget(model_id);
+        self.residency.forget(model_id);
         if let Some(key) = &global_key {
             self.healer.forget(key);
+            self.residency.forget(key);
         }
         match removed {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
-                let _ = self.mlx.unload(&id).await;
+                process_released = self.mlx.available() && self.mlx.unload(&id).await.is_ok();
             }
             #[cfg(unix)]
             Some(LoadedModel::Native(engine)) => process_released = engine.shutdown().await,
-            Some(LoadedModel::Remote { provider, .. }) => {
-                process_released = self.release_single_model_server(&provider).await;
+            Some(LoadedModel::Remote {
+                provider,
+                model,
+                endpoint,
+            }) => {
+                if provider == "ollama" && endpoint.is_on_this_machine() {
+                    process_released = self.unload_ollama_remote(&endpoint.base_url, &model).await;
+                } else {
+                    process_released = self.release_single_model_server(&provider).await;
+                }
             }
             None => {}
         }
@@ -613,6 +616,8 @@ impl ModelRuntime {
 
     pub async fn unload_all(&self) {
         self.board.request_cancel("");
+        self.transition.cancel_matching("");
+        let _lifecycle = self.transition.lock().await;
         let _llama = self.replacements[0].lock().await;
         let _vllm = self.replacements[1].lock().await;
         self.model_metadata
@@ -620,6 +625,7 @@ impl ModelRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
         self.healer.forget_all();
+        self.residency.clear();
         let mut providers = Vec::new();
         for (_, model) in self.registry.clear() {
             match model {
@@ -658,6 +664,7 @@ impl ModelRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         for key in keys {
             meta.remove(&key);
+            self.residency.forget(&key);
             self.registry.remove(&key);
         }
     }

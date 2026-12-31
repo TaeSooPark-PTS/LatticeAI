@@ -2,15 +2,15 @@
 
 # Lattice AI architecture
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio (including the Three.js PBR 3D Knowledge Explorer and Blender-authored `.glb` spatial assets) and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, spatial bookmarks and export ledgers, source metadata, and conversation state. The host runs local `llama.cpp` inference natively and can start a Python worker on loopback for optional Apple Silicon MLX compute.
 
 For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**41-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
 
-## 16.1.3 implementation boundaries
+## 16.2.0 implementation boundaries
 
-Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, scopes GitHub Actions release Rust caches to avoid 10 GB eviction, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+Lattice AI 16.2.0 focuses on a low-maintenance local model runtime experience: read-only local model auto-discovery (`rust/lattice-backends/src/runtime/discovery.rs`, `discovery_scan.rs`), budget-driven multi-model residency with LRU auto-eviction and `TransitionGate` load/unload serialization (`local_hub.rs`, `registry.rs`), the Local Models Hub UI (`frontend/src/features/library/LocalModelsSection.tsx`), canonical read-only external model root allowlists across `latticeai/worker_app.py`, `sandbox_cmd.rs`, `seatbelt.rs`, and `linux_bwrap.rs`, and strictly opt-in Anthropic Resumable Messages Beta (`rust/lattice-backends/src/anthropic_resumption.rs`, `anthropic.rs`) for long-running tasks. The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
 The Rust workspace contains 41 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
 

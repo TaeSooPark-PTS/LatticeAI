@@ -1,4 +1,4 @@
-const CACHE = "lattice-v1613";
+const CACHE = "lattice-v1620";
 const MANIFEST_URL = "/static/app/asset-manifest.json";
 
 const SHELL = [

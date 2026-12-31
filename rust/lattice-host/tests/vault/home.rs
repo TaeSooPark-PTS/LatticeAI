@@ -72,6 +72,7 @@ impl Home {
             .env("LATTICEAI_DATA_DIR", self.data())
             .env("LATTICEAI_AGENT_ROOT", self.folder.path().join("agent"))
             .env("LATTICEAI_HOST_DISCOVERY", &discovery)
+            .env("LATTICEAI_MODEL_DIRS", self.folder.path().join("model"))
             .env("HOME", self.folder.path())
             .env("PATH", path)
             .env_remove("LATTICEAI_LOCAL_TOKEN")

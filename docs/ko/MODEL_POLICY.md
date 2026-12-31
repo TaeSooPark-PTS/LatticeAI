@@ -80,3 +80,22 @@ Hub에 더 이상 존재하지 않거나 다운로드에 인증 정보가 필요
 가중치 검사에서 다이제스트를 요구합니다.
 
 한국어 인쇄물에는 [PP-OCRv5 인식 모델](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean)을 사용합니다. 호스트에 포함된 모델과 사전의 SHA-256을 확인하고 로컬에서 실행합니다. 가로쓰기 PNG와 JPEG 업로드 및 페이지당 JPEG가 하나인 스캔 PDF를 최대 8페이지까지 처리합니다. 페이지별 최대 64줄이며 복잡한 레이아웃이나 인식 신뢰도가 낮은 페이지는 직접 확인하세요.
+
+## 로컬 모델 자동 탐색 및 다중 모델 상주 (v16.2.0)
+
+Lattice AI 16.2.0은 기존 로컬 가중치를 `~/.ltcai/hf-models`로 복사하지 않고 읽기 전용으로 자동 탐색합니다.
+
+- **탐색 루트**: 관리 폴더(`~/.ltcai/hf-models`), Hugging Face 캐시(`HF_HUB_CACHE` / `HF_HOME` / `~/.cache/huggingface/hub`), LM Studio(`~/.lmstudio/models`, `~/.cache/lm-studio/models`), 중복 제거된 사용자 지정 감시 폴더(`<data_dir>/local_model_discovery.json` + `LATTICEAI_MODEL_DIRS`), Ollama `/api/tags` HTTP API(원시 blob 미열람, 클라우드 태그 제외).
+- **엄격한 옵트인 `~/Downloads`**: `~/Downloads` 얕은 `.gguf` 스캔은 기본 꺼짐이며 불필요한 macOS TCC 권한 프롬프트를 피하기 위해 시작 시 절대 실행되지 않습니다. 로컬 모델 UI 토글(`include_downloads`), 명시적 재스캔 옵션, 또는 `LATTICEAI_ALLOW_DOWNLOADS_MODELS=1`로만 활성화합니다.
+- **형식 검증**: GGUF는 헤더 메타데이터를 읽어 분할 샤드(`-00001-of-NNNNN.gguf`)를 묶고 단독 보조 파일(`mmproj-`, `mtp-`, `dflash-`, `eagle3-`, `lora`, 후속 샤드)을 제외하며 `companion_mmproj`·`companion_lora`·`companion_dflash`를 연결합니다. MLX 디렉터리는 전체 가중치를 읽지 않는 헤더 전용 검사(`model_type` 포함 `config.json`, 0바이트가 아닌 `.safetensors`, `model.safetensors.index.json` 완결성, 8바이트 헤더 길이 + JSON 헤더)를 수행합니다.
+- **제자리 로드와 보안**: `POST /models/load`에 `path`를 전달해 검증된 외부 GGUF(`llamacpp`), MLX(`local_mlx`), Ollama 모델을 복사 없이 직접 로드하며, 호스트·Python MLX 워커·OS 샌드박스 전반에서 정규화 루트 경계 검증(허용 외 경로·`..` 순회·심볼릭 링크 탈출·미허용 `~/Downloads`에 HTTP `403`)을 강제합니다.
+- **다중 모델 상주 및 LRU 축출**: `ResidencyTracker`가 `fit_planner` 메모리 예산(`local_memory_budget_bytes`)을 계산해 `used_bytes + incoming_bytes <= budget_bytes` 범위에서 여러 소형 로컬 모델을 동시에 상주시킵니다(`LATTICEAI_MAX_LOCAL_MODELS` 명시 시 해당 값 우선). 예산 초과 또는 단일 모델 서버 교체 시에만 가장 오래 사용하지 않은 모델을 자동 언로드합니다. `TransitionGate`가 로드·언로드·전환을 직렬화하고, 새 로드가 들어오면 진행 중 로드를 취소·정리하며, 고아 `llama-server`/MLX 프로세스를 방지하고 Ollama 언로드 시 `keep_alive: 0`을 전송합니다.
+- **엔드포인트**: `GET /models?rescan=&include_downloads=`, `POST /models/local/rescan`, `GET`/`POST /models/local/settings`, `POST /models/load`, `POST /models/unload`, `DELETE /models/unload/{*model_id}`가 `loaded`, `evicted`, `memory.{budget_bytes, used_bytes, resident_models}`를 반환합니다.
+
+## 옵트인 Anthropic Resumable Messages Beta (v16.2.0)
+
+Anthropic 클라우드 경로(`rust/lattice-backends/src/anthropic_resumption.rs`, `anthropic.rs`)에서 장기 실행 작업 재개(`anthropic-beta: resumption-2026-10-08`)는 엄격한 옵트인으로 제공됩니다.
+
+- **기본 꺼짐**: `ResumptionConfig` 기본값은 `enabled: false, long_running_task: false`입니다. 일반 채팅·프리웜·상태 점검에는 베타 헤더를 보내지 않으며 `enabled && long_running_task`일 때만 활성화됩니다.
+- **강제 상한 가드레일**: `max_resumes`(기본 `3`), 누적 과금 토큰(`max_cumulative_tokens`, 기본 `Some(200_000)`), 선택적 `max_cumulative_cost_usd`(1시간 캐시 쓰기 2.0배·읽기 0.1배 반영)를 강제하며 상한 도달 시 부분 출력과 사용량을 보존한 채 안전하게 중단하고 `ResumptionCapReason`(`cap_hit_reason`)을 보고합니다.
+- **프롬프트 캐시와 호환성**: 재개 활성 시 1시간 프롬프트 캐시 TTL(`{"type": "ephemeral", "ttl": "1h"}`)을 자동 선택하고(비활성 시 기본 5분 유지), `resumption`과 `output_config` 병용을 차단하며, `tracing`과 `ResumptionMetadata`로 재개 횟수·토큰/캐시 합계·비용·중단 사유를 기록합니다.

@@ -6,13 +6,14 @@ mod in_process;
 pub use in_process::RuntimeRoutes;
 mod perception;
 use perception::{worker_asr, worker_extract, worker_parse};
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -20,6 +21,7 @@ use axum::{Json, Router};
 use base64::Engine as _;
 use lattice_auth::{AuthState, Identity};
 use lattice_backends::pdf::PdfiumParser;
+use lattice_backends::runtime::discovery::DiscoverySettingsPatch;
 use lattice_backends::runtime::fit_api::FitApiRequest;
 use lattice_backends::runtime::load::LoadRequest;
 use lattice_backends::runtime::mlx::{MlxClient, OriginProbe, WORKER_TOKEN_ENV};
@@ -45,7 +47,11 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/models"),
     ("POST", "/models/load"),
     ("POST", "/models/fit"),
+    ("POST", "/models/unload"),
     ("DELETE", "/models/unload/*model_id"),
+    ("POST", "/models/local/rescan"),
+    ("GET", "/models/local/settings"),
+    ("POST", "/models/local/settings"),
     ("POST", "/engines/prepare-model"),
     ("POST", "/engines/prepare-model/stream"),
     ("POST", "/agent/llm"),
@@ -229,7 +235,13 @@ pub fn router(state: Arc<NativeRuntime>) -> Router {
         .route("/models", get(list_models))
         .route("/models/load", post(load_model))
         .route("/models/fit", post(fit_model))
+        .route("/models/unload", post(unload_model_body))
         .route("/models/unload/{*model_id}", delete(unload_model))
+        .route("/models/local/rescan", post(rescan_local_models))
+        .route(
+            "/models/local/settings",
+            get(get_local_settings).post(update_local_settings),
+        )
         .route("/engines/prepare-model", post(prepare_model))
         .route("/engines/prepare-model/stream", post(prepare_model_stream))
         .route("/agent/llm", post(agent_llm))
@@ -296,11 +308,32 @@ async fn health(State(state): State<Arc<NativeRuntime>>) -> Response {
     .into_response()
 }
 
-async fn list_models(State(state): State<Arc<NativeRuntime>>, headers: HeaderMap) -> Response {
+fn parse_bool_param(raw: Option<&String>) -> Option<bool> {
+    let text = raw?.trim().to_ascii_lowercase();
+    match text.as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+async fn list_models(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    Json(state.models.models_body().await).into_response()
+    let rescan = parse_bool_param(query.get("rescan")).unwrap_or(false);
+    let include_downloads = parse_bool_param(query.get("include_downloads"));
+    Json(
+        state
+            .models
+            .models_body_with_discovery(rescan, include_downloads)
+            .await,
+    )
+    .into_response()
 }
 
 #[derive(Deserialize)]
@@ -314,6 +347,8 @@ struct LoadBody {
     draft_model_id: Option<String>,
     #[serde(default)]
     allow_download: bool,
+    #[serde(default)]
+    path: Option<String>,
 }
 
 async fn load_model(
@@ -331,6 +366,7 @@ async fn load_model(
         owner,
         allow_download: body.allow_download,
         draft_model_id: body.draft_model_id,
+        local_path: body.path,
     };
     match state.models.prepare_and_load(&request, None).await {
         Ok(reply) => Json(reply).into_response(),
@@ -374,8 +410,89 @@ async fn unload_model(
         Ok(owner) => owner,
         Err(refusal) => return *refusal,
     };
-    let clean = model_id.trim_start_matches('/');
-    Json(state.models.unload_for(clean, owner.as_deref()).await).into_response()
+    let target = if state.models.registry().contains(&model_id) {
+        model_id.as_str()
+    } else {
+        model_id.trim_start_matches('/')
+    };
+    Json(state.models.unload_for(target, owner.as_deref()).await).into_response()
+}
+
+#[derive(Deserialize)]
+struct UnloadBody {
+    model_id: String,
+    #[serde(default)]
+    user_email: Option<String>,
+}
+
+async fn unload_model_body(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    Json(body): Json<UnloadBody>,
+) -> Response {
+    let owner = match require_model_admin(&state, &headers, body.user_email.as_deref()) {
+        Ok(owner) => owner,
+        Err(refusal) => return *refusal,
+    };
+    Json(
+        state
+            .models
+            .unload_for(&body.model_id, owner.as_deref())
+            .await,
+    )
+    .into_response()
+}
+
+#[derive(Default, Deserialize)]
+struct RescanBody {
+    #[serde(default)]
+    include_downloads: Option<bool>,
+}
+
+async fn rescan_local_models(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    body: Option<Json<RescanBody>>,
+) -> Response {
+    if let Err(refusal) = state.auth.require_user(&headers) {
+        return refusal;
+    }
+    let include_downloads = body.and_then(|Json(parsed)| parsed.include_downloads);
+    Json(state.models.rescan_local_models(include_downloads).await).into_response()
+}
+
+async fn get_local_settings(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(refusal) = state.auth.require_user(&headers) {
+        return refusal;
+    }
+    Json(state.models.discovery_settings_json()).into_response()
+}
+
+async fn update_local_settings(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    body: Result<Json<DiscoverySettingsPatch>, JsonRejection>,
+) -> Response {
+    if let Err(refusal) = require_model_admin(&state, &headers, None) {
+        return *refusal;
+    }
+    let Json(patch) = match body {
+        Ok(patch) => patch,
+        Err(rejection) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"detail": rejection.body_text()})),
+            )
+                .into_response();
+        }
+    };
+    match state.models.update_discovery_settings(patch).await {
+        Ok(reply) => Json(reply).into_response(),
+        Err(error) => runtime_error_response(&error),
+    }
 }
 
 async fn worker_sysinfo(State(state): State<Arc<NativeRuntime>>, headers: HeaderMap) -> Response {
@@ -651,5 +768,105 @@ mod tests {
         let answer: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(answer["table_blocks"][0]["cells"][0]["row_span"], 2);
         assert_eq!(answer["table_issues"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn local_model_discovery_settings_rescan_and_unload_routes_work() {
+        let dir = tempfile::tempdir().expect("dir");
+        let custom = tempfile::tempdir().expect("custom");
+        let app = router(test_state(dir.path()));
+
+        let res = app
+            .clone()
+            .oneshot(Request::get("/models").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let models_json: Value = serde_json::from_slice(&body).unwrap();
+        assert!(models_json["local_models"].is_array());
+        assert!(models_json["local_discovery"].is_object());
+        assert_eq!(models_json["local_discovery"]["include_downloads"], false);
+        assert!(models_json["memory"].is_object());
+        assert!(models_json["memory"]["budget_bytes"].is_u64());
+        assert!(models_json["memory"]["used_bytes"].is_u64());
+        assert!(models_json["memory"]["resident_models"].is_array());
+
+        let bad_req = Request::post("/models/local/settings")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"add_dir":"relative/dir"}"#))
+            .unwrap();
+        let bad_res = app.clone().oneshot(bad_req).await.unwrap();
+        assert_eq!(bad_res.status(), StatusCode::BAD_REQUEST);
+
+        let add_req = Request::post("/models/local/settings")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({
+                    "add_dir": custom.path().to_string_lossy(),
+                    "include_downloads": false
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let add_res = app.clone().oneshot(add_req).await.unwrap();
+        assert_eq!(add_res.status(), StatusCode::OK);
+        let add_bytes = axum::body::to_bytes(add_res.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let add_json: Value = serde_json::from_slice(&add_bytes).unwrap();
+        assert_eq!(add_json["status"], "ok");
+        assert_eq!(add_json["custom_dirs"].as_array().map(Vec::len), Some(1));
+
+        let get_res = app
+            .clone()
+            .oneshot(
+                Request::get("/models/local/settings")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_res.status(), StatusCode::OK);
+
+        let rescan_res = app
+            .clone()
+            .oneshot(
+                Request::post("/models/local/rescan")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"include_downloads":false}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rescan_res.status(), StatusCode::OK);
+        let rescan_bytes = axum::body::to_bytes(rescan_res.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let rescan_json: Value = serde_json::from_slice(&rescan_bytes).unwrap();
+        assert_eq!(rescan_json["status"], "ok");
+        assert!(rescan_json["local_models"].is_array());
+        assert!(rescan_json["memory"].is_object());
+
+        let unload_res = app
+            .clone()
+            .oneshot(
+                Request::post("/models/unload")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"model_id":"llamacpp:/nonexistent.gguf"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unload_res.status(), StatusCode::OK);
+        let unload_bytes = axum::body::to_bytes(unload_res.into_body(), 65536)
+            .await
+            .unwrap();
+        let unload_json: Value = serde_json::from_slice(&unload_bytes).unwrap();
+        assert_eq!(unload_json["status"], "ok");
+        assert_eq!(unload_json["is_loaded"], false);
+        assert!(unload_json["memory"].is_object());
     }
 }

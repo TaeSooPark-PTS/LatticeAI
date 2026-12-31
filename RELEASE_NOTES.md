@@ -1,5 +1,11 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v16.2.0 - Trusted Local Workspace] (2026-12-31)
+
+Lattice AI 16.2.0 focuses on a low-maintenance local model runtime experience: automatic read-only local model discovery (managed store, Hugging Face cache, LM Studio, Ollama API, custom watch folders, and strictly opt-in `~/Downloads`), budget-driven multi-model residency with LRU auto-eviction and serialized load/unload transitions, a refreshed Local Models Hub UI with per-model memory shares, hardened read-only external model allowlists across the MLX worker and OS sandboxes, and opt-in Anthropic Resumable Messages Beta support for long-running tasks. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.2.0.md).
+
 # [v16.1.3 - Trusted Local Workspace] (2026-12-30)
 
 Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, reduces GitHub Actions release cache pressure, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
@@ -342,10 +348,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 16.1.3** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `16.x`, `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 16.2.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `16.x`, `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v16.2.0 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.2.0.md)
 - [v16.1.3 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.1.3.md)
 - [v16.1.2 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.1.2.md)
 - [v16.1.1 - Trusted Local Workspace](docs/releases/RELEASE_NOTES_v16.1.1.md)

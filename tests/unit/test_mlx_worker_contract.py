@@ -10,6 +10,8 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from latticeai.worker_app import (
+    ALLOW_DOWNLOADS_MODELS_ENV,
+    DISCOVERY_SETTINGS_FILENAME,
     WORKER_DEFAULT_PORT,
     WORKER_TOKEN_HEADER,
     GenerateRequest,
@@ -484,3 +486,194 @@ def test_load_weights_records_loader_exception_type() -> None:
     handle = runtime._load_weights("/tmp/nonexistent", None)
     assert handle.loader_kind == "mlx_lm"
     assert "ImportError: no mlx_vlm" in handle.loader_reason
+
+
+def test_external_model_roots_allow_lmstudio_and_read_only_custom_dirs(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    lmstudio_primary = home / ".lmstudio" / "models" / "qwen-4bit"
+    lmstudio_cache = home / ".cache" / "lm-studio" / "models" / "llama-4bit"
+    custom_ro = tmp_path / "external_ro" / "gemma"
+    outside = tmp_path / "outside"
+    for folder in (lmstudio_primary, lmstudio_cache, custom_ro, outside):
+        folder.mkdir(parents=True)
+    os.chmod(custom_ro, 0o555)
+    try:
+        env = {
+            "HOME": str(home),
+            "LATTICEAI_MODEL_DIRS": f"{custom_ro.parent}{os.pathsep}/{os.pathsep}relative/dir",
+        }
+        roots = allowed_model_roots(env)
+        assert os.path.realpath("/") not in roots
+        assert resolve_model_path(str(lmstudio_primary), roots) == os.path.realpath(
+            lmstudio_primary
+        )
+        assert resolve_model_path(str(lmstudio_cache), roots) == os.path.realpath(
+            lmstudio_cache
+        )
+        assert resolve_model_path(str(custom_ro), roots) == os.path.realpath(custom_ro)
+
+        client = TestClient(
+            create_worker_app(runtime=FakeMlxRuntime(), token="t", env=env)
+        )
+        headers = {WORKER_TOKEN_HEADER: "t"}
+        ok_custom = client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "gemma", "path": str(custom_ro)},
+        )
+        assert ok_custom.status_code == 200
+        ok_lmstudio = client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "qwen", "path": str(lmstudio_primary)},
+        )
+        assert ok_lmstudio.status_code == 200
+
+        refused_outside = client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "bad", "path": str(outside)},
+        )
+        assert refused_outside.status_code == 403
+
+        escape = lmstudio_primary / "escape_link"
+        escape.symlink_to(outside)
+        refused_symlink = client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "esc", "path": str(escape)},
+        )
+        assert refused_symlink.status_code == 403
+
+        traversal = str(lmstudio_primary / ".." / ".." / ".." / ".." / "outside")
+        refused_traversal = client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "trav", "path": traversal},
+        )
+        assert refused_traversal.status_code == 403
+    finally:
+        os.chmod(custom_ro, 0o755)
+
+
+def test_downloads_root_is_rejected_unless_explicitly_opted_in(tmp_path: Path) -> None:
+    import json
+
+    home = tmp_path / "home"
+    ltcai = home / ".ltcai"
+    downloads_model = home / "Downloads" / "mlx-qwen"
+    custom_from_settings = tmp_path / "ui_added" / "phi"
+    outside = tmp_path / "elsewhere"
+    for folder in (ltcai, downloads_model, custom_from_settings, outside):
+        folder.mkdir(parents=True)
+
+    env_default = {"HOME": str(home)}
+    client = TestClient(
+        create_worker_app(runtime=FakeMlxRuntime(), token="t", env=env_default)
+    )
+    headers = {WORKER_TOKEN_HEADER: "t"}
+
+    assert (
+        client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "dl", "path": str(downloads_model)},
+        ).status_code
+        == 403
+    )
+
+    client_env_false = TestClient(
+        create_worker_app(
+            runtime=FakeMlxRuntime(),
+            token="t",
+            env={"HOME": str(home), ALLOW_DOWNLOADS_MODELS_ENV: "false"},
+        )
+    )
+    assert (
+        client_env_false.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "dl", "path": str(downloads_model)},
+        ).status_code
+        == 403
+    )
+
+    settings_file = ltcai / DISCOVERY_SETTINGS_FILENAME
+    settings_file.write_text("{not valid json", encoding="utf-8")
+    assert (
+        client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "dl", "path": str(downloads_model)},
+        ).status_code
+        == 403
+    )
+
+    settings_file.write_text(
+        json.dumps(
+            {
+                "custom_dirs": [
+                    str(custom_from_settings.parent),
+                    "/",
+                    "relative/bad",
+                    str(custom_from_settings.parent / ".." / "elsewhere"),
+                ],
+                "include_downloads": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "dl", "path": str(downloads_model)},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "phi", "path": str(custom_from_settings)},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "out", "path": str(outside)},
+        ).status_code
+        == 403
+    )
+
+    dl_escape = home / "Downloads" / "escape"
+    dl_escape.symlink_to(outside)
+    assert (
+        client.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "esc", "path": str(dl_escape)},
+        ).status_code
+        == 403
+    )
+
+    settings_file.unlink()
+    client_env_opted_in = TestClient(
+        create_worker_app(
+            runtime=FakeMlxRuntime(),
+            token="t",
+            env={"HOME": str(home), ALLOW_DOWNLOADS_MODELS_ENV: "1"},
+        )
+    )
+    assert (
+        client_env_opted_in.post(
+            "/mlx/load",
+            headers=headers,
+            json={"model_id": "dl", "path": str(downloads_model)},
+        ).status_code
+        == 200
+    )

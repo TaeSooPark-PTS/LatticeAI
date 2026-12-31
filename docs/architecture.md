@@ -19,7 +19,7 @@ For hybrid chat, the provider must signal completion. Anthropic sends
 the last text in that same event. An incomplete provider response cannot
 create a knowledge proposal.
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 

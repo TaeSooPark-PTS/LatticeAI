@@ -2,9 +2,9 @@
 
 # Lattice AI Gap Roadmap
 
-> **Status: reference** — refreshed for **v16.1.3 — Trusted Local Workspace** (2026-12-30).
+> **Status: reference** — refreshed for **v16.2.0 — Trusted Local Workspace** (2026-12-31).
 
-As of **2026-12-30**, against the **16.1.3 — Trusted Local Workspace** tree. This page
+As of **2026-12-31**, against the **16.2.0 — Trusted Local Workspace** tree. This page
 tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
@@ -18,16 +18,18 @@ multi-part program (credentials, model harness, index format, or platform port).
 
 ---
 
-## 16.1.3 implementation boundaries
+## 16.2.0 implementation boundaries
 
-Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, scopes GitHub Actions release Rust caches to avoid 10 GB eviction, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+Lattice AI 16.2.0 pivots active maintenance toward a focused, low-maintenance local model runtime experience: automatic read-only local model discovery (managed store, Hugging Face cache, LM Studio, Ollama API, deduplicated custom watch folders, and strictly opt-in `~/Downloads`), budget-driven multi-model residency with LRU auto-eviction and serialized transitions, a refreshed Local Models Hub UI with per-model memory shares, hardened read-only external model allowlists across the MLX worker and OS sandboxes, and strictly opt-in Anthropic Resumable Messages Beta (`resumption-2026-10-08`) with hard resume/token/cost caps for long-running tasks. The Brain store remains at format 5 without unrelated cloud or agent bloat. Back up the complete data directory before upgrading.
 
 The Rust workspace contains 41 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust 3D `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. Web Studio spans 10 redesigned screens with 100% backend-to-frontend parity. The Brain store retains `KG_DB_FORMAT_VERSION = 5` introduced in 16.1.0 and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
-## Recently Closed (`v13.0.0` – `v16.1.3`) — Do Not Reopen
+## Recently Closed (`v13.0.0` – `v16.2.0`) — Do Not Reopen
 
 | Item | Shipped In | Resolution |
 | --- | --- | --- |
+| Local Model Auto-Discovery, Budget-Driven Multi-Model Residency, Local Models Hub UI, Read-Only External Model Sandbox Allowlists, and Opt-In Anthropic Resumable Messages Beta | `16.2.0` | See [release notes](releases/RELEASE_NOTES_v16.2.0.md). Read-only discovery across managed/HF/LM Studio/Ollama/custom folders/opt-in `~/Downloads`, in-place load-by-path, `fit_planner` multi-model residency + LRU eviction + `TransitionGate`, Local Models UI with per-model memory shares, canonical read-only worker/Seatbelt/bwrap roots, and opt-in `resumption-2026-10-08` with hard caps. |
+| Sandbox network isolation hardening, unified `sandbox_cmd.rs` builders, opt-in CRAG web fallback & local LLM query rewrite, release CI cache scoping | `16.1.3` | See [release notes](releases/RELEASE_NOTES_v16.1.3.md). |
 | Signature, JSON and font libraries without known vulnerabilities, weekly audit of the Rust lockfiles | `16.1.1` | See [release notes](releases/RELEASE_NOTES_v16.1.1.md), which also list the unmaintained libraries that others still need. |
 | Undoable agent runs, signed packs in a sandbox, local voice and meetings, decision ledger and past-day questions, encrypted data folder, paired computers, organization policy, store format 5 | `16.1.0` | See [release notes](releases/RELEASE_NOTES_v16.1.0.md), which also list what is not measured or not finished. |
 | Spatial Intelligence Studio (3D Blender 5.3.1 `.glb`/`.blend`, full 10-screen UI/UX overhaul, Muse Glimmer 1.5 30B + DFlash-2, `/models/fit`, `retrieval_edges` SSE, 100% BE-FE parity, 33-crate impact map) | `16.0.0` | Delivered 7 procedural Blender 5.3.1 PBR `.glb` assets, 12 `/api/spatial/*` endpoints with pure-Rust `.glb` and `GovernedSandbox` Blender `.blend` exports, Muse Glimmer 1.5 30B + DFlash-2 + `MmprojCompatCache`, zero-worker native `ChatWorker` routing, 100% Vitest coverage under 150 KiB gzip, and `docs/CRATE_MAP.md`. |

@@ -29,6 +29,22 @@ The Windows job builds without bundling, signs the application, bundles the sign
 
 Dependency Audit publishes CycloneDX inventories for the Cargo lockfiles of the host, the desktop app and the packs and for the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
 
+## v16.2.0 — Trusted Local Workspace (2026-12-31)
+
+Lattice AI 16.2.0 focuses on a low-maintenance local model runtime experience: automatic read-only local model discovery (managed store, Hugging Face cache, LM Studio, Ollama API, custom watch folders, and strictly opt-in `~/Downloads`), budget-driven multi-model residency with LRU auto-eviction and serialized load/unload transitions, a refreshed Local Models Hub UI with per-model memory shares, hardened read-only external model allowlists across the MLX worker and OS sandboxes, and opt-in Anthropic Resumable Messages Beta support for long-running tasks. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+
+```text
+dist/ltcai-16.2.0-py3-none-any.whl
+dist/ltcai-16.2.0.tar.gz
+dist/ltcai-16.2.0.vsix
+ltcai-16.2.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.2.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.2.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.2.0_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.2.0.md).
+
 ## v16.1.3 — Trusted Local Workspace (2026-12-30)
 
 Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, reduces GitHub Actions release cache pressure, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.

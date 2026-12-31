@@ -18,8 +18,8 @@
 
 | Apple Silicon Mac | Windows x64 | 명령줄 |
 | --- | --- | --- |
-| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.3/Lattice.AI_16.1.3_aarch64.dmg) | [**설치 파일**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.3/Lattice.AI_16.1.3_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.3/Lattice.AI_16.1.3_x64_en-US.msi) | `npm install -g ltcai` |
-| `Lattice AI_16.1.3_aarch64.dmg` | `Lattice AI_16.1.3_x64-setup.exe` · `Lattice AI_16.1.3_x64_en-US.msi` | Node.js로 여는 같은 앱 |
+| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.2.0/Lattice.AI_16.2.0_aarch64.dmg) | [**설치 파일**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.2.0/Lattice.AI_16.2.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.2.0/Lattice.AI_16.2.0_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.2.0_aarch64.dmg` | `Lattice AI_16.2.0_x64-setup.exe` · `Lattice AI_16.2.0_x64_en-US.msi` | Node.js로 여는 같은 앱 |
 
 처음이라면 5분짜리 [시작하기](docs/ko/ONBOARDING.md)를 보세요.
 
@@ -35,11 +35,11 @@
 | **넓히기** | 권한을 미리 보여 주고 샌드박스에서 도는 서명된 팩을 더합니다 |
 | **믿고 쓰기** | 에이전트 실행을 되돌리고, 데이터 폴더를 암호화하고, 한 번에 모두 멈춥니다 |
 
-| 3D로 둘러보기 | 지난 시간 보기 | 변경 승인하기 |
-| --- | --- | --- |
-| ![3D 지식 탐색기](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/explorer.jpg) | ![연대기 화면](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/chronicle.jpg) | ![검토 센터](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/review.jpg) |
+| 로컬 모델 허브 | 3D로 둘러보기 | 지난 시간 보기 | 변경 승인하기 |
+| --- | --- | --- | --- |
+| ![자동 탐색과 다중 모델 메모리 바를 갖춘 로컬 모델 허브](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/models.jpg) | ![3D 지식 탐색기](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/explorer.jpg) | ![연대기 화면](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/chronicle.jpg) | ![검토 센터](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/ko/review.jpg) |
 
-운영체제별로 되는 기능은 [기능 현황](docs/ko/FEATURE_STATUS.md)에 있습니다. [전체 화면 보기](output/release/v16.1.3/SCREENSHOT_INDEX.md)
+운영체제별로 되는 기능은 [기능 현황](docs/ko/FEATURE_STATUS.md)에 있습니다. [전체 화면 보기](output/release/v16.2.0/SCREENSHOT_INDEX.md)
 
 ## Developer Quick Start
 
@@ -48,7 +48,7 @@ macOS나 Linux에서 Git, Rust 1.100.0, 플랫폼 빌드 도구가 필요합니�
 **1. 호스트 실행**
 
 ```bash
-git clone --branch v16.1.3 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v16.2.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -83,8 +83,8 @@ npm 실행기는 현재 프로젝트의 `.env`를 읽지 않습니다. 호스트
 
 ## 현재 릴리스
 
-현재 릴리스: **16.1.3 — Trusted Local Workspace** · [새로운 점](docs/ko/releases/RELEASE_NOTES_v16.1.3.md) · [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
+현재 릴리스: **16.2.0 — Trusted Local Workspace** · [새로운 점](docs/ko/releases/RELEASE_NOTES_v16.2.0.md) · [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
 
-Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경로를 강화하고, 백엔드·워커 오류 처리를 정교화하며, GitHub Actions 릴리스 Rust 캐시 범위를 축소해 10 GB 캐시 밀림을 방지하고, 사용자 선택형 CRAG 웹 검색 폴백과 저재현율 턴용 로컬 LLM 의미 쿼리 재작성을 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+Lattice AI 16.2.0은 유지보수 부담이 적은 로컬 모델 런타임 경험에 집중합니다. 읽기 전용 로컬 모델 자동 탐색(관리 폴더·Hugging Face 캐시·LM Studio·Ollama API·사용자 지정 폴더·명시적 옵트인 `~/Downloads`), 메모리 예산 기반 다중 모델 상주 및 LRU 자동 축출과 로드/언로드 직렬화, 모델별 메모리 점유율을 표시하는 로컬 모델 허브 UI, MLX 워커·OS 샌드박스의 읽기 전용 외부 모델 허용 목록, 장기 실행 작업용 옵트인 Anthropic Resumable Messages Beta를 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
 
-> **16.0.0에서 올리나요?** 먼저 데이터 폴더를 백업하세요. 앱은 Brain 저장소를 복사한 뒤 올리며, 올린 저장소는 16.0.0에서 열리지 않습니다. [되돌리는 방법](docs/ko/releases/RELEASE_NOTES_v16.1.3.md#데이터-호환성과-되돌리기)
+> **16.0.0에서 올리나요?** 먼저 데이터 폴더를 백업하세요. 앱은 Brain 저장소를 복사한 뒤 올리며, 올린 저장소는 16.0.0에서 열리지 않습니다. [되돌리는 방법](docs/ko/releases/RELEASE_NOTES_v16.2.0.md#데이터-호환성과-되돌리기)

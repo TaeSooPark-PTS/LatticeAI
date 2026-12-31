@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.
@@ -58,7 +58,9 @@ External communication requires configuration plus a user/admin action:
 - Docker/Postgres setup after opt-in scale configuration;
 - update checks only when enabled;
 - marketplace or remote registry refreshes only when invoked;
-- opt-in CRAG web search fallback (`allow_web_fallback: true`) offered only on abstention (`GroundingVerdict.should_abstain`), with local file paths, fenced code blocks, and API/Bearer/JWT secrets masked before search, disabled when `policy_locked`, untrusted web snippets sanitized with `sanitize_untrusted_web_text` before optional warm local-model `[web-N]` synthesis (10 s timeout, silent list fallback), and every result tagged `source: "web"` and `memory_isolated: true` so it never enters local Brain memory or subsequent turn history.
+- opt-in CRAG web search fallback (`allow_web_fallback: true`) offered only on abstention (`GroundingVerdict.should_abstain`), with local file paths, fenced code blocks, and API/Bearer/JWT secrets masked before search, disabled when `policy_locked`, untrusted web snippets sanitized with `sanitize_untrusted_web_text` before optional warm local-model `[web-N]` synthesis (10 s timeout, silent list fallback), and every result tagged `source: "web"` and `memory_isolated: true` so it never enters local Brain memory or subsequent turn history;
+- opt-in Anthropic Resumable Messages Beta (`anthropic-beta: resumption-2026-10-08`), OFF by default and OFF for normal chat, enabled only when both `ResumptionConfig.enabled` and `long_running_task` are true, bounded by `max_resumes`, `max_cumulative_tokens`, and optional `max_cumulative_cost_usd` with 1-hour prompt cache TTL and `tracing` + `ResumptionMetadata` audit visibility;
+- read-only local model auto-discovery across managed, Hugging Face, LM Studio, Ollama `/api/tags`, and user-configured watch folders (`local_model_discovery.json` / `LATTICEAI_MODEL_DIRS`), with `~/Downloads` strictly opt-in and never scanned on startup (preventing unsolicited macOS TCC prompts) and every external model path canonicalized read-only across the MLX worker and Seatbelt/bubblewrap sandboxes.
 
 Token presence alone must not start external communication.
 

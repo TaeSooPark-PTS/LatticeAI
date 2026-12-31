@@ -2,24 +2,26 @@
 
 # Lattice AI 갭 로드맵
 
-> **상태: 참고 문서** — **v16.1.3 — Trusted Local Workspace** (2026-12-30) 기준으로 갱신된 갭 인벤토리입니다.
+> **상태: 참고 문서** — **v16.2.0 — Trusted Local Workspace** (2026-12-31) 기준으로 갱신된 갭 인벤토리입니다.
 
-기준 시점: **2026-12-30**, **16.1.3 — Trusted Local Workspace** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 및 변경 영향도 지도는 [`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md), [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
+기준 시점: **2026-12-31**, **16.2.0 — Trusted Local Workspace** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 및 변경 영향도 지도는 [`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md), [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
 
 난이도: **S** 집중 변경 1건 · **M** 수직 슬라이스 · **L** 복합 프로그램(자격 증명, 모델 하네스, 인덱스 포맷 또는 플랫폼 포트).
 
 ---
 
-## 16.1.3 구현 경계
+## 16.2.0 구현 경계
 
-Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경로를 강화하고, 백엔드·워커 오류 처리를 정교화하며, GitHub Actions 릴리스 Rust 캐시 범위를 축소해 10 GB 캐시 밀림을 방지하고, 사용자 선택형 CRAG 웹 검색 폴백과 저재현율 턴용 로컬 LLM 의미 쿼리 재작성을 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+Lattice AI 16.2.0은 불필요한 클라우드·에이전트 기능 확장 대신 유지보수 부담이 적은 로컬 모델 런타임 경험에 집중합니다. 읽기 전용 로컬 모델 자동 탐색(관리 폴더·Hugging Face 캐시·LM Studio·Ollama API·중복 제거 사용자 폴더·명시적 옵트인 `~/Downloads`), 메모리 예산 기반 다중 모델 상주 및 LRU 자동 축출·전환 직렬화, 모델별 메모리 점유율을 표시하는 로컬 모델 허브 UI, MLX 워커·OS 샌드박스의 읽기 전용 외부 모델 루트 허용 목록, 그리고 장기 실행 작업용 옵트인 Anthropic Resumable Messages Beta(`resumption-2026-10-08`, 재개/토큰/비용 상한)를 제공합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
 
 Rust 워크스페이스는 6개 강제 계층의 41개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 순수 Rust 3D `.glb` 내보내기, `lattice-host::gateway::spatial`은 OS 강제 샌드박스 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 웹 스튜디오는 10개 전면 개편 화면과 백엔드-프런트엔드 100% 패리티를 제공합니다. Brain 저장소는 16.1.0에서 도입된 `KG_DB_FORMAT_VERSION = 5`를 유지하며, 16.0.0 저장소는 검증한 사본을 만든 뒤에 업그레이드합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
-## 최근 완료 항목 (`v13.0.0` – `v16.1.3`) — 다시 열지 말 것
+## 최근 완료 항목 (`v13.0.0` – `v16.2.0`) — 다시 열지 말 것
 
 | 항목 | 출시 버전 | 해결 내용 |
 | --- | --- | --- |
+| 로컬 모델 자동 탐색, 예산 기반 다중 모델 상주, 로컬 모델 허브 UI, 읽기 전용 외부 모델 샌드박스 허용 목록, 옵트인 Anthropic Resumable Messages Beta | `16.2.0` | [릴리스 노트](releases/RELEASE_NOTES_v16.2.0.md)를 보세요. 관리/HF/LM Studio/Ollama/사용자 폴더/옵트인 `~/Downloads` 읽기 전용 탐색, 경로 직접 로드, `fit_planner` 다중 상주·LRU 축출·`TransitionGate`, 모델별 메모리 점유율 UI, 워커·Seatbelt·bwrap 정규화 읽기 전용 루트, 상한 기반 옵트인 `resumption-2026-10-08`을 제공합니다. |
+| 샌드박스 네트워크 격리 강화, 공용 `sandbox_cmd.rs` 빌더, 옵트인 CRAG 웹 폴백·로컬 LLM 쿼리 재작성, 릴리스 CI 캐시 범위 축소 | `16.1.3` | [릴리스 노트](releases/RELEASE_NOTES_v16.1.3.md)를 보세요. |
 | 알려진 취약점이 없는 서명, JSON, 글꼴 라이브러리와 Rust 잠금 파일 주간 검사 | `16.1.1` | [릴리스 노트](releases/RELEASE_NOTES_v16.1.1.md)를 보세요. 다른 라이브러리가 아직 쓰는, 관리되지 않는 라이브러리도 적혀 있습니다. |
 | 되돌릴 수 있는 에이전트 실행, 샌드박스에서 도는 서명된 팩, 로컬 음성과 회의 기록, 결정 장부와 과거 날짜 질문, 데이터 폴더 암호화, 기기 연결, 조직 정책, 저장소 포맷 5 | `16.1.0` | [릴리스 노트](releases/RELEASE_NOTES_v16.1.0.md)를 보세요. 아직 재지 못했거나 끝나지 않은 것도 적혀 있습니다. |
 | Spatial Intelligence Studio (3D Blender 5.3.1 `.glb`/`.blend`, 10개 화면 UI/UX 전면 개편, Muse Glimmer 1.5 30B + DFlash-2, `/models/fit`, `retrieval_edges` SSE, 백엔드-프런트엔드 100% 패리티, 33개 크레이트 영향도 지도) | `16.0.0` | Blender 5.3.1 프로시저럴 PBR `.glb` 7종, 순수 Rust `.glb` 및 `GovernedSandbox` Blender `.blend` 내보내기 12개 `/api/spatial/*` 라우트, Muse Glimmer 1.5 30B + DFlash-2 + `MmprojCompatCache`, 워커 없는 네이티브 `ChatWorker` 라우팅, Vitest 100%·150 KiB 이내 번들, `docs/ko/CRATE_MAP.md`를 완료했습니다. |

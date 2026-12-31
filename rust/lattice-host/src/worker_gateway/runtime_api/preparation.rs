@@ -9,6 +9,8 @@ pub(super) struct PrepareBody {
     user_email: Option<String>,
     #[serde(default)]
     allow_download: bool,
+    #[serde(default)]
+    path: Option<String>,
 }
 
 pub(super) async fn prepare_model(
@@ -26,6 +28,7 @@ pub(super) async fn prepare_model(
         owner,
         allow_download: body.allow_download,
         draft_model_id: None,
+        local_path: body.path,
     };
     match state.models.prepare_and_load(&request, None).await {
         Ok(reply) => Json(reply).into_response(),
@@ -53,6 +56,7 @@ pub(super) async fn prepare_model_stream(
         owner,
         allow_download: body.allow_download,
         draft_model_id: None,
+        local_path: body.path,
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(64);
     let models = Arc::clone(&state.models);

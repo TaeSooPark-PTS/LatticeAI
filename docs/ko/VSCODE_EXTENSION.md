@@ -14,7 +14,7 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 현재 릴리스
 
-**16.1.3 — Trusted Local Workspace**
+**16.2.0 — Trusted Local Workspace**
 
 확장은 연결 시 인증 정보를 다시 확인하고 미승인 또는 중단된 작업을 성공으로 표시하지 않습니다. 저장된 네트워크·작업공간 정책은 호스트가 관리합니다.
 

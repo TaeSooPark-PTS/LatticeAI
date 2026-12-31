@@ -58,6 +58,30 @@ pub fn companion_dflash(dir: &Path, primary: &Path) -> Option<PathBuf> {
 }
 
 pub fn select_gguf_bundle_for_budget(dir: &Path, budget_bytes: u64) -> Option<GgufSelection> {
+    if dir.is_file() {
+        let is_gguf = dir
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
+        if !is_gguf {
+            return None;
+        }
+        let primary = dir.to_path_buf();
+        let parent = dir.parent();
+        let siblings = parent.map(ggufs).unwrap_or_default();
+        let mmproj = siblings
+            .iter()
+            .find(|path| lower_name(path).starts_with(MMPROJ_PREFIX))
+            .cloned();
+        let dflash = parent.and_then(|p| companion_dflash(p, &primary));
+        let lora = parent.and_then(companion_lora);
+        return Some(GgufSelection {
+            primary,
+            mmproj,
+            dflash,
+            lora,
+        });
+    }
     let all = ggufs(dir);
     let primary = primary_candidates(&all);
     let candidates: Vec<GgufCandidate> = primary
@@ -103,7 +127,7 @@ pub fn preferred_gguf_for_budget(
 
 pub fn installed_llamacpp_dir(home: &Path, repo_id: &str, env: EnvLookup<'_>) -> Option<PathBuf> {
     let explicit = PathBuf::from(repo_id);
-    if explicit.is_absolute() && explicit.is_dir() {
+    if explicit.is_absolute() && (explicit.is_dir() || explicit.is_file()) {
         return Some(explicit);
     }
     let request = resolve_revision(repo_id, env);
@@ -182,5 +206,17 @@ mod tests {
             installed_llamacpp_dir(dir.path(), "acme/tiny-GGUF", &none),
             Some(managed)
         );
+    }
+
+    #[test]
+    fn direct_gguf_file_selects_itself_and_sibling_companions() {
+        let dir = tempfile::tempdir().expect("dir");
+        let primary = touch(dir.path(), "solo-Q4_K_M.gguf", 64);
+        let mmproj = touch(dir.path(), "mmproj-solo-f16.gguf", 8);
+        let dflash = touch(dir.path(), "dflash-solo-Q4_K_M.gguf", 8);
+        let selection = select_gguf_bundle_for_budget(&primary, 0).expect("file bundle");
+        assert_eq!(selection.primary, primary);
+        assert_eq!(selection.mmproj, Some(mmproj));
+        assert_eq!(selection.dflash, Some(dflash));
     }
 }
