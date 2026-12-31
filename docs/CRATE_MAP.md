@@ -2,7 +2,7 @@
 
 # Lattice AI 41-Crate Ownership & Change-Impact Map
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 Lattice AI organizes its Rust backend into **41 workspace crates** under [`rust/Cargo.toml`](../rust/Cargo.toml) plus one standalone desktop shell crate in [`src-tauri/Cargo.toml`](../src-tauri/Cargo.toml). This guide explains **what each crate owns**, **which crates depend on it**, and **what breaks or must be re-verified when you modify it**.
 
@@ -457,12 +457,14 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 
 ---
 
-## 16.1.3 Feature-to-Crate Quick Impact Lookup
+## 16.2.0 Feature-to-Crate Quick Impact Lookup
 
 Use this table to see which crates, OpenAPI specs, and frontend areas move together when working on a feature:
 
 | Feature / Subsystem | Owning Rust Crates | Contract / Schema Files | Frontend / Client Surfaces |
 | --- | --- | --- | --- |
+| **Local Models Hub, Auto-Discovery & Multi-Model Residency** | `lattice-model-manifest` (`gguf`), `lattice-base` (`sandbox_cmd`), `lattice-sandbox` (`seatbelt`, `linux_bwrap`), `lattice-backends` (`runtime/{discovery,discovery_scan,local_hub,registry,load,mod}`), `lattice-host` (`worker_gateway/runtime_api`, `supervisor/worker_env`) | `local_model_discovery.json`, `latticeai/worker_app.py`, `docs/MODEL_POLICY.md` | `frontend/src/api/localModels.ts`, `LocalModelsSection.tsx`, `useLocalModels.ts`, `libraryDomain.ts` |
+| **Opt-In Anthropic Resumable Messages Beta (`resumption-2026-10-08`)** | `lattice-backends` (`anthropic_resumption`, `anthropic`) | `docs/MODEL_POLICY.md`, `docs/TRUST_MODEL.md` | Opt-in cloud backend API (`ResumptionConfig`) |
 | **3D Knowledge Explorer & Spatial Assets** | `lattice-search` (`graph_layout`), `lattice-retrieval` (`knowledge_graph_api`), `lattice-platform` (`static_ui` `.glb` MIME) | `rust/fixtures/openapi/knowledge_search.json`, `scripts/blender/asset_budget.json` | `frontend/src/features/brain3d/`, `frontend/src/assets/spatial/*.glb` |
 | **Spatial Bookmarks & Native GLB / Blender 5.3.1 Exports** | `lattice-graph-store` (`spatial_schema`, `spatial`), `lattice-render` (`spatial::glb`), `lattice-sandbox` + `lattice-harness`, `lattice-host` (`gateway/spatial`) | `rust/fixtures/openapi/spatial.json` | `frontend/src/api/spatial.ts`, `BlenderExportStudio.tsx`, `SpatialBookmarksBar.tsx`, `SpatialSettingsPanel.tsx` |
 | **Live Chat Retrieval Beams (`event: retrieval_edges`)** | `lattice-chat` (`pipeline/spatial.rs`), `lattice-search` | `rust/fixtures/openapi/chat.json` | `frontend/src/features/brain3d/`, Brain Chat & 3D Explorer |

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use lattice_egress::header::HeaderName;
@@ -10,7 +10,13 @@ use lattice_harness_api::model::{
     GrammarKind, ModelBackend, ModelCapabilityProfile, PrewarmReport, PromptCaching, Role,
     StopReason, TokenSink, TokenUsage,
 };
+#[path = "anthropic_resumption.rs"]
+mod resumption;
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+pub use resumption::{
+    PromptCacheTtl, ResumableGenerationResponse, ResumptionCapReason, ResumptionConfig,
+    ResumptionMetadata, DEFAULT_MAX_CUMULATIVE_TOKENS, DEFAULT_MAX_RESUMES,
+};
 use serde_json::{json, Map, Value};
 
 use crate::http::{
@@ -23,6 +29,7 @@ use crate::render::{coalesce, observation_text, prepare_messages, text_of, with_
 
 const BACKEND: &str = "anthropic";
 const API_VERSION_HEADER: &str = "2023-06-01";
+pub const RESUMPTION_BETA_HEADER: &str = "resumption-2026-10-08";
 const CONSTRAINT_FIELDS: &[&str] = &["output_config", "output_format", "format", "schema"];
 
 pub struct AnthropicBackend {
@@ -30,6 +37,8 @@ pub struct AnthropicBackend {
     api_key: ApiKey,
     core: HttpCore,
     in_flight: AtomicU32,
+    resumption: ResumptionConfig,
+    last_resumption: Mutex<Option<ResumptionMetadata>>,
 }
 
 fn block(part: &ContentPart) -> HarnessResult<Value> {
@@ -76,15 +85,30 @@ fn marks(messages: &[ChatMessage], profile: &ModelCapabilityProfile) -> Vec<bool
     marks
 }
 
-fn mark_last(blocks: &mut [Value]) {
+fn cache_control_value(ttl: PromptCacheTtl) -> Value {
+    match ttl {
+        PromptCacheTtl::Default5m => json!({"type": "ephemeral"}),
+        PromptCacheTtl::OneHour => json!({"type": "ephemeral", "ttl": "1h"}),
+    }
+}
+
+fn mark_last(blocks: &mut [Value], ttl: PromptCacheTtl) {
     if let Some(last) = blocks.last_mut() {
-        last["cache_control"] = json!({"type": "ephemeral"});
+        last["cache_control"] = cache_control_value(ttl);
     }
 }
 
 pub fn wire_conversation(
     profile: &ModelCapabilityProfile,
     messages: &[ChatMessage],
+) -> HarnessResult<(Vec<Value>, Vec<Value>)> {
+    wire_conversation_with_ttl(profile, messages, PromptCacheTtl::Default5m)
+}
+
+fn wire_conversation_with_ttl(
+    profile: &ModelCapabilityProfile,
+    messages: &[ChatMessage],
+    cache_ttl: PromptCacheTtl,
 ) -> HarnessResult<(Vec<Value>, Vec<Value>)> {
     let leading = messages
         .iter()
@@ -119,6 +143,7 @@ pub fn wire_conversation(
     let flags = marks(&ordered, profile);
     let mut system = Vec::new();
     let mut conversation = Vec::new();
+    let mut any_marked = false;
     for (message, cached) in ordered.iter().zip(flags) {
         let mut blocks = if message.role == Role::System {
             vec![json!({"type": "text", "text": text_of(message)})]
@@ -129,8 +154,9 @@ pub fn wire_conversation(
             }
             blocks
         };
-        if cached {
-            mark_last(&mut blocks);
+        if cached && !blocks.is_empty() {
+            mark_last(&mut blocks, cache_ttl);
+            any_marked = true;
         }
         if message.role == Role::System {
             system.extend(blocks);
@@ -141,6 +167,19 @@ pub fn wire_conversation(
                 "user"
             };
             conversation.push(json!({"role": role, "content": blocks}));
+        }
+    }
+    if cache_ttl == PromptCacheTtl::OneHour && !any_marked {
+        if !system.is_empty() {
+            mark_last(&mut system, cache_ttl);
+        } else if let Some(user_blocks) = conversation
+            .iter_mut()
+            .rev()
+            .find(|message| message.get("role").and_then(Value::as_str) == Some("user"))
+            .and_then(|message| message.get_mut("content"))
+            .and_then(Value::as_array_mut)
+        {
+            mark_last(user_blocks, cache_ttl);
         }
     }
     Ok((system, conversation))
@@ -211,7 +250,70 @@ fn usage_of(usage: &Value) -> TokenUsage {
     }
 }
 
-fn parse_message(value: &Value) -> HarnessResult<Outcome> {
+struct SegmentOutcome {
+    outcome: Outcome,
+    resumption: Option<Value>,
+}
+
+fn estimate_resumption_cost_usd(
+    profile: &ModelCapabilityProfile,
+    usage: &TokenUsage,
+    cache_ttl: PromptCacheTtl,
+) -> f64 {
+    let in_rate = profile.cost_per_mtok_in;
+    let out_rate = profile.cost_per_mtok_out;
+    let cache_write_multiplier = match cache_ttl {
+        PromptCacheTtl::Default5m => 1.25,
+        PromptCacheTtl::OneHour => 2.0,
+    };
+    (usage.input as f64 * in_rate
+        + usage.output as f64 * out_rate
+        + usage.cache_read as f64 * in_rate * 0.1
+        + usage.cache_write as f64 * in_rate * cache_write_multiplier)
+        / 1_000_000.0
+}
+
+fn cumulative_billed_tokens(usage: &TokenUsage) -> u64 {
+    usage
+        .input
+        .saturating_add(usage.output)
+        .saturating_add(usage.cache_read)
+        .saturating_add(usage.cache_write)
+}
+
+fn check_resumption_caps(
+    policy: &ResumptionConfig,
+    resume_count: u32,
+    usage: &TokenUsage,
+    cumulative_cost_usd: f64,
+) -> Option<ResumptionCapReason> {
+    if resume_count >= policy.max_resumes {
+        return Some(ResumptionCapReason::MaxResumesReached {
+            resume_count,
+            max_resumes: policy.max_resumes,
+        });
+    }
+    let cumulative_tokens = cumulative_billed_tokens(usage);
+    if let Some(max_tokens) = policy.max_cumulative_tokens {
+        if cumulative_tokens >= max_tokens {
+            return Some(ResumptionCapReason::TokenCeilingExceeded {
+                cumulative_tokens,
+                max_tokens,
+            });
+        }
+    }
+    if let Some(max_cost_usd) = policy.max_cumulative_cost_usd {
+        if !max_cost_usd.is_finite() || max_cost_usd <= 0.0 || cumulative_cost_usd >= max_cost_usd {
+            return Some(ResumptionCapReason::CostCeilingExceeded {
+                cumulative_cost_usd,
+                max_cost_usd,
+            });
+        }
+    }
+    None
+}
+
+fn parse_message(value: &Value) -> HarnessResult<SegmentOutcome> {
     let mut text = String::new();
     let mut tool_calls = Vec::new();
     for item in value
@@ -220,6 +322,9 @@ fn parse_message(value: &Value) -> HarnessResult<Outcome> {
         .into_iter()
         .flatten()
     {
+        if is_incomplete_event(item) {
+            continue;
+        }
         match item.get("type").and_then(Value::as_str) {
             Some("text") => text.push_str(item.get("text").and_then(Value::as_str).unwrap_or("")),
             Some("tool_use") => tool_calls.push(tool_call(
@@ -231,11 +336,14 @@ fn parse_message(value: &Value) -> HarnessResult<Outcome> {
             _ => {}
         }
     }
-    Ok(Outcome {
-        text,
-        tool_calls,
-        stop_reason: stop_reason(value.get("stop_reason").and_then(Value::as_str)),
-        usage: usage_of(value.get("usage").unwrap_or(&Value::Null)),
+    Ok(SegmentOutcome {
+        outcome: Outcome {
+            text,
+            tool_calls,
+            stop_reason: stop_reason(value.get("stop_reason").and_then(Value::as_str)),
+            usage: usage_of(value.get("usage").unwrap_or(&Value::Null)),
+        },
+        resumption: extract_resumption(value),
     })
 }
 
@@ -341,7 +449,12 @@ impl StreamState {
                     self.merge_usage(usage);
                 }
             }
-            Some("message_stop") => return false,
+            Some("message_stop") => {
+                if let Some(resumption) = extract_resumption(event) {
+                    self.resumption = Some(resumption);
+                }
+                return false;
+            }
             Some("error") => {
                 self.failure = Some(stream_error(event.get("error").unwrap_or(&Value::Null)));
                 return false;
@@ -351,7 +464,7 @@ impl StreamState {
         true
     }
 
-    fn finish(self) -> HarnessResult<Outcome> {
+    fn finish_segment(self) -> HarnessResult<SegmentOutcome> {
         if let Some(error) = self.failure {
             return Err(error);
         }
@@ -364,12 +477,20 @@ impl StreamState {
                 &Value::String(arguments),
             )?);
         }
-        Ok(Outcome {
-            text: self.text,
-            tool_calls,
-            stop_reason: stop_reason(self.stop.as_deref()),
-            usage: self.usage,
+        Ok(SegmentOutcome {
+            outcome: Outcome {
+                text: self.text,
+                tool_calls,
+                stop_reason: stop_reason(self.stop.as_deref()),
+                usage: self.usage,
+            },
+            resumption: self.resumption,
         })
+    }
+
+    #[cfg(test)]
+    fn finish(self) -> HarnessResult<Outcome> {
+        self.finish_segment().map(|segment| segment.outcome)
     }
 }
 
@@ -384,14 +505,68 @@ impl AnthropicBackend {
             api_key,
             core,
             in_flight: AtomicU32::new(0),
+            resumption: ResumptionConfig::default(),
+            last_resumption: Mutex::new(None),
         })
     }
 
-    async fn request(&self, builder: RequestBuilder) -> HarnessResult<RequestBuilder> {
+    pub fn with_resumption(mut self, resumption: ResumptionConfig) -> Self {
+        self.resumption = resumption;
+        self
+    }
+
+    pub fn resumption_config(&self) -> &ResumptionConfig {
+        &self.resumption
+    }
+
+    pub fn last_resumption_metadata(&self) -> Option<ResumptionMetadata> {
+        self.last_resumption
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+
+    pub async fn generate_with_resumption(
+        &self,
+        request: GenerationRequest,
+        resumption: ResumptionConfig,
+        sink: Option<Arc<dyn TokenSink>>,
+    ) -> HarnessResult<ResumableGenerationResponse> {
+        let _guard = InFlight::enter(&self.in_flight);
+        let started = Instant::now();
+        with_deadline(
+            "anthropic.generate",
+            request.timeout_ms,
+            self.generate_resumable_inner(&request, &resumption, sink.as_ref(), started),
+        )
+        .await
+    }
+
+    pub async fn generate_for_task(
+        &self,
+        request: GenerationRequest,
+        long_running_task: bool,
+        sink: Option<Arc<dyn TokenSink>>,
+    ) -> HarnessResult<ResumableGenerationResponse> {
+        let mut policy = self.resumption.clone();
+        policy.long_running_task = long_running_task;
+        self.generate_with_resumption(request, policy, sink).await
+    }
+
+    async fn request(
+        &self,
+        builder: RequestBuilder,
+        resumption_beta: bool,
+    ) -> HarnessResult<RequestBuilder> {
         let secret = self.api_key.resolve().await?;
-        Ok(builder
+        let builder = builder
             .secret(HeaderName::from_static("x-api-key"), "", secret.expose())
-            .header("anthropic-version", API_VERSION_HEADER))
+            .header("anthropic-version", API_VERSION_HEADER);
+        Ok(if resumption_beta {
+            builder.header("anthropic-beta", RESUMPTION_BETA_HEADER)
+        } else {
+            builder
+        })
     }
 
     fn body(
@@ -400,7 +575,14 @@ impl AnthropicBackend {
         messages: &[ChatMessage],
         stream: bool,
     ) -> HarnessResult<Value> {
-        self.body_with_resumption(request, messages, stream, None)
+        self.body_with_resumption(
+            request,
+            messages,
+            stream,
+            None,
+            false,
+            PromptCacheTtl::Default5m,
+        )
     }
 
     fn body_with_resumption(
@@ -409,8 +591,11 @@ impl AnthropicBackend {
         messages: &[ChatMessage],
         stream: bool,
         resumption: Option<&Value>,
+        resumption_active: bool,
+        cache_ttl: PromptCacheTtl,
     ) -> HarnessResult<Value> {
-        let (system, conversation) = wire_conversation(&self.config.profile, messages)?;
+        let (system, conversation) =
+            wire_conversation_with_ttl(&self.config.profile, messages, cache_ttl)?;
         let mut body = Map::new();
         body.insert("model".into(), json!(self.config.wire_model));
         body.insert(
@@ -452,32 +637,39 @@ impl AnthropicBackend {
             }
             other => return Err(unsupported_constraint(BACKEND, other)),
         }
+        if resumption_active && body.contains_key("output_config") {
+            return Err(HarnessError::invalid(
+                "anthropic resumption cannot be combined with output_config",
+            ));
+        }
         apply_resumption(&mut body, resumption)?;
         Ok(Value::Object(body))
     }
 
-    async fn run(
+    async fn run_segment(
         &self,
         body: &Value,
         stream: bool,
         sink: Option<&Arc<dyn TokenSink>>,
         fields: &[&str],
-    ) -> HarnessResult<Outcome> {
+        resumption_beta: bool,
+    ) -> HarnessResult<SegmentOutcome> {
         let builder = self
             .request(
                 self.core
                     .client
                     .post(self.core.url("/v1/messages"))
                     .json(body),
+                resumption_beta,
             )
             .await?;
         if !stream {
             let value = self.core.json(builder, fields).await?;
-            let outcome = parse_message(&value)?;
-            if let (Some(sink), false) = (sink, outcome.text.is_empty()) {
-                sink.on_text(&outcome.text);
+            let segment = parse_message(&value)?;
+            if let (Some(sink), false) = (sink, segment.outcome.text.is_empty()) {
+                sink.on_text(&segment.outcome.text);
             }
-            return Ok(outcome);
+            return Ok(segment);
         }
         let response = self.core.send(builder, fields).await?;
         let mut state = StreamState::default();
@@ -491,15 +683,16 @@ impl AnthropicBackend {
             Ok(state.feed(&event, sink) && sink.is_none_or(|s| s.should_continue()))
         })
         .await?;
-        state.finish()
+        state.finish_segment()
     }
 
-    async fn generate_inner(
+    async fn generate_resumable_inner(
         &self,
         request: &GenerationRequest,
+        policy: &ResumptionConfig,
         sink: Option<&Arc<dyn TokenSink>>,
         started: Instant,
-    ) -> HarnessResult<GenerationResponse> {
+    ) -> HarnessResult<ResumableGenerationResponse> {
         let profile = &self.config.profile;
         require_prefill_support(BACKEND, profile, &request.prefill)?;
         require_native_tools(BACKEND, profile, &request.tools)?;
@@ -513,11 +706,154 @@ impl AnthropicBackend {
             &request.prefill,
         );
         let stream = sink.is_some();
-        let body = self.body(request, &messages, stream)?;
-        emit_prefill(sink, &request.prefill);
+        let resumption_active = policy.is_active();
+        let cache_ttl = if resumption_active {
+            PromptCacheTtl::OneHour
+        } else {
+            PromptCacheTtl::Default5m
+        };
         let fields = constraint_fields(&request.constraint, CONSTRAINT_FIELDS);
-        let outcome = self.run(&body, stream, sink, fields).await?;
-        Ok(outcome.into_response(request.model.clone(), &request.prefill, started))
+
+        let initial_body = self.body_with_resumption(
+            request,
+            &messages,
+            stream,
+            None,
+            resumption_active,
+            cache_ttl,
+        )?;
+        emit_prefill(sink, &request.prefill);
+
+        let mut total_text = String::new();
+        let mut total_tool_calls = Vec::new();
+        let mut cumulative_usage = TokenUsage::default();
+        let mut last_stop_reason;
+        let mut resume_count: u32 = 0;
+        let mut cap_hit_reason: Option<ResumptionCapReason> = None;
+        let mut current_body = initial_body;
+
+        loop {
+            let segment = self
+                .run_segment(&current_body, stream, sink, fields, resumption_active)
+                .await?;
+            total_text.push_str(&segment.outcome.text);
+            total_tool_calls.extend(segment.outcome.tool_calls);
+            cumulative_usage.add(segment.outcome.usage);
+            last_stop_reason = segment.outcome.stop_reason;
+
+            let cumulative_cached_tokens = cumulative_usage
+                .cache_read
+                .saturating_add(cumulative_usage.cache_write);
+            let cumulative_cost_usd =
+                estimate_resumption_cost_usd(profile, &cumulative_usage, cache_ttl);
+
+            if resume_count > 0 {
+                tracing::info!(
+                    target: "lattice_backends::anthropic",
+                    backend = BACKEND,
+                    model = %self.config.wire_model,
+                    beta = RESUMPTION_BETA_HEADER,
+                    resume_count,
+                    segment_input_tokens = segment.outcome.usage.input,
+                    segment_output_tokens = segment.outcome.usage.output,
+                    segment_cache_read_tokens = segment.outcome.usage.cache_read,
+                    segment_cache_write_tokens = segment.outcome.usage.cache_write,
+                    cumulative_input_tokens = cumulative_usage.input,
+                    cumulative_output_tokens = cumulative_usage.output,
+                    cumulative_cached_tokens,
+                    cumulative_cost_usd,
+                    "anthropic resumable segment completed"
+                );
+            }
+
+            if !resumption_active || sink.is_some_and(|s| !s.should_continue()) {
+                break;
+            }
+            let Some(next_token) = segment.resumption else {
+                break;
+            };
+            if let Some(reason) =
+                check_resumption_caps(policy, resume_count, &cumulative_usage, cumulative_cost_usd)
+            {
+                cap_hit_reason = Some(reason);
+                break;
+            }
+            resume_count = resume_count.saturating_add(1);
+            current_body = self.body_with_resumption(
+                request,
+                &messages,
+                stream,
+                Some(&next_token),
+                resumption_active,
+                cache_ttl,
+            )?;
+        }
+
+        let cumulative_cached_tokens = cumulative_usage
+            .cache_read
+            .saturating_add(cumulative_usage.cache_write);
+        let cumulative_cost_usd =
+            estimate_resumption_cost_usd(profile, &cumulative_usage, cache_ttl);
+        let metadata = ResumptionMetadata {
+            beta_header_sent: resumption_active,
+            cache_ttl,
+            resume_count,
+            cumulative_usage,
+            cumulative_cached_tokens,
+            cumulative_cost_usd,
+            cap_hit_reason,
+        };
+
+        if resumption_active || metadata.resume_count > 0 || metadata.cap_hit_reason.is_some() {
+            if let Some(reason) = &metadata.cap_hit_reason {
+                tracing::warn!(
+                    target: "lattice_backends::anthropic",
+                    backend = BACKEND,
+                    model = %self.config.wire_model,
+                    beta = RESUMPTION_BETA_HEADER,
+                    resume_count = metadata.resume_count,
+                    cumulative_input_tokens = metadata.cumulative_usage.input,
+                    cumulative_output_tokens = metadata.cumulative_usage.output,
+                    cumulative_cache_read_tokens = metadata.cumulative_usage.cache_read,
+                    cumulative_cache_write_tokens = metadata.cumulative_usage.cache_write,
+                    cumulative_cached_tokens = metadata.cumulative_cached_tokens,
+                    cumulative_cost_usd = metadata.cumulative_cost_usd,
+                    cap_hit_reason = %reason,
+                    "anthropic resumption stopped at per-turn cap"
+                );
+            } else {
+                tracing::info!(
+                    target: "lattice_backends::anthropic",
+                    backend = BACKEND,
+                    model = %self.config.wire_model,
+                    beta = RESUMPTION_BETA_HEADER,
+                    resume_count = metadata.resume_count,
+                    cumulative_input_tokens = metadata.cumulative_usage.input,
+                    cumulative_output_tokens = metadata.cumulative_usage.output,
+                    cumulative_cache_read_tokens = metadata.cumulative_usage.cache_read,
+                    cumulative_cache_write_tokens = metadata.cumulative_usage.cache_write,
+                    cumulative_cached_tokens = metadata.cumulative_cached_tokens,
+                    cumulative_cost_usd = metadata.cumulative_cost_usd,
+                    cap_hit_reason = "none",
+                    "anthropic resumable turn completed"
+                );
+            }
+        }
+
+        if let Ok(mut guard) = self.last_resumption.lock() {
+            *guard = Some(metadata.clone());
+        }
+
+        let outcome = Outcome {
+            text: total_text,
+            tool_calls: total_tool_calls,
+            stop_reason: last_stop_reason,
+            usage: cumulative_usage,
+        };
+        Ok(ResumableGenerationResponse {
+            response: outcome.into_response(request.model.clone(), &request.prefill, started),
+            resumption: metadata,
+        })
     }
 
     async fn prewarm_inner(&self, prefix: Vec<ChatMessage>) -> HarnessResult<PrewarmReport> {
@@ -541,9 +877,9 @@ impl AnthropicBackend {
             GenerationRequest::new(self.config.profile.model_id.clone(), messages.clone());
         request.sampling.max_tokens = 1;
         let body = self.body(&request, &messages, false)?;
-        let outcome = self.run(&body, false, None, &[]).await?;
+        let segment = self.run_segment(&body, false, None, &[], false).await?;
         Ok(PrewarmReport {
-            cached_tokens: outcome.usage.cache_read + outcome.usage.cache_write,
+            cached_tokens: segment.outcome.usage.cache_read + segment.outcome.usage.cache_write,
             latency_ms: elapsed_ms(started),
         })
     }
@@ -552,7 +888,7 @@ impl AnthropicBackend {
         let url = self
             .core
             .url(&format!("/v1/models/{}", self.config.wire_model));
-        let builder = self.request(self.core.client.get(url)).await?;
+        let builder = self.request(self.core.client.get(url), false).await?;
         self.core.json(builder, &[]).await?;
         Ok(BackendHealth {
             loaded: true,
@@ -573,14 +909,10 @@ impl ModelBackend for AnthropicBackend {
         sink: Option<Arc<dyn TokenSink>>,
     ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
         Box::pin(async move {
-            let _guard = InFlight::enter(&self.in_flight);
-            let started = Instant::now();
-            with_deadline(
-                "anthropic.generate",
-                request.timeout_ms,
-                self.generate_inner(&request, sink.as_ref(), started),
-            )
-            .await
+            let policy = self.resumption.clone();
+            self.generate_with_resumption(request, policy, sink)
+                .await
+                .map(|turn| turn.response)
         })
     }
 
@@ -602,89 +934,5 @@ impl ModelBackend for AnthropicBackend {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::Mutex;
-
-    struct CaptureSink(Mutex<String>);
-
-    impl TokenSink for CaptureSink {
-        fn on_text(&self, delta: &str) {
-            self.0.lock().expect("sink").push_str(delta);
-        }
-    }
-
-    #[test]
-    fn stop_reason_distinguishes_pause_turn_and_server_timeout() {
-        assert_eq!(stop_reason(Some("pause_turn")), StopReason::PauseTurn);
-        assert_eq!(
-            stop_reason(Some("server_timeout")),
-            StopReason::ServerTimeout
-        );
-        assert_eq!(stop_reason(Some("end_turn")), StopReason::EndTurn);
-        assert_eq!(stop_reason(Some("refusal")), StopReason::Error);
-    }
-
-    #[test]
-    fn stream_state_filters_incomplete_events_and_captures_resumption() {
-        let capture = Arc::new(CaptureSink(Mutex::new(String::new())));
-        let sink: Arc<dyn TokenSink> = capture.clone();
-        let mut state = StreamState::default();
-        assert!(state.feed(
-            &json!({
-                "type": "content_block_delta",
-                "incomplete": true,
-                "delta": {"type": "text_delta", "text": "discard-me"}
-            }),
-            Some(&sink)
-        ));
-        assert!(state.feed(
-            &json!({
-                "type": "content_block_delta",
-                "delta": {"type": "text_delta", "text": "partial-drop", "incomplete": true}
-            }),
-            Some(&sink)
-        ));
-        assert!(state.feed(
-            &json!({
-                "type": "content_block_delta",
-                "delta": {"type": "text_delta", "text": "kept"}
-            }),
-            Some(&sink)
-        ));
-        assert!(state.feed(
-            &json!({
-                "type": "message_delta",
-                "delta": {
-                    "stop_reason": "server_timeout",
-                    "stop_details": {"resumption": "res_tok_123"}
-                },
-                "usage": {"output_tokens": 5}
-            }),
-            Some(&sink)
-        ));
-        assert_eq!(state.resumption, Some(json!("res_tok_123")));
-        assert_eq!(*capture.0.lock().expect("capture"), "kept");
-        let outcome = state.finish().expect("finish");
-        assert_eq!(outcome.text, "kept");
-        assert_eq!(outcome.stop_reason, StopReason::ServerTimeout);
-    }
-
-    #[test]
-    fn resumption_cannot_be_combined_with_output_config() {
-        let mut with_output_config = Map::new();
-        with_output_config.insert(
-            "output_config".into(),
-            json!({"format": {"type": "json_schema", "schema": {"type": "object"}}}),
-        );
-        let err = apply_resumption(&mut with_output_config, Some(&json!("res_tok_1")))
-            .expect_err("must reject resumption + output_config");
-        assert!(err.to_string().contains("output_config"));
-        assert!(with_output_config.get("resumption").is_none());
-
-        let mut plain = Map::new();
-        apply_resumption(&mut plain, Some(&json!("res_tok_1"))).expect("resumption alone allowed");
-        assert_eq!(plain.get("resumption"), Some(&json!("res_tok_1")));
-        assert!(plain.get("output_config").is_none());
-    }
-}
+#[path = "anthropic_tests.rs"]
+mod tests;

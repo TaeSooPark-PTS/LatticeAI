@@ -1,5 +1,11 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v16.2.0 - Trusted Local Workspace] (2026-12-31)
+
+Lattice AI 16.2.0은 유지보수 부담이 적은 로컬 모델 런타임 경험에 집중합니다. 읽기 전용 로컬 모델 자동 탐색(관리 폴더·Hugging Face 캐시·LM Studio·Ollama API·사용자 지정 폴더·명시적 옵트인 `~/Downloads`), 메모리 예산 기반 다중 모델 상주 및 LRU 자동 축출과 로드/언로드 직렬화, 모델별 메모리 점유율을 표시하는 로컬 모델 허브 UI, MLX 워커·OS 샌드박스의 읽기 전용 외부 모델 허용 목록, 장기 실행 작업용 옵트인 Anthropic Resumable Messages Beta를 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.2.0.md).
+
 # [v16.1.3 - Trusted Local Workspace] (2026-12-30)
 
 Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경로를 강화하고, 백엔드·워커 오류 처리를 정교화하며, GitHub Actions 릴리스 캐시 밀림을 해결하고, 사용자 선택형 CRAG 웹 검색 폴백과 저재현율 턴용 로컬 LLM 의미 쿼리 재작성을 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
@@ -342,10 +348,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 16.1.3까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `16.x`, `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 16.2.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `16.x`, `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v16.2.0 - Trusted Local Workspace](releases/RELEASE_NOTES_v16.2.0.md)
 - [v16.1.3 - Trusted Local Workspace](releases/RELEASE_NOTES_v16.1.3.md)
 - [v16.1.2 - Trusted Local Workspace](releases/RELEASE_NOTES_v16.1.2.md)
 - [v16.1.1 - Trusted Local Workspace](./releases/RELEASE_NOTES_v16.1.1.md)

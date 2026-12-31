@@ -5,6 +5,15 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [16.2.0] - 2026-12-31
+
+- **로컬 모델 런타임 중심의 유지보수 집중**: 불필요한 클라우드·에이전트 기능 확장 대신 안정적이고 유지보수 부담이 적은 로컬 모델 런타임 경험에 집중하며, Brain 저장소 `KG_DB_FORMAT_VERSION = 5`를 유지합니다.
+- **로컬 모델 자동 탐색 및 경로 직접 로드**: 관리 폴더(`~/.ltcai/hf-models`), Hugging Face 캐시(`HF_HUB_CACHE`/`HF_HOME`/`~/.cache/huggingface/hub`), LM Studio(`~/.lmstudio/models`, `~/.cache/lm-studio/models`), 중복 제거된 사용자 지정 감시 폴더(`<data_dir>/local_model_discovery.json` + `LATTICEAI_MODEL_DIRS`), Ollama `/api/tags` API(blob 미열람·클라우드 항목 제외), 그리고 시작 시 절대 접근하지 않는 명시적 옵트인 `~/Downloads`(얕은 `.gguf` 한정) 읽기 전용 탐색(`discovery.rs`, `discovery_scan.rs`)을 추가했습니다. GGUF 헤더·샤드 그룹화 및 보조 파일(`mmproj`/`lora`/`dflash`) 자동 연결, 헤더 전용 MLX 디렉터리 검증, 정규화 루트 경계·순환 가드, 복사 없는 `POST /models/load` 경로 직접 로드를 지원합니다.
+- **예산 기반 다중 모델 상주 및 전환 직렬화**: `ResidencyTracker`, `fit_planner` 메모리 예산(`local_memory_budget_bytes`), `TransitionGate`(`local_hub.rs`, `registry.rs`, `load.rs`, `mod.rs`)를 도입해 예산(또는 `LATTICEAI_MAX_LOCAL_MODELS`) 내에서 여러 소형 로컬 모델을 동시 상주시키고 초과 시에만 LRU 자동 축출을 수행하며, 고아 `llama-server`/MLX 프로세스를 방지하고 Ollama 언로드 시 `keep_alive: 0`을 전송합니다. `POST /models/local/rescan`, `GET`/`POST /models/local/settings`, `POST /models/unload`와 정규화된 `memory.{budget_bytes, used_bytes, resident_models}`·`loaded`/`evicted` 계약을 제공합니다.
+- **로컬 모델 허브 UI (한/영)**: `LocalModelsSection.tsx`, `useLocalModels.ts`, `api/localModels.ts`로 상단 다중 로드 모델 요약, 총 `사용량 / 예산` 진행 막대, 모델별 메모리 점유율 칩 및 개별 언로드 버튼, 원클릭 로드/언로드 스피너, LRU 축출 알림, 재스캔, 기본 꺼짐 `~/Downloads` 토글, 사용자 지정 폴더 추가/찾아보기/제거, 하단 접이식 카탈로그, `::owner`·무접두사 MLX ID 정규화를 초기 JS gzip 150 KiB 예산 내 100% 커버리지로 구현했습니다.
+- **읽기 전용 외부 모델 루트 허용 목록**: `latticeai/worker_app.py`, `rust/lattice-base/src/sandbox_cmd.rs`, `rust/lattice-sandbox/src/seatbelt.rs`, `rust/lattice-sandbox/src/linux_bwrap.rs`에서 LM Studio·사용자 지정 폴더·옵트인 `~/Downloads`·실시간 `local_model_discovery.json` 재읽기를 정규화 검증해 읽기 전용(`file-read*` / `--ro-bind`, 쓰기·실행 금지)으로만 허용하고 `/`, `..` 순회, 심볼릭 링크 탈출, 허용 외 경로를 차단합니다.
+- **옵트인 Anthropic Resumable Messages Beta (`resumption-2026-10-08`)**: `rust/lattice-backends/src/anthropic_resumption.rs`와 `anthropic.rs`에 장기 실행 작업 전용 옵트인 재개(`ResumptionConfig` 기본 OFF, 일반 채팅 OFF)를 추가해 `max_resumes`(기본 3)·누적 토큰 상한(`200,000`)·선택적 USD 비용 상한을 강제하고, 활성 시 1시간 프롬프트 캐시 TTL을 선택하며, `resumption` + `output_config` 병용 금지 가드와 `tracing`·`ResumptionMetadata` 관측성을 제공합니다.
+
 ## [16.1.3] - 2026-12-30
 
 - **의존성 보안 패치 (`RUSTSEC-2026-0740`, `RUSTSEC-2026-0741`) 및 패키지 업데이트**: `zbus`를 `6.11.0`(`lattice-vault`, `lattice-desktop-linux`, `rust/Cargo.lock`, `rust/fuzz/Cargo.lock`, `src-tauri/Cargo.lock`) 및 `5.19.2` + `zvariant` `5.15.2`(`src-tauri/Cargo.lock`)로 올렸으며, `tauri` `2.13.1`, `rustix` `1.1.7`, `@tanstack/react-query` `5.108.11`, `vite` `8.4.6`으로 업데이트했습니다(`http` `1.5.0` 유지).

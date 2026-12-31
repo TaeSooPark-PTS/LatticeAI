@@ -2,7 +2,7 @@
 
 # Lattice AI documentation
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 New to the app? Start with [Getting started](ONBOARDING.md). New to the code? Start with [your first 30 minutes](MINIMAL_MENTAL_MODEL.md).
 
@@ -47,6 +47,6 @@ New to the app? Start with [Getting started](ONBOARDING.md). New to the code? St
 
 ## Versions and plans
 
-[What is new in 16.1.3](releases/RELEASE_NOTES_v16.1.3.md) · [Changelog](CHANGELOG.md) · [All release notes](releases/README.md) · [Roadmap](ROADMAP.md) · [Development plan](plan.md) · [Why Lattice](WHY_LATTICE.md) · [Principles](PROJECT_PRINCIPLES.md) · [AI philosophy](AI_PHILOSOPHY.md)
+[What is new in 16.2.0](releases/RELEASE_NOTES_v16.2.0.md) · [Changelog](CHANGELOG.md) · [All release notes](releases/README.md) · [Roadmap](ROADMAP.md) · [Development plan](plan.md) · [Why Lattice](WHY_LATTICE.md) · [Principles](PROJECT_PRINCIPLES.md) · [AI philosophy](AI_PHILOSOPHY.md)
 
 Kept as history: [16.0.0 plan](V16_0_0_PLAN.md) · [15.9.0 source cleanup](SOURCE_CLEANUP_15.9.0.md) · [Hybrid cloud streaming, removed](HYBRID_CLOUD_KG_STREAMING.md)

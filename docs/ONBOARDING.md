@@ -14,7 +14,7 @@ The chat model is separate from the ONNX search models. Keyword search works wit
 
 For macOS or Linux, the [Developer Quick Start](../README.md#developer-quick-start) builds the native CLI and tests search. The [development guide](DEVELOPMENT.md#run-web-studio-from-source) explains how to start Web Studio locally with the model worker. The [operations guide](OPERATIONS.md) covers running a server and backing up your library.
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 The first-run goal is a five-minute path from "I opened the app" to "my Brain
 has a source, a question, and proof." This page is the product contract behind
@@ -28,7 +28,7 @@ read the docs first.
    real probe). Since 12.0.0 a listed brew/pip/uv item can be installed
    from here, one item at a time and only when the user says so — the
    default is still to show the command rather than run it.
-3. Review the model suggested for your memory and runtime. The catalog reserves memory for embeddings using the local `lattice-sys` probe. Check the size, destination and external host, then choose **Download and start** once, or **Check and start** for a cached model. **Review setup steps** opens the manual path. You can also skip loading. For supported native engines, FitPlanner checks the actual model manifest at load time and can refuse a model if memory has become scarce.
+3. Review discovered local models or the model suggested for your memory and runtime. Since 16.2.0, the Local Models Hub automatically discovers existing GGUF, MLX, and Ollama weights read-only across `~/.ltcai/hf-models`, Hugging Face cache, LM Studio, Ollama `/api/tags`, and any custom folders you add (with `~/Downloads` strictly opt-in and never scanned on startup), so you can load weights in place with one click, keep multiple small models resident within your memory budget, or unload any model immediately. The catalog reserves memory for embeddings using the local `lattice-sys` probe. Check the size, destination and external host, then choose **Download and start** once, or **Check and start** for a cached model. **Review setup steps** opens the manual path. You can also skip loading. For supported native engines, FitPlanner checks the actual model manifest at load time and can refuse a model if memory has become scarce.
 4. Add one source: upload a file, choose and scan a folder, save a note, or
    capture a browser/source event.
 5. Ask one grounded question and inspect the answer proof.

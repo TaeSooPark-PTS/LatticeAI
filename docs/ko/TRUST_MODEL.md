@@ -2,7 +2,7 @@
 
 # Lattice AI 신뢰 모델
 
-현재 릴리스: **16.1.3 — Trusted Local Workspace**.
+현재 릴리스: **16.2.0 — Trusted Local Workspace**.
 
 Lattice AI는 로컬 우선(local-first)으로 동작하며, 외부 통신을 명시적으로 다루고, 기능을 사용할 수 없을 때는 정직하게 그 상태를 알립니다.
 
@@ -39,6 +39,8 @@ npm 실행기는 프로세스에 명시한 설정을 사용하고 프로젝트�
 - 명시적으로 활성화한 경우의 업데이트 확인
 - 명시적으로 호출한 경우의 마켓플레이스 또는 원격 레지스트리 새로고침
 - 기권(`GroundingVerdict.should_abstain`) 시에만 제안되는 사용자 선택형 CRAG 웹 검색 폴백(`allow_web_fallback: true`): 검색 전 로컬 경로·코드 블록·API/Bearer/JWT 토큰을 마스킹하고 `policy_locked` 상태에서는 비활성화하며, 외부 스니펫을 `sanitize_untrusted_web_text`로 정제한 뒤 활성 로컬 warm 모델이 신뢰 불가 경계 프롬프트로 `[web-N]` 인용 요약을 생성합니다(10초 타임아웃, 실패·비활성 시 목록형 폴백). 모든 결과는 `source: "web"`, `memory_isolated: true`로 표기해 로컬 Brain 메모리와 후속 턴 대화 기록에서 격리합니다.
+- 장기 실행 작업 전용 옵트인 Anthropic Resumable Messages Beta(`anthropic-beta: resumption-2026-10-08`): 기본값 및 일반 채팅에서는 항상 꺼져 있으며 `ResumptionConfig.enabled`와 `long_running_task`가 모두 활성일 때만 전송됩니다. `max_resumes`, `max_cumulative_tokens`, 선택적 `max_cumulative_cost_usd` 상한과 1시간 프롬프트 캐시 TTL, `tracing`·`ResumptionMetadata` 관측성을 강제합니다.
+- 읽기 전용 로컬 모델 자동 탐색(관리 폴더·Hugging Face·LM Studio·Ollama `/api/tags`·`local_model_discovery.json`/`LATTICEAI_MODEL_DIRS` 사용자 폴더): `~/Downloads`는 엄격한 옵트인이며 시작 시 절대 접근하지 않아 불필요한 macOS TCC 프롬프트를 방지하고, 모든 외부 모델 경로는 MLX 워커와 Seatbelt/bubblewrap 샌드박스에서 정규화 검증 후 읽기 전용으로만 허용합니다.
 
 토큰이 존재한다는 이유만으로 외부 통신이 시작되어서는 안 됩니다.
 

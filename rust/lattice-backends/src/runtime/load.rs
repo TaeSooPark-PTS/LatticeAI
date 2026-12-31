@@ -9,6 +9,7 @@ use super::fit_launch;
 use super::heal::Recipe;
 use super::hf::{self, normalize_omlx_repo};
 use super::hf_fetch::{download_snapshot, SnapshotRequest};
+use super::local_hub::{canonical_engine, download_block, engine_install_block};
 use super::progress::{payload, ProgressSink, ProgressUpdate};
 use super::providers::{endpoint, parse_model_ref};
 use super::registry::LoadedModel;
@@ -31,17 +32,7 @@ pub struct LoadRequest {
     pub owner: Option<String>,
     pub allow_download: bool,
     pub draft_model_id: Option<String>,
-}
-
-fn canonical_engine(engine: &str) -> String {
-    let lowered = engine.trim().to_ascii_lowercase();
-    match lowered.as_str() {
-        "mlx" | "local-mlx" => "local_mlx".into(),
-        "openmlx" => "omlx".into(),
-        "llama.cpp" | "llama-cpp" => "llamacpp".into(),
-        "lm-studio" => "lmstudio".into(),
-        _ => lowered,
-    }
+    pub local_path: Option<String>,
 }
 
 fn emit(progress: &Option<ProgressSink>, stage: &str, message: &str, update: ProgressUpdate) {
@@ -67,33 +58,6 @@ fn cached(detail: &str) -> ProgressUpdate {
     }
 }
 
-fn download_block(provider: &str, model: &str) -> RuntimeError {
-    RuntimeError::structured(
-        409,
-        json!({
-            "status": "unavailable",
-            "capability": "model_download",
-            "provider": provider,
-            "model": model,
-            "reason": "Model files are not present locally. Lattice AI does not start outbound model downloads by default, and token/model presence alone never authorizes network activity.",
-            "action": "Use the explicit pull/prepare flow with download consent, or set LATTICEAI_ALLOW_MODEL_DOWNLOADS=true.",
-        }),
-    )
-}
-
-fn engine_install_block(engine: &str) -> RuntimeError {
-    RuntimeError::structured(
-        409,
-        json!({
-            "status": "unavailable",
-            "capability": "engine_install",
-            "engine": engine,
-            "reason": "The requested local runtime is not installed. Lattice AI does not run package-manager or installer commands from Model Load.",
-            "action": "Install the runtime explicitly (see Library → Engines), then load the model again.",
-        }),
-    )
-}
-
 struct Prepared {
     provider: String,
     model: String,
@@ -103,36 +67,7 @@ struct Prepared {
     local_path: Option<PathBuf>,
     /// Where a model server started by this host reads the model from.
     served_from: Option<PathBuf>,
-}
-
-fn inspect_loaded_metadata(path: &std::path::Path) -> Option<super::LoadedModelMetadata> {
-    let manifest = if path.is_file() {
-        lattice_model_manifest::inspect_artifact(path, String::new()).ok()?
-    } else if path.is_dir() {
-        if let Ok(m) = lattice_model_manifest::safetensors::inspect_directory(path, String::new()) {
-            m
-        } else {
-            let gguf = std::fs::read_dir(path)
-                .ok()?
-                .flatten()
-                .map(|e| e.path())
-                .find(|p| {
-                    p.is_file()
-                        && p.extension()
-                            .and_then(|e| e.to_str())
-                            .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
-                })?;
-            lattice_model_manifest::inspect_artifact(&gguf, String::new()).ok()?
-        }
-    } else {
-        return None;
-    };
-    Some(super::LoadedModelMetadata {
-        model_digest: manifest.digest,
-        trained_context: manifest.arch.trained_context,
-        recommended_sampling: manifest.recommended_sampling,
-        chat_template: manifest.template.map(|t| t.raw),
-    })
+    evicted: Vec<String>,
 }
 
 impl ModelRuntime {
@@ -325,6 +260,7 @@ impl ModelRuntime {
         model: &str,
         model_id: &str,
         consent: bool,
+        explicit_path: Option<&PathBuf>,
         progress: &Option<ProgressSink>,
     ) -> Result<Prepared, RuntimeError> {
         let mut prepared = Prepared {
@@ -335,6 +271,7 @@ impl ModelRuntime {
             ollama_local: false,
             local_path: None,
             served_from: None,
+            evicted: Vec::new(),
         };
         if LOCAL_ENGINES.contains(&provider) {
             emit(
@@ -354,16 +291,15 @@ impl ModelRuntime {
         let binaries = self.binaries();
         match provider {
             "local_mlx" | "huggingface" => {
-                let explicit = PathBuf::from(model);
-                if explicit.is_absolute() && explicit.exists() {
+                if let Some(canonical) = self.resolve_explicit_local_path(explicit_path, model)? {
                     emit(
                         progress,
                         "download",
                         "로컬 모델 경로를 확인했습니다.",
                         cached(model),
                     );
-                    prepared.download = json!({"model": model, "path": model, "cached": true});
-                    prepared.local_path = Some(explicit);
+                    prepared.download = json!({"model": model, "path": canonical.to_string_lossy(), "cached": true});
+                    prepared.local_path = Some(canonical);
                     return Ok(prepared);
                 }
                 let (active, download, path) = self
@@ -458,17 +394,36 @@ impl ModelRuntime {
                 } else {
                     "이미 다운로드된 모델을 확인했습니다."
                 };
-                let (active, mut download, path) =
-                    if provider == "vllm" && binaries.vllm_metal_python().is_some() {
-                        (
-                            model.to_string(),
-                            json!({"provider": "vllm", "model": model, "cached": true}),
-                            None,
-                        )
-                    } else {
-                        self.hf_source(provider, provider, model, consent, progress, cached_message)
-                            .await?
-                    };
+                let direct_local = if provider == "llamacpp" {
+                    self.resolve_explicit_local_path(explicit_path, model)?
+                } else {
+                    None
+                };
+                let (active, mut download, path) = if let Some(canonical) = direct_local {
+                    emit(progress, "download", cached_message, cached(model));
+                    (
+                        model.to_string(),
+                        json!({"provider": provider, "model": model, "path": canonical.to_string_lossy(), "cached": true}),
+                        Some(canonical),
+                    )
+                } else if provider == "vllm" && binaries.vllm_metal_python().is_some() {
+                    (
+                        model.to_string(),
+                        json!({"provider": "vllm", "model": model, "cached": true}),
+                        None,
+                    )
+                } else {
+                    self.hf_source(provider, provider, model, consent, progress, cached_message)
+                        .await?
+                };
+                let incoming_bytes = self
+                    .estimate_model_memory_bytes(provider, path.as_deref(), &download)
+                    .await;
+                let single_srv =
+                    (provider != "llamacpp" || !binaries.native_enabled()).then_some(provider);
+                prepared.evicted = self
+                    .evict_for_budget(&format!("{provider}:{active}"), incoming_bytes, single_srv)
+                    .await;
                 let message = if provider == "llamacpp" {
                     "llama.cpp 서버를 시작하는 중입니다."
                 } else {
@@ -626,10 +581,11 @@ impl ModelRuntime {
 
     async fn register(
         &self,
-        prepared: &Prepared,
+        prepared: &mut Prepared,
         owner: Option<&str>,
         draft: Option<&str>,
         requested: &str,
+        cancel_rx: &mut tokio::sync::watch::Receiver<bool>,
     ) -> Result<String, RuntimeError> {
         let parsed = parse_model_ref(&prepared.model_id);
         #[cfg(unix)]
@@ -648,9 +604,12 @@ impl ModelRuntime {
                 .local_path
                 .as_ref()
                 .ok_or_else(|| RuntimeError::new(400, "missing GGUF"))?;
-            for victim in self.registry.eviction_victims(key) {
-                self.release_model(&victim).await;
-            }
+            let bytes = self
+                .estimate_model_memory_bytes("llamacpp", Some(file), &prepared.download)
+                .await;
+            prepared
+                .evicted
+                .extend(self.evict_for_budget(key, bytes, None).await);
             let engine = self
                 .servers
                 .start_native(
@@ -664,6 +623,7 @@ impl ModelRuntime {
                 .map_err(super::delegate::decode_error)?;
             self.registry
                 .insert(key, LoadedModel::Native(std::sync::Arc::new(engine)));
+            self.record_loaded_footprint(key, "llamacpp", bytes);
             self.healer.remember(
                 key,
                 Recipe {
@@ -711,6 +671,22 @@ impl ModelRuntime {
                 parsed.model,
                 owner.filter(|owner| !owner.is_empty()).unwrap_or("global")
             );
+            let local_remote = target.is_on_this_machine();
+            let bytes = if local_remote {
+                self.estimate_model_memory_bytes(
+                    &parsed.provider,
+                    prepared.served_from.as_deref(),
+                    &prepared.download,
+                )
+                .await
+            } else {
+                0
+            };
+            if parsed.provider == "ollama" && prepared.ollama_local {
+                prepared
+                    .evicted
+                    .extend(self.evict_for_budget(&key, bytes, None).await);
+            }
             self.registry.insert(
                 &key,
                 LoadedModel::Remote {
@@ -719,6 +695,9 @@ impl ModelRuntime {
                     endpoint: target,
                 },
             );
+            if local_remote {
+                self.record_loaded_footprint(&key, &parsed.provider, bytes);
+            }
             if super::SINGLE_MODEL_SERVERS.contains(&parsed.provider.as_str())
                 && self.servers.running(&parsed.provider).await.is_some()
             {
@@ -760,24 +739,31 @@ impl ModelRuntime {
         let draft_path = draft.and_then(|draft| {
             hf::resolve_local_model(&self.config.home, draft, "local_mlx", self.env())
         });
-        for victim in self.registry.eviction_victims(&key) {
-            if self.board.is_cancelled(&ids) {
-                return Err(cancelled());
-            }
-            self.release_model(&victim).await;
-        }
-        if self.board.is_cancelled(&ids) {
+        if self.board.is_cancelled(&ids) || *cancel_rx.borrow() {
             return Err(cancelled());
         }
-        let loader = self
-            .mlx
-            .load(
-                &key,
-                &path.to_string_lossy(),
-                draft_path.as_deref().and_then(|path| path.to_str()),
-            )
-            .await
-            .map_err(|detail| RuntimeError::new(503, detail))?;
+        let bytes = self
+            .estimate_model_memory_bytes("local_mlx", Some(&path), &prepared.download)
+            .await;
+        prepared
+            .evicted
+            .extend(self.evict_for_budget(&key, bytes, None).await);
+        if self.board.is_cancelled(&ids) || *cancel_rx.borrow() {
+            return Err(cancelled());
+        }
+        let path_str = path.to_string_lossy();
+        let load_future = self.mlx.load(
+            &key,
+            &path_str,
+            draft_path.as_deref().and_then(|path| path.to_str()),
+        );
+        let loader = tokio::select! {
+            res = load_future => res.map_err(|detail| RuntimeError::new(503, detail))?,
+            () = super::local_hub::wait_cancel(cancel_rx) => {
+                let _ = self.mlx.unload(&key).await;
+                return Err(cancelled());
+            }
+        };
         if !self.board.unless_cancelled(&ids, || {
             self.registry.insert(
                 &key,
@@ -786,6 +772,7 @@ impl ModelRuntime {
                     loader_kind: loader.clone(),
                 },
             );
+            self.record_loaded_footprint(&key, "local_mlx", bytes);
         }) {
             self.mlx.unload(&key).await.map_err(|error| {
                 RuntimeError::new(
@@ -838,6 +825,7 @@ impl ModelRuntime {
             return Err(RuntimeError::structured(400, compatibility));
         }
         let mirrors = hf::public_mirrors(&parsed.model);
+        self.transition.preempt_other(&model_id, &self.board);
         let _loading = if parsed.is_mlx() || !mirrors.is_empty() {
             Some(
                 self.board
@@ -853,39 +841,40 @@ impl ModelRuntime {
             self.board.clear_cancel(&parsed.model);
             None
         };
+        let _lifecycle = self.transition.lock().await;
+        let (_active_load, mut cancel_rx) = self.transition.register_active(&model_id);
+        let explicit_path = request
+            .local_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from);
         let replacement = self.replacement(&provider).await;
-        if replacement.is_some()
-            && self
-                .board
-                .is_cancelled(&[&request.model_id, &model_id, &parsed.model])
-        {
+        let ids = [&request.model_id[..], &model_id[..], &parsed.model[..]];
+        if self.board.is_cancelled(&ids) || *cancel_rx.borrow() {
             return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
         }
-        let mut prepared = self
-            .prepare(
-                &provider,
-                &parsed.model,
-                &model_id,
-                request.allow_download,
-                &progress,
-            )
-            .await?;
-        if replacement.is_some()
-            && self.board.is_cancelled(&[
-                &request.model_id,
-                &model_id,
-                &parsed.model,
-                &prepared.model_id,
-            ])
+        let mut prepared = tokio::select! {
+            res = self.prepare(&provider, &parsed.model, &model_id, request.allow_download, explicit_path.as_ref(), &progress) => res?,
+            () = super::local_hub::wait_cancel(&mut cancel_rx) => {
+                self.release_single_model_server(&provider).await;
+                return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
+            }
+        };
+        let cancel_ids = [
+            &request.model_id[..],
+            &model_id[..],
+            &parsed.model[..],
+            &prepared.model_id[..],
+        ];
+        if (replacement.is_some() || *cancel_rx.borrow())
+            && (self.board.is_cancelled(&cancel_ids) || *cancel_rx.borrow())
         {
             self.release_single_model_server(&provider).await;
             return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
         }
         if prepared.provider == "local_mlx" {
-            if self
-                .board
-                .is_cancelled(&[&request.model_id, &model_id, &prepared.model_id])
-            {
+            if self.board.is_cancelled(&cancel_ids) || *cancel_rx.borrow() {
                 return Err(RuntimeError::new(499, "모델 로드가 취소되었습니다."));
             }
             self.plan_mlx_fit(&mut prepared).await?;
@@ -903,19 +892,22 @@ impl ModelRuntime {
             .filter(|owner| !owner.is_empty());
         let message = self
             .register(
-                &prepared,
+                &mut prepared,
                 owner,
                 request.draft_model_id.as_deref(),
                 &request.model_id,
+                &mut cancel_rx,
             )
             .await?;
         let current = self.registry.current();
         if let (Some(key), Some(path)) = (&current, &prepared.local_path) {
-            if let Some(meta) = inspect_loaded_metadata(path) {
+            if let Some(meta) = super::local_hub::inspect_loaded_metadata(path) {
                 self.set_model_metadata(key, meta);
             }
         }
         drop(replacement);
+        drop(_active_load);
+        drop(_lifecycle);
         emit(
             &progress,
             "smoke_test",
@@ -944,11 +936,14 @@ impl ModelRuntime {
         );
         let downloaded = prepared.download.is_object()
             && prepared.download.get("cached") != Some(&Value::Bool(true));
+        let (loaded_ids, _, _) = self.registry.model_snapshot();
         Ok(json!({
             "status": "ok",
             "message": message,
             "model": prepared.model_id,
             "current": current,
+            "loaded": loaded_ids,
+            "evicted": prepared.evicted,
             "engine": prepared.provider,
             "installed_now": false,
             "download": prepared.download,
@@ -964,7 +959,8 @@ impl ModelRuntime {
                 "metadata": {"engine_hint": request.engine.as_deref().map(canonical_engine).unwrap_or_default()},
             },
             "downloaded": downloaded,
-            "loaded": true,
+            "is_loaded": true,
+            "memory": self.runtime_memory_state().await,
             "ready_to_chat": ready,
             "compatibility_status": smoke.get("status").cloned().unwrap_or(json!("unknown")),
             "smoke_test": smoke,

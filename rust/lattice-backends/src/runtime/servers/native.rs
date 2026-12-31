@@ -325,8 +325,13 @@ impl ServerManager {
         ram: f64,
         env: EnvLookup<'_>,
     ) -> Result<PathBuf, ServerError> {
+        let probe_dir = if dir.is_file() {
+            dir.parent().unwrap_or(dir)
+        } else {
+            dir
+        };
         let (plan, _, _) = super::llama::plan_llama_launch(
-            self.hardware_profile(dir).await,
+            self.hardware_profile(probe_dir).await,
             dir,
             model,
             ram,

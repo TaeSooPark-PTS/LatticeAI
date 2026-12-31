@@ -4,9 +4,11 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **16.1.3 — Trusted Local Workspace**.
+현재 릴리스: **16.2.0 — Trusted Local Workspace**.
 
-## 16.1.3 구현 경계
+## 16.2.0 구현 경계
+
+외부 로컬 모델 디렉터리(관리 폴더·Hugging Face 캐시·LM Studio·`local_model_discovery.json`/`LATTICEAI_MODEL_DIRS` 사용자 폴더·명시적 옵트인 `~/Downloads`)는 `latticeai/worker_app.py`, `rust/lattice-base/src/sandbox_cmd.rs`, `rust/lattice-sandbox/src/seatbelt.rs`(`file-read*` + 범위 제한 `file-read-metadata`, 쓰기·실행 금지), `rust/lattice-sandbox/src/linux_bwrap.rs` (`--ro-bind` 전용)에서 정규화 검증 후 읽기 전용으로만 허용합니다. 허용 외 경로, `..` 순회, 심볼릭 링크 탈출, `/`, 미허용 `~/Downloads`는 거부합니다. 옵트인 Anthropic Resumable Messages Beta(`resumption-2026-10-08`)는 기본값과 일반 채팅에서 꺼져 있으며 재개·토큰·선택적 비용 상한을 강제합니다.
 
 Linux 데스크톱의 단일 인스턴스 플러그인은 `zbus`와 `zbus_macros`를 5.19.0에서 5.19.1로 올려 RUSTSEC-2026-0724를 해결합니다. 네이티브 Linux 데스크톱과 비밀 저장소는 이미 수정된 `zbus` 6.9.0을 사용합니다. 두 경로 모두 유지합니다.
 
@@ -18,11 +20,12 @@ Rust 워크스페이스는 책임을 명시한 41개 크레이트로 구성됩�
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 16.1.3까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **16.x, 15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 16.2.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **16.x, 15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 16.1.x (최신) | 지원 |
+| 16.2.x (최신) | 지원 |
+| 16.1.x | 지원 |
 | 16.0.x | 지원 |
 | 15.9.x | 지원 |
 | 15.6.x | 지원 |
@@ -91,7 +94,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 | Host 헤더 | 모든 경로에서 허용 목록 검사 | 봉인된 라우터는 `localhost`, IP 리터럴, 바인드 이름, 신뢰 Origin의 호스트, `LATTICEAI_ALLOWED_HOSTS`만 응답합니다. 그 밖의 `Host`는 `421 host_not_allowed`로 거부되어 DNS 리바인딩을 막습니다 |
 | 설치별 토큰 | 로컬 소유자 모드의 데스크톱 앱과 `ltcai serve`에서 필수 | `<data_dir>/install_token`(`0600`)의 256비트 토큰을 포트와 함께 `~/.ltcai/host.json`에 게시합니다. 앱 셸, 정적 자산, 헬스 프로브를 제외한 모든 경로는 `Authorization: Bearer`, `X-Lattice-Token`, 또는 `SameSite=Strict` 페어링 쿠키가 필요합니다. `LATTICEAI_LOCAL_TOKEN=off`는 신뢰할 수 있는 단일 사용자 환경에서만 사용하세요 |
 | CSRF 보호 | 단순 요청 + Origin 가드 | Bearer 인증이 없는 모든 `POST`/`PUT`/`PATCH`/`DELETE`는 JSON이거나, `X-Lattice-Client` 헤더가 있거나, 신뢰된 동일 사이트 `Origin`에서 와야 합니다. 쿠키 기반 요청은 그다음 Origin 검사도 통과해야 합니다. 구조화된 `CsrfReason` 열거형(`csrf.rs`)과 중앙 영문 오류 상수(`messages.rs`) |
-| MLX 워커 | 토큰 필수, 루프백 포트 `4826` | 슈퍼바이저가 실행마다 `LATTICEAI_WORKER_TOKEN`을 생성합니다. 워커는 토큰 없는 모든 호출을 거부하며(`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1`은 개발 전용 해제 옵션), Lattice/Hugging Face 캐시 또는 `LATTICEAI_MODEL_DIRS` 아래의 모델만 로드합니다 |
+| MLX 워커 | 토큰 필수, 루프백 포트 `4826` | 슈퍼바이저가 실행마다 `LATTICEAI_WORKER_TOKEN`을 생성합니다. 워커는 토큰 없는 모든 호출을 거부하며(`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1`은 개발 전용 해제 옵션), Lattice/Hugging Face/LM Studio 캐시, `LATTICEAI_MODEL_DIRS`, 실시간 `local_model_discovery.json` 사용자 폴더 및 옵트인 `~/Downloads` 기준으로 경로를 정규화 검증해 순회와 심볼릭 링크 탈출을 차단합니다 |
 | 데스크톱 Tauri 포트 & CSP | 제한된 루프백 범위 (`127.0.0.1:4825..=4834`) | 프로덕션 빌드는 `4825`를 우선 사용하되 충돌 시 `4825..=4834` 10개 명시 오리진(`tauri.conf.json` CSP, `'unsafe-inline'`·와일드카드 없음) 내에서만 폴백. `capabilities/default.json`은 로컬 전용이며 실행 시 선택한 오리진의 기본 창에만 원격 IPC를 허용합니다. 화면에서 트레이, 메뉴, 창을 변경할 수 없습니다. |
 | 관리형 llama.cpp 엔진 | 루프백, 무작위 포트, 실행별 키 | 호스트는 `llama-server`를 `127.0.0.1`의 빈 포트에서 시작하고, 256비트 무작위 키를 명령행이 아닌 `LLAMA_API_KEY`로 넘긴다. 매니페스트나 SHA-256이 맞지 않는 고정 빌드는 실행하지 않는다. `--api-key`를 지원하지 않는 빌드도 실행하지 않는다 |
 | API 키 저장 | OS 키링(`KeychainSecretStore`) 및 `0600` 원자적 폴백 | 인증 가드된 `POST/DELETE /api/cloud/config`로 관리하며, 비밀 원문은 로그나 API 응답에 절대 노출하지 않음 |

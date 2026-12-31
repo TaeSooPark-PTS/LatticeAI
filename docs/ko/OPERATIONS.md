@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v16.1.3)
+# Lattice AI — 운영 가이드 (v16.2.0)
 
-> **상태: 정본 (16.1.3)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (16.2.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -22,6 +22,7 @@
 | `~/ltcai-agent/` | Agent workspace 기본 베이스 경로 — 인증 시 서버 측 `IsolatedRootSpec` 으로 사용자/테넌트/워크스페이스별 격리 |
 | `~/.ltcai/agent_runs/` | 승인 대기 중인 에이전트 런 (재시작 생존, 토큰은 해시로만 저장) |
 | `~/.ltcai/project_sessions/` | 프로젝트 세션 (v9.9.6) — 프로젝트가 만든 파일, 남은 할 일, 마지막 검증 결과 |
+| `~/.ltcai/local_model_discovery.json` | 로컬 모델 허브 탐색 설정(`custom_dirs` 및 기본 꺼짐 `include_downloads`; `LATTICEAI_MODEL_DIRS`, `LATTICEAI_ALLOW_DOWNLOADS_MODELS`, `LATTICEAI_MAX_LOCAL_MODELS`와 함께 동작) |
 
 ## 2. 백업 및 복구
 

@@ -2,7 +2,7 @@
 
 # Lattice AI 코드 샌드박스
 
-현재 릴리스: **16.1.3 — Trusted Local Workspace**.
+현재 릴리스: **16.2.0 — Trusted Local Workspace**.
 
 이 문서는 `sandbox_exec` 경계를 설명합니다. 운영체제별로 무엇을 강제하는지, Rust 하네스가 실행 허용 여부를 어떻게 판단하는지, 호출자가 어떤 결과를 받는지를 다룹니다. 기준이 되는 코드는 [`rust/lattice-harness-api/src/sandbox.rs`](../../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../../rust/lattice-harness/src/sandbox.rs), [`rust/lattice-sandbox/src/`](../../rust/lattice-sandbox/src/)입니다.
 
@@ -24,7 +24,9 @@
 | 프로세스 제한 | rlimit(CPU, 주소 공간, 파일 크기, 프로세스 수), RSS 감시, 프로세스 그룹 종료 | rlimit(CPU, 주소 공간, 파일 크기), 프로세스 그룹 종료, `--die-with-parent` | Job Object: 프로세스 메모리, 활성 프로세스 수, 닫힐 때 종료, 시간 초과 시 `TerminateJobObject` |
 | 환경 변수 | 모두 지운 뒤 프로필 변수만 설정 | `--clearenv`, 고정 `PATH`/`TMPDIR`, 프로필 변수 | 모두 지운 뒤 `SystemRoot`, AppContainer 전용 폴더를 가리키는 `LOCALAPPDATA`/`TEMP`/`TMP`(Windows가 컨테이너 프로세스를 시작할 때 요구함), 프로필 변수 설정 |
 
-`NetworkPolicy::Allowlist`는 bubblewrap과 AppContainer로 직접 강제할 수 없습니다. 16.1.3에서는 `rust/lattice-sandbox/src/linux_bwrap.rs`에서 Allowlist의 `--share-net` 폴백을 완전히 제거하고, 이그레스 게이트웨이 없는 비-루프백 Allowlist는 `HarnessError::unsupported`로 명시 거부합니다(루프백 전용 Allowlist는 격리 유지). macOS `rust/lattice-sandbox/src/seatbelt.rs`는 `render_with_gateway_port`를 통해 비-루프백 Allowlist를 `lattice-egress::ChildGateway` 루프백 포트에 고정하거나 `HarnessError::unsupported`로 차단합니다. 공용 `sandbox-exec`·`bwrap` 명령 빌더는 `rust/lattice-base/src/sandbox_cmd.rs`로 단일화되어 `lattice-sandbox`, `lattice-egress`, `lattice-platform-agent`에서 함께 사용합니다.
+`NetworkPolicy::Allowlist`는 bubblewrap과 AppContainer로 직접 강제할 수 없습니다. 16.1.3부터 `rust/lattice-sandbox/src/linux_bwrap.rs`에서 Allowlist의 `--share-net` 폴백을 완전히 제거하고, 이그레스 게이트웨이 없는 비-루프백 Allowlist는 `HarnessError::unsupported`로 명시 거부합니다(루프백 전용 Allowlist는 격리 유지). macOS `rust/lattice-sandbox/src/seatbelt.rs`는 `render_with_gateway_port`를 통해 비-루프백 Allowlist를 `lattice-egress::ChildGateway` 루프백 포트에 고정하거나 `HarnessError::unsupported`로 차단합니다. 공용 `sandbox-exec`·`bwrap` 명령 빌더는 `rust/lattice-base/src/sandbox_cmd.rs`로 단일화되어 `lattice-sandbox`, `lattice-egress`, `lattice-platform-agent`에서 함께 사용합니다.
+
+16.2.0에서는 `rust/lattice-base/src/sandbox_cmd.rs`에 `ExternalModelRootsConfig`, `resolve_read_only_model_roots`, `validate_external_model_path`, `bwrap_ro_bind_args`, `seatbelt_read_only_rules`를 추가해 탐색된 외부 로컬 모델 디렉터리(관리 폴더·Hugging Face 캐시·LM Studio·`LATTICEAI_MODEL_DIRS`/`local_model_discovery.json` 사용자 폴더·명시적 옵트인 `~/Downloads`)를 정규화 검증 후 **읽기 전용**으로만 허용합니다. `rust/lattice-sandbox/src/seatbelt.rs`(`validated_external_model_roots`, `render_with_model_roots`)는 `file-read*`와 범위 제한 `file-read-metadata`만 허용(`file-write*`·`process-exec` 금지)하고, `rust/lattice-sandbox/src/linux_bwrap.rs`(`build_bwrap_spec_with_model_roots`)는 오직 `--ro-bind`(절대 `--bind` 미사용)로 마운트하며 `/`, `..` 순회, 심볼릭 링크 탈출, 미허용 `~/Downloads`를 거부합니다.
 
 ### macOS: Seatbelt
 

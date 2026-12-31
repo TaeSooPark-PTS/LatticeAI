@@ -1,7 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use lattice_base::sandbox_cmd::{
-    is_loopback_host, seatbelt_loopback_port_rule, seatbelt_loopback_rules,
+    is_loopback_host, resolve_read_only_model_roots, seatbelt_loopback_port_rule,
+    seatbelt_loopback_rules, validate_external_model_path, ExternalModelRootsConfig,
 };
 use lattice_harness_api::code::SandboxProfile;
 use lattice_harness_api::security::NetworkPolicy;
@@ -86,19 +87,62 @@ pub fn quote(value: &str) -> String {
 pub fn canonical_roots(roots: &[String], kind: &str) -> HarnessResult<Vec<PathBuf>> {
     let mut out = Vec::new();
     for root in roots {
-        if !Path::new(root).is_absolute() {
+        let path = Path::new(root);
+        if !path.is_absolute() {
             return Err(HarnessError::invalid(format!(
                 "{kind} root {root:?} must be absolute"
             )));
         }
-        let canonical = Path::new(root)
+        if path
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+        {
+            return Err(HarnessError::invalid(format!(
+                "{kind} root {root:?} must not contain '..'"
+            )));
+        }
+        let canonical = path
             .canonicalize()
             .map_err(|e| HarnessError::not_found(format!("{kind} root {root}: {e}")))?;
-        if canonical == Path::new("/") {
+        if canonical.parent().is_none() {
             return Err(HarnessError::denied(
                 format!("{kind} root /"),
                 "the filesystem root cannot be a sandbox root",
             ));
+        }
+        if !out.contains(&canonical) {
+            out.push(canonical);
+        }
+    }
+    Ok(out)
+}
+
+pub fn validated_external_model_roots(
+    requested: &[String],
+    policy: &ExternalModelRootsConfig,
+) -> HarnessResult<Vec<PathBuf>> {
+    if requested.is_empty() {
+        return Ok(Vec::new());
+    }
+    let allowed = resolve_read_only_model_roots(policy);
+    let mut out = Vec::new();
+    for raw in requested {
+        let path = Path::new(raw);
+        if !path.is_absolute()
+            || path
+                .components()
+                .any(|component| matches!(component, Component::ParentDir))
+        {
+            return Err(HarnessError::invalid(format!(
+                "external model root {raw:?} must be an absolute path without '..'"
+            )));
+        }
+        let canonical = validate_external_model_path(path, &allowed)
+            .map_err(|reason| HarnessError::denied(format!("external model root {raw}"), reason))?;
+        if !canonical.is_dir() {
+            return Err(HarnessError::invalid(format!(
+                "external model root {raw:?} must be a directory"
+            )));
         }
         if !out.contains(&canonical) {
             out.push(canonical);
@@ -155,8 +199,25 @@ pub fn render_with_gateway_port(
     program: &Path,
     gateway_port: Option<u16>,
 ) -> HarnessResult<String> {
+    render_with_model_roots(
+        profile,
+        program,
+        gateway_port,
+        &[],
+        &ExternalModelRootsConfig::default(),
+    )
+}
+
+pub fn render_with_model_roots(
+    profile: &SandboxProfile,
+    program: &Path,
+    gateway_port: Option<u16>,
+    external_model_roots: &[String],
+    model_policy: &ExternalModelRootsConfig,
+) -> HarnessResult<String> {
     let read_roots = canonical_roots(&profile.read_roots, "read")?;
     let write_roots = canonical_roots(&profile.write_roots, "write")?;
+    let model_roots = validated_external_model_roots(external_model_roots, model_policy)?;
     let program_path = program;
     let program = program.to_string_lossy().into_owned();
     let mut text = String::from("(version 1)\n(deny default)\n");
@@ -178,6 +239,11 @@ pub fn render_with_gateway_port(
     let mut readable: Vec<PathBuf> = SYSTEM_READ_ROOTS.iter().map(PathBuf::from).collect();
     readable.extend(read_roots.iter().cloned());
     readable.extend(write_roots.iter().cloned());
+    for root in model_roots {
+        if !readable.contains(&root) {
+            readable.push(root);
+        }
+    }
     text.push_str(&metadata_rule(&readable, program_path));
     text.push_str(&format!(
         "(allow file-read*{} (literal {}){})\n",
@@ -260,5 +326,146 @@ mod tests {
             "(allow network-outbound (remote ip \"localhost:54321\"))\n"
         );
         assert!(!pinned.contains("localhost:*"));
+    }
+
+    #[test]
+    fn external_model_roots_are_read_only_and_reject_escapes_and_non_opted_in_downloads() {
+        let dir = tempfile::tempdir().expect("dir");
+        let work = dir.path().join("work");
+        let home = dir.path().join("home");
+        let lmstudio = home.join(".lmstudio").join("models").join("qwen");
+        let custom = dir.path().join("custom_models").join("llama");
+        let downloads = home.join("Downloads").join("local_model");
+        let outside = dir.path().join("outside");
+        for path in [&work, &lmstudio, &custom, &downloads, &outside] {
+            std::fs::create_dir_all(path).expect("mkdir");
+        }
+        let policy = ExternalModelRootsConfig {
+            home_dir: Some(home.clone()),
+            custom_dirs: vec![dir.path().join("custom_models")],
+            include_downloads: false,
+            ..ExternalModelRootsConfig::default()
+        };
+        let profile = SandboxProfile::workspace_default(work.to_string_lossy().into_owned());
+        let rendered = render_with_model_roots(
+            &profile,
+            Path::new("/usr/bin/true"),
+            None,
+            &[
+                lmstudio.to_string_lossy().into_owned(),
+                custom.to_string_lossy().into_owned(),
+            ],
+            &policy,
+        )
+        .expect("allowed external roots");
+
+        let lmstudio_canon = lmstudio.canonicalize().expect("canon");
+        let custom_canon = custom.canonicalize().expect("canon");
+        let read_line = rendered
+            .lines()
+            .find(|line| line.starts_with("(allow file-read*"))
+            .expect("read line");
+        let write_line = rendered
+            .lines()
+            .find(|line| line.starts_with("(allow file-write*"))
+            .expect("write line");
+        let exec_lines: Vec<&str> = rendered
+            .lines()
+            .filter(|line| line.starts_with("(allow process-exec"))
+            .collect();
+
+        for canon in [&lmstudio_canon, &custom_canon] {
+            let token = format!("(subpath {})", quote(&canon.to_string_lossy()));
+            assert!(read_line.contains(&token), "{read_line}");
+            assert!(!write_line.contains(&token), "{write_line}");
+            for exec_line in &exec_lines {
+                assert!(!exec_line.contains(&token), "{exec_line}");
+            }
+        }
+
+        let outside_err = render_with_model_roots(
+            &profile,
+            Path::new("/usr/bin/true"),
+            None,
+            &[outside.to_string_lossy().into_owned()],
+            &policy,
+        )
+        .expect_err("outside path rejected");
+        assert!(matches!(outside_err, HarnessError::PolicyDenied { .. }));
+
+        let dl_err = render_with_model_roots(
+            &profile,
+            Path::new("/usr/bin/true"),
+            None,
+            &[downloads.to_string_lossy().into_owned()],
+            &policy,
+        )
+        .expect_err("downloads rejected without opt-in");
+        assert!(matches!(dl_err, HarnessError::PolicyDenied { .. }));
+
+        let traversal = custom.join("..").join("..").join("outside");
+        let traversal_err = render_with_model_roots(
+            &profile,
+            Path::new("/usr/bin/true"),
+            None,
+            &[traversal.to_string_lossy().into_owned()],
+            &policy,
+        )
+        .expect_err("traversal rejected");
+        assert!(matches!(traversal_err, HarnessError::InvalidInput { .. }));
+
+        #[cfg(unix)]
+        {
+            let escape_link = custom.join("escape");
+            std::os::unix::fs::symlink(&outside, &escape_link).expect("symlink");
+            let link_err = render_with_model_roots(
+                &profile,
+                Path::new("/usr/bin/true"),
+                None,
+                &[escape_link.to_string_lossy().into_owned()],
+                &policy,
+            )
+            .expect_err("symlink escape rejected");
+            assert!(matches!(link_err, HarnessError::PolicyDenied { .. }));
+        }
+
+        let mut opted_in = policy;
+        opted_in.include_downloads = true;
+        let with_dl = render_with_model_roots(
+            &profile,
+            Path::new("/usr/bin/true"),
+            None,
+            &[downloads.to_string_lossy().into_owned()],
+            &opted_in,
+        )
+        .expect("downloads allowed when opted in");
+        let dl_canon = downloads.canonicalize().expect("canon");
+        let dl_token = format!("(subpath {})", quote(&dl_canon.to_string_lossy()));
+        let dl_read = with_dl
+            .lines()
+            .find(|line| line.starts_with("(allow file-read*"))
+            .expect("read line");
+        let dl_write = with_dl
+            .lines()
+            .find(|line| line.starts_with("(allow file-write*"))
+            .expect("write line");
+        assert!(dl_read.contains(&dl_token));
+        assert!(!dl_write.contains(&dl_token));
+    }
+
+    #[test]
+    fn canonical_roots_rejects_parent_traversal_and_filesystem_root() {
+        let dir = tempfile::tempdir().expect("dir");
+        let nested = dir.path().join("a").join("b");
+        std::fs::create_dir_all(&nested).expect("mkdir");
+        let traversal = nested.join("..").to_string_lossy().into_owned();
+        assert!(matches!(
+            canonical_roots(&[traversal], "read"),
+            Err(HarnessError::InvalidInput { .. })
+        ));
+        assert!(matches!(
+            canonical_roots(&["/".to_string()], "read"),
+            Err(HarnessError::PolicyDenied { .. })
+        ));
     }
 }

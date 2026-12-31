@@ -1,3 +1,8 @@
+import type {
+  DiscoveredLocalModel,
+  ResidentModelMemory,
+  RuntimeMemoryState,
+} from "@/api/localModels";
 import { t, type Language } from "@/i18n";
 import { asArray, humanizeModelId } from "@/lib/utils";
 
@@ -180,4 +185,164 @@ export function formatModelProvenanceChain(
     model.execution_method || recommendation.execution_method || "",
   ).trim();
   return [country, company, execution].filter(Boolean).join(" → ");
+}
+
+const LOCAL_SOURCE_KEYS = new Set([
+  "managed", "hf_cache", "downloads", "lmstudio", "ollama", "custom",
+]);
+
+const LOCAL_FORMAT_KEYS = new Set(["gguf", "mlx", "ollama"]);
+
+export function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const gib = 1024 ** 3;
+  if (bytes >= gib) return `${(bytes / gib).toFixed(1)} GB`;
+  const mib = 1024 ** 2;
+  if (bytes >= mib) return `${Math.round(bytes / mib)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export function localSourceLabelKey(source: string): string {
+  return LOCAL_SOURCE_KEYS.has(source) ? `library.local.source.${source}` : "library.local.source.custom";
+}
+
+export function localFormatLabelKey(format: string): string {
+  return LOCAL_FORMAT_KEYS.has(format) ? `library.local.format.${format}` : "library.local.format.gguf";
+}
+
+export function localFitPresentation(fitStatus: string): {
+  labelKey: string;
+  variant: "success" | "warning" | "danger" | "muted";
+} {
+  if (fitStatus === "fits") return { labelKey: "library.local.fit.fits", variant: "success" };
+  if (fitStatus === "tight") return { labelKey: "library.local.fit.tight", variant: "warning" };
+  if (fitStatus === "too_large") return { labelKey: "library.local.fit.too_large", variant: "danger" };
+  return { labelKey: "library.local.fit.unknown", variant: "muted" };
+}
+
+export function formatMemoryFootprint(
+  memory: Partial<RuntimeMemoryState>,
+  language: Language,
+): string {
+  const usedBytes = Number(memory.used_bytes || memory.active_bytes || 0);
+  const budgetBytes = Number(memory.budget_bytes || memory.total_bytes || 0);
+  const gpuGb = Number(memory.gpu_mem_gb || 0);
+  const used = usedBytes > 0
+    ? formatByteSize(usedBytes)
+    : gpuGb > 0
+      ? `${gpuGb.toFixed(1)} GB`
+      : t(language, "library.local.memoryIdle");
+  if (budgetBytes > 0) {
+    return t(language, "library.local.memoryOf", { used, total: formatByteSize(budgetBytes) });
+  }
+  return used;
+}
+
+export function normalizeModelId(id: string): string {
+  return id.split("::")[0]!;
+}
+
+function modelBody(id: string): string {
+  return normalizeModelId(id).replace(/^(?:local_mlx|llamacpp|ollama):/, "");
+}
+
+export function matchesLocalModel(
+  model: Pick<DiscoveredLocalModel, "id" | "path">,
+  candidateId: string,
+): boolean {
+  const normalized = normalizeModelId(candidateId);
+  if (!normalized) return false;
+  if (normalizeModelId(model.id) === normalized) return true;
+  const body = modelBody(normalized);
+  return modelBody(model.id) === body || model.path === body;
+}
+
+export function syncLocalModelsLoaded(
+  rawModels: unknown,
+  loadedIds: string[],
+  currentId: string | null,
+): DiscoveredLocalModel[] {
+  const activeIds = [...loadedIds, ...(currentId ? [currentId] : [])];
+  return asArray<DiscoveredLocalModel>(rawModels).map((item) => ({
+    ...item,
+    is_loaded: activeIds.some((candidate) => matchesLocalModel(item, candidate)),
+  }));
+}
+
+export function deriveLocalModelsView(modelsData: unknown) {
+  const payload = asRecord(modelsData);
+  const loadedIds = asArray<string>(payload.loaded);
+  const memory = asRecord(payload.memory) as Partial<RuntimeMemoryState>;
+  const discovery = asRecord(payload.local_discovery);
+  const rawModels = asArray<DiscoveredLocalModel>(payload.local_models);
+  const rawResidents = asArray<ResidentModelMemory>(memory.resident_models);
+  const hasExplicitState =
+    "current" in payload
+    || "loaded" in payload
+    || "loaded_model" in memory
+    || "resident_models" in memory;
+  const rawLoadedId = String(memory.loaded_model || payload.current || loadedIds[0] || "");
+  const activeIds = [
+    ...loadedIds,
+    ...(rawLoadedId ? [rawLoadedId] : []),
+    ...rawResidents.map((item) => item.model_id),
+  ];
+  const hasActiveIds = activeIds.some((id) => Boolean(normalizeModelId(id)));
+  const localModels = rawModels.map((item) => ({
+    ...item,
+    is_loaded: hasActiveIds
+      ? activeIds.some((candidate) => matchesLocalModel(item, candidate))
+      : !hasExplicitState && Boolean(item.is_loaded),
+  }));
+  const catalog = [
+    ...asArray<Record<string, unknown>>(payload.catalog),
+    ...asArray<Record<string, unknown>>(payload.recommended),
+    ...asArray<Record<string, unknown>>(payload.models),
+  ];
+  const resolveName = (id: string, preferred?: string) => {
+    if (preferred) return preferred;
+    const localMatch = localModels.find((item) => matchesLocalModel(item, id));
+    if (localMatch?.display_name) return localMatch.display_name;
+    const norm = normalizeModelId(id);
+    const catalogMatch = catalog.find((item) => {
+      const cid = normalizeModelId(String(item.id || item.model_id || ""));
+      return Boolean(cid) && (cid === norm || modelBody(cid) === modelBody(norm));
+    });
+    return String(catalogMatch?.name || "") || humanizeModelId(modelBody(id));
+  };
+  const loadedLocal = rawLoadedId
+    ? localModels.find((item) => matchesLocalModel(item, rawLoadedId))
+    : localModels.find((item) => item.is_loaded);
+  const loadedModelId = rawLoadedId || loadedLocal?.id || "";
+  const loadedDisplayName = loadedModelId ? resolveName(loadedModelId) : "";
+  const residentModels: ResidentModelMemory[] = rawResidents.length
+    ? rawResidents.map((item) => ({
+      ...item,
+      display_name: resolveName(item.model_id, item.display_name),
+    }))
+    : loadedModelId
+      ? [{
+        model_id: loadedModelId,
+        display_name: loadedDisplayName,
+        engine: loadedLocal?.engine || "",
+        memory_bytes: Number(memory.used_bytes || memory.active_bytes || 0),
+        last_used_at: 0,
+      }]
+      : [];
+  const usedBytes = Number(memory.used_bytes || memory.active_bytes || 0);
+  const budgetBytes = Number(memory.budget_bytes || memory.total_bytes || 0);
+  const budgetPercent = budgetBytes > 0 ? Math.min(100, Math.round((usedBytes / budgetBytes) * 100)) : 0;
+  const customDirs = asArray<string>(discovery.custom_dirs);
+  const includeDownloads = Boolean(discovery.include_downloads);
+  return {
+    localModels,
+    residentModels,
+    budgetBytes,
+    budgetPercent,
+    customDirs,
+    includeDownloads,
+    memory,
+    loadedModelId,
+    loadedDisplayName,
+  };
 }

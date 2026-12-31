@@ -558,8 +558,13 @@ impl ServerManager {
             mmproj_cache: cache.as_ref(),
         };
         let key = random_key()?;
+        let probe_dir = if model_dir.is_file() {
+            model_dir.parent().unwrap_or(model_dir)
+        } else {
+            model_dir
+        };
         let (mut plan, fit_plan, mut multimodal) = plan_llama_launch(
-            self.hardware_profile(model_dir).await,
+            self.hardware_profile(probe_dir).await,
             model_dir,
             model,
             ram_gb,

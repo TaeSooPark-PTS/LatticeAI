@@ -224,6 +224,14 @@ impl ModelRuntime {
     }
 
     pub async fn models_body(&self) -> Value {
+        self.models_body_with_discovery(false, None).await
+    }
+
+    pub async fn models_body_with_discovery(
+        &self,
+        rescan: bool,
+        include_downloads: Option<bool>,
+    ) -> Value {
         let engines = self.engine_status().await;
         let (loaded, external, current) = self.registry.model_snapshot();
         let recommended = recommended_with_options(
@@ -236,6 +244,8 @@ impl ModelRuntime {
         let verified = catalog::verified_models();
         let vision = vision_capability(current.as_deref(), &engines);
         let embedding = catalog::embedding_recommendation();
+        let discovery = self.discover_local_models(rescan, include_downloads).await;
+        let memory = self.runtime_memory_state().await;
         json!({
             "recommended": recommended,
             "embedding_model": embedding.get("id").cloned().unwrap_or(Value::Null),
@@ -249,6 +259,14 @@ impl ModelRuntime {
             "compat_profiles": compat_profiles(&loaded),
             "vision": vision,
             "recoveries": self.recoveries(),
+            "local_models": discovery.local_models,
+            "local_discovery": {
+                "custom_dirs": discovery.custom_dirs,
+                "include_downloads": discovery.include_downloads,
+                "scanned_roots": discovery.scanned_roots,
+                "last_scanned_at": discovery.last_scanned_at,
+            },
+            "memory": memory,
             "registry": {
                 "version": "5.2.0",
                 "verified_count": verified.len(),

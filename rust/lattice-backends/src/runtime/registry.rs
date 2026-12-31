@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use super::providers::Endpoint;
 
@@ -41,11 +41,19 @@ impl LoadedModel {
     }
 }
 
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 #[derive(Default)]
 struct State {
     entries: Vec<(String, LoadedModel)>,
     current: Option<String>,
     last_used: BTreeMap<String, Instant>,
+    last_used_epoch: BTreeMap<String, u64>,
 }
 
 pub struct ModelRegistry {
@@ -128,6 +136,9 @@ impl ModelRegistry {
         }
         state.current = Some(key.to_string());
         state.last_used.insert(key.to_string(), Instant::now());
+        state
+            .last_used_epoch
+            .insert(key.to_string(), now_unix_secs());
     }
 
     /// Swaps the model behind a loaded key without changing which one is current.
@@ -153,6 +164,9 @@ impl ModelRegistry {
         }
         state.current = Some(key.to_string());
         state.last_used.insert(key.to_string(), Instant::now());
+        state
+            .last_used_epoch
+            .insert(key.to_string(), now_unix_secs());
         true
     }
 
@@ -164,6 +178,7 @@ impl ModelRegistry {
             .position(|(existing, _)| existing == key)?;
         let (_, removed) = state.entries.remove(position);
         state.last_used.remove(key);
+        state.last_used_epoch.remove(key);
         if state.current.as_deref() == Some(key) {
             state.current = state.entries.first().map(|(first, _)| first.clone());
         }
@@ -174,6 +189,7 @@ impl ModelRegistry {
         let mut state = self.lock();
         state.current = None;
         state.last_used.clear();
+        state.last_used_epoch.clear();
         std::mem::take(&mut state.entries)
     }
 
@@ -198,6 +214,51 @@ impl ModelRegistry {
         let keep = self.max_local.saturating_sub(1);
         let excess = local.len().saturating_sub(keep);
         local.into_iter().take(excess).map(|(_, key)| key).collect()
+    }
+
+    pub fn local_eviction_victims(&self, incoming: &str) -> Vec<String> {
+        let local = self.local_lru_order(incoming);
+        let keep = self.max_local.saturating_sub(1);
+        let excess = local.len().saturating_sub(keep);
+        local.into_iter().take(excess).collect()
+    }
+
+    pub fn local_lru_order(&self, incoming: &str) -> Vec<String> {
+        let state = self.lock();
+        let incoming_plain = incoming.split_once("::").map_or(incoming, |(p, _)| p);
+        let mut local: Vec<(Instant, String)> = state
+            .entries
+            .iter()
+            .filter(|(key, model)| {
+                let key_plain = key.split_once("::").map_or(key.as_str(), |(p, _)| p);
+                model.answers_here() && key != incoming && key_plain != incoming_plain
+            })
+            .map(|(key, _)| {
+                (
+                    state
+                        .last_used
+                        .get(key)
+                        .copied()
+                        .unwrap_or_else(Instant::now),
+                    key.clone(),
+                )
+            })
+            .collect();
+        local.sort();
+        local.into_iter().map(|(_, key)| key).collect()
+    }
+
+    pub fn local_entries(&self) -> Vec<(String, LoadedModel, u64)> {
+        let state = self.lock();
+        state
+            .entries
+            .iter()
+            .filter(|(_, model)| model.answers_here())
+            .map(|(key, model)| {
+                let last_used = state.last_used_epoch.get(key).copied().unwrap_or(0);
+                (key.clone(), model.clone(), last_used)
+            })
+            .collect()
     }
 
     pub fn resolve(
@@ -228,6 +289,7 @@ impl ModelRegistry {
         match found {
             Some((key, model)) => {
                 state.last_used.insert(key.clone(), Instant::now());
+                state.last_used_epoch.insert(key.clone(), now_unix_secs());
                 Ok(Some((key, model)))
             }
             None => Err(NotLoaded(selected)),

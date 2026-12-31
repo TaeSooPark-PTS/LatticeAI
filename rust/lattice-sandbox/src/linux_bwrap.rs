@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lattice_base::sandbox_cmd::{bwrap_base_args, is_loopback_host};
+use lattice_base::sandbox_cmd::{
+    bwrap_base_args, bwrap_ro_bind_args, is_loopback_host, ExternalModelRootsConfig,
+};
 use lattice_harness_api::code::{
     ExecRequest, ExecResult, SandboxExecutor, SandboxKind, SandboxProfile,
 };
@@ -34,16 +36,20 @@ pub struct BwrapSpec {
     pub network_isolated: bool,
 }
 
-fn bind_args(args: &mut Vec<String>, flag: &str, roots: &[String]) {
-    for root in roots {
-        let canonical = Path::new(root)
-            .canonicalize()
-            .unwrap_or_else(|_| PathBuf::from(root));
-        let text = canonical.to_string_lossy().into_owned();
+fn bind_args(
+    args: &mut Vec<String>,
+    flag: &str,
+    roots: &[String],
+    kind: &str,
+) -> HarnessResult<Vec<PathBuf>> {
+    let canonical = crate::seatbelt::canonical_roots(roots, kind)?;
+    for path in &canonical {
+        let text = path.to_string_lossy().into_owned();
         args.push(flag.to_string());
         args.push(text.clone());
         args.push(text);
     }
+    Ok(canonical)
 }
 
 fn network_policy_supported(policy: &NetworkPolicy) -> bool {
@@ -59,11 +65,31 @@ pub fn build_bwrap_spec(
     cwd: &Path,
     seccomp_fd: Option<i32>,
 ) -> HarnessResult<BwrapSpec> {
+    build_bwrap_spec_with_model_roots(
+        request,
+        program,
+        cwd,
+        seccomp_fd,
+        &[],
+        &ExternalModelRootsConfig::default(),
+    )
+}
+
+pub fn build_bwrap_spec_with_model_roots(
+    request: &ExecRequest,
+    program: &Path,
+    cwd: &Path,
+    seccomp_fd: Option<i32>,
+    external_model_roots: &[String],
+    model_policy: &ExternalModelRootsConfig,
+) -> HarnessResult<BwrapSpec> {
     if !network_policy_supported(&request.profile.network) {
         return Err(HarnessError::unsupported(
             "linux bwrap cannot enforce non-loopback host allowlist without egress gateway",
         ));
     }
+    let validated_models =
+        crate::seatbelt::validated_external_model_roots(external_model_roots, model_policy)?;
     let mut args = bwrap_base_args(true);
     let network_isolated = true;
     for dir in SYSTEM_RO_DIRS {
@@ -73,8 +99,13 @@ pub fn build_bwrap_spec(
             args.push(dir.to_string());
         }
     }
-    bind_args(&mut args, "--ro-bind", &request.profile.read_roots);
-    bind_args(&mut args, "--bind", &request.profile.write_roots);
+    let bound_ro = bind_args(&mut args, "--ro-bind", &request.profile.read_roots, "read")?;
+    let extra_models: Vec<PathBuf> = validated_models
+        .into_iter()
+        .filter(|path| !bound_ro.contains(path))
+        .collect();
+    args.extend(bwrap_ro_bind_args(&extra_models));
+    let _ = bind_args(&mut args, "--bind", &request.profile.write_roots, "write")?;
     args.push("--chdir".to_string());
     args.push(cwd.to_string_lossy().into_owned());
     for (key, value) in [("PATH", "/usr/local/bin:/usr/bin:/bin"), ("TMPDIR", "/tmp")] {
@@ -435,5 +466,148 @@ mod tests {
             let error = executor.execute(request).await.expect_err("non-linux");
             assert!(error.to_string().contains("requires Linux"));
         }
+    }
+
+    #[test]
+    fn bwrap_mounts_external_model_roots_read_only_and_rejects_escapes() {
+        let dir = tempfile::tempdir().expect("dir");
+        let work = dir.path().join("work");
+        let home = dir.path().join("home");
+        let lmstudio = home
+            .join(".cache")
+            .join("lm-studio")
+            .join("models")
+            .join("gemma");
+        let custom = dir.path().join("custom").join("mistral");
+        let downloads = home.join("Downloads").join("model");
+        let outside = dir.path().join("outside");
+        for path in [&work, &lmstudio, &custom, &downloads, &outside] {
+            std::fs::create_dir_all(path).expect("mkdir");
+        }
+        let request = request_in(&work, &work);
+        let policy = ExternalModelRootsConfig {
+            home_dir: Some(home.clone()),
+            custom_dirs: vec![dir.path().join("custom")],
+            include_downloads: false,
+            ..ExternalModelRootsConfig::default()
+        };
+        let spec = build_bwrap_spec_with_model_roots(
+            &request,
+            Path::new("/bin/echo"),
+            &work,
+            None,
+            &[
+                lmstudio.to_string_lossy().into_owned(),
+                custom.to_string_lossy().into_owned(),
+            ],
+            &policy,
+        )
+        .expect("allowed external roots");
+
+        let has_bind = |flag: &str, path: &Path| {
+            let text = path
+                .canonicalize()
+                .expect("canon")
+                .to_string_lossy()
+                .into_owned();
+            spec.args
+                .windows(3)
+                .any(|w| w[0] == flag && w[1] == text && w[2] == text)
+        };
+        assert!(has_bind("--ro-bind", &lmstudio));
+        assert!(has_bind("--ro-bind", &custom));
+        assert!(!has_bind("--bind", &lmstudio));
+        assert!(!has_bind("--bind", &custom));
+
+        let outside_err = build_bwrap_spec_with_model_roots(
+            &request,
+            Path::new("/bin/echo"),
+            &work,
+            None,
+            &[outside.to_string_lossy().into_owned()],
+            &policy,
+        )
+        .expect_err("outside path rejected");
+        assert!(matches!(outside_err, HarnessError::PolicyDenied { .. }));
+
+        let dl_err = build_bwrap_spec_with_model_roots(
+            &request,
+            Path::new("/bin/echo"),
+            &work,
+            None,
+            &[downloads.to_string_lossy().into_owned()],
+            &policy,
+        )
+        .expect_err("downloads rejected without opt-in");
+        assert!(matches!(dl_err, HarnessError::PolicyDenied { .. }));
+
+        let traversal = custom.join("..").join("..").join("outside");
+        let traversal_err = build_bwrap_spec_with_model_roots(
+            &request,
+            Path::new("/bin/echo"),
+            &work,
+            None,
+            &[traversal.to_string_lossy().into_owned()],
+            &policy,
+        )
+        .expect_err("traversal rejected");
+        assert!(matches!(traversal_err, HarnessError::InvalidInput { .. }));
+
+        #[cfg(unix)]
+        {
+            let escape_link = lmstudio.join("escape");
+            std::os::unix::fs::symlink(&outside, &escape_link).expect("symlink");
+            let link_err = build_bwrap_spec_with_model_roots(
+                &request,
+                Path::new("/bin/echo"),
+                &work,
+                None,
+                &[escape_link.to_string_lossy().into_owned()],
+                &policy,
+            )
+            .expect_err("symlink escape rejected");
+            assert!(matches!(link_err, HarnessError::PolicyDenied { .. }));
+        }
+
+        let mut opted_in = policy;
+        opted_in.include_downloads = true;
+        let dl_spec = build_bwrap_spec_with_model_roots(
+            &request,
+            Path::new("/bin/echo"),
+            &work,
+            None,
+            &[downloads.to_string_lossy().into_owned()],
+            &opted_in,
+        )
+        .expect("downloads allowed when opted in");
+        let dl_text = downloads
+            .canonicalize()
+            .expect("canon")
+            .to_string_lossy()
+            .into_owned();
+        assert!(dl_spec
+            .args
+            .windows(3)
+            .any(|w| w[0] == "--ro-bind" && w[1] == dl_text && w[2] == dl_text));
+        assert!(!dl_spec
+            .args
+            .windows(3)
+            .any(|w| w[0] == "--bind" && w[1] == dl_text && w[2] == dl_text));
+    }
+
+    #[test]
+    fn bwrap_rejects_root_and_traversal_in_profile_roots() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut request = request_in(dir.path(), dir.path());
+        request.profile.read_roots = vec!["/".into()];
+        assert!(matches!(
+            build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None),
+            Err(HarnessError::PolicyDenied { .. })
+        ));
+        request.profile.read_roots = vec![dir.path().join("..").to_string_lossy().into_owned()];
+        assert!(matches!(
+            build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None),
+            Err(HarnessError::InvalidInput { .. })
+        ));
     }
 }

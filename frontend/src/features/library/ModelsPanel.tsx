@@ -1,7 +1,7 @@
 import { museId } from "@/api/modelsFit";
 import { MuseGlimmerShowcase } from "./MuseGlimmerShowcase";
 import * as React from "react";
-import { CheckCircle2, Cpu, Download, PackagePlus, PlayCircle, ShieldAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Cpu, Download, PackagePlus, PlayCircle, ShieldAlert } from "lucide-react";
 import { extractActionableError, localizeActionableBody, pickLocalizedText } from "@/api/actionable";
 import { latticeApi } from "@/api/client";
 import { ActionButton, DataPanel, EmptyState, EntityList, StatGrid, StructuredView, ValuePreview } from "@/components/primitives";
@@ -19,10 +19,12 @@ import {
   MODEL_STATUS_KEYS,
 } from "./libraryDomain";
 import { useLibraryModels } from "./hooks/useLibraryModels";
+import { LocalModelsSection } from "./LocalModelsSection";
 
 export function ModelsPanel() {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
+  const [catalogExpanded, setCatalogExpanded] = React.useState(true);
   const {
     models,
     recs,
@@ -61,15 +63,32 @@ export function ModelsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <label className="flex items-start gap-2 rounded-lg border border-border bg-background/55 p-3 text-sm leading-6">
-        <input className="mt-1" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-        <span>
-          {t(language, "library.consent")}
-        </span>
-      </label>
-      <MuseGlimmerShowcase consent={consent} language={language} active={currentId === museId} busy={busy}
-        onPrepare={() => void prepareModel(museId, "llamacpp", consent)} />
-      <div className="space-y-4">
+      <LocalModelsSection language={language} modelsResult={models.data} />
+      <div className="flex items-center justify-between rounded-lg border border-border bg-background/40 px-3 py-2">
+        <span className="text-sm font-medium">{t(language, "library.catalog.toggleTitle")}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={catalogExpanded}
+          data-testid="library-catalog-toggle"
+          onClick={() => setCatalogExpanded((prev) => !prev)}
+        >
+          {catalogExpanded ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+          {t(language, catalogExpanded ? "library.catalog.collapse" : "library.catalog.expand")}
+        </Button>
+      </div>
+      {catalogExpanded ? (
+        <>
+          <label className="flex items-start gap-2 rounded-lg border border-border bg-background/55 p-3 text-sm leading-6">
+            <input className="mt-1" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+            <span>
+              {t(language, "library.consent")}
+            </span>
+          </label>
+          <MuseGlimmerShowcase consent={consent} language={language} active={currentId === museId} busy={busy}
+            onPrepare={() => void prepareModel(museId, "llamacpp", consent)} />
+          <div className="space-y-4">
         <DataPanel title={t(language, "library.models.setup.title")} description={t(language, "library.models.setup.desc")} result={recs.data}>
           {(data) => {
             const recommendation = (data as Record<string, unknown>).recommendations as Record<string, unknown> | undefined;
@@ -355,6 +374,8 @@ export function ModelsPanel() {
           }}
         </DataPanel>
       </div>
+        </>
+      ) : null}
     </div>
   );
 }

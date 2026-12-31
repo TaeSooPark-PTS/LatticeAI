@@ -97,3 +97,22 @@ Use `LATTICEAI_HF_SHA256` to configure additional expected digests as
 to require available digests for managed downloads and cached weight checks.
 
 Printed Korean scans use the bundled [PP-OCRv5 recognizer](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean). The host checks the SHA-256 of both model and dictionary before local inference. Upload a horizontal PNG or JPEG scan, or a scanned PDF with one JPEG per page. Processing covers up to eight eligible PDF pages and 64 text lines per page. Review complex layouts and low-confidence results manually.
+
+## Local Model Auto-Discovery & Multi-Model Residency (v16.2.0)
+
+Lattice AI 16.2.0 discovers existing local weights read-only without copying them into `~/.ltcai/hf-models`:
+
+- **Discovery roots**: managed store (`~/.ltcai/hf-models`), Hugging Face cache (`HF_HUB_CACHE` / `HF_HOME` / `~/.cache/huggingface/hub`), LM Studio (`~/.lmstudio/models`, `~/.cache/lm-studio/models`), deduplicated custom watch folders (`<data_dir>/local_model_discovery.json` + `LATTICEAI_MODEL_DIRS`), and Ollama via its `/api/tags` HTTP API (never reading raw Ollama blobs and excluding cloud-tagged entries).
+- **Strictly opt-in `~/Downloads`**: shallow `.gguf` scanning in `~/Downloads` is OFF by default and never executed on startup (avoiding unsolicited macOS TCC prompts). Enable it only via the Local Models UI switch (`include_downloads`), explicit rescan override, or `LATTICEAI_ALLOW_DOWNLOADS_MODELS=1`.
+- **Format inspection**: GGUF files are inspected via header metadata, grouping split shards (`-00001-of-NNNNN.gguf`), excluding standalone auxiliaries (`mmproj-`, `mtp-`, `dflash-`, `eagle3-`, `lora`, secondary shards), and pairing `companion_mmproj`/`companion_lora`/`companion_dflash`. MLX directories are validated header-only (`config.json` with `model_type`, non-zero `.safetensors`, `model.safetensors.index.json` completeness, 8-byte header length + JSON header).
+- **In-place loading & security**: `POST /models/load` accepts `path` to load validated external GGUF (`llamacpp`), MLX (`local_mlx`), or Ollama models directly, enforcing canonical root containment across the host, Python MLX worker, and OS sandboxes (HTTP `403` on outside paths, `..` traversal, symlink escapes, or non-opted-in `~/Downloads`).
+- **Multi-model residency & LRU eviction**: `ResidencyTracker` sizes a local memory budget via `fit_planner` (`local_memory_budget_bytes`) so multiple small local models can stay simultaneously resident while `used_bytes + incoming_bytes <= budget_bytes` (honoring `LATTICEAI_MAX_LOCAL_MODELS` when explicitly set). Oldest least-recently-used models are automatically unloaded on budget overflow or single-model-server replacement. `TransitionGate` serializes load/unload/switch operations, cancels superseded in-flight loads, prevents orphan `llama-server` or MLX processes, and sends `keep_alive: 0` when unloading Ollama models.
+- **Endpoints**: `GET /models?rescan=&include_downloads=`, `POST /models/local/rescan`, `GET`/`POST /models/local/settings`, `POST /models/load`, `POST /models/unload`, and `DELETE /models/unload/{*model_id}`, surfacing `loaded`, `evicted`, and `memory.{budget_bytes, used_bytes, resident_models}`.
+
+## Opt-In Anthropic Resumable Messages Beta (v16.2.0)
+
+For cloud users configuring Anthropic (`rust/lattice-backends/src/anthropic_resumption.rs`, `anthropic.rs`), long-running task resumption (`anthropic-beta: resumption-2026-10-08`) is strictly opt-in:
+
+- **Off by default**: `ResumptionConfig` defaults to `enabled: false, long_running_task: false`. The beta header is never sent for normal chat, prewarm, or health checks — only when `enabled && long_running_task`.
+- **Hard per-turn guardrails**: enforces `max_resumes` (default `3`), cumulative billed tokens (`max_cumulative_tokens`, default `Some(200_000)`), and optional `max_cumulative_cost_usd` (1h cache write 2.0x, cache read 0.1x), cleanly aborting with preserved partial output and `ResumptionCapReason` (`cap_hit_reason`).
+- **Prompt cache & compatibility**: automatically selects 1-hour prompt cache TTL (`{"type": "ephemeral", "ttl": "1h"}`) when resumption is active (preserving 5-minute default otherwise), rejects combining `resumption` with `output_config`, and logs resume counts, token/cache totals, cost, and cap reasons via `tracing` and `ResumptionMetadata`.

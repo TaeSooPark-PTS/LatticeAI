@@ -18,8 +18,8 @@
 
 | Apple Silicon Mac | Windows x64 | Command line |
 | --- | --- | --- |
-| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.3/Lattice.AI_16.1.3_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.3/Lattice.AI_16.1.3_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.1.3/Lattice.AI_16.1.3_x64_en-US.msi) | `npm install -g ltcai` |
-| `Lattice AI_16.1.3_aarch64.dmg` | `Lattice AI_16.1.3_x64-setup.exe` · `Lattice AI_16.1.3_x64_en-US.msi` | Node.js launcher, same app |
+| [**DMG**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.2.0/Lattice.AI_16.2.0_aarch64.dmg) | [**Installer**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.2.0/Lattice.AI_16.2.0_x64-setup.exe) · [MSI](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v16.2.0/Lattice.AI_16.2.0_x64_en-US.msi) | `npm install -g ltcai` |
+| `Lattice AI_16.2.0_aarch64.dmg` | `Lattice AI_16.2.0_x64-setup.exe` · `Lattice AI_16.2.0_x64_en-US.msi` | Node.js launcher, same app |
 
 New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 
@@ -35,11 +35,11 @@ New here? The [getting started guide](docs/ONBOARDING.md) takes five minutes.
 | **Extend** | Add signed packs that show their rights and run in a sandbox |
 | **Trust** | Take back an agent run, encrypt the data folder, stop everything with one press |
 
-| Explore in 3D | Look back in time | Approve changes |
-| --- | --- | --- |
-| ![The 3D knowledge explorer](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/explorer.jpg) | ![The Chronicle screen](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/chronicle.jpg) | ![The Review Center](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/review.jpg) |
+| Local Models Hub | Explore in 3D | Look back in time | Approve changes |
+| --- | --- | --- | --- |
+| ![The Local Models Hub with auto-discovery and multi-model memory bar](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/models.jpg) | ![The 3D knowledge explorer](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/explorer.jpg) | ![The Chronicle screen](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/chronicle.jpg) | ![The Review Center](https://raw.githubusercontent.com/TaeSooPark-PTS/LatticeAI/main/docs/images/readme/en/review.jpg) |
 
-What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.1.3/SCREENSHOT_INDEX.md).
+What works on which system is in the [feature status](FEATURE_STATUS.md). [Browse all screenshots](output/release/v16.2.0/SCREENSHOT_INDEX.md).
 
 ## Developer Quick Start
 
@@ -48,7 +48,7 @@ You need Git, Rust 1.100.0 and your platform's build tools, on macOS or Linux.
 **1. Start the host**
 
 ```bash
-git clone --branch v16.1.3 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v16.2.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -83,8 +83,8 @@ The npm launcher ignores the current project's `.env` file. To select a host, se
 
 ## Current Release
 
-Current release: **16.1.3 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.1.3.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
+Current release: **16.2.0 — Trusted Local Workspace** · [What is new](docs/releases/RELEASE_NOTES_v16.2.0.md) · [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
 
-Lattice AI 16.1.3 hardens sandbox network isolation and desktop execution paths, tightens backend and worker error handling, scopes GitHub Actions release Rust caches to avoid 10 GB eviction, and adds opt-in CRAG web search fallback and opt-in local LLM query rewriting for low-recall turns. The Brain store remains at format 5. Back up the complete data directory before upgrading.
+Lattice AI 16.2.0 focuses on a low-maintenance local model runtime experience: automatic read-only local model discovery (managed store, Hugging Face cache, LM Studio, Ollama API, custom watch folders, and strictly opt-in `~/Downloads`), budget-driven multi-model residency with LRU auto-eviction and serialized load/unload transitions, a refreshed Local Models Hub UI with per-model memory shares, hardened read-only external model allowlists across the MLX worker and OS sandboxes, and opt-in Anthropic Resumable Messages Beta support for long-running tasks. The Brain store remains at format 5. Back up the complete data directory before upgrading.
 
-> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.1.3.md#data-compatibility--rollback)
+> **Upgrading from 16.0.0?** Back up the data folder first. The app copies the Brain store before it upgrades it, and 16.0.0 cannot open an upgraded store. [How to go back](docs/releases/RELEASE_NOTES_v16.2.0.md#data-compatibility--rollback)

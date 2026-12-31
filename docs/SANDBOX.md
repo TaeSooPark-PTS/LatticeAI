@@ -2,7 +2,7 @@
 
 # Lattice AI Code Sandbox
 
-Current release: **16.1.3 — Trusted Local Workspace**.
+Current release: **16.2.0 — Trusted Local Workspace**.
 
 This document covers the `sandbox_exec` boundary: what each operating system enforces, how the Rust harness decides whether a run may start, and what a caller gets back. The source of truth is the code in [`rust/lattice-harness-api/src/sandbox.rs`](../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../rust/lattice-harness/src/sandbox.rs), and [`rust/lattice-sandbox/src/`](../rust/lattice-sandbox/src/).
 
@@ -24,7 +24,9 @@ Every sandboxed run goes through the Rust harness. Backends do not decide on the
 | Process limits | rlimits (CPU, address space, file size, process count), RSS watchdog, process-group kill | rlimits (CPU, address space, file size), process-group kill, `--die-with-parent` | Job Object: process memory, active-process count, kill-on-close, `TerminateJobObject` on timeout |
 | Environment | Cleared, then profile variables | `--clearenv`, fixed `PATH`/`TMPDIR`, then profile variables | Cleared, `SystemRoot`, `LOCALAPPDATA`/`TEMP`/`TMP` pointing at the AppContainer's own folder (Windows requires them to start a container process), then profile variables |
 
-A `NetworkPolicy::Allowlist` cannot be enforced directly by bubblewrap or AppContainer. In 16.1.3, `rust/lattice-sandbox/src/linux_bwrap.rs` removes any `--share-net` fallback for allowlists and returns `HarnessError::unsupported` for non-loopback allowlists without an egress gateway (loopback-only allowlists remain isolated). On macOS, `rust/lattice-sandbox/src/seatbelt.rs` pins non-loopback allowlists to a `lattice-egress::ChildGateway` loopback port via `render_with_gateway_port` or fails closed with `HarnessError::unsupported`. Shared `sandbox-exec` and `bwrap` command construction is unified in `rust/lattice-base/src/sandbox_cmd.rs` across `lattice-sandbox`, `lattice-egress`, and `lattice-platform-agent`.
+A `NetworkPolicy::Allowlist` cannot be enforced directly by bubblewrap or AppContainer. Since 16.1.3, `rust/lattice-sandbox/src/linux_bwrap.rs` removes any `--share-net` fallback for allowlists and returns `HarnessError::unsupported` for non-loopback allowlists without an egress gateway (loopback-only allowlists remain isolated). On macOS, `rust/lattice-sandbox/src/seatbelt.rs` pins non-loopback allowlists to a `lattice-egress::ChildGateway` loopback port via `render_with_gateway_port` or fails closed with `HarnessError::unsupported`. Shared `sandbox-exec` and `bwrap` command construction is unified in `rust/lattice-base/src/sandbox_cmd.rs` across `lattice-sandbox`, `lattice-egress`, and `lattice-platform-agent`.
+
+In 16.2.0, `rust/lattice-base/src/sandbox_cmd.rs` adds `ExternalModelRootsConfig`, `resolve_read_only_model_roots`, `validate_external_model_path`, `bwrap_ro_bind_args`, and `seatbelt_read_only_rules` so discovered external local model directories (managed store, Hugging Face cache, LM Studio, custom folders from `LATTICEAI_MODEL_DIRS` / `local_model_discovery.json`, and strictly opt-in `~/Downloads`) are canonicalized and granted **read-only**: `rust/lattice-sandbox/src/seatbelt.rs` (`validated_external_model_roots`, `render_with_model_roots`) permits only `file-read*` and scoped `file-read-metadata` (never `file-write*` or `process-exec`), and `rust/lattice-sandbox/src/linux_bwrap.rs` (`build_bwrap_spec_with_model_roots`) mounts them strictly via `--ro-bind` (never `--bind`), rejecting `/`, `..` traversal, symlink escapes, and non-opted-in `~/Downloads`.
 
 ### macOS: Seatbelt
 

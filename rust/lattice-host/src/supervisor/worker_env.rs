@@ -26,6 +26,10 @@ pub const AGENT_ROOT_ENV: &str = "LATTICEAI_AGENT_ROOT";
 
 pub const AGENT_TOOL_SEAM_ENV: &str = "LATTICEAI_AGENT_TOOL_SEAM";
 
+pub const MODEL_DIRS_ENV: &str = "LATTICEAI_MODEL_DIRS";
+
+pub const ALLOW_DOWNLOADS_MODELS_ENV: &str = "LATTICEAI_ALLOW_DOWNLOADS_MODELS";
+
 pub fn csrf_trusted_origins(gateway_port: u16) -> String {
     format!("http://127.0.0.1:{gateway_port},http://localhost:{gateway_port}")
 }
@@ -126,6 +130,14 @@ pub fn worker_env(
     }
     if let Some(python_path) = worker_python_path(command, probe) {
         env.push(("PYTHONPATH".into(), python_path));
+    }
+    for key in [MODEL_DIRS_ENV, ALLOW_DOWNLOADS_MODELS_ENV] {
+        if let Some(value) = probe.env_var(key) {
+            let trimmed = value.trim();
+            if !trimmed.is_empty() {
+                env.push((key.into(), trimmed.to_string()));
+            }
+        }
     }
     env
 }

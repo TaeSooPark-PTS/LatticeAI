@@ -10,6 +10,7 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional
 
 from fastapi import FastAPI, HTTPException, Request
@@ -39,6 +40,12 @@ WORKER_INSECURE_ENV = "LATTICEAI_WORKER_ALLOW_NO_TOKEN"
 WORKER_PORT_ENV = "LATTICEAI_WORKER_PORT"
 WORKER_DEFAULT_PORT = 4826
 MODEL_DIRS_ENV = "LATTICEAI_MODEL_DIRS"
+ALLOW_DOWNLOADS_MODELS_ENV = "LATTICEAI_ALLOW_DOWNLOADS_MODELS"
+DISCOVERY_SETTINGS_FILENAME = "local_model_discovery.json"
+LMSTUDIO_MODEL_SUBPATHS = (
+    (".lmstudio", "models"),
+    (".cache", "lm-studio", "models"),
+)
 _TRUTHY = {"1", "true", "yes", "on"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -568,22 +575,88 @@ def _check_token(request: Request, expected: str, insecure: bool = False) -> Non
         raise HTTPException(status_code=403, detail="invalid worker token")
 
 
+def _expand_user(path: str, home: str) -> str:
+    if path == "~":
+        return home
+    if path.startswith("~/") or (os.sep != "/" and path.startswith(f"~{os.sep}")):
+        return os.path.join(home, path[2:])
+    return path
+
+
+def _is_filesystem_root(path: str) -> bool:
+    return os.path.dirname(path) == path
+
+
+def _has_parent_traversal(path: str) -> bool:
+    return any(part == ".." for part in Path(path).parts)
+
+
+def _discovery_settings_path(env: Mapping[str, str], home: str) -> str:
+    raw_data = env.get("LATTICEAI_DATA_DIR", "").strip()
+    data_dir = (
+        _expand_user(raw_data, home) if raw_data else os.path.join(home, ".ltcai")
+    )
+    return os.path.join(data_dir, DISCOVERY_SETTINGS_FILENAME)
+
+
+def _load_discovery_settings(
+    env: Mapping[str, str], home: str
+) -> tuple[List[str], bool]:
+    settings_path = _discovery_settings_path(env, home)
+    try:
+        with open(settings_path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return [], False
+    if not isinstance(payload, dict):
+        return [], False
+    raw_dirs = payload.get("custom_dirs")
+    custom_dirs = (
+        [entry for entry in raw_dirs if isinstance(entry, str)]
+        if isinstance(raw_dirs, list)
+        else []
+    )
+    include_downloads = payload.get("include_downloads") is True
+    return custom_dirs, include_downloads
+
+
+def _downloads_opted_in(env: Mapping[str, str], settings_flag: bool) -> bool:
+    return (
+        settings_flag
+        or env.get(ALLOW_DOWNLOADS_MODELS_ENV, "").strip().lower() in _TRUTHY
+    )
+
+
+def _is_within_root(resolved: str, root: str) -> bool:
+    return resolved == root or resolved.startswith(root.rstrip(os.sep) + os.sep)
+
+
 def allowed_model_roots(env: Mapping[str, str]) -> List[str]:
     home = env.get("HOME") or os.path.expanduser("~")
+    settings_dirs, settings_downloads = _load_discovery_settings(env, home)
     candidates = [
         os.path.join(home, ".ltcai"),
         os.path.join(home, ".cache", "huggingface"),
+        *(os.path.join(home, *parts) for parts in LMSTUDIO_MODEL_SUBPATHS),
         env.get("HF_HOME", ""),
         env.get("HF_HUB_CACHE", ""),
         env.get("LATTICEAI_DATA_DIR", ""),
     ]
+    if _downloads_opted_in(env, settings_downloads):
+        candidates.append(os.path.join(home, "Downloads"))
     candidates.extend(env.get(MODEL_DIRS_ENV, "").split(os.pathsep))
+    candidates.extend(settings_dirs)
     roots: List[str] = []
     for candidate in candidates:
         cleaned = candidate.strip()
         if not cleaned:
             continue
-        resolved = os.path.realpath(os.path.expanduser(cleaned))
+        expanded = _expand_user(cleaned, home)
+        if not os.path.isabs(expanded) or _has_parent_traversal(expanded):
+            continue
+        resolved = os.path.realpath(expanded)
+        if _is_filesystem_root(resolved):
+            continue
         if resolved not in roots:
             roots.append(resolved)
     return roots
@@ -599,10 +672,16 @@ def resolve_model_path(raw: Optional[str], roots: Iterable[str]) -> Optional[str
             detail="model path must be an absolute directory on this machine",
         )
     resolved = os.path.realpath(candidate)
-    if not os.path.isdir(resolved):
+    if _is_filesystem_root(resolved) or not os.path.isdir(resolved):
         raise HTTPException(status_code=400, detail="model path is not a directory")
     for root in roots:
-        if resolved == root or resolved.startswith(root.rstrip(os.sep) + os.sep):
+        cleaned_root = root.strip()
+        if not cleaned_root or not os.path.isabs(cleaned_root):
+            continue
+        canonical_root = os.path.realpath(cleaned_root)
+        if _is_filesystem_root(canonical_root):
+            continue
+        if _is_within_root(resolved, canonical_root):
             return resolved
     raise HTTPException(
         status_code=403,
@@ -631,7 +710,6 @@ def create_worker_app(
         token if token is not None else source.get(WORKER_TOKEN_ENV, "")
     ).strip()
     insecure = _insecure_opt_out(source)
-    model_roots = allowed_model_roots(source)
     bind_host, _ = worker_bind(source)
     leave_with_the_host(source)
     # WHY: MLX ties a model's arrays to the thread that made them, so one thread does all the work.
@@ -677,6 +755,7 @@ def create_worker_app(
             "memory_limit_bytes": req.memory_limit_bytes,
             "cache_limit_bytes": req.cache_limit_bytes,
         }
+        model_roots = allowed_model_roots(source)
         path = resolve_model_path(req.path, model_roots) or ""
         draft_path = resolve_model_path(req.draft_path, model_roots)
 
@@ -784,6 +863,9 @@ def main() -> None:
 
 
 __all__ = [
+    "ALLOW_DOWNLOADS_MODELS_ENV",
+    "DISCOVERY_SETTINGS_FILENAME",
+    "MODEL_DIRS_ENV",
     "MlxRuntime",
     "allowed_model_roots",
     "apply_stops",

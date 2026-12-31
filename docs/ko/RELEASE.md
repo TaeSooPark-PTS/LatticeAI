@@ -29,6 +29,22 @@
 
 Dependency Audit에서 Python과 npm 외에 호스트, 데스크톱 앱, 팩의 Cargo 잠금 파일과 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
 
+## v16.2.0 — Trusted Local Workspace (2026-12-31)
+
+Lattice AI 16.2.0은 유지보수 부담이 적은 로컬 모델 런타임 경험에 집중합니다. 읽기 전용 로컬 모델 자동 탐색(관리 폴더·Hugging Face 캐시·LM Studio·Ollama API·사용자 지정 폴더·명시적 옵트인 `~/Downloads`), 메모리 예산 기반 다중 모델 상주 및 LRU 자동 축출과 로드/언로드 직렬화, 모델별 메모리 점유율을 표시하는 로컬 모델 허브 UI, MLX 워커·OS 샌드박스의 읽기 전용 외부 모델 허용 목록, 장기 실행 작업용 옵트인 Anthropic Resumable Messages Beta를 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.
+
+```text
+dist/ltcai-16.2.0-py3-none-any.whl
+dist/ltcai-16.2.0.tar.gz
+dist/ltcai-16.2.0.vsix
+ltcai-16.2.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_16.2.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_16.2.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_16.2.0_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v16.2.0.md).
+
 ## v16.1.3 — Trusted Local Workspace (2026-12-30)
 
 Lattice AI 16.1.3은 샌드박스 네트워크 격리와 데스크톱 실행 경로를 강화하고, 백엔드·워커 오류 처리를 정교화하며, GitHub Actions 릴리스 캐시 밀림을 해결하고, 사용자 선택형 CRAG 웹 검색 폴백과 저재현율 턴용 로컬 LLM 의미 쿼리 재작성을 추가합니다. Brain 저장소 형식 5는 유지합니다. 업그레이드 전에 전체 데이터 디렉터리를 백업하세요.

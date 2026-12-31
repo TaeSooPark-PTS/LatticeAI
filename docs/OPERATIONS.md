@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v16.1.3)
+# Lattice AI — Operations Guide (v16.2.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -22,6 +22,7 @@
 | `~/ltcai-agent/` | Default base path for agent workspaces — isolated per user/tenant/workspace on the server via `IsolatedRootSpec` when authenticated |
 | `~/.ltcai/agent_runs/` | Pending-approval agent runs (survive restarts; approval tokens stored hashed only) |
 | `~/.ltcai/project_sessions/` | Project sessions (v9.9.6) — files created by a project, remaining tasks, and last verification outcome |
+| `~/.ltcai/local_model_discovery.json` | Persisted Local Models Hub discovery settings (`custom_dirs` and off-by-default `include_downloads`; complements `LATTICEAI_MODEL_DIRS`, `LATTICEAI_ALLOW_DOWNLOADS_MODELS`, and `LATTICEAI_MAX_LOCAL_MODELS`) |
 
 ## 2. Backup and Restore
 
