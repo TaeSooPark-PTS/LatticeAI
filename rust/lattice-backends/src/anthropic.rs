@@ -8,11 +8,16 @@ use lattice_egress::RequestBuilder;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, Constraint, ContentPart, GenerationRequest, GenerationResponse,
     GrammarKind, ModelBackend, ModelCapabilityProfile, PrewarmReport, PromptCaching, Role,
-    StopReason, TokenSink, TokenUsage,
+    StopReason, TokenSink, TokenUsage, ToolCall,
 };
 #[path = "anthropic_resumption.rs"]
 mod resumption;
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use resumption::{
+    append_completed_assistant_blocks, apply_resumption, check_resumption_caps,
+    estimate_resumption_cost_usd, extract_resumption, is_incomplete_event, is_replayed_event,
+    ActiveBlock,
+};
 pub use resumption::{
     PromptCacheTtl, ResumableGenerationResponse, ResumptionCapReason, ResumptionConfig,
     ResumptionMetadata, DEFAULT_MAX_CUMULATIVE_TOKENS, DEFAULT_MAX_RESUMES,
@@ -197,50 +202,6 @@ fn stop_reason(reason: Option<&str>) -> StopReason {
     }
 }
 
-fn is_incomplete_event(event: &Value) -> bool {
-    event.get("incomplete").and_then(Value::as_bool) == Some(true)
-        || event
-            .get("delta")
-            .and_then(|d| d.get("incomplete"))
-            .and_then(Value::as_bool)
-            == Some(true)
-        || event
-            .get("content_block")
-            .and_then(|b| b.get("incomplete"))
-            .and_then(Value::as_bool)
-            == Some(true)
-}
-
-fn extract_resumption(event: &Value) -> Option<Value> {
-    let from_delta = event
-        .get("delta")
-        .and_then(|d| d.get("stop_details"))
-        .and_then(|details| details.get("resumption"));
-    let from_root = event
-        .get("stop_details")
-        .and_then(|details| details.get("resumption"));
-    from_delta
-        .or(from_root)
-        .filter(|value| !value.is_null())
-        .cloned()
-}
-
-fn apply_resumption(
-    body: &mut Map<String, Value>,
-    resumption: Option<&Value>,
-) -> HarnessResult<()> {
-    let Some(token) = resumption.filter(|value| !value.is_null()) else {
-        return Ok(());
-    };
-    if body.contains_key("output_config") {
-        return Err(HarnessError::invalid(
-            "anthropic resumption cannot be combined with output_config",
-        ));
-    }
-    body.insert("resumption".into(), token.clone());
-    Ok(())
-}
-
 fn usage_of(usage: &Value) -> TokenUsage {
     TokenUsage {
         input: u64_at(usage, &["input_tokens"]),
@@ -252,70 +213,14 @@ fn usage_of(usage: &Value) -> TokenUsage {
 
 struct SegmentOutcome {
     outcome: Outcome,
-    resumption: Option<Value>,
-}
-
-fn estimate_resumption_cost_usd(
-    profile: &ModelCapabilityProfile,
-    usage: &TokenUsage,
-    cache_ttl: PromptCacheTtl,
-) -> f64 {
-    let in_rate = profile.cost_per_mtok_in;
-    let out_rate = profile.cost_per_mtok_out;
-    let cache_write_multiplier = match cache_ttl {
-        PromptCacheTtl::Default5m => 1.25,
-        PromptCacheTtl::OneHour => 2.0,
-    };
-    (usage.input as f64 * in_rate
-        + usage.output as f64 * out_rate
-        + usage.cache_read as f64 * in_rate * 0.1
-        + usage.cache_write as f64 * in_rate * cache_write_multiplier)
-        / 1_000_000.0
-}
-
-fn cumulative_billed_tokens(usage: &TokenUsage) -> u64 {
-    usage
-        .input
-        .saturating_add(usage.output)
-        .saturating_add(usage.cache_read)
-        .saturating_add(usage.cache_write)
-}
-
-fn check_resumption_caps(
-    policy: &ResumptionConfig,
-    resume_count: u32,
-    usage: &TokenUsage,
-    cumulative_cost_usd: f64,
-) -> Option<ResumptionCapReason> {
-    if resume_count >= policy.max_resumes {
-        return Some(ResumptionCapReason::MaxResumesReached {
-            resume_count,
-            max_resumes: policy.max_resumes,
-        });
-    }
-    let cumulative_tokens = cumulative_billed_tokens(usage);
-    if let Some(max_tokens) = policy.max_cumulative_tokens {
-        if cumulative_tokens >= max_tokens {
-            return Some(ResumptionCapReason::TokenCeilingExceeded {
-                cumulative_tokens,
-                max_tokens,
-            });
-        }
-    }
-    if let Some(max_cost_usd) = policy.max_cumulative_cost_usd {
-        if !max_cost_usd.is_finite() || max_cost_usd <= 0.0 || cumulative_cost_usd >= max_cost_usd {
-            return Some(ResumptionCapReason::CostCeilingExceeded {
-                cumulative_cost_usd,
-                max_cost_usd,
-            });
-        }
-    }
-    None
+    resumption: Option<String>,
+    completed_blocks: Vec<Value>,
 }
 
 fn parse_message(value: &Value) -> HarnessResult<SegmentOutcome> {
     let mut text = String::new();
     let mut tool_calls = Vec::new();
+    let mut completed_blocks = Vec::new();
     for item in value
         .get("content")
         .and_then(Value::as_array)
@@ -325,6 +230,7 @@ fn parse_message(value: &Value) -> HarnessResult<SegmentOutcome> {
         if is_incomplete_event(item) {
             continue;
         }
+        completed_blocks.push(item.clone());
         match item.get("type").and_then(Value::as_str) {
             Some("text") => text.push_str(item.get("text").and_then(Value::as_str).unwrap_or("")),
             Some("tool_use") => tool_calls.push(tool_call(
@@ -344,6 +250,7 @@ fn parse_message(value: &Value) -> HarnessResult<SegmentOutcome> {
             usage: usage_of(value.get("usage").unwrap_or(&Value::Null)),
         },
         resumption: extract_resumption(value),
+        completed_blocks,
     })
 }
 
@@ -357,9 +264,11 @@ fn stream_error(error: &Value) -> HarnessError {
 #[derive(Default)]
 struct StreamState {
     text: String,
-    blocks: BTreeMap<u64, (String, String, String)>,
+    active_blocks: BTreeMap<u64, ActiveBlock>,
+    completed_blocks: Vec<Value>,
+    tool_calls: Vec<ToolCall>,
     stop: Option<String>,
-    resumption: Option<Value>,
+    resumption: Option<String>,
     usage: TokenUsage,
     failure: Option<HarnessError>,
 }
@@ -381,12 +290,75 @@ impl StreamState {
         }
     }
 
-    fn feed(&mut self, event: &Value, sink: Option<&Arc<dyn TokenSink>>) -> bool {
-        if is_incomplete_event(event) {
-            return true;
+    fn finalize_completed_block(&mut self, block: ActiveBlock) {
+        match block {
+            ActiveBlock::Text { text } => {
+                self.completed_blocks
+                    .push(json!({"type": "text", "text": text}));
+            }
+            ActiveBlock::ToolUse {
+                id,
+                name,
+                partial_json,
+            } => {
+                let input_value = if partial_json.trim().is_empty() {
+                    json!({})
+                } else {
+                    match serde_json::from_str::<Value>(&partial_json) {
+                        Ok(value) => value,
+                        Err(_) => {
+                            self.failure = Some(HarnessError::backend(
+                                BACKEND,
+                                format!("tool_use block {name} had invalid JSON arguments"),
+                                false,
+                            ));
+                            return;
+                        }
+                    }
+                };
+                self.completed_blocks.push(json!({
+                    "type": "tool_use",
+                    "id": id,
+                    "name": name,
+                    "input": input_value,
+                }));
+                match tool_call(Some(&id), self.tool_calls.len(), &name, &input_value) {
+                    Ok(call) => self.tool_calls.push(call),
+                    Err(error) => self.failure = Some(error),
+                }
+            }
+            ActiveBlock::Thinking {
+                thinking,
+                signature,
+            } => {
+                self.completed_blocks.push(json!({
+                    "type": "thinking",
+                    "thinking": thinking,
+                    "signature": signature,
+                }));
+            }
+            ActiveBlock::Raw(value) => {
+                if !value.is_null() {
+                    self.completed_blocks.push(value);
+                }
+            }
         }
+    }
+
+    fn feed(&mut self, event: &Value, sink: Option<&Arc<dyn TokenSink>>) -> bool {
         let index = event.get("index").and_then(Value::as_u64).unwrap_or(0);
         match event.get("type").and_then(Value::as_str) {
+            Some("content_block_stop") => {
+                if is_incomplete_event(event) {
+                    self.active_blocks.remove(&index);
+                    return true;
+                }
+                if let Some(block) = self.active_blocks.remove(&index) {
+                    self.finalize_completed_block(block);
+                }
+                return true;
+            }
+            _ if is_incomplete_event(event) => return true,
             Some("message_start") => {
                 if let Some(usage) = event
                     .get("message")
@@ -397,37 +369,58 @@ impl StreamState {
             }
             Some("content_block_start") => {
                 let start = event.get("content_block").cloned().unwrap_or(Value::Null);
-                if start.get("type").and_then(Value::as_str) == Some("tool_use") {
-                    let id = start
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    let name = start
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    self.blocks.insert(index, (id, name, String::new()));
-                }
+                self.active_blocks
+                    .insert(index, ActiveBlock::from_start(start));
             }
             Some("content_block_delta") => {
+                let replayed = is_replayed_event(event);
                 let delta = event.get("delta").cloned().unwrap_or(Value::Null);
                 match delta.get("type").and_then(Value::as_str) {
                     Some("text_delta") => {
                         let piece = delta.get("text").and_then(Value::as_str).unwrap_or("");
-                        self.text.push_str(piece);
-                        if let (Some(sink), false) = (sink, piece.is_empty()) {
-                            sink.on_text(piece);
+                        if !replayed {
+                            self.text.push_str(piece);
+                            if let (Some(sink), false) = (sink, piece.is_empty()) {
+                                sink.on_text(piece);
+                            }
+                        }
+                        let entry =
+                            self.active_blocks
+                                .entry(index)
+                                .or_insert_with(|| ActiveBlock::Text {
+                                    text: String::new(),
+                                });
+                        if let ActiveBlock::Text { text } = entry {
+                            text.push_str(piece);
                         }
                     }
                     Some("input_json_delta") => {
-                        if let Some(entry) = self.blocks.get_mut(&index) {
-                            entry.2.push_str(
+                        if let Some(ActiveBlock::ToolUse { partial_json, .. }) =
+                            self.active_blocks.get_mut(&index)
+                        {
+                            partial_json.push_str(
                                 delta
                                     .get("partial_json")
                                     .and_then(Value::as_str)
                                     .unwrap_or(""),
+                            );
+                        }
+                    }
+                    Some("thinking_delta") => {
+                        if let Some(ActiveBlock::Thinking { thinking, .. }) =
+                            self.active_blocks.get_mut(&index)
+                        {
+                            thinking.push_str(
+                                delta.get("thinking").and_then(Value::as_str).unwrap_or(""),
+                            );
+                        }
+                    }
+                    Some("signature_delta") => {
+                        if let Some(ActiveBlock::Thinking { signature, .. }) =
+                            self.active_blocks.get_mut(&index)
+                        {
+                            signature.push_str(
+                                delta.get("signature").and_then(Value::as_str).unwrap_or(""),
                             );
                         }
                     }
@@ -464,27 +457,45 @@ impl StreamState {
         true
     }
 
-    fn finish_segment(self) -> HarnessResult<SegmentOutcome> {
+    fn finish_segment(mut self) -> HarnessResult<SegmentOutcome> {
         if let Some(error) = self.failure {
             return Err(error);
         }
-        let mut tool_calls = Vec::new();
-        for (position, (id, name, arguments)) in self.blocks.into_values().enumerate() {
-            tool_calls.push(tool_call(
-                Some(&id),
-                position,
-                &name,
-                &Value::String(arguments),
-            )?);
+        let interrupted = self.resumption.is_some()
+            || matches!(
+                self.stop.as_deref(),
+                Some("server_timeout") | Some("pause_turn")
+            );
+        if !interrupted {
+            let remaining: Vec<ActiveBlock> = std::mem::take(&mut self.active_blocks)
+                .into_values()
+                .collect();
+            for block in remaining {
+                if let ActiveBlock::ToolUse {
+                    id,
+                    name,
+                    partial_json,
+                } = block
+                {
+                    let position = self.tool_calls.len();
+                    self.tool_calls.push(tool_call(
+                        Some(&id),
+                        position,
+                        &name,
+                        &Value::String(partial_json),
+                    )?);
+                }
+            }
         }
         Ok(SegmentOutcome {
             outcome: Outcome {
                 text: self.text,
-                tool_calls,
+                tool_calls: self.tool_calls,
                 stop_reason: stop_reason(self.stop.as_deref()),
                 usage: self.usage,
             },
             resumption: self.resumption,
+            completed_blocks: self.completed_blocks,
         })
     }
 
@@ -581,21 +592,25 @@ impl AnthropicBackend {
             stream,
             None,
             false,
+            &[],
             PromptCacheTtl::Default5m,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn body_with_resumption(
         &self,
         request: &GenerationRequest,
         messages: &[ChatMessage],
         stream: bool,
-        resumption: Option<&Value>,
+        resumption_token: Option<&str>,
         resumption_active: bool,
+        completed_blocks: &[Value],
         cache_ttl: PromptCacheTtl,
     ) -> HarnessResult<Value> {
-        let (system, conversation) =
+        let (system, mut conversation) =
             wire_conversation_with_ttl(&self.config.profile, messages, cache_ttl)?;
+        append_completed_assistant_blocks(&mut conversation, completed_blocks);
         let mut body = Map::new();
         body.insert("model".into(), json!(self.config.wire_model));
         body.insert(
@@ -637,12 +652,7 @@ impl AnthropicBackend {
             }
             other => return Err(unsupported_constraint(BACKEND, other)),
         }
-        if resumption_active && body.contains_key("output_config") {
-            return Err(HarnessError::invalid(
-                "anthropic resumption cannot be combined with output_config",
-            ));
-        }
-        apply_resumption(&mut body, resumption)?;
+        apply_resumption(&mut body, resumption_active, resumption_token)?;
         Ok(Value::Object(body))
     }
 
@@ -720,12 +730,14 @@ impl AnthropicBackend {
             stream,
             None,
             resumption_active,
+            &[],
             cache_ttl,
         )?;
         emit_prefill(sink, &request.prefill);
 
         let mut total_text = String::new();
         let mut total_tool_calls = Vec::new();
+        let mut completed_blocks: Vec<Value> = Vec::new();
         let mut cumulative_usage = TokenUsage::default();
         let mut last_stop_reason;
         let mut resume_count: u32 = 0;
@@ -738,6 +750,7 @@ impl AnthropicBackend {
                 .await?;
             total_text.push_str(&segment.outcome.text);
             total_tool_calls.extend(segment.outcome.tool_calls);
+            completed_blocks.extend(segment.completed_blocks);
             cumulative_usage.add(segment.outcome.usage);
             last_stop_reason = segment.outcome.stop_reason;
 
@@ -783,8 +796,9 @@ impl AnthropicBackend {
                 request,
                 &messages,
                 stream,
-                Some(&next_token),
+                Some(next_token.as_str()),
                 resumption_active,
+                &completed_blocks,
                 cache_ttl,
             )?;
         }
