@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use lattice_harness_api::ids::ModelId;
-use lattice_harness_api::model::{BackendKind, ModelLocality, ModelTier};
+use lattice_harness_api::model::{BackendKind, ModelLocality, ModelTier, ToolSpec};
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretStore, SecretValue};
 
 struct CaptureSink(Mutex<String>);
@@ -51,6 +51,7 @@ impl SecretStore for StubSecrets {
 struct RecordedRequest {
     headers: BTreeMap<String, String>,
     body: Value,
+    raw_body: String,
 }
 
 #[derive(Clone)]
@@ -132,6 +133,7 @@ async fn handle_stub(State(state): State<StubState>, headers: HeaderMap, body: B
         .push(RecordedRequest {
             headers: header_map,
             body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+            raw_body: String::from_utf8_lossy(&body).into_owned(),
         });
     let reply = state
         .replies
@@ -240,13 +242,13 @@ fn stream_state_filters_incomplete_events_and_captures_resumption() {
             "type": "message_delta",
             "delta": {
                 "stop_reason": "server_timeout",
-                "stop_details": {"resumption": "res_tok_123"}
+                "stop_details": {"resumption": {"type": "available", "token": "res_tok_123"}}
             },
             "usage": {"output_tokens": 5}
         }),
         Some(&sink)
     ));
-    assert_eq!(state.resumption, Some(json!("res_tok_123")));
+    assert_eq!(state.resumption, Some("res_tok_123".to_string()));
     assert_eq!(*capture.0.lock().expect("capture"), "kept");
     let outcome = state.finish().expect("finish");
     assert_eq!(outcome.text, "kept");
@@ -260,15 +262,26 @@ fn resumption_cannot_be_combined_with_output_config() {
         "output_config".into(),
         json!({"format": {"type": "json_schema", "schema": {"type": "object"}}}),
     );
-    let err = apply_resumption(&mut with_output_config, Some(&json!("res_tok_1")))
+    let err = apply_resumption(&mut with_output_config, true, Some("res_tok_1"))
         .expect_err("must reject resumption + output_config");
     assert!(err.to_string().contains("output_config"));
     assert!(with_output_config.get("resumption").is_none());
 
-    let mut plain = Map::new();
-    apply_resumption(&mut plain, Some(&json!("res_tok_1"))).expect("resumption alone allowed");
-    assert_eq!(plain.get("resumption"), Some(&json!("res_tok_1")));
-    assert!(plain.get("output_config").is_none());
+    let mut plain_initial = Map::new();
+    apply_resumption(&mut plain_initial, true, None).expect("initial resumption alone allowed");
+    assert_eq!(
+        plain_initial.get("resumption"),
+        Some(&json!({"type": "enabled"}))
+    );
+    assert!(plain_initial.get("output_config").is_none());
+
+    let mut plain_resume = Map::new();
+    apply_resumption(&mut plain_resume, true, Some("res_tok_1"))
+        .expect("resume token alone allowed");
+    assert_eq!(
+        plain_resume.get("resumption"),
+        Some(&json!({"type": "enabled", "token": "res_tok_1"}))
+    );
 }
 
 #[tokio::test]
@@ -280,7 +293,7 @@ async fn default_and_normal_chat_send_no_resumption_header_even_when_configured(
             "role": "assistant",
             "content": [{"type": "text", "text": "short reply"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "res_should_ignore"},
+            "stop_details": {"resumption": {"type": "available", "token": "res_should_ignore"}},
             "usage": {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 40}
         })),
         StubReply::json(json!({
@@ -289,7 +302,7 @@ async fn default_and_normal_chat_send_no_resumption_header_even_when_configured(
             "role": "assistant",
             "content": [{"type": "text", "text": "normal chat reply"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "res_should_ignore_2"},
+            "stop_details": {"resumption": {"type": "available", "token": "res_should_ignore_2"}},
             "usage": {"input_tokens": 80, "output_tokens": 15, "cache_read_input_tokens": 10}
         })),
         StubReply::json(json!({
@@ -356,18 +369,22 @@ async fn default_and_normal_chat_send_no_resumption_header_even_when_configured(
 async fn opt_in_long_task_sends_beta_header_one_hour_cache_and_accumulates_resumed_segments() {
     let seg0 = StubReply::sse(&[
         json!({"type": "message_start", "message": {"usage": {"input_tokens": 500, "cache_creation_input_tokens": 1200}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
         json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Part 1 "}}),
         json!({"type": "content_block_delta", "index": 0, "incomplete": true, "delta": {"type": "text_delta", "text": "DROP"}}),
+        json!({"type": "content_block_stop", "index": 0}),
         json!({
             "type": "message_delta",
-            "delta": {"stop_reason": "server_timeout", "stop_details": {"resumption": "res_seg_1"}},
+            "delta": {"stop_reason": "server_timeout", "stop_details": {"resumption": {"type": "available", "token": "res_seg_1"}}},
             "usage": {"output_tokens": 300}
         }),
         json!({"type": "message_stop"}),
     ]);
     let seg1 = StubReply::sse(&[
         json!({"type": "message_start", "message": {"usage": {"input_tokens": 100, "cache_read_input_tokens": 1200}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
         json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Part 2"}}),
+        json!({"type": "content_block_stop", "index": 0}),
         json!({
             "type": "message_delta",
             "delta": {"stop_reason": "end_turn"},
@@ -426,8 +443,11 @@ async fn opt_in_long_task_sends_beta_header_one_hour_cache_and_accumulates_resum
             json!({"type": "ephemeral", "ttl": "1h"})
         );
     }
-    assert!(reqs[0].body.get("resumption").is_none());
-    assert_eq!(reqs[1].body["resumption"], json!("res_seg_1"));
+    assert_eq!(reqs[0].body["resumption"], json!({"type": "enabled"}));
+    assert_eq!(
+        reqs[1].body["resumption"],
+        json!({"type": "enabled", "token": "res_seg_1"})
+    );
 }
 
 #[tokio::test]
@@ -436,19 +456,19 @@ async fn resumption_stops_cleanly_at_max_resumes_cap_and_surfaces_reason() {
         StubReply::json(json!({
             "content": [{"type": "text", "text": "seg0-"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "tok_1"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_1"}},
             "usage": {"input_tokens": 100, "output_tokens": 50, "cache_creation_input_tokens": 200}
         })),
         StubReply::json(json!({
             "content": [{"type": "text", "text": "seg1-"}],
             "stop_reason": "pause_turn",
-            "stop_details": {"resumption": "tok_2"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_2"}},
             "usage": {"input_tokens": 20, "output_tokens": 60, "cache_read_input_tokens": 200}
         })),
         StubReply::json(json!({
             "content": [{"type": "text", "text": "seg2"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "tok_3"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_3"}},
             "usage": {"input_tokens": 20, "output_tokens": 70, "cache_read_input_tokens": 200}
         })),
     ])
@@ -483,13 +503,13 @@ async fn resumption_stops_cleanly_at_cumulative_token_and_cost_ceilings() {
         StubReply::json(json!({
             "content": [{"type": "text", "text": "a"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "tok_1"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_1"}},
             "usage": {"input_tokens": 200, "output_tokens": 100, "cache_creation_input_tokens": 100}
         })),
         StubReply::json(json!({
             "content": [{"type": "text", "text": "b"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "tok_2"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_2"}},
             "usage": {"input_tokens": 50, "output_tokens": 100, "cache_read_input_tokens": 100}
         })),
     ])
@@ -516,7 +536,7 @@ async fn resumption_stops_cleanly_at_cumulative_token_and_cost_ceilings() {
     let cost_stub = LocalStub::scripted(vec![StubReply::json(json!({
         "content": [{"type": "text", "text": "expensive"}],
         "stop_reason": "server_timeout",
-        "stop_details": {"resumption": "tok_cost"},
+        "stop_details": {"resumption": {"type": "available", "token": "tok_cost"}},
         "usage": {"input_tokens": 1000, "output_tokens": 500, "cache_creation_input_tokens": 1000}
     }))])
     .await;
@@ -621,13 +641,13 @@ async fn resumption_logs_tracing_observability_fields_on_cap_hit() {
         StubReply::json(json!({
             "content": [{"type": "text", "text": "part-a"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "tok_a"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_a"}},
             "usage": {"input_tokens": 110, "output_tokens": 40, "cache_creation_input_tokens": 300}
         })),
         StubReply::json(json!({
             "content": [{"type": "text", "text": "part-b"}],
             "stop_reason": "server_timeout",
-            "stop_details": {"resumption": "tok_b"},
+            "stop_details": {"resumption": {"type": "available", "token": "tok_b"}},
             "usage": {"input_tokens": 15, "output_tokens": 35, "cache_read_input_tokens": 300}
         })),
     ])
@@ -686,4 +706,269 @@ async fn resumption_logs_tracing_observability_fields_on_cap_hit() {
     assert!(final_event
         .get("cap_hit_reason")
         .is_some_and(|v| v.contains("max_resumes_reached")));
+}
+
+#[tokio::test]
+async fn initial_resumable_request_places_enabled_resumption_after_messages() {
+    let stub = LocalStub::scripted(vec![StubReply::json(json!({
+        "content": [{"type": "text", "text": "done"}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 50, "output_tokens": 10}
+    }))])
+    .await;
+    let backend = test_backend(&stub.base);
+    let turn = backend
+        .generate_with_resumption(sample_request(), ResumptionConfig::opt_in_long_task(), None)
+        .await
+        .expect("initial resumable request");
+    assert_eq!(turn.response.text, "done");
+
+    let reqs = stub.requests();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(reqs[0].body["resumption"], json!({"type": "enabled"}));
+    let messages_pos = reqs[0]
+        .raw_body
+        .find("\"messages\"")
+        .expect("messages key in wire JSON");
+    let resumption_pos = reqs[0]
+        .raw_body
+        .find("\"resumption\"")
+        .expect("resumption key in wire JSON");
+    assert!(resumption_pos > messages_pos);
+}
+
+#[tokio::test]
+async fn resume_request_sends_enabled_token_and_only_completed_blocks_and_stable_tools() {
+    let seg0 = StubReply::sse(&[
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 200, "cache_creation_input_tokens": 400}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Completed step."}}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "toolu_incomplete", "name": "lookup", "input": {}}}),
+        json!({"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "{\"query\":\"cut"}}),
+        json!({"type": "content_block_stop", "index": 1, "incomplete": true}),
+        json!({
+            "type": "message_delta",
+            "delta": {
+                "stop_reason": "server_timeout",
+                "stop_details": {"resumption": {"type": "available", "token": "res_tok_seg1"}}
+            },
+            "usage": {"output_tokens": 80}
+        }),
+        json!({"type": "message_stop"}),
+    ]);
+    let seg1 = StubReply::sse(&[
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 50, "cache_read_input_tokens": 400}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_done", "name": "lookup", "input": {}}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "{\"query\":\"rust\"}"}}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({
+            "type": "message_delta",
+            "delta": {"stop_reason": "tool_use"},
+            "usage": {"output_tokens": 40}
+        }),
+        json!({"type": "message_stop"}),
+    ]);
+    let stub = LocalStub::scripted(vec![seg0, seg1]).await;
+    let backend = test_backend(&stub.base);
+    let mut req = sample_request();
+    req.tools = vec![ToolSpec {
+        name: "lookup".to_string(),
+        description: "Search docs".to_string(),
+        parameters: json!({"type": "object", "properties": {"query": {"type": "string"}}}),
+    }];
+    let capture = Arc::new(CaptureSink(Mutex::new(String::new())));
+    let sink: Arc<dyn TokenSink> = capture.clone();
+    let turn = backend
+        .generate_with_resumption(req, ResumptionConfig::opt_in_long_task(), Some(sink))
+        .await
+        .expect("resumed tool turn");
+
+    assert_eq!(turn.response.text, "Completed step.");
+    assert_eq!(turn.response.tool_calls.len(), 1);
+    assert_eq!(turn.response.tool_calls[0].id.as_str(), "toolu_done");
+    assert_eq!(
+        turn.response.tool_calls[0].arguments,
+        json!({"query": "rust"})
+    );
+
+    let reqs = stub.requests();
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[0].body["resumption"], json!({"type": "enabled"}));
+    assert_eq!(
+        reqs[1].body["resumption"],
+        json!({"type": "enabled", "token": "res_tok_seg1"})
+    );
+    assert_eq!(reqs[0].body["messages"].as_array().map(Vec::len), Some(1));
+    let resumed_messages = reqs[1].body["messages"]
+        .as_array()
+        .expect("resumed messages");
+    assert_eq!(resumed_messages.len(), 2);
+    assert_eq!(resumed_messages[1]["role"], json!("assistant"));
+    assert_eq!(
+        resumed_messages[1]["content"],
+        json!([{"type": "text", "text": "Completed step."}])
+    );
+    assert_eq!(
+        serde_json::to_string(&reqs[0].body["tools"]).expect("tools0"),
+        serde_json::to_string(&reqs[1].body["tools"]).expect("tools1")
+    );
+
+    let non_stream_stub = LocalStub::scripted(vec![
+        StubReply::json(json!({
+            "content": [{"type": "text", "text": "ok block"}],
+            "incomplete_content": [
+                {"type": "text", "text": "must never be sent"},
+                {"type": "tool_use", "id": "toolu_bad", "name": "lookup", "input": {"query": "x"}}
+            ],
+            "stop_reason": "server_timeout",
+            "stop_details": {"resumption": {"type": "available", "token": "res_ns_1"}},
+            "usage": {"input_tokens": 100, "output_tokens": 20}
+        })),
+        StubReply::json(json!({
+            "content": [{"type": "text", "text": " finished"}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 20, "output_tokens": 10}
+        })),
+    ])
+    .await;
+    let ns_backend = test_backend(&non_stream_stub.base);
+    let ns_turn = ns_backend
+        .generate_with_resumption(sample_request(), ResumptionConfig::opt_in_long_task(), None)
+        .await
+        .expect("non-stream resume");
+    assert_eq!(ns_turn.response.text, "ok block finished");
+    assert!(ns_turn.response.tool_calls.is_empty());
+    let ns_reqs = non_stream_stub.requests();
+    assert_eq!(
+        ns_reqs[1].body["messages"][1],
+        json!({"role": "assistant", "content": [{"type": "text", "text": "ok block"}]})
+    );
+}
+
+#[test]
+fn extract_resumption_accepts_only_available_with_non_empty_token() {
+    assert_eq!(
+        extract_resumption(&json!({
+            "delta": {"stop_details": {"resumption": {"type": "available", "token": "tok_ok"}}}
+        })),
+        Some("tok_ok".to_string())
+    );
+    assert_eq!(
+        extract_resumption(&json!({
+            "stop_details": {"resumption": {"type": "available", "token": "tok_root"}}
+        })),
+        Some("tok_root".to_string())
+    );
+    for ignored in [
+        json!({"stop_details": {"resumption": {"type": "unavailable", "reason": "expired"}}}),
+        json!({"stop_details": {"resumption": {"type": "available_on_other_model", "token": "tok_other"}}}),
+        json!({"stop_details": {"resumption": {"type": "future_variant", "token": "tok_future"}}}),
+        json!({"stop_details": {"resumption": {"type": "available", "token": ""}}}),
+        json!({"stop_details": {"resumption": {"type": "available"}}}),
+        json!({"stop_details": {"resumption": "bare_string_token"}}),
+    ] {
+        assert_eq!(extract_resumption(&ignored), None);
+    }
+}
+
+#[test]
+fn resumption_rejects_strict_tools_in_body() {
+    let mut with_strict_tool = Map::new();
+    with_strict_tool.insert(
+        "tools".into(),
+        json!([
+            {"name": "normal_tool", "input_schema": {"type": "object"}},
+            {"name": "strict_tool", "strict": true, "input_schema": {"type": "object"}}
+        ]),
+    );
+    let err = apply_resumption(&mut with_strict_tool, true, None)
+        .expect_err("must reject strict tool on initial resumption");
+    assert!(err.to_string().contains("strict"));
+    assert!(with_strict_tool.get("resumption").is_none());
+
+    let err_resume = apply_resumption(&mut with_strict_tool, true, Some("tok_1"))
+        .expect_err("must reject strict tool on resume");
+    assert!(err_resume.to_string().contains("strict"));
+
+    let mut non_strict = Map::new();
+    non_strict.insert(
+        "tools".into(),
+        json!([{"name": "normal_tool", "strict": false, "input_schema": {"type": "object"}}]),
+    );
+    apply_resumption(&mut non_strict, true, None).expect("non-strict tool allowed");
+    assert_eq!(
+        non_strict.get("resumption"),
+        Some(&json!({"type": "enabled"}))
+    );
+}
+
+#[tokio::test]
+async fn streaming_replayed_deltas_are_not_duplicated() {
+    let seg0 = StubReply::sse(&[
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 100}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello "}}),
+        json!({"type": "content_block_stop", "index": 0, "incomplete": true}),
+        json!({
+            "type": "message_delta",
+            "delta": {
+                "stop_reason": "server_timeout",
+                "stop_details": {"resumption": {"type": "available", "token": "res_replay_1"}}
+            },
+            "usage": {"output_tokens": 10}
+        }),
+        json!({"type": "message_stop"}),
+    ]);
+    let seg1 = StubReply::sse(&[
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 20}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "replayed": true, "delta": {"type": "text_delta", "text": "Hello "}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "world!"}}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({
+            "type": "message_delta",
+            "delta": {
+                "stop_reason": "server_timeout",
+                "stop_details": {"resumption": {"type": "available", "token": "res_replay_2"}}
+            },
+            "usage": {"output_tokens": 10}
+        }),
+        json!({"type": "message_stop"}),
+    ]);
+    let seg2 = StubReply::sse(&[
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 20}}}),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " Done.", "replayed": true}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " Fin."}}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn"},
+            "usage": {"output_tokens": 5}
+        }),
+        json!({"type": "message_stop"}),
+    ]);
+    let stub = LocalStub::scripted(vec![seg0, seg1, seg2]).await;
+    let backend = test_backend(&stub.base);
+    let capture = Arc::new(CaptureSink(Mutex::new(String::new())));
+    let sink: Arc<dyn TokenSink> = capture.clone();
+    let turn = backend
+        .generate_with_resumption(
+            sample_request(),
+            ResumptionConfig::opt_in_long_task(),
+            Some(sink),
+        )
+        .await
+        .expect("replayed stream turn");
+
+    assert_eq!(turn.response.text, "Hello world! Fin.");
+    assert_eq!(*capture.0.lock().expect("capture"), "Hello world! Fin.");
+    let reqs = stub.requests();
+    assert_eq!(reqs.len(), 3);
+    assert_eq!(reqs[1].body["messages"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        reqs[2].body["messages"][1],
+        json!({"role": "assistant", "content": [{"type": "text", "text": "Hello world!"}]})
+    );
 }
