@@ -463,8 +463,15 @@ mod tests {
             canonical_roots(&[traversal], "read"),
             Err(HarnessError::InvalidInput { .. })
         ));
+        let fs_root = dir
+            .path()
+            .ancestors()
+            .last()
+            .expect("filesystem root")
+            .to_string_lossy()
+            .into_owned();
         assert!(matches!(
-            canonical_roots(&["/".to_string()], "read"),
+            canonical_roots(&[fs_root], "read"),
             Err(HarnessError::PolicyDenied { .. })
         ));
     }

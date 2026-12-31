@@ -599,7 +599,14 @@ mod tests {
     fn bwrap_rejects_root_and_traversal_in_profile_roots() {
         let dir = tempfile::tempdir().expect("dir");
         let mut request = request_in(dir.path(), dir.path());
-        request.profile.read_roots = vec!["/".into()];
+        let fs_root = dir
+            .path()
+            .ancestors()
+            .last()
+            .expect("filesystem root")
+            .to_string_lossy()
+            .into_owned();
+        request.profile.read_roots = vec![fs_root];
         assert!(matches!(
             build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None),
             Err(HarnessError::PolicyDenied { .. })

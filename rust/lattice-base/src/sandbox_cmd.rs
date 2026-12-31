@@ -562,8 +562,14 @@ mod tests {
         let models = dir.path().join("models");
         std::fs::create_dir_all(&models).expect("mkdir");
         let canon = models.canonicalize().expect("canon");
+        let fs_root = dir
+            .path()
+            .ancestors()
+            .last()
+            .expect("filesystem root")
+            .to_path_buf();
 
-        let bwrap = bwrap_ro_bind_args(&[models.clone(), PathBuf::from("/")]);
+        let bwrap = bwrap_ro_bind_args(&[models.clone(), fs_root.clone()]);
         assert_eq!(
             bwrap,
             vec![
@@ -574,10 +580,11 @@ mod tests {
         );
         assert!(!bwrap.contains(&"--bind".to_string()));
 
-        let sb = seatbelt_read_only_rules(&[models, PathBuf::from("/")]);
+        let sb = seatbelt_read_only_rules(&[models, fs_root]);
+        let quoted = quote_seatbelt(&canon.to_string_lossy());
         assert!(sb.contains("(allow file-read*"));
         assert!(sb.contains("(allow file-read-metadata"));
-        assert!(sb.contains(&canon.to_string_lossy().into_owned()));
+        assert!(sb.contains(&format!("(subpath {quoted})")));
         assert!(!sb.contains("file-write"));
         assert!(!sb.contains("process-exec"));
     }
