@@ -69,6 +69,8 @@ fn brain() -> Brain {
         )
         .unwrap();
     let conn = Connection::open(&path).unwrap();
+    conn.execute("UPDATE nodes SET updated_at = '2026-01-01T09:00:00'", [])
+        .unwrap();
     for (id, stamp) in [
         (&first.ingest.node_id, "2026-01-10T09:00:00"),
         (&second.ingest.node_id, "2026-11-18T09:00:00"),
