@@ -8,7 +8,7 @@ publish.workspace = true
 [dependencies]
 base64 = { workspace = true }
 lattice-pack-sdk = { workspace = true }
-mail-parser = { version = "=1.0.6", features = ["full_encoding"] }
+mail-parser = { version = "=1.1.2", features = ["full_encoding"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
