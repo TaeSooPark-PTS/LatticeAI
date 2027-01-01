@@ -10,12 +10,12 @@
     "minor": 0
   },
   "name": {
-    "en": "Adapters taught here",
-    "ko": "내 컴퓨터에서 가르치는 어댑터"
+    "en": "Add-ons taught here",
+    "ko": "내 컴퓨터에서 가르치는 특화 팩"
   },
   "description": {
-    "en": "Teaches a small adapter for a language model from a training collection, only while the computer is plugged in and at rest. An adapter keeps the strictest label and the rights of what it learned, and is used only after a trial: it must win on its own questions, keep its general knowledge and give away none of the hidden markers.",
-    "ko": "학습 데이터 모음으로 언어 모델에 얹는 작은 어댑터를 가르칩니다. 전원이 연결되어 있고 컴퓨터가 쉴 때만 배웁니다. 어댑터는 배운 글 가운데 가장 엄격한 등급과 권리 근거를 그대로 물려받고, 시험을 통과해야 쓸 수 있습니다. 시험에서는 맡은 질문을 더 잘 맞히는지, 일반 질문을 그대로 맞히는지, 숨은 표식을 흘리지 않는지 봅니다."
+    "en": "Teaches a small add-on for a language model from a training collection, only while the computer is plugged in and at rest. An add-on keeps the strictest label and the rights of what it learned, and is used only after a trial: it must win on its own questions, keep its general knowledge and give away none of the hidden markers.",
+    "ko": "학습 데이터 모음으로 언어 모델에 얹는 작은 특화 팩을 가르칩니다. 전원이 연결되어 있고 컴퓨터가 쉴 때만 배웁니다. 특화 팩은 배운 글 가운데 가장 엄격한 등급과 권리 근거를 그대로 물려받고, 시험을 통과해야 쓸 수 있습니다. 시험에서는 맡은 질문을 더 잘 맞히는지, 일반 질문을 그대로 맞히는지, 숨은 표식을 흘리지 않는지 봅니다."
   },
   "license": "MIT",
   "labs": true,
@@ -35,12 +35,12 @@
     {
       "name": "teach",
       "title": {
-        "en": "Teach an adapter",
-        "ko": "어댑터 가르치기"
+        "en": "Teach an add-on",
+        "ko": "특화 팩 가르치기"
       },
       "description": {
-        "en": "Learns from one version of a collection. Give an unfinished adapter as well to go on with it.",
-        "ko": "모음의 버전 하나로 배웁니다. 끝나지 않은 어댑터를 함께 주면 이어서 배웁니다."
+        "en": "Learns from one version of a collection. Give an unfinished add-on as well to go on with it.",
+        "ko": "모음의 버전 하나로 배웁니다. 끝나지 않은 특화 팩을 함께 주면 이어서 배웁니다."
       },
       "input": {
         "type": "object",
@@ -49,7 +49,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 60,
-            "description": "Name of the adapter. / 어댑터 이름"
+            "description": "Name of the add-on. / 특화 팩 이름"
           },
           "method": {
             "type": "string",
@@ -69,7 +69,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 64,
-            "description": "Size of the adapter. / 어댑터 크기",
+            "description": "Size of the add-on. / 특화 팩 크기",
             "default": 8
           },
           "steps": {
@@ -449,12 +449,12 @@
     {
       "name": "judge",
       "title": {
-        "en": "Try an adapter",
-        "ko": "어댑터 시험"
+        "en": "Try an add-on",
+        "ko": "특화 팩 시험"
       },
       "description": {
-        "en": "Asks the model with and without the adapter. Each file has at least 20 questions, one to a line: {\"prompt\": …, \"answer\": …}.",
-        "ko": "어댑터가 있을 때와 없을 때 같은 질문을 합니다. 파일마다 질문이 20개 이상 있어야 하고, 한 줄에 하나씩 {\"prompt\": …, \"answer\": …}로 적습니다."
+        "en": "Asks the model with and without the add-on. Each file has at least 20 questions, one to a line: {\"prompt\": …, \"answer\": …}.",
+        "ko": "특화 팩이 있을 때와 없을 때 같은 질문을 합니다. 파일마다 질문이 20개 이상 있어야 하고, 한 줄에 하나씩 {\"prompt\": …, \"answer\": …}로 적습니다."
       },
       "input": {
         "type": "object",
@@ -790,12 +790,12 @@
     {
       "name": "ask",
       "title": {
-        "en": "Ask with an adapter",
-        "ko": "어댑터로 묻기"
+        "en": "Ask with an add-on",
+        "ko": "특화 팩으로 묻기"
       },
       "description": {
-        "en": "Answers with an adapter that passed its trial.",
-        "ko": "시험을 통과한 어댑터로 답합니다."
+        "en": "Answers with an add-on that passed its trial.",
+        "ko": "시험을 통과한 특화 팩으로 답합니다."
       },
       "input": {
         "type": "object",
@@ -883,12 +883,12 @@
     {
       "name": "adapters",
       "title": {
-        "en": "Show adapters",
-        "ko": "어댑터 보기"
+        "en": "Show add-ons",
+        "ko": "특화 팩 보기"
       },
       "description": {
-        "en": "Lists the adapters made here, with their labels and trials.",
-        "ko": "여기서 만든 어댑터를 등급, 시험 결과와 함께 보여 줍니다."
+        "en": "Lists the add-ons made here, with their labels and trials.",
+        "ko": "여기서 만든 특화 팩을 등급, 시험 결과와 함께 보여 줍니다."
       },
       "input": {
         "type": "object",
@@ -1162,12 +1162,12 @@
     {
       "name": "forget",
       "title": {
-        "en": "Forget an adapter",
-        "ko": "어댑터 지우기"
+        "en": "Forget an add-on",
+        "ko": "특화 팩 지우기"
       },
       "description": {
-        "en": "Removes an adapter from the list, so that its file is refused from then on.",
-        "ko": "목록에서 어댑터를 지웁니다. 그 뒤로는 그 파일을 쓸 수 없습니다."
+        "en": "Removes an add-on from the list, so that its file is refused from then on.",
+        "ko": "목록에서 특화 팩을 지웁니다. 그 뒤로는 그 파일을 쓸 수 없습니다."
       },
       "input": {
         "type": "object",
@@ -1176,7 +1176,7 @@
             "type": "string",
             "minLength": 64,
             "maxLength": 64,
-            "description": "Checksum of the adapter. / 어댑터의 체크섬"
+            "description": "Checksum of the add-on. / 특화 팩의 체크섬"
           }
         },
         "required": [
