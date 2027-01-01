@@ -60,9 +60,54 @@ fn only_text_is_sent() {
     let mut app = App::blank();
     app.draft = text_editor::Content::with_text(" \n ");
     let _ = app.update(Message::Send);
-    assert!(app.messages.is_empty());
+    assert!(app.talk.turns.is_empty());
     app.draft = text_editor::Content::with_text("안녕\n하세요\n");
     let _ = app.update(Message::Send);
-    assert_eq!(app.messages, ["안녕\n하세요"]);
+    assert_eq!(app.talk.turns[0].text, "안녕\n하세요");
     assert!(app.draft.text().trim().is_empty());
+    let missing = app.say(Text::HostMissing);
+    assert_eq!(app.talk.turns[1].trouble, Some(missing));
+    assert!(!app.talk.is_answering());
+}
+
+#[test]
+fn the_next_question_waits_for_the_answer() {
+    let mut app = App::blank();
+    let _ = app.talk.begin("첫째", false);
+    app.draft = text_editor::Content::with_text("둘째");
+    let _ = app.update(Message::Send);
+    assert_eq!(app.talk.turns.len(), 2);
+    assert_eq!(app.draft.text().trim(), "둘째");
+    let _ = app.update(Message::Heard(vec![Piece::Words("답".into())]));
+    let _ = app.update(Message::StopAnswer);
+    assert!(!app.talk.is_answering());
+    assert_eq!(app.talk.turns[1].text, "답");
+}
+
+#[test]
+fn every_refused_signature_leads_to_its_screen() {
+    let refused = |path: &str| GatewayError::NeedsSecurityKey { path: path.into() };
+    let mut app = App::blank();
+    let _ = app.talk.begin("질문", false);
+    let _ = app.update(Message::Answered(Err(refused("/chat"))));
+    assert_eq!(app.needs_key, Some(Route::Brain));
+    let _ = app.update(Message::Dismiss);
+    let _ = app.update(Message::Decided(1, Err(refused("/agent/resume"))));
+    assert_eq!(app.needs_key, Some(Route::Review));
+}
+
+#[test]
+fn the_conversation_follows_until_a_person_scrolls_back() {
+    let mut app = App::blank();
+    let at = |y, ends| Message::Scrolled(Route::Brain.path(), AbsoluteOffset { x: 0.0, y }, ends);
+    for (y, ends, follows) in [
+        (100.0, true, true),
+        (100.0, false, true),
+        (60.0, false, false),
+        (80.0, false, false),
+        (200.0, true, true),
+    ] {
+        let _ = app.update(at(y, ends));
+        assert_eq!(app.follows, follows, "{y}");
+    }
 }

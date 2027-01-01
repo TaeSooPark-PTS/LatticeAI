@@ -23,6 +23,14 @@ impl Default for Language {
 }
 
 impl Language {
+    /// The name that the host knows.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Korean => "ko",
+            Self::English => "en",
+        }
+    }
+
     pub const fn other(self) -> Self {
         match self {
             Self::Korean => Self::English,
@@ -63,8 +71,22 @@ texts! {
     Send: "보내기", "Send";
     Placeholder: "메시지를 입력하세요. Enter로 보내고 Shift+Enter로 줄을 바꿉니다.",
         "Type a message. Enter sends it, Shift+Enter starts a new line.";
-    Welcome: "무엇이든 적어 보세요. 시제품이라 메시지는 이 창에만 남습니다.",
-        "Write anything. In this prototype, messages stay in this window.";
+    Welcome: "무엇이든 물어보세요.", "Ask anything.";
+    Stop: "멈추기", "Stop";
+    Thinking: "생각하는 중…", "Thinking…";
+    Interrupted: "답변이 도중에 끊겼습니다.", "The answer broke off.";
+    Stopped: "여기서 멈췄습니다.", "Stopped here.";
+    SignIn: "로그인이 필요합니다. 아직 이 앱에서는 로그인할 수 없으니 Web Studio를 이용해 주세요.",
+        "You need to sign in. This app cannot do that yet, so please use Web Studio.";
+    Broken: "Lattice가 알 수 없는 답을 보냈습니다.", "Lattice sent an answer that makes no sense.";
+    PlanTitle: "이 작업을 진행할까요?", "Go ahead with this plan?";
+    PlanApprove: "승인", "Approve";
+    PlanDecline: "거절", "Decline";
+    PlanSent: "진행하는 중…", "Working on it…";
+    PlanApproved: "승인했습니다.", "Approved.";
+    PlanDeclined: "거절했습니다.", "Declined.";
+    PlanExpired: "승인할 수 있는 시간이 지났습니다. 다시 요청해 주세요.",
+        "The time to approve is over. Please ask again.";
     Details: "자세히", "Details";
     Host: "호스트", "Host";
     HostChecking: "확인하는 중", "Checking";

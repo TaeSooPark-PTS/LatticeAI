@@ -3088,6 +3088,7 @@ dependencies = [
  "lattice-ui-a11y",
  "lattice-ui-core",
  "lattice-ui-wgpu",
+ "serde_json",
  "tokio",
  "tray-icon",
 ]

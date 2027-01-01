@@ -6,13 +6,15 @@ use std::time::{Duration, Instant};
 
 use iced::advanced::widget::operate;
 use iced::futures::channel::mpsc::{channel, Sender};
-use iced::futures::{stream, Stream};
+use iced::futures::{stream, SinkExt, Stream};
 use iced::keyboard::{self, key::Named, Key};
+use iced::stream::channel as flow;
 use iced::widget::operation::{focus, snap_to_end, AbsoluteOffset};
 use iced::widget::{text_editor, Id};
 use iced::{event, system, task, window, Event, Point, Size, Subscription, Task};
 use lattice_egress::Method;
 use lattice_ui_a11y::{self as a11y, Ask, Page};
+use lattice_ui_core::chat::{Piece, Reply, Resumed, Talk};
 use lattice_ui_core::discovery::{data_dir, Host};
 use lattice_ui_core::gateway::{Gateway, GatewayError};
 use lattice_ui_core::handoff::{studio_route, Handoff};
@@ -23,6 +25,8 @@ use lattice_ui_core::routes::Route;
 use lattice_ui_core::voice::{Cancellation, Microphone};
 use lattice_ui_core::window::{Place, LEAST, USUAL};
 use lattice_ui_wgpu::{Model, Scene};
+
+use serde_json::Value;
 
 use crate::panel::Places;
 use crate::smoke::{self, Smoke};
@@ -42,6 +46,8 @@ const WHO: &str = "/account/profile";
 const BROWSER: Duration = Duration::from_secs(30);
 /// Wishes from the tray or a screen reader that may wait at the same time.
 const WISHES: usize = 8;
+/// Parts of an answer that may wait for the screen.
+const PIECES: usize = 64;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -50,9 +56,14 @@ pub enum Message {
     Hide { maximized: bool },
     Tray(Command),
     Go(Route),
-    Scrolled(&'static str, AbsoluteOffset),
+    Scrolled(&'static str, AbsoluteOffset, bool),
     Edit(text_editor::Action),
     Send,
+    Heard(Vec<Piece>),
+    Answered(Result<(), GatewayError>),
+    StopAnswer,
+    Decide { turn: usize, approve: bool },
+    Decided(usize, Result<Resumed, GatewayError>),
     SwitchLanguage,
     ToggleDetails,
     CheckHost,
@@ -83,7 +94,7 @@ pub struct App {
     pub prefs: Prefs,
     pub size: Size,
     pub draft: text_editor::Content,
-    pub messages: Vec<String>,
+    pub talk: Talk,
     pub details: bool,
     pub host: HostState,
     pub graphics: Option<String>,
@@ -91,6 +102,9 @@ pub struct App {
     /// The screen of Web Studio where a security key can approve what was refused here.
     pub needs_key: Option<Route>,
     pub notice: Option<Text>,
+    answer: Option<task::Handle>,
+    /// Whether the conversation stays at its end while it grows.
+    follows: bool,
     dir: Option<PathBuf>,
     window: Option<window::Id>,
     position: Option<Point>,
@@ -135,6 +149,20 @@ fn watch(gateway: Option<Arc<Gateway>>) -> impl Stream<Item = Option<Light>> {
     })
 }
 
+/// Passes an answer on to the screen as it arrives.
+async fn relay(
+    gateway: &Gateway,
+    question: &Value,
+    tell: &mut Sender<Message>,
+) -> Result<(), GatewayError> {
+    let mut reply = Reply::ask(gateway, question).await?;
+    while let Some(pieces) = reply.next().await? {
+        // WHY: the receiver goes away only together with this task.
+        let _ = tell.send(Message::Heard(pieces)).await;
+    }
+    Ok(())
+}
+
 /// Reads the window again for the screen reader, after `before`.
 fn read_after(before: Task<Page<Message>>) -> Task<Message> {
     before.chain(operate(a11y::read())).map(Message::Read)
@@ -147,13 +175,15 @@ impl App {
             prefs: Prefs::default(),
             size: Size::new(USUAL.0, USUAL.1),
             draft: text_editor::Content::new(),
-            messages: Vec::new(),
+            talk: Talk::default(),
             details: true,
             host: HostState::Checking,
             graphics: None,
             microphone: Microphone::new(Cancellation::None),
             needs_key: None,
             notice: None,
+            answer: None,
+            follows: true,
             dir: None,
             window: None,
             position: None,
@@ -188,6 +218,9 @@ impl App {
         };
         if let Some(count) = smoke::sample() {
             app.load(count);
+        }
+        if let Some(question) = smoke::question() {
+            app.draft = text_editor::Content::with_text(&question);
         }
         let script = if app.smoke.is_some() {
             smoke::script()
@@ -298,12 +331,43 @@ impl App {
                 self.prefs.route = route;
                 return self.places.restore();
             }
-            Message::Scrolled(id, offset) => self.places.keep(id, offset),
+            Message::Scrolled(id, offset, ends) => {
+                let before = self.places.keep(id, offset);
+                if id == Route::Brain.path() {
+                    // WHY: new words also move the end away, and only a person moves back.
+                    self.follows = ends || (self.follows && offset.y >= before.y);
+                }
+            }
             Message::Edit(action) => self.draft.perform(action),
             Message::Send => return self.send(),
+            Message::Heard(pieces) => {
+                if let Some(smoke) = &self.smoke {
+                    smoke.heard(&pieces);
+                }
+                self.talk.hear(pieces);
+                return self.follow();
+            }
+            Message::Answered(result) => {
+                let trouble = result.err().map(|error| self.trouble(error));
+                return self.finish(trouble);
+            }
+            Message::StopAnswer => {
+                if self.talk.is_answering() {
+                    return self.finish(Some(self.say(Text::Stopped)));
+                }
+            }
+            Message::Decide { turn, approve } => return self.decide(turn, approve),
+            Message::Decided(turn, result) => {
+                let result = result.map_err(|error| Some(self.trouble(error)));
+                self.talk.decided(turn, result);
+                return self.follow();
+            }
             Message::SwitchLanguage => {
                 self.prefs.language = self.prefs.language.other();
                 self.tell_tray();
+                if let Some(gateway) = &self.gateway {
+                    gateway.speak(self.prefs.language);
+                }
             }
             Message::ToggleDetails => self.details = !self.details,
             Message::CheckHost => return self.check_host(),
@@ -468,15 +532,85 @@ impl App {
         if text.is_empty() {
             return Task::none();
         }
-        self.messages.push(text.to_owned());
+        if self.talk.is_answering() {
+            return Task::none();
+        }
+        let question = self.talk.begin(text, false);
         self.draft = text_editor::Content::new();
-        snap_to_end(Id::new(Route::Brain.path()))
+        self.follows = true;
+        let Some(gateway) = self.gateway.clone() else {
+            let trouble = self.trouble(GatewayError::Unreachable);
+            return self.finish(Some(trouble));
+        };
+        let answer = flow(PIECES, async move |mut tell: Sender<Message>| {
+            let result = relay(&gateway, &question, &mut tell).await;
+            let _ = tell.send(Message::Answered(result)).await;
+        });
+        let (answer, handle) = Task::stream(answer).abortable();
+        self.answer = Some(handle.abort_on_drop());
+        Task::batch([answer, self.follow()])
+    }
+
+    /// Ends the answer, also on the host if it still writes.
+    fn finish(&mut self, trouble: Option<String>) -> Task<Message> {
+        self.answer = None;
+        if let Some(smoke) = &self.smoke {
+            smoke.answered(trouble.as_deref());
+        }
+        self.talk.end(trouble);
+        self.follow()
+    }
+
+    fn follow(&self) -> Task<Message> {
+        if self.follows {
+            snap_to_end(Id::new(Route::Brain.path()))
+        } else {
+            Task::none()
+        }
+    }
+
+    fn decide(&mut self, turn: usize, approve: bool) -> Task<Message> {
+        let Some(gateway) = self.gateway.clone() else {
+            return Task::none();
+        };
+        let Some(approval) = self.talk.decide(turn) else {
+            return Task::none();
+        };
+        Task::perform(
+            async move { approval.answer(&gateway, approve).await },
+            move |result| Message::Decided(turn, result),
+        )
+    }
+
+    fn say(&self, words: Text) -> String {
+        words.of(self.prefs.language).to_owned()
+    }
+
+    /// What to tell about an error. Whatever needs a security key goes on in the browser.
+    fn trouble(&mut self, error: GatewayError) -> String {
+        match error {
+            GatewayError::NeedsSecurityKey { path } => {
+                self.needs_key = Some(studio_route(&path));
+                self.say(Text::KeyTitle)
+            }
+            GatewayError::Refused(refusal) if !refusal.detail.is_empty() => refusal.detail,
+            GatewayError::Refused(refusal) => {
+                let code = refusal.code.unwrap_or_default();
+                format!("{} {} {code}", self.say(Text::Broken), refusal.status)
+            }
+            GatewayError::Unreachable => self.say(Text::HostMissing),
+            GatewayError::NotPaired => self.say(Text::HostRefused),
+            GatewayError::SignInRequired => self.say(Text::SignIn),
+            GatewayError::Interrupted => self.say(Text::Interrupted),
+            GatewayError::Malformed => self.say(Text::Broken),
+        }
     }
 
     fn check_host(&mut self) -> Task<Message> {
         self.host = HostState::Checking;
         self.gateway = Host::find()
             .and_then(|host| Gateway::new(host).ok())
+            .inspect(|gateway| gateway.speak(self.prefs.language))
             .map(Arc::new);
         let (light, watch) = Task::run(watch(self.gateway.clone()), Message::Light).abortable();
         self.watch = Some(watch.abort_on_drop());
@@ -546,7 +680,10 @@ impl App {
                 HostState::Ready
             }
             Err(
-                GatewayError::NotPaired | GatewayError::Refused { .. } | GatewayError::Malformed,
+                GatewayError::NotPaired
+                | GatewayError::Refused(_)
+                | GatewayError::Interrupted
+                | GatewayError::Malformed,
             ) => HostState::Refused,
         };
     }

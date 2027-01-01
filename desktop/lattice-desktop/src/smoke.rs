@@ -2,6 +2,7 @@
 //!
 //! It proves on each system what the headless tests cannot: a surface of the real graphics
 //! backend, a tray that keeps the process alive without a window, and a window that comes back.
+//! With `--smoke DIR QUESTION` it also asks the host that runs on this computer.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 use iced::futures::{stream, StreamExt};
 use iced::window::Screenshot;
 use iced::{Size, Task};
+use lattice_ui_core::chat::Piece;
 use lattice_ui_core::light::Light;
 
 use crate::app::Message;
@@ -25,6 +27,12 @@ pub fn asked() -> Option<PathBuf> {
     (args.next()? == "--smoke").then(|| args.next().map(PathBuf::from))?
 }
 
+/// What to ask the host, when the run was asked for with a question.
+pub fn question() -> Option<String> {
+    asked()?;
+    std::env::args().nth(3)
+}
+
 /// The size of an invented graph to look at by hand, from `--graph COUNT`.
 pub fn sample() -> Option<usize> {
     let mut args = std::env::args().skip(1);
@@ -37,8 +45,11 @@ pub fn script() -> Task<Message> {
         Message::Hide { maximized: false },
         Message::Tray(Command::Open),
     ];
-    let steps: Vec<Message> = [Message::Shoot, Message::Measure(true)]
+    let asks = question().map(|_| [Message::Send, Message::Shoot]);
+    let steps: Vec<Message> = asks
         .into_iter()
+        .flatten()
+        .chain([Message::Shoot, Message::Measure(true)])
         .chain([Message::Shoot, Message::Measure(false)])
         .chain((0..ROUNDS).flat_map(|_| round.clone()))
         .chain([Message::Shoot, Message::Tray(Command::Quit)])
@@ -81,6 +92,15 @@ impl Smoke {
     pub fn shines(&self, light: Option<&Light>) {
         let mark = light.map(Light::mark);
         eprintln!("smoke: light {mark:?}");
+    }
+
+    pub fn heard(&self, pieces: &[Piece]) {
+        eprintln!("smoke: after {:.0?} {pieces:?}", self.asked.elapsed());
+    }
+
+    pub fn answered(&self, trouble: Option<&str>) {
+        let after = self.asked.elapsed();
+        eprintln!("smoke: after {after:.0?} the answer ended, trouble {trouble:?}");
     }
 
     pub fn measured(&self, nodes: usize, frames: &[Instant]) {

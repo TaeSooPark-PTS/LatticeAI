@@ -17,7 +17,11 @@ const PAGE: &str = "open-studio.html";
 /// The screen of Web Studio on which a refused request can be approved.
 pub fn studio_route(path: &str) -> Route {
     let under = |prefix: &str| path.starts_with(prefix);
-    if under("/workflows/") {
+    if under("/chat") {
+        Route::Brain
+    } else if under("/models/") || under("/engines/") {
+        Route::Models
+    } else if under("/workflows/") {
         Route::Workflows
     } else if under("/workspace/") {
         Route::Workspaces
@@ -113,6 +117,8 @@ mod tests {
             ("/api/proposals/7/approve", "review"),
             ("/agent/resume", "review"),
             ("/permissions/approve/3", "review"),
+            ("/models/anything/1", "models"),
+            ("/chat", "brain"),
             ("/workflows/api/runs/1/steps/2/approve", "workflows"),
             ("/workspace/orgs/1/archive", "workspace-admin"),
             ("/api/vault/restore", "settings"),

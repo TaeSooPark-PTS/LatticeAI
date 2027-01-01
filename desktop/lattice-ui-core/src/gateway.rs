@@ -9,15 +9,21 @@ use std::time::Duration;
 
 use lattice_auth::cookies::SESSION_COOKIE_NAME;
 use lattice_auth::install_token::LOCAL_TOKEN_HEADER;
-use lattice_egress::header::{HeaderMap, HeaderName, HeaderValue, COOKIE, ORIGIN, SET_COOKIE};
+use lattice_egress::header::{
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, COOKIE, ORIGIN, SET_COOKIE,
+};
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
-use lattice_egress::{Client, Method, RequestBuilder, StatusCode, Url};
+use lattice_egress::{Client, Method, RequestBuilder, Response, StatusCode, Url};
 use serde_json::Value;
 
 use crate::discovery::Host;
+use crate::i18n::Language;
+use crate::sse::{Frame, Reader};
 
 const CLIENT_HEADER: &str = "x-lattice-client";
 const CLIENT_NAME: &str = "desktop";
+const LANGUAGE_HEADER: &str = "x-lattice-language";
+const EVENTS: &str = "text/event-stream";
 const CONNECT: Duration = Duration::from_secs(3);
 const ANSWER: Duration = Duration::from_secs(60);
 
@@ -32,12 +38,47 @@ pub enum GatewayError {
     NeedsSecurityKey {
         path: String,
     },
-    Refused {
-        status: u16,
-        detail: String,
-    },
+    Refused(Box<Refusal>),
+    /// The stream ended before its last frame.
+    Interrupted,
     /// The request or its answer does not have the expected form.
     Malformed,
+}
+
+/// Why the host said no.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    pub status: u16,
+    /// The name of the reason, which tells apart what the same status can mean.
+    pub code: Option<String>,
+    /// The reason in the language of the person.
+    pub detail: String,
+    /// Everything that the host answered, with the numbers that a code may come with.
+    pub body: Value,
+}
+
+impl Refusal {
+    fn read(status: StatusCode, body: Value) -> Self {
+        let inner = &body["detail"];
+        Self {
+            status: status.as_u16(),
+            code: first_text([
+                &body["code"],
+                &inner["code"],
+                &body["error"],
+                &inner["error"],
+            ])
+            .map(Into::into),
+            detail: first_text([inner, &inner["detail"], &inner["message"], &body["message"]])
+                .unwrap_or_default()
+                .to_owned(),
+            body,
+        }
+    }
+}
+
+fn first_text<const N: usize>(places: [&Value; N]) -> Option<&str> {
+    places.into_iter().find_map(Value::as_str)
 }
 
 impl fmt::Display for GatewayError {
@@ -47,7 +88,17 @@ impl fmt::Display for GatewayError {
             Self::NotPaired => formatter.write_str("the host refused the local token"),
             Self::SignInRequired => formatter.write_str("the host asks for a sign-in"),
             Self::NeedsSecurityKey { path } => write!(formatter, "{path} needs a security key"),
-            Self::Refused { status, detail } => write!(formatter, "{status}: {detail}"),
+            Self::Refused(refusal) => {
+                let Refusal {
+                    status,
+                    code,
+                    detail,
+                    ..
+                } = &**refusal;
+                let code = code.as_deref().unwrap_or("no code");
+                write!(formatter, "{status} ({code}): {detail}")
+            }
+            Self::Interrupted => formatter.write_str("the answer of the host broke off"),
             Self::Malformed => formatter.write_str("the exchange with the host was malformed"),
         }
     }
@@ -59,6 +110,7 @@ impl std::error::Error for GatewayError {}
 pub struct Gateway {
     http: Client,
     host: Host,
+    language: Mutex<Language>,
     session: Mutex<Option<HeaderValue>>,
 }
 
@@ -84,8 +136,14 @@ impl Gateway {
         Ok(Self {
             http,
             host,
+            language: Mutex::default(),
             session: Mutex::new(None),
         })
+    }
+
+    /// Names the language of what the host says from now on.
+    pub fn speak(&self, language: Language) {
+        *self.language.lock().unwrap_or_else(PoisonError::into_inner) = language;
     }
 
     pub fn host(&self) -> &Host {
@@ -94,6 +152,10 @@ impl Gateway {
 
     pub fn signed_in(&self) -> bool {
         self.session().is_some()
+    }
+
+    fn language(&self) -> Language {
+        *self.language.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn session(&self) -> MutexGuard<'_, Option<HeaderValue>> {
@@ -119,6 +181,7 @@ impl Gateway {
             .http
             .request(method, self.address(path)?)
             .header(CLIENT_HEADER, CLIENT_NAME)
+            .header(LANGUAGE_HEADER, self.language().code())
             .header(ORIGIN, self.host.origin.origin().ascii_serialization());
         if let Some(token) = &self.host.token {
             let header = HeaderName::from_static(LOCAL_TOKEN_HEADER);
@@ -130,17 +193,53 @@ impl Gateway {
         Ok(request)
     }
 
-    /// Sends one request and reads its whole answer.
+    /// Sends one request and reads its whole answer, which has to be there soon.
     pub async fn send(
         &self,
         method: Method,
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, GatewayError> {
-        let mut request = self.request(method, path)?.timeout(ANSWER);
-        if let Some(body) = body {
-            request = request.json(body);
+        let request = self.request(method, path)?.timeout(ANSWER);
+        self.whole(request, path, body).await
+    }
+
+    /// Like [`Gateway::send`], for work that takes as long as it takes.
+    pub async fn work(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, GatewayError> {
+        self.whole(self.request(method, path)?, path, body).await
+    }
+
+    /// Asks for an answer that arrives in pieces. It has no time limit: dropping it ends it.
+    pub async fn open(&self, path: &str, body: &Value) -> Result<Answer, GatewayError> {
+        let request = self
+            .request(Method::POST, path)?
+            .header(ACCEPT, EVENTS)
+            .json(body);
+        let response = self.reach(request).await?;
+        let status = response.status();
+        if !status.is_success() {
+            let bytes = response.bytes().await.unwrap_or_default();
+            return Err(refusal(status, path, &bytes));
         }
+        let kind = response.headers().get(CONTENT_TYPE);
+        let streams = kind
+            .and_then(|kind| kind.to_str().ok())
+            .is_some_and(|kind| kind.starts_with(EVENTS));
+        if !streams {
+            return Err(GatewayError::Malformed);
+        }
+        Ok(Answer {
+            response,
+            reader: Reader::default(),
+        })
+    }
+
+    async fn reach(&self, request: RequestBuilder) -> Result<Response, GatewayError> {
         let response = request.send().await.map_err(|error| {
             if error.is_connect() || error.is_timeout() {
                 GatewayError::Unreachable
@@ -149,6 +248,19 @@ impl Gateway {
             }
         })?;
         self.keep_session(response.headers());
+        Ok(response)
+    }
+
+    async fn whole(
+        &self,
+        mut request: RequestBuilder,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, GatewayError> {
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = self.reach(request).await?;
         let status = response.status();
         let bytes = response
             .bytes()
@@ -169,6 +281,31 @@ impl Gateway {
                 continue;
             };
             *self.session() = found;
+        }
+    }
+}
+
+/// An answer of the host that is still arriving.
+pub struct Answer {
+    response: Response,
+    reader: Reader,
+}
+
+impl Answer {
+    /// The frames that came next, or nothing once the host closed the stream.
+    pub async fn next(&mut self) -> Result<Option<Vec<Frame>>, GatewayError> {
+        loop {
+            let chunk = self.response.chunk().await;
+            let Some(chunk) = chunk.map_err(|_| GatewayError::Interrupted)? else {
+                return Ok(None);
+            };
+            let frames = self
+                .reader
+                .push(&chunk)
+                .map_err(|_| GatewayError::Malformed)?;
+            if !frames.is_empty() {
+                return Ok(Some(frames));
+            }
         }
     }
 }
@@ -203,10 +340,7 @@ fn refusal(status: StatusCode, path: &str, body: &[u8]) -> GatewayError {
         }
         (StatusCode::UNAUTHORIZED, Some("local_token_required")) => GatewayError::NotPaired,
         (StatusCode::UNAUTHORIZED, _) => GatewayError::SignInRequired,
-        _ => GatewayError::Refused {
-            status: status.as_u16(),
-            detail: body["detail"].as_str().unwrap_or_default().to_owned(),
-        },
+        _ => GatewayError::Refused(Box::new(Refusal::read(status, body))),
     }
 }
 

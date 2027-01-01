@@ -10,6 +10,9 @@ use iced::{Element, Fill, Task};
 
 use crate::app::Message;
 
+/// This close to its end, a panel counts as being there.
+const NEAR: f32 = 24.0;
+
 pub fn scroll<'a>(
     id: &'static str,
     content: impl Into<Element<'a, Message>>,
@@ -18,7 +21,11 @@ pub fn scroll<'a>(
         .id(Id::new(id))
         .width(Fill)
         .height(Fill)
-        .on_scroll(move |view| Message::Scrolled(id, view.absolute_offset()))
+        .on_scroll(move |view| {
+            let offset = view.absolute_offset();
+            let left = view.content_bounds().height - view.bounds().height - offset.y;
+            Message::Scrolled(id, offset, left < NEAR)
+        })
         .into()
 }
 
@@ -27,8 +34,9 @@ pub fn scroll<'a>(
 pub struct Places(HashMap<&'static str, AbsoluteOffset>);
 
 impl Places {
-    pub fn keep(&mut self, id: &'static str, offset: AbsoluteOffset) {
-        self.0.insert(id, offset);
+    /// Returns where the panel was before.
+    pub fn keep(&mut self, id: &'static str, offset: AbsoluteOffset) -> AbsoluteOffset {
+        self.0.insert(id, offset).unwrap_or_default()
     }
 
     /// Returns every panel that is shown to its place. Panels that are not shown ignore it.

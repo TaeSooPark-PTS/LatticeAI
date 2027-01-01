@@ -6,8 +6,9 @@ use iced::widget::text_editor::{Binding, KeyPress};
 use iced::widget::{
     button, center, column, container, opaque, row, space, stack, text, text_editor, Id,
 };
-use iced::{window, Center, Element, Fill};
+use iced::{window, Center, Element, Fill, Left, Right};
 use lattice_ui_a11y::{control, field, region, Role, Spoken};
+use lattice_ui_core::chat::{Approval, Author, Decision, Turn};
 use lattice_ui_core::i18n::Text;
 use lattice_ui_core::routes::Route;
 use lattice_ui_core::voice::Echo;
@@ -49,7 +50,7 @@ pub fn screen(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-fn say(app: &App, words: Text) -> text::Text<'static> {
+fn say<'a>(app: &App, words: Text) -> text::Text<'a> {
     text(words.of(app.prefs.language))
 }
 
@@ -139,22 +140,76 @@ fn knowledge(app: &App) -> Element<'_, Message> {
 }
 
 fn messages(app: &App) -> Element<'_, Message> {
-    let list: Element<'_, Message> = if app.messages.is_empty() {
+    let turns = &app.talk.turns;
+    let list: Element<'_, Message> = if turns.is_empty() {
         say(app, Text::Welcome).color(look::QUIET).into()
     } else {
-        column(app.messages.iter().map(|message| {
-            container(text(message).size(15))
-                .padding(14)
-                .max_width(720)
-                .style(look::card)
-                .into()
-        }))
-        .spacing(12)
-        .into()
+        let last = turns.len() - 1;
+        let turns = turns.iter().enumerate();
+        column(turns.map(|(at, shown)| turn(app, at, shown, at == last && app.talk.is_answering())))
+            .spacing(12)
+            .into()
     };
     let name = Text::Conversation.of(app.prefs.language);
     let list = region(Role::Log, name, list);
     scroll(Route::Brain.path(), container(list).padding(24).width(Fill))
+}
+
+fn turn<'a>(app: &'a App, at: usize, turn: &'a Turn, grows: bool) -> Element<'a, Message> {
+    let mut body = column![].spacing(12);
+    if !turn.text.is_empty() {
+        body = body.push(text(&turn.text).size(15));
+    } else if grows {
+        body = body.push(say(app, Text::Thinking).size(15).color(look::QUIET));
+    }
+    if let Some(approval) = &turn.approval {
+        body = body.push(plan(app, at, approval));
+    }
+    if let Some(trouble) = &turn.trouble {
+        body = body.push(text(trouble).size(14).color(look::WARNING));
+    }
+    let mine = turn.author == Author::Person;
+    let bubble = container(body).padding(14).max_width(720).style(if mine {
+        look::own_card
+    } else {
+        look::card
+    });
+    container(bubble)
+        .width(Fill)
+        .align_x(if mine { Right } else { Left })
+        .into()
+}
+
+/// A plan of the agent, with the buttons that decide about it.
+fn plan<'a>(app: &'a App, turn: usize, approval: &'a Approval) -> Element<'a, Message> {
+    let title = Text::PlanTitle;
+    let mut body = column![say(app, title).size(16)].spacing(10);
+    if !approval.summary.is_empty() {
+        body = body.push(text(&approval.summary).size(14));
+    }
+    for step in &approval.steps {
+        body = body.push(text(step).size(13).color(look::QUIET));
+    }
+    let note = match approval.decision {
+        Decision::Waiting => {
+            let decide = |approve| Message::Decide { turn, approve };
+            let buttons = row![
+                press(app, Text::PlanDecline, decide(false), |button| {
+                    button.padding([10, 16]).style(look::quiet_button)
+                }),
+                press(app, Text::PlanApprove, decide(true), |button| {
+                    button.padding([10, 16]).style(look::main_button)
+                }),
+            ];
+            let body = body.push(buttons.spacing(12));
+            return region(Role::Group, title.of(app.prefs.language), body).into();
+        }
+        Decision::Sent => Text::PlanSent,
+        Decision::Approved => Text::PlanApproved,
+        Decision::Declined => Text::PlanDeclined,
+        Decision::Expired => Text::PlanExpired,
+    };
+    body.push(say(app, note).size(14).color(look::QUIET)).into()
 }
 
 fn composer(app: &App) -> Element<'_, Message> {
@@ -168,7 +223,12 @@ fn composer(app: &App) -> Element<'_, Message> {
         .height(96);
     let name = Text::Composer.of(app.prefs.language);
     let editor = field(name, app.draft.text(), editor);
-    let send = press(app, Text::Send, Message::Send, |button| {
+    let (words, message) = if app.talk.is_answering() {
+        (Text::Stop, Message::StopAnswer)
+    } else {
+        (Text::Send, Message::Send)
+    };
+    let send = press(app, words, message, |button| {
         button.padding([12, 20]).style(look::main_button)
     });
     let send = container(send).id(Id::new(SEND));

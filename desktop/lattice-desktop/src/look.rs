@@ -16,6 +16,7 @@ pub const LINE: Color = Color::from_rgb8(46, 52, 66);
 const WORDS: Color = Color::from_rgb8(239, 242, 246);
 pub const QUIET: Color = Color::from_rgb8(162, 170, 185);
 pub const ACCENT: Color = Color::from_rgb8(44, 203, 221);
+pub const WARNING: Color = Color::from_rgb8(240, 180, 60);
 const ON_ACCENT: Color = Color::from_rgb8(13, 17, 27);
 
 pub fn theme() -> Theme {
@@ -26,7 +27,7 @@ pub fn theme() -> Theme {
             text: WORDS,
             primary: ACCENT,
             success: Color::from_rgb8(72, 199, 142),
-            warning: Color::from_rgb8(240, 180, 60),
+            warning: WARNING,
             danger: Color::from_rgb8(240, 95, 95),
         },
     )
@@ -40,6 +41,11 @@ pub fn card(_: &Theme) -> container::Style {
     container::Style::default()
         .background(RAISED)
         .border(border::rounded(10).color(LINE).width(1))
+}
+
+/// What the person wrote.
+pub fn own_card(theme: &Theme) -> container::Style {
+    card(theme).background(ACCENT.scale_alpha(0.16))
 }
 
 pub fn shade(_: &Theme) -> container::Style {

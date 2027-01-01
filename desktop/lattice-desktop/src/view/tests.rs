@@ -5,7 +5,9 @@ use iced::{Rectangle, Settings, Size};
 use iced_test::selector::{Candidate, Target};
 use iced_test::Simulator;
 use lattice_ui_a11y::{read, Page};
+use lattice_ui_core::chat::{self, Piece};
 use lattice_ui_core::i18n::Language;
+use lattice_ui_core::sse::Reader;
 
 use super::*;
 
@@ -90,11 +92,25 @@ fn check(app: &App, name: &str) {
     }
 }
 
+fn planned() -> Piece {
+    let stream = "data: {\"agent\":{\"status\":\"awaiting_approval\",\"run_id\":\"r\",\
+        \"approval\":{\"token\":\"t\",\"plan_summary\":\"파일을 만듭니다\"},\
+        \"plan\":{\"steps\":[{\"action\":\"write_file\",\"args\":{\"path\":\"a.md\"}}]}}}\n\n";
+    let frames = Reader::default().push(stream.as_bytes()).unwrap();
+    chat::read(&frames).remove(0)
+}
+
 fn long() -> App {
     let mut app = App::blank();
-    app.messages = (0..200)
-        .map(|at| format!("{at}번째 메시지입니다.\n둘째 줄"))
-        .collect();
+    for at in 0..100 {
+        let _ = app
+            .talk
+            .begin(&format!("{at}번째 질문입니다.\n둘째 줄"), false);
+        app.talk.hear(vec![Piece::Words("아주 긴 답 ".repeat(40))]);
+        app.talk.end(Some("답변이 도중에 끊겼습니다.".into()));
+    }
+    let _ = app.talk.begin("파일을 만들어 줘", false);
+    app.talk.hear(vec![planned()]);
     app
 }
 
@@ -137,7 +153,7 @@ fn a_long_list_scrolls_and_the_composer_stays() {
     };
     let (composer, list, scrolls) = place(&app);
     assert!(!scrolls);
-    app.messages = long().messages;
+    app.talk = long().talk;
     assert_eq!(place(&app), (composer, list, true));
 }
 
@@ -200,6 +216,36 @@ fn heard(app: &App) -> Vec<(Role, String)> {
             (node.role(), name.to_owned())
         })
         .collect()
+}
+
+#[test]
+fn a_plan_can_be_decided_and_an_answer_stopped() {
+    let mut app = App::blank();
+    let _ = app.talk.begin("파일을 만들어 줘", false);
+    app.talk.hear(vec![planned()]);
+    let language = app.prefs.language;
+    let mut screen = shown(&app);
+    for words in [Text::PlanApprove, Text::PlanDecline, Text::Stop] {
+        screen.click(words.of(language)).unwrap();
+    }
+    let messages: Vec<Message> = screen.into_messages().collect();
+    assert!(
+        matches!(
+            messages[..],
+            [
+                Message::Decide {
+                    turn: 1,
+                    approve: true
+                },
+                Message::Decide {
+                    turn: 1,
+                    approve: false
+                },
+                Message::StopAnswer
+            ]
+        ),
+        "{messages:?}"
+    );
 }
 
 #[test]

@@ -6,6 +6,7 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use super::*;
+use crate::chat::{Reply, Talk};
 
 /// Answers one connection for each reply, and returns what the client sent.
 async fn host(replies: Vec<String>) -> (String, JoinHandle<Vec<String>>) {
@@ -133,23 +134,112 @@ async fn refusals_tell_what_the_person_can_do() {
                 .expect_err("refused"),
         );
     }
-    let refused = |status, detail: &str| GatewayError::Refused {
-        status,
-        detail: detail.to_owned(),
+    let refused = |status, body: Value| {
+        let status = StatusCode::from_u16(status).unwrap();
+        GatewayError::Refused(Box::new(Refusal::read(status, body)))
     };
     let expected = [
         GatewayError::NeedsSecurityKey {
             path: path.to_owned(),
         },
-        refused(428, "send a version"),
+        refused(
+            428,
+            json!({"error": "version_required", "detail": "send a version"}),
+        ),
         GatewayError::NotPaired,
         GatewayError::SignInRequired,
-        refused(502, ""),
+        refused(502, Value::Null),
         GatewayError::Malformed,
-        refused(303, ""),
+        refused(303, Value::Null),
     ];
     assert_eq!(got, expected);
     served.await.unwrap();
+}
+
+#[test]
+fn the_same_status_keeps_its_different_reasons() {
+    let read = |body| Refusal::read(StatusCode::CONFLICT, body);
+    let unknown = read(json!({"code": "unknown_size", "detail": "말", "need_bytes": 7}));
+    assert_eq!(unknown.code.as_deref(), Some("unknown_size"));
+    assert_eq!(unknown.body["need_bytes"], 7);
+    let conflict = read(json!({"detail": {"code": "conflict", "detail": "말"}}));
+    assert_eq!(conflict.code.as_deref(), Some("conflict"));
+    let press = read(json!({"detail": {"error": "needs_press", "message": "말"}}));
+    assert_eq!(press.code.as_deref(), Some("needs_press"));
+    for refusal in [unknown, conflict, press] {
+        assert_eq!(refusal.detail, "말");
+    }
+}
+
+#[tokio::test]
+async fn an_answer_arrives_while_the_host_still_writes() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (heard, mut waits) = tokio::sync::mpsc::channel::<()>(1);
+    let served = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut part = [0; 4096];
+        let read = stream.read(&mut part).await.unwrap();
+        let asked = String::from_utf8_lossy(&part[..read]).into_owned();
+        let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\n\
+            connection: close\r\n\r\n: keepalive\n\ndata: {\"chunk\":\"안녕\"}\n\n";
+        stream.write_all(head.as_bytes()).await.unwrap();
+        waits.recv().await.unwrap();
+        let rest = b"data: {\"chunk\":\"!\"}\n\ndata: [DONE]\n\n";
+        stream.write_all(rest).await.unwrap();
+        asked
+    });
+    let gateway = Gateway::new(Host::new(&origin, Some("tok-1")).unwrap()).unwrap();
+    gateway.speak(Language::Korean);
+    let mut talk = Talk::default();
+    let question = talk.begin("안녕", false);
+    let mut reply = Reply::ask(&gateway, &question).await.unwrap();
+    while let Some(pieces) = reply.next().await.unwrap() {
+        talk.hear(pieces);
+        let _ = heard.send(()).await;
+    }
+    assert_eq!(talk.last_answer(), Some("안녕!"));
+    let asked = served.await.unwrap();
+    let headers = sent(&asked);
+    assert_eq!(headers[LOCAL_TOKEN_HEADER], "tok-1");
+    assert_eq!(headers[LANGUAGE_HEADER], "ko");
+    assert_eq!(headers[ACCEPT], EVENTS);
+}
+
+#[tokio::test]
+async fn a_stream_that_breaks_off_or_never_was_one_is_not_an_answer() {
+    let events = "content-type: text/event-stream\r\n";
+    let signature = r#"{"error":"signature_required"}"#;
+    let replies = vec![
+        reply("200 OK", events, "data: {\"chunk\":\"half\"}\n\n"),
+        reply("200 OK", "content-type: application/json\r\n", "{}"),
+        reply("428 Precondition Required", "", signature),
+        reply(
+            "400 Bad Request",
+            "",
+            r#"{"error":"no_model_loaded","detail":"no model"}"#,
+        ),
+    ];
+    let (origin, served) = host(replies).await;
+    let gateway = Gateway::new(Host::new(&origin, None).unwrap()).unwrap();
+    let mut got = Vec::new();
+    for _ in 0..4 {
+        got.push(match Reply::ask(&gateway, &json!({})).await {
+            Ok(mut reply) => {
+                assert!(reply.next().await.unwrap().is_some());
+                reply.next().await.unwrap_err()
+            }
+            Err(error) => error,
+        });
+    }
+    served.await.unwrap();
+    assert_eq!(got[0], GatewayError::Interrupted);
+    assert_eq!(got[1], GatewayError::Malformed);
+    assert!(matches!(&got[2], GatewayError::NeedsSecurityKey { path } if path == "/chat"));
+    let GatewayError::Refused(refusal) = &got[3] else {
+        panic!("{got:?}");
+    };
+    assert_eq!(refusal.code.as_deref(), Some("no_model_loaded"));
 }
 
 #[tokio::test]
