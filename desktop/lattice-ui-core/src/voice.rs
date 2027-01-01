@@ -12,7 +12,7 @@ use serde::Serialize;
 
 pub use choice::{readable, Choice};
 pub use link::{Link, Told};
-pub use session::{converse, News, Trouble, Wish};
+pub use session::{converse, News, Trouble, Wish, LOUDEST};
 pub use sound::{Input, NoSound, Sound, Speaker, FRAME, RATE};
 
 /// The names that the speech session of the host understands.

@@ -5,10 +5,12 @@
 use std::collections::HashMap;
 
 use iced::widget::operation::{scroll_to, AbsoluteOffset};
+use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{scrollable, Id};
 use iced::{Element, Fill, Task};
 
 use crate::app::Message;
+use crate::look;
 
 /// This close to its end, a panel counts as being there.
 const NEAR: f32 = 24.0;
@@ -17,7 +19,10 @@ pub fn scroll<'a>(
     id: &'static str,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    let bar = Scrollbar::new().width(6).scroller_width(6).margin(2);
     scrollable(content)
+        .direction(Direction::Vertical(bar))
+        .style(look::scroller)
         .id(Id::new(id))
         .width(Fill)
         .height(Fill)

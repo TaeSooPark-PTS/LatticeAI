@@ -37,6 +37,18 @@ pub enum News {
     NotHeard,
     /// Nothing but perfect silence comes from the microphone.
     Dead,
+    /// How loud the sound is that the host gets, from 0 to [`LOUDEST`]. Only changes are told.
+    Level(u8),
+}
+
+pub const LOUDEST: u8 = 5;
+/// Pieces that share one level, which then lasts 50 ms.
+const LEVEL: u8 = 5;
+
+/// Steps of 9 dB, of which the first is louder than a quiet room.
+fn level(peak: u16) -> u8 {
+    let steps = [330, 930, 2_600, 7_400, 20_700];
+    steps.iter().filter(|step| peak >= **step).count() as u8
 }
 
 /// Why a conversation ended without being asked to.
@@ -62,6 +74,9 @@ struct Session {
     epoch: u64,
     answers: u64,
     silent: usize,
+    /// The loudest sample since the last level, and how many pieces it is from.
+    peak: (u16, u8),
+    level: u8,
 }
 
 /// Runs until the person ends it by dropping `wishes`, or until it cannot go on.
@@ -87,6 +102,8 @@ pub async fn converse(
         epoch: 0,
         answers: 0,
         silent: 0,
+        peak: (0, 0),
+        level: 0,
     };
     let listen = Ask::Listen {
         activity: session.choice.activity.clone(),
@@ -131,11 +148,28 @@ impl Session {
                 self.tell(News::Dead);
             }
         }
-        if !self.microphone.sends_sound() {
+        let sends = self.microphone.sends_sound();
+        self.measure(if sends { samples } else { &[] });
+        if !sends {
             return Ok(());
         }
         let sent = self.link.sound(samples).await;
         sent.map_err(|_| Trouble::HungUp)
+    }
+
+    fn measure(&mut self, samples: &[i16]) {
+        let loudest = samples.iter().map(|sample| sample.unsigned_abs()).max();
+        let (peak, pieces) = self.peak;
+        self.peak = (peak.max(loudest.unwrap_or(0)), pieces + 1);
+        if self.peak.1 < LEVEL {
+            return;
+        }
+        let level = level(self.peak.0);
+        self.peak = (0, 0);
+        if self.level != level {
+            self.level = level;
+            self.tell(News::Level(level));
+        }
     }
 
     async fn wish(&mut self, wish: Wish) -> Result<(), Trouble> {

@@ -1,3 +1,4 @@
+use lattice_ui_core::prefs::Shade;
 use lattice_ui_core::voice::Echo;
 use lattice_ui_core::window::Place;
 
@@ -166,4 +167,16 @@ fn a_conversation_that_cannot_begin_says_why() {
         path,
     })));
     assert!(app.needs_key.is_some());
+}
+
+#[test]
+fn an_answer_is_copied_and_the_theme_is_kept() {
+    let mut app = App::blank();
+    let _ = app.talk.begin("첫째", false);
+    let _ = app.update(Message::Copy(9));
+    assert_eq!(app.copied, None);
+    let _ = app.update(Message::Copy(0));
+    assert_eq!(app.copied, Some(0));
+    let _ = app.update(Message::SwitchShade);
+    assert_eq!(app.prefs.shade, Shade::Light);
 }

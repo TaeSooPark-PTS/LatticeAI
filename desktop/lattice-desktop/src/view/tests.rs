@@ -125,6 +125,9 @@ fn every_screen_fits_every_window() {
                     app.prefs.language = language;
                     app.prefs.route = route;
                     app.needs_key = needs_key;
+                    app.voice.phase = Phase::On(Echo::PushToTalk);
+                    app.voice.stopped = true;
+                    app.voice.partial = "말하는 중인 아주 긴 문장 ".repeat(8);
                     app.graphics = Some("Vulkan · A graphics card with quite a long name".into());
                     let name = format!("{width}x{height} {language:?} {route:?} {needs_key:?}");
                     check(&app, &name);
@@ -253,6 +256,7 @@ fn a_screen_reader_hears_every_control() {
     for language in [Language::Korean, Language::English] {
         let mut app = App::blank();
         app.prefs.language = language;
+        app.size = Size::new(1024.0, 720.0);
         let all = heard(&app);
         assert!(all.iter().all(|(_, name)| !name.is_empty()), "{all:?}");
         let has = |role, text: Text| all.contains(&(role, text.of(language).to_owned()));
@@ -260,7 +264,13 @@ fn a_screen_reader_hears_every_control() {
             assert!(has(Role::Tab, route.title()), "{route:?}");
         }
         assert!(has(Role::MultilineTextInput, Text::Composer));
-        for button in [Text::Send, Text::Details, Text::Language] {
+        for button in [
+            Text::Send,
+            Text::Talk,
+            Text::Details,
+            Text::Shade,
+            Text::Language,
+        ] {
             assert!(has(Role::Button, button), "{button:?}");
         }
         app.needs_key = Some(Route::Review);

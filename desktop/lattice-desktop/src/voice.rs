@@ -68,6 +68,8 @@ pub struct Voice {
     /// Whether the person stopped the work of the host by voice.
     pub stopped: bool,
     pub partial: String,
+    /// How loud the microphone is.
+    pub level: u8,
     pub notice: Option<Text>,
     /// Whether the next answer is read aloud.
     pub answers: bool,

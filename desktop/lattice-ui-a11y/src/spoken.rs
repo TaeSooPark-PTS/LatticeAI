@@ -5,9 +5,8 @@ use iced::advanced::widget::operation::Focusable;
 use iced::advanced::widget::{tree, Operation, Tree};
 use iced::advanced::{layout, mouse, overlay, renderer, Clipboard, Layout, Shell, Widget};
 use iced::keyboard::{self, key::Named, Key};
+use iced::theme::Base;
 use iced::{border, touch, Color, Element, Event, Length, Rectangle, Size, Vector};
-
-const RING: Color = Color::WHITE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -132,6 +131,7 @@ impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
     for Spoken<'_, Message, Theme, Renderer>
 where
     Message: Clone + 'static,
+    Theme: Base,
     Renderer: iced::advanced::Renderer,
 {
     fn size(&self) -> Size<Length> {
@@ -186,11 +186,14 @@ where
         );
         if tree.state.downcast_ref::<Ring>().0 {
             let bounds = layout.bounds();
+            let ring = theme
+                .palette()
+                .map_or(Color::WHITE, |palette| palette.primary);
             renderer.with_layer(bounds, |renderer| {
                 renderer.fill_quad(
                     renderer::Quad {
                         bounds,
-                        border: border::rounded(8).color(RING).width(2),
+                        border: border::rounded(8).color(ring).width(2),
                         ..renderer::Quad::default()
                     },
                     Color::TRANSPARENT,
@@ -295,7 +298,7 @@ impl<'a, Message, Theme, Renderer> From<Spoken<'a, Message, Theme, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'static,
-    Theme: 'a,
+    Theme: Base + 'a,
     Renderer: iced::advanced::Renderer + 'a,
 {
     fn from(spoken: Spoken<'a, Message, Theme, Renderer>) -> Self {

@@ -67,6 +67,8 @@ pub enum Message {
     Decide { turn: usize, approve: bool },
     Decided(usize, Result<Resumed, GatewayError>),
     SwitchLanguage,
+    SwitchShade,
+    Copy(usize),
     ToggleDetails,
     CheckHost,
     Checked(Result<(), GatewayError>),
@@ -101,6 +103,8 @@ pub struct App {
     pub host: HostState,
     pub graphics: Option<String>,
     pub voice: Voice,
+    /// The answer that was copied last.
+    pub copied: Option<usize>,
     /// The screen of Web Studio where a security key can approve what was refused here.
     pub needs_key: Option<Route>,
     pub notice: Option<Text>,
@@ -185,6 +189,7 @@ impl App {
             needs_key: None,
             notice: None,
             answer: None,
+            copied: None,
             follows: true,
             dir: None,
             window: None,
@@ -366,6 +371,13 @@ impl App {
                 let result = result.map_err(|error| Some(self.trouble(error)));
                 self.talk.decided(turn, result);
                 return self.follow();
+            }
+            Message::SwitchShade => self.prefs.shade = self.prefs.shade.other(),
+            Message::Copy(at) => {
+                if let Some(turn) = self.talk.turns.get(at) {
+                    self.copied = Some(at);
+                    return iced::clipboard::write(turn.text.clone());
+                }
             }
             Message::SwitchLanguage => {
                 self.prefs.language = self.prefs.language.other();
@@ -636,6 +648,7 @@ impl App {
 
     fn news(&mut self, news: News) -> Task<Message> {
         match news {
+            News::Level(level) => self.voice.level = level,
             News::On(echo) => self.voice.phase = Phase::On(echo),
             News::Hearing(hearing) => {
                 self.voice.hearing = hearing;

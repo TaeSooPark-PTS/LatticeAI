@@ -98,6 +98,9 @@ texts! {
     CheckAgain: "다시 확인", "Check again";
     Renderer: "그래픽", "Graphics";
     Microphone: "마이크", "Microphone";
+    Shade: "밝기 전환", "Light or dark";
+    Copy: "복사", "Copy";
+    Copied: "복사했어요", "Copied";
     Talk: "말하기", "Talk";
     TalkEnd: "대화 끝내기", "End voice";
     TalkHold: "누르고 말하기", "Hold to talk";

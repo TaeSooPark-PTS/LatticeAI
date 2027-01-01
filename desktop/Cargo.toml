@@ -11,7 +11,7 @@ publish = false
 
 [workspace.dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
-iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "tokio", "advanced", "image", "sysinfo", "x11", "wayland"] }
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "tokio", "advanced", "crisp", "image", "svg", "sysinfo", "x11", "wayland"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 iced_test = "=0.14.0"
 lattice-auth = { path = "../rust/lattice-auth" }

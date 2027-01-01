@@ -257,3 +257,23 @@ async fn a_host_that_does_not_speak_the_protocol_is_refused() {
     assert_eq!(refused, Some(GatewayError::Malformed));
     served.await.unwrap();
 }
+
+#[tokio::test]
+async fn the_meter_moves_only_for_sound_that_leaves() {
+    let mut talk = begin(Cancellation::None, true).await;
+    let _ = talk.asked().await;
+    for down in [false, true] {
+        talk.wishes.send(Wish::TalkKey(down)).await.unwrap();
+        if down {
+            let _ = talk.asked().await;
+        }
+        for _ in 0..10 {
+            let loud = Input::Piece(vec![i16::MIN; FRAME]);
+            talk.input.send(loud).await.unwrap();
+        }
+    }
+    assert_eq!(talk.news.recv().await, Some(News::Level(LOUDEST)));
+    drop(talk.wishes);
+    talk.ended.await.unwrap().unwrap();
+    assert_eq!(talk.news.recv().await, None);
+}

@@ -11,6 +11,23 @@ use crate::window::Place;
 
 const FILE: &str = "native-ui.json";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shade {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl Shade {
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::Dark,
+        }
+    }
+}
+
 /// Nothing here is precious: a file that cannot be read counts as a first start.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -18,6 +35,7 @@ pub struct Prefs {
     pub language: Language,
     pub route: Route,
     pub place: Option<Place>,
+    pub shade: Shade,
 }
 
 impl Prefs {
@@ -53,6 +71,7 @@ mod tests {
                 size: (1300.0, 800.0),
                 maximized: true,
             }),
+            shade: Shade::Light,
         };
         prefs.save(dir.path()).unwrap();
         assert_eq!(Prefs::load(dir.path()), prefs);
