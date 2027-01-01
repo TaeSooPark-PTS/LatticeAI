@@ -1,0 +1,42 @@
+{
+  "attach_request": {
+    "adapter": "ko-review-tone",
+    "engine": "llamacpp",
+    "expected_generation": 2,
+    "force": false,
+    "idempotency_key": "req-attach-001",
+    "model_id": "qwen2.5-4b"
+  },
+  "attachment": {
+    "active_leases": 2,
+    "generation": 3,
+    "resident_bytes": 14500000,
+    "state": "attached",
+    "target": {
+      "adapters": [
+        {
+          "adapter": "ko-review-tone",
+          "scale_milli": 1000
+        }
+      ],
+      "engine": "llamacpp",
+      "model_id": "qwen2.5-4b"
+    }
+  },
+  "blocked_event": {
+    "adapter": "ko-review-tone",
+    "at_ms": 1798800000000,
+    "contract": {
+      "major": 1,
+      "minor": 0
+    },
+    "engine": "llamacpp",
+    "event": "adapter_blocked",
+    "expected_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "found_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "generation": 3,
+    "model_id": "qwen2.5-4b",
+    "seq": 42,
+    "state": "blocked"
+  }
+}

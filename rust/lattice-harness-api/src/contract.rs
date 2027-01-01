@@ -48,6 +48,20 @@ pub const ARCHIVE: Contract = Contract {
     current: Version::new(1, 0),
 };
 
+/// The v16.3 adapter ("Add-ons") runtime and event contract.
+pub const ADAPTER: Contract = Contract {
+    name: "adapter contract",
+    oldest: Version::new(1, 0),
+    current: Version::new(1, 0),
+};
+
+/// The v16.3 Local Swarm planning, run, and event contract.
+pub const SWARM: Contract = Contract {
+    name: "local swarm contract",
+    oldest: Version::new(1, 0),
+    current: Version::new(1, 0),
+};
+
 /// Why a version is not accepted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mismatch {

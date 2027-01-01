@@ -103,7 +103,7 @@
   "ceilings": [
     {
       "package": "lattice-harness-api",
-      "lines": 6017,
+      "lines": 6800,
       "reason": "every crate depends on this contract, so new feature types go to their owner"
     }
   ],

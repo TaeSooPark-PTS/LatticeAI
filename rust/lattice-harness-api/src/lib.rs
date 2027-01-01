@@ -1,4 +1,5 @@
 pub mod actionable;
+pub mod adapter;
 pub mod cancel;
 pub mod code;
 pub mod computer;
@@ -19,6 +20,7 @@ pub mod perception;
 pub mod retrieval;
 pub mod sandbox;
 pub mod security;
+pub mod swarm;
 pub mod tool;
 
 use std::future::Future;

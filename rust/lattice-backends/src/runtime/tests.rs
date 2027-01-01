@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use super::load::LoadRequest;
 use super::mlx::MlxClient;
+use super::remote::WireMessage;
 use super::servers::HostFacts;
 use super::*;
 

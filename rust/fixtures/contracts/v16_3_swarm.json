@@ -1,0 +1,123 @@
+{
+  "admission": {
+    "kind": "waves",
+    "waves": 2
+  },
+  "events": [
+    {
+      "attempt": 1,
+      "error": null,
+      "event": "task_changed",
+      "seq": 1,
+      "state": "running",
+      "task_id": "task-1"
+    },
+    {
+      "attempt": 1,
+      "chunk": "Checking local summary...",
+      "event": "task_output",
+      "seq": 2,
+      "task_id": "task-1"
+    },
+    {
+      "attempt": 1,
+      "error": {
+        "adapter": "ko-review-tone",
+        "code": "adapter_unavailable",
+        "reason": "pin_mismatch"
+      },
+      "event": "task_changed",
+      "seq": 3,
+      "state": "blocked",
+      "task_id": "task-2"
+    },
+    {
+      "cancelled": 0,
+      "event": "run_finished",
+      "failed": 0,
+      "seq": 4,
+      "succeeded": 1
+    }
+  ],
+  "gauge": {
+    "available_bytes": 4294967296,
+    "budget_bytes": 17179869184,
+    "models": [
+      {
+        "adapter_bytes": 14500000,
+        "context_bytes": 536870912,
+        "effective_workers": 2,
+        "leases": 2,
+        "model_id": "qwen2.5-4b",
+        "parallelism": {
+          "count": 4,
+          "kind": "slots"
+        },
+        "requested_workers": 2,
+        "resident": true,
+        "weight_bytes": 3221225472
+      },
+      {
+        "adapter_bytes": null,
+        "context_bytes": null,
+        "effective_workers": 1,
+        "leases": 0,
+        "model_id": "mlx-community/Qwen2.5-3B",
+        "parallelism": {
+          "kind": "serial"
+        },
+        "requested_workers": 4,
+        "resident": false,
+        "weight_bytes": null
+      }
+    ],
+    "planned_bytes": 3772596384,
+    "used_bytes": 3772596384
+  },
+  "spec": {
+    "policy": {
+      "max_attempts": 2,
+      "max_workers": 4,
+      "task_timeout_ms": 300000
+    },
+    "tasks": [
+      {
+        "depends_on": [],
+        "prompt": "Summarize the local meeting notes.",
+        "task_id": "task-1",
+        "teammate_id": "tm-coder",
+        "title": "Summarize notes"
+      },
+      {
+        "depends_on": [
+          "task-1"
+        ],
+        "prompt": "Review the tone of the draft.",
+        "task_id": "task-2",
+        "teammate_id": "tm-reviewer",
+        "title": "Review tone"
+      }
+    ],
+    "team": [
+      {
+        "adapters": [],
+        "count": 2,
+        "engine": "llamacpp",
+        "model_id": "qwen2.5-4b",
+        "teammate_id": "tm-coder"
+      },
+      {
+        "adapters": [
+          {
+            "adapter": "ko-review-tone",
+            "scale_milli": 1000
+          }
+        ],
+        "count": 1,
+        "engine": "llamacpp",
+        "model_id": "qwen2.5-4b",
+        "teammate_id": "tm-reviewer"
+      }
+    ]
+  }
+}
