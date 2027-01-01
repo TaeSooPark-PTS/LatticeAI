@@ -1,0 +1,68 @@
+use lattice_ui_core::window::Place;
+
+use super::*;
+
+#[test]
+fn a_refused_signature_offers_the_browser() {
+    let mut app = App::blank();
+    let path = "/workflows/api/runs/1/steps/2/approve".to_owned();
+    let refused = Err(GatewayError::NeedsSecurityKey { path });
+    let _ = app.update(Message::Checked(refused));
+    assert_eq!(app.needs_key, Some(Route::Workflows));
+    assert_eq!(app.host, HostState::Ready);
+    let _ = app.update(Message::OpenStudio(Route::Workflows));
+    assert_eq!(app.needs_key, None);
+    assert_eq!(app.notice, Some(Text::HostMissing));
+}
+
+#[test]
+fn a_hidden_window_keeps_what_was_written_and_where_it_was() {
+    let mut app = App::blank();
+    let _ = app.show();
+    let moved = window::Event::Moved(Point::new(40.0, 60.0));
+    let _ = app.update(Message::Window(moved));
+    let _ = app.update(Message::Window(window::Event::Resized(Size::new(
+        1200.0, 800.0,
+    ))));
+    app.draft = text_editor::Content::with_text("아직 안 보낸 글");
+    let _ = app.update(Message::Go(Route::Memory));
+    let _ = app.update(Message::Hide { maximized: false });
+    let place = Place {
+        position: Some((40.0, 60.0)),
+        size: (1200.0, 800.0),
+        maximized: false,
+    };
+    assert_eq!(app.prefs.place, Some(place));
+    assert_eq!(app.draft.text().trim_end(), "아직 안 보낸 글");
+    assert_eq!(app.prefs.route, Route::Memory);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_maximized_window_remembers_its_size_from_before() {
+    let mut app = App::blank();
+    let before = Place {
+        position: Some((40.0, 60.0)),
+        size: (1200.0, 800.0),
+        maximized: false,
+    };
+    app.prefs.place = Some(before);
+    let _ = app.update(Message::Hide { maximized: true });
+    let kept = Place {
+        maximized: true,
+        ..before
+    };
+    assert_eq!(app.prefs.place, Some(kept));
+}
+
+#[test]
+fn only_text_is_sent() {
+    let mut app = App::blank();
+    app.draft = text_editor::Content::with_text(" \n ");
+    let _ = app.update(Message::Send);
+    assert!(app.messages.is_empty());
+    app.draft = text_editor::Content::with_text("안녕\n하세요\n");
+    let _ = app.update(Message::Send);
+    assert_eq!(app.messages, ["안녕\n하세요"]);
+    assert!(app.draft.text().trim().is_empty());
+}

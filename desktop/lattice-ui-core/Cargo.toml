@@ -1,0 +1,20 @@
+[package]
+description = "State, client and rules of the desktop application, without a window"
+name = "lattice-ui-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lattice-auth = { workspace = true }
+lattice-egress = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+
+[lints]
+workspace = true

@@ -65,6 +65,9 @@ venv/
 .build-venv/
 .npm-cache/
 
+# Native desktop build output
+desktop/target/
+
 # Tauri build outputs
 src-tauri/target/
 src-tauri/helpers/

@@ -1,0 +1,81 @@
+name: Native desktop
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "rust/lattice-auth/**"
+      - "rust/lattice-egress/**"
+      - ".github/workflows/desktop-native.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Native desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+          components: clippy, rustfmt
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop
+          key: desktop-native
+
+      - name: Install a screen, a software Vulkan driver and the libraries of winit
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus mesa-vulkan-drivers libxkbcommon-x11-0 libxcb-randr0-dev libxcb1-dev
+
+      - name: Lint
+        working-directory: desktop
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Test
+        working-directory: desktop
+        run: cargo test --locked --workspace
+
+      - name: Open, hide and reopen the real window
+        working-directory: desktop
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          cargo build --locked -p lattice-desktop
+          screen=()
+          if [ "$RUNNER_OS" = Linux ]; then screen=(xvfb-run -a dbus-run-session --); fi
+          "${screen[@]}" target/debug/lattice-ai-native --smoke "$RUNNER_TEMP/shots"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shots-${{ matrix.os }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: error

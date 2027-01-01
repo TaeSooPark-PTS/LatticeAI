@@ -1,0 +1,31 @@
+[package]
+description = "Lattice AI for the desktop, drawn with iced and wgpu"
+name = "lattice-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "lattice-ai-native"
+path = "src/main.rs"
+
+[dependencies]
+iced = { workspace = true }
+image = { workspace = true }
+lattice-egress = { workspace = true }
+lattice-ui-core = { workspace = true }
+tokio = { workspace = true }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+display-info = "=0.5.10"
+tray-icon = "=0.29.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "=0.4.0", features = ["blocking"] }
+
+[dev-dependencies]
+iced_test = { workspace = true }
+
+[lints]
+workspace = true

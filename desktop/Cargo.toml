@@ -1,0 +1,34 @@
+# The desktop application without a web view. A workspace of its own, so that `rust/` builds
+# on a machine without a screen, a GPU or audio headers.
+[workspace]
+resolver = "2"
+members = ["lattice-ui-core", "lattice-desktop"]
+
+[workspace.package]
+version = "16.2.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "tokio", "advanced", "image", "sysinfo", "x11", "wayland"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+iced_test = "=0.14.0"
+lattice-auth = { path = "../rust/lattice-auth" }
+lattice-egress = { path = "../rust/lattice-egress" }
+lattice-ui-core = { path = "lattice-ui-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "net", "io-util"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+[profile.dev.package."*"]
+opt-level = 1
