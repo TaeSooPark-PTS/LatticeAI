@@ -1,6 +1,11 @@
 name: Native desktop
 
 on:
+  push:
+    branches: ["feat/v16.3-native-ui"]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-native.yml"
   pull_request:
     branches: [main]
     paths:
@@ -70,7 +75,10 @@ jobs:
           cargo build --locked -p lattice-desktop
           screen=()
           if [ "$RUNNER_OS" = Linux ]; then screen=(xvfb-run -a dbus-run-session --); fi
-          "${screen[@]}" target/debug/lattice-ai-native --smoke "$RUNNER_TEMP/shots"
+          "${screen[@]}" target/debug/lattice-ai-native --smoke "$RUNNER_TEMP/shots" 2>&1 | tee "$RUNNER_TEMP/shots/log.txt"
+          test -s "$RUNNER_TEMP/shots/shot-1.png"
+          test -s "$RUNNER_TEMP/shots/shot-2.png"
+          test "$(grep -c 'smoke: window after' "$RUNNER_TEMP/shots/log.txt")" -eq 6
 
       - name: Keep the pictures
         if: always()

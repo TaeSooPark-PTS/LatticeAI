@@ -28,9 +28,6 @@ const ICON: &[u8] = include_bytes!("../../../static/icons/icon-192.png");
 const WHO: &str = "/account/profile";
 /// How long a browser gets to read the page that leads it to Web Studio.
 const BROWSER: Duration = Duration::from_secs(30);
-/// Whether a window is hidden instead of closed. wgpu-hal 27.0.4 never frees the layer of a closed
-/// window on Metal, which costs its three pictures, 58 MB on a laptop screen, each time.
-const KEEPS_WINDOW: bool = cfg!(target_os = "macos");
 /// Wishes from the tray that may wait at the same time.
 const WISHES: usize = 8;
 
@@ -78,7 +75,6 @@ pub struct App {
     pub notice: Option<Text>,
     dir: Option<PathBuf>,
     window: Option<window::Id>,
-    hidden: bool,
     position: Option<Point>,
     gateway: Option<Arc<Gateway>>,
     places: Places,
@@ -105,7 +101,6 @@ impl App {
             notice: None,
             dir: None,
             window: None,
-            hidden: false,
             position: None,
             gateway: None,
             places: Places::default(),
@@ -175,7 +170,12 @@ impl App {
             Message::ToggleDetails => self.details = !self.details,
             Message::CheckHost => return self.check_host(),
             Message::Checked(result) => self.checked(result),
-            Message::Graphics(graphics) => self.graphics = Some(graphics),
+            Message::Graphics(graphics) => {
+                if let Some(smoke) = &self.smoke {
+                    smoke.drawn_by(&graphics);
+                }
+                self.graphics = Some(graphics);
+            }
             Message::OpenStudio(route) => return self.open_studio(route),
             Message::StudioOpened(turn) => {
                 if turn == self.handoffs {
@@ -202,15 +202,7 @@ impl App {
 
     fn show(&mut self) -> Task<Message> {
         if let Some(id) = self.window {
-            let back = if std::mem::take(&mut self.hidden) {
-                if let Some(smoke) = &self.smoke {
-                    smoke.returned();
-                }
-                window::set_mode(id, window::Mode::Windowed)
-            } else {
-                window::minimize(id, false)
-            };
-            return back.chain(window::gain_focus(id));
+            return window::minimize(id, false).chain(window::gain_focus(id));
         }
         if let Some(smoke) = &mut self.smoke {
             smoke.asks_for_window();
@@ -271,19 +263,13 @@ impl App {
     /// the application ends.
     fn hide(&mut self, maximized: bool) -> Task<Message> {
         self.keep_place(maximized);
-        if self.tray.is_none() {
+        if self.tray.is_none() && self.smoke.is_none() {
             return self.quit();
         }
         if let Some(smoke) = &self.smoke {
             smoke.hidden(self.size, self.position);
         }
         self.save();
-        if KEEPS_WINDOW {
-            self.hidden = true;
-            return self
-                .window
-                .map_or_else(Task::none, |id| window::set_mode(id, window::Mode::Hidden));
-        }
         self.window.take().map_or_else(Task::none, window::close)
     }
 

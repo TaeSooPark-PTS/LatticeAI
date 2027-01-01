@@ -63,8 +63,8 @@ impl Smoke {
         eprintln!("smoke: window after {waited} ms, tray {tray}");
     }
 
-    pub fn returned(&self) {
-        eprintln!("smoke: the kept window is back");
+    pub fn drawn_by(&self, graphics: &str) {
+        eprintln!("smoke: drawn by {graphics}");
     }
 
     pub fn hidden(&self, size: Size, position: Option<iced::Point>) {

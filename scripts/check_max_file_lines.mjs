@@ -14,6 +14,7 @@ const EXCLUDED = [
   "frontend/src/api/openapi.ts",
   "static/app/",
   "static/vendor/",
+  "desktop/vendor/",
   "src-tauri/gen/",
 ];
 

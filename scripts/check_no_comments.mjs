@@ -10,6 +10,7 @@ const REPO = resolve(import.meta.dirname, "..");
 const EXCLUDED_PREFIXES = [
   "static/app/assets/",
   "static/vendor/",
+  "desktop/vendor/",
   "vscode-extension/out/",
   "tests/fixtures/",
   "rust/fixtures/",
