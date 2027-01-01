@@ -85,7 +85,7 @@ futures-core = "0.3"
 zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 pdf-writer = "0.15"
 skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
-flate2 = "=1.1.11"
+flate2 = "=1.2.0"
 encoding_rs = "0.8"
 lopdf = { version = "0.47", default-features = false, features = ["rayon"] }
 tree-sitter-go = "0.25"
