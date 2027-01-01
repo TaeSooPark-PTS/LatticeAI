@@ -222,11 +222,17 @@ impl Gateway {
 
     /// Asks for an answer that arrives in pieces. It has no time limit: dropping it ends it.
     pub async fn open(&self, path: &str, body: &Value) -> Result<Answer, GatewayError> {
-        let request = self
-            .request(Method::POST, path)?
-            .header(ACCEPT, EVENTS)
-            .json(body);
-        let response = self.reach(request).await?;
+        let request = self.request(Method::POST, path)?.json(body);
+        self.stream(request, path).await
+    }
+
+    /// Listens to what the host tells by itself, without a time limit either.
+    pub async fn watch(&self, path: &str) -> Result<Answer, GatewayError> {
+        self.stream(self.request(Method::GET, path)?, path).await
+    }
+
+    async fn stream(&self, request: RequestBuilder, path: &str) -> Result<Answer, GatewayError> {
+        let response = self.reach(request.header(ACCEPT, EVENTS)).await?;
         let status = response.status();
         if !status.is_success() {
             let bytes = response.bytes().await.unwrap_or_default();

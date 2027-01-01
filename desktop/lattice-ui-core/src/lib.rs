@@ -5,6 +5,7 @@
 
 pub mod chat;
 pub mod discovery;
+pub mod follow;
 pub mod gateway;
 pub mod handoff;
 pub mod i18n;

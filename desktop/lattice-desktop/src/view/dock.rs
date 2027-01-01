@@ -68,7 +68,7 @@ fn send(app: &App) -> Element<'_, Message> {
             |tokens| tokens.on_accent
         },
     );
-    let face = row![icon, say(app, words).size(14)]
+    let face = row![icon, say(app, words).size(14).font(look::MEDIUM)]
         .spacing(8)
         .align_y(Center);
     // WHY: the composer must not move when the same button says something else.
@@ -152,7 +152,11 @@ fn talk_key(app: &App) -> Element<'_, Message> {
             |tokens| tokens.quiet
         },
     );
-    let face = row![icon, say(app, words).size(14), meter(app.voice.level)];
+    let face = row![
+        icon,
+        say(app, words).size(14).font(look::MEDIUM),
+        meter(app.voice.level)
+    ];
     let face = container(face.spacing(8).align_y(Center))
         .padding([10, 16])
         .style(if held { look::held_key } else { look::key });

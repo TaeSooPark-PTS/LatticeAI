@@ -103,12 +103,12 @@ fn alert(trouble: &str) -> Element<'_, Message> {
 /// A plan of the agent, with the buttons that decide about it.
 fn plan<'a>(app: &'a App, turn: usize, approval: &'a Approval) -> Element<'a, Message> {
     let title = Text::PlanTitle;
-    let mut body = column![say(app, title).size(16)].spacing(10);
+    let mut body = column![say(app, title).size(16).font(look::SEMIBOLD)].spacing(10);
     if !approval.summary.is_empty() {
         body = body.push(text(&approval.summary).size(14).line_height(1.45));
     }
     for step in &approval.steps {
-        body = body.push(text(step).size(13).style(look::quiet));
+        body = body.push(text(step).size(13).font(look::MONO).style(look::quiet));
     }
     let note = match approval.decision {
         Decision::Waiting => {

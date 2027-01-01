@@ -15,7 +15,7 @@ const SIZES: [(f32, f32); 3] = [(1024.0, 720.0), (1440.0, 920.0), (2560.0, 1440.
 
 fn shown(app: &App) -> Simulator<'_, Message> {
     let settings = Settings {
-        fonts: vec![look::FONT_FILE.into()],
+        fonts: look::FONT_FILES.map(Into::into).to_vec(),
         default_font: look::FONT,
         ..Settings::default()
     };

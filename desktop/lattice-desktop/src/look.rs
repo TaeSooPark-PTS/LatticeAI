@@ -1,15 +1,33 @@
 //! Colours, shadows and the font, after `docs/v16.3-native-design-system.md`. The colours are the
 //! ones of `frontend/src/styles/tokens.css`.
 
+use iced::font::Weight;
 use iced::theme::Palette;
 use iced::widget::{button, container, rule, scrollable, text, text_editor};
 use iced::{border, Border, Color, Font, Shadow, Theme, Vector};
 use lattice_ui_core::prefs::Shade;
 
-/// Nanum Gothic has all 11,172 Hangul syllables and the letters that a composition begins with.
-pub const FONT_FILE: &[u8] =
-    include_bytes!("../../../plugins/wasm/chart-spec/NanumGothic-Regular.ttf");
-pub const FONT: Font = Font::with_name("NanumGothic");
+/// Pretendard has all 11,172 Hangul syllables and the letters that a composition begins with.
+pub const FONT_FILES: [&[u8]; 5] = [
+    include_bytes!("../assets/fonts/Pretendard-Regular.ttf"),
+    include_bytes!("../assets/fonts/Pretendard-Medium.ttf"),
+    include_bytes!("../assets/fonts/Pretendard-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/Pretendard-Bold.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
+];
+pub const FONT: Font = Font::with_name("Pretendard");
+/// Buttons and labels.
+pub const MEDIUM: Font = weighing(Weight::Medium);
+/// Titles and what is chosen.
+pub const SEMIBOLD: Font = weighing(Weight::Semibold);
+/// The name of the application.
+pub const BOLD: Font = weighing(Weight::Bold);
+/// What a machine reads as well.
+pub const MONO: Font = Font::with_name("JetBrains Mono");
+
+const fn weighing(weight: Weight) -> Font {
+    Font { weight, ..FONT }
+}
 
 const SMALL: f32 = 8.0;
 const LARGE: f32 = 12.0;

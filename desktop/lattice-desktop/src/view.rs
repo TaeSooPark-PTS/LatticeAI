@@ -86,7 +86,7 @@ fn press_icon(
             |tokens| tokens.quiet
         },
     );
-    let face = row![icon, say(app, words).size(14)];
+    let face = row![icon, say(app, words).size(14).font(look::MEDIUM)];
     let face = button_face(face.spacing(8).align_y(Center), message.clone());
     let face = face.padding([10, 14]).style(if main {
         look::main_button
@@ -103,8 +103,13 @@ fn header(app: &App) -> Element<'_, Message> {
         Shade::Light => Icon::Moon,
     };
     let bar = row![
-        text("Lattice AI").size(17).style(look::accent),
-        say(app, app.prefs.route.title()).size(16),
+        text("Lattice AI")
+            .size(17)
+            .font(look::BOLD)
+            .style(look::accent),
+        say(app, app.prefs.route.title())
+            .size(16)
+            .font(look::SEMIBOLD),
         space::horizontal(),
         quiet(Icon::Panel, Text::Details, Message::ToggleDetails),
         quiet(shade, Text::Shade, Message::SwitchShade),
@@ -134,7 +139,8 @@ fn rail(app: &App) -> Element<'_, Message> {
         let mark = if chosen { mark.style(look::mark) } else { mark };
         let mut face = row![mark, icon].spacing(if short { 7 } else { 10 });
         if !short {
-            face = face.push(say(app, route.title()).size(14));
+            let font = if chosen { look::SEMIBOLD } else { look::MEDIUM };
+            face = face.push(say(app, route.title()).size(14).font(font));
         }
         let face = button_face(face.align_y(Center), Message::Go(route))
             .width(Fill)
@@ -198,9 +204,15 @@ fn entry<'a>(
     title: Text,
     value: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    column![say(app, title).size(13).style(look::quiet), value.into()]
-        .spacing(6)
-        .into()
+    column![
+        say(app, title)
+            .size(13)
+            .font(look::MEDIUM)
+            .style(look::quiet),
+        value.into()
+    ]
+    .spacing(6)
+    .into()
 }
 
 fn facts(app: &App) -> [Element<'_, Message>; 3] {
@@ -268,7 +280,7 @@ fn dialog(app: &App) -> Option<Element<'_, Message>> {
         (Some(route), _) => {
             let head = row![
                 Icon::Shield.draw(20.0, |tokens| tokens.warning),
-                say(app, Text::KeyTitle).size(20)
+                say(app, Text::KeyTitle).size(20).font(look::SEMIBOLD)
             ];
             let studio = Message::OpenStudio(route);
             (

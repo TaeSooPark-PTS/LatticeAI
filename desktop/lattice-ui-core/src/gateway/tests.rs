@@ -7,6 +7,7 @@ use tokio::task::JoinHandle;
 
 use super::*;
 use crate::chat::{Reply, Talk};
+use crate::follow::{Follow, Step};
 
 /// Answers one connection for each reply, and returns what the client sent.
 async fn host(replies: Vec<String>) -> (String, JoinHandle<Vec<String>>) {
@@ -285,4 +286,50 @@ async fn a_closed_port_is_not_a_broken_answer() {
         .await
         .unwrap_err();
     assert_eq!(error, GatewayError::Unreachable);
+}
+
+fn event(seq: u64, name: &str) -> String {
+    format!("id: {seq}\nevent: {name}\ndata: {{\"event\":\"{name}\",\"seq\":{seq}}}\n\n")
+}
+
+#[tokio::test]
+async fn a_run_is_followed_across_broken_connections_and_lost_events() {
+    let stream = |body: &str| reply("200 OK", "content-type: text/event-stream\r\n", body);
+    let changed = |seq| event(seq, "task_changed");
+    let first = format!(": keepalive\n\n{}{}", changed(1), changed(2));
+    let gap = format!("{}{}{}", changed(2), changed(3), changed(7));
+    let state = json!({"seq": 8, "finished": false});
+    let end = format!("{}{}", changed(9), event(10, "run_finished"));
+    let replies = vec![
+        stream(&first),
+        stream(&gap),
+        reply("200 OK", "", &state.to_string()),
+        stream(&end),
+    ];
+    let (origin, served) = host(replies).await;
+    let gateway = Gateway::new(Host::new(&origin, None).unwrap()).unwrap();
+    let mut follow = Follow::new(&gateway, "/runs/r", 0);
+    let mut seen = Vec::new();
+    while let Some(step) = follow.next().await.unwrap() {
+        seen.push(match step {
+            Step::Event(event) => event["seq"].as_u64().unwrap(),
+            Step::Snapshot(shown) => {
+                assert_eq!(shown, state);
+                800
+            }
+        });
+    }
+    assert_eq!(seen, [1, 2, 3, 800, 9, 10]);
+    assert_eq!(
+        follow.next().await,
+        Ok(None),
+        "a finished run is not asked again"
+    );
+    let asked = served.await.unwrap();
+    let paths: Vec<&str> = asked
+        .iter()
+        .map(|request| request.split(' ').nth(1).unwrap())
+        .collect();
+    let events = |after| format!("/runs/r/events?after={after}");
+    assert_eq!(paths, [&events(0), &events(2), "/runs/r", &events(8)]);
 }

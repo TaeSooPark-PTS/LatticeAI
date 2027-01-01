@@ -14,11 +14,11 @@ mod view;
 mod voice;
 
 fn main() -> iced::Result {
-    iced::daemon(app::App::start, app::App::update, view::window)
+    let app = iced::daemon(app::App::start, app::App::update, view::window)
         .title("Lattice AI")
         .theme(|app: &app::App, _| look::theme(app.prefs.shade))
         .subscription(app::App::events)
-        .font(look::FONT_FILE)
-        .default_font(look::FONT)
-        .run()
+        .default_font(look::FONT);
+    let fonts = look::FONT_FILES.into_iter();
+    fonts.fold(app, |app, font| app.font(font)).run()
 }
