@@ -98,7 +98,29 @@ texts! {
     CheckAgain: "다시 확인", "Check again";
     Renderer: "그래픽", "Graphics";
     Microphone: "마이크", "Microphone";
-    PushToTalk: "누르고 말하기", "Push to talk";
+    Talk: "말하기", "Talk";
+    TalkEnd: "대화 끝내기", "End voice";
+    TalkHold: "누르고 말하기", "Hold to talk";
+    TalkHeld: "듣고 있어요", "Listening";
+    TalkFree: "편하게 말씀하세요.", "Just talk.";
+    TalkReady: "버튼을 누르고 있는 동안만 듣습니다.", "It listens only while you hold the button.";
+    TalkGoOn: "계속하기", "Go on";
+    TalkStopped: "말로 멈췄습니다.", "Stopped by voice.";
+    VoiceStarting: "마이크를 준비하는 중…", "Getting the microphone ready…";
+    VoiceOff: "꺼짐", "Off";
+    VoiceModels: "이 언어를 알아듣는 음성 모델이 없습니다. Web Studio에서 설치해 주세요.",
+        "No speech model for this language is installed. Please install one in Web Studio.";
+    VoiceNoMicrophone: "마이크를 찾지 못했습니다.", "No microphone was found.";
+    VoiceForbidden: "시스템 설정에서 마이크 사용을 허용해 주세요.",
+        "Please allow the microphone in the system settings.";
+    VoiceFailed: "음성 대화를 시작하지 못했습니다.", "The voice conversation could not start.";
+    VoiceLost: "마이크 연결이 끊겼습니다.", "The microphone was disconnected.";
+    VoiceDeafened: "비상 정지 상태라 듣지 않습니다.", "It does not listen while it is stopped.";
+    VoiceHungUp: "음성 대화가 끊겼습니다.", "The voice conversation was cut off.";
+    VoiceDead: "마이크에서 아무 소리도 들어오지 않습니다. 마이크 권한과 음소거를 확인해 주세요.",
+        "The microphone is completely silent. Please check its permission and mute switch.";
+    VoiceNotHeard: "방금 한 말을 알아듣지 못했습니다.", "That could not be understood.";
+    VoiceNotSpoken: "답변을 소리 내어 읽지 못했습니다.", "The answer could not be read aloud.";
     HandsFree: "자유롭게 말하기", "Hands-free";
     OpenStudio: "Web Studio에서 열기", "Open in Web Studio";
     KeyTitle: "보안 키로 승인해야 합니다", "A security key must approve this";

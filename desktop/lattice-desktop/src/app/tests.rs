@@ -1,3 +1,4 @@
+use lattice_ui_core::voice::Echo;
 use lattice_ui_core::window::Place;
 
 use super::*;
@@ -110,4 +111,59 @@ fn the_conversation_follows_until_a_person_scrolls_back() {
         let _ = app.update(at(y, ends));
         assert_eq!(app.follows, follows, "{y}");
     }
+}
+
+fn voice(app: &mut App, news: News) {
+    let _ = app.update(Message::Voice(voice::Event::News(news)));
+}
+
+#[test]
+fn speaking_interrupts_the_answer_and_asks_the_next_question() {
+    let mut app = App::blank();
+    let _ = app.talk.begin("첫째", false);
+    voice(&mut app, News::On(Echo::PushToTalk));
+    voice(&mut app, News::Hearing(true));
+    assert!(!app.talk.is_answering());
+    voice(&mut app, News::Partial("둘".into()));
+    assert_eq!(app.voice.partial, "둘");
+    voice(&mut app, News::Said("둘째".into()));
+    assert_eq!(app.talk.turns[2].text, "둘째");
+    assert!(app.voice.partial.is_empty());
+}
+
+#[test]
+fn the_talk_key_is_let_go_when_the_window_loses_the_keyboard() {
+    let mut app = App::blank();
+    let key = |down| Message::Voice(voice::Event::TalkKey(down));
+    let _ = app.update(key(true));
+    assert!(!app.voice.held, "nothing listens yet");
+    voice(&mut app, News::On(Echo::PushToTalk));
+    let _ = app.update(key(true));
+    assert!(app.voice.held);
+    let _ = app.update(Message::Window(window::Event::Unfocused));
+    assert!(!app.voice.held);
+}
+
+#[test]
+fn a_hidden_window_does_not_listen() {
+    let mut app = App::blank();
+    let _ = app.show();
+    voice(&mut app, News::On(Echo::System));
+    let _ = app.update(Message::Hide { maximized: false });
+    assert!(app.voice.is_off());
+}
+
+#[test]
+fn a_conversation_that_cannot_begin_says_why() {
+    let mut app = App::blank();
+    let _ = app.update(Message::Voice(voice::Event::Start));
+    assert_eq!(app.voice.notice, Some(Text::HostMissing));
+    let ended = |failure| Message::Voice(voice::Event::Ended(Err(failure)));
+    let _ = app.update(ended(Failure::NoModel));
+    assert_eq!(app.voice.notice, Some(Text::VoiceModels));
+    let path = "/api/speech/live".to_owned();
+    let _ = app.update(ended(Failure::Host(GatewayError::NeedsSecurityKey {
+        path,
+    })));
+    assert!(app.needs_key.is_some());
 }

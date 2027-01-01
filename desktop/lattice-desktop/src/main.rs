@@ -10,6 +10,7 @@ mod screens;
 mod smoke;
 mod tray;
 mod view;
+mod voice;
 
 fn main() -> iced::Result {
     iced::daemon(app::App::start, app::App::update, view::window)

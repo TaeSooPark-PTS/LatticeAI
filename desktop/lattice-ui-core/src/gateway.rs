@@ -10,11 +10,17 @@ use std::time::Duration;
 use lattice_auth::cookies::SESSION_COOKIE_NAME;
 use lattice_auth::install_token::LOCAL_TOKEN_HEADER;
 use lattice_egress::header::{
-    HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, COOKIE, ORIGIN, SET_COOKIE,
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, CONNECTION, CONTENT_TYPE, COOKIE, ORIGIN,
+    SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION, SET_COOKIE, UPGRADE,
 };
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::{Client, Method, RequestBuilder, Response, StatusCode, Url};
 use serde_json::Value;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio_tungstenite::tungstenite::handshake::client::generate_key;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::Role as WebSocketRole;
+use tokio_tungstenite::WebSocketStream;
 
 use crate::discovery::Host;
 use crate::i18n::Language;
@@ -239,6 +245,30 @@ impl Gateway {
         })
     }
 
+    /// Opens a WebSocket. The request that opens it is an ordinary one, with the same sign-in.
+    pub async fn connect(&self, path: &str) -> Result<Socket, GatewayError> {
+        let key = generate_key();
+        let request = self
+            .request(Method::GET, path)?
+            .header(CONNECTION, "Upgrade")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, key.as_str());
+        let response = self.reach(request).await?;
+        let status = response.status();
+        if status != StatusCode::SWITCHING_PROTOCOLS {
+            let bytes = response.bytes().await.unwrap_or_default();
+            return Err(refusal(status, path, &bytes));
+        }
+        let accepted = response.headers().get(SEC_WEBSOCKET_ACCEPT);
+        if accepted.is_none_or(|accepted| *accepted != derive_accept_key(key.as_bytes())) {
+            return Err(GatewayError::Malformed);
+        }
+        let stream = response.upgrade().await;
+        let stream: Box<dyn Duplex> = Box::new(stream.map_err(|_| GatewayError::Malformed)?);
+        Ok(WebSocketStream::from_raw_socket(stream, WebSocketRole::Client, None).await)
+    }
+
     async fn reach(&self, request: RequestBuilder) -> Result<Response, GatewayError> {
         let response = request.send().await.map_err(|error| {
             if error.is_connect() || error.is_timeout() {
@@ -284,6 +314,14 @@ impl Gateway {
         }
     }
 }
+
+/// A two-way connection to the host.
+pub type Socket = WebSocketStream<Box<dyn Duplex>>;
+
+/// The bytes of a connection in both directions.
+pub trait Duplex: AsyncRead + AsyncWrite + Send + Unpin {}
+
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Duplex for T {}
 
 /// An answer of the host that is still arriving.
 pub struct Answer {

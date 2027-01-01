@@ -22,7 +22,7 @@ use lattice_ui_core::i18n::Text;
 use lattice_ui_core::light::Light;
 use lattice_ui_core::prefs::Prefs;
 use lattice_ui_core::routes::Route;
-use lattice_ui_core::voice::{Cancellation, Microphone};
+use lattice_ui_core::voice::{News, Wish};
 use lattice_ui_core::window::{Place, LEAST, USUAL};
 use lattice_ui_wgpu::{Model, Scene};
 
@@ -31,6 +31,7 @@ use serde_json::Value;
 use crate::panel::Places;
 use crate::smoke::{self, Smoke};
 use crate::tray::{Command, Tray};
+use crate::voice::{self, Failure, Phase, Voice};
 use crate::{screens, view};
 
 const ICON: &[u8] = include_bytes!("../../../static/icons/icon-192.png");
@@ -62,6 +63,7 @@ pub enum Message {
     Heard(Vec<Piece>),
     Answered(Result<(), GatewayError>),
     StopAnswer,
+    Voice(voice::Event),
     Decide { turn: usize, approve: bool },
     Decided(usize, Result<Resumed, GatewayError>),
     SwitchLanguage,
@@ -98,7 +100,7 @@ pub struct App {
     pub details: bool,
     pub host: HostState,
     pub graphics: Option<String>,
-    pub microphone: Microphone,
+    pub voice: Voice,
     /// The screen of Web Studio where a security key can approve what was refused here.
     pub needs_key: Option<Route>,
     pub notice: Option<Text>,
@@ -179,7 +181,7 @@ impl App {
             details: true,
             host: HostState::Checking,
             graphics: None,
-            microphone: Microphone::new(Cancellation::None),
+            voice: Voice::default(),
             needs_key: None,
             notice: None,
             answer: None,
@@ -349,8 +351,11 @@ impl App {
             }
             Message::Answered(result) => {
                 let trouble = result.err().map(|error| self.trouble(error));
-                return self.finish(trouble);
+                let task = self.finish(trouble);
+                self.read_aloud();
+                return task;
             }
+            Message::Voice(event) => return self.voice_event(event),
             Message::StopAnswer => {
                 if self.talk.is_answering() {
                     return self.finish(Some(self.say(Text::Stopped)));
@@ -464,7 +469,10 @@ impl App {
             window::Event::Resized(size) => self.size = size,
             window::Event::Rescaled(scale) => self.scale = scale,
             window::Event::Focused => a11y::focused(true),
-            window::Event::Unfocused => a11y::focused(false),
+            window::Event::Unfocused => {
+                a11y::focused(false);
+                self.voice.hold(false);
+            }
             window::Event::CloseRequested => {
                 if let Some(id) = self.window {
                     return window::is_maximized(id).map(|maximized| Message::Hide { maximized });
@@ -478,6 +486,7 @@ impl App {
     /// Lets the window go and stays in the tray. Without a tray nobody could come back, so then
     /// the application ends.
     fn hide(&mut self, maximized: bool) -> Task<Message> {
+        self.voice.end(None);
         self.keep_place(maximized);
         if self.tray.is_none() && self.smoke.is_none() {
             return self.quit();
@@ -529,14 +538,16 @@ impl App {
     fn send(&mut self) -> Task<Message> {
         let text = self.draft.text();
         let text = text.trim();
-        if text.is_empty() {
+        if text.is_empty() || self.talk.is_answering() {
             return Task::none();
         }
-        if self.talk.is_answering() {
-            return Task::none();
-        }
-        let question = self.talk.begin(text, false);
         self.draft = text_editor::Content::new();
+        self.ask(text, false)
+    }
+
+    fn ask(&mut self, text: &str, spoken: bool) -> Task<Message> {
+        let question = self.talk.begin(text, spoken);
+        self.voice.answers = spoken;
         self.follows = true;
         let Some(gateway) = self.gateway.clone() else {
             let trouble = self.trouble(GatewayError::Unreachable);
@@ -580,6 +591,74 @@ impl App {
             async move { approval.answer(&gateway, approve).await },
             move |result| Message::Decided(turn, result),
         )
+    }
+
+    /// Lets the host read the answer to a spoken question.
+    fn read_aloud(&mut self) {
+        if !std::mem::take(&mut self.voice.answers) {
+            return;
+        }
+        if let Some(answer) = self.talk.last_answer() {
+            self.voice.wish(Wish::Speak {
+                text: answer.to_owned(),
+                conversation: self.talk.id().map(ToOwned::to_owned),
+            });
+        }
+    }
+
+    fn voice_event(&mut self, event: voice::Event) -> Task<Message> {
+        match event {
+            voice::Event::Start if self.voice.is_off() => {
+                let Some(gateway) = self.gateway.clone() else {
+                    self.voice.end(Some(Text::HostMissing));
+                    return Task::none();
+                };
+                let started = self.voice.start(gateway, self.prefs.language);
+                return started.map(Message::Voice);
+            }
+            voice::Event::Start => {}
+            voice::Event::End => self.voice.end(None),
+            voice::Event::TalkKey(down) => self.voice.hold(down),
+            voice::Event::GoOn => self.voice.wish(Wish::GoOn),
+            voice::Event::News(news) => return self.news(news),
+            voice::Event::Ended(result) => {
+                let notice = result.err().map(|failure| {
+                    if let Failure::Host(error) = &failure {
+                        let _ = self.trouble(error.clone());
+                    }
+                    failure.words()
+                });
+                self.voice.end(notice);
+            }
+        }
+        Task::none()
+    }
+
+    fn news(&mut self, news: News) -> Task<Message> {
+        match news {
+            News::On(echo) => self.voice.phase = Phase::On(echo),
+            News::Hearing(hearing) => {
+                self.voice.hearing = hearing;
+                if hearing {
+                    self.voice.partial.clear();
+                    self.voice.notice = None;
+                    self.voice.answers = false;
+                    return self.handle(Message::StopAnswer);
+                }
+            }
+            News::Partial(words) => self.voice.partial = words,
+            News::Said(words) => {
+                self.voice.partial.clear();
+                if !self.talk.is_answering() {
+                    return self.ask(&words, true);
+                }
+            }
+            News::Stopped(stopped) => self.voice.stopped = stopped,
+            News::Dead => self.voice.notice = Some(Text::VoiceDead),
+            News::NotHeard => self.voice.notice = Some(Text::VoiceNotHeard),
+            News::NotSpoken => self.voice.notice = Some(Text::VoiceNotSpoken),
+        }
+        Task::none()
     }
 
     fn say(&self, words: Text) -> String {

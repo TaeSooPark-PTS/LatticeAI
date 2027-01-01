@@ -234,6 +234,10 @@ pub struct Talk {
 }
 
 impl Talk {
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
     pub fn is_answering(&self) -> bool {
         self.answering
     }

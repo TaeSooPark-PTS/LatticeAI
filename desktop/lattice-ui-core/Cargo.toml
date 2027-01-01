@@ -7,14 +7,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+futures-util = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-egress = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
-
-[dev-dependencies]
 tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
+
 
 [lints]
 workspace = true

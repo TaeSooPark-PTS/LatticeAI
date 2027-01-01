@@ -258,6 +258,7 @@ async fn a_path_cannot_lead_to_another_host() {
 }
 
 /// The boundary check of `xtask` reads only `rust/`, so this workspace keeps the rule itself.
+/// `tokio-tungstenite` is here without its `connect` feature: it frames what egress opened.
 #[test]
 fn no_crate_of_the_desktop_has_its_own_http_client() {
     let manifests = [

@@ -4,7 +4,7 @@ use iced::keyboard::{key::Named, Key};
 use iced::widget::button::Button;
 use iced::widget::text_editor::{Binding, KeyPress};
 use iced::widget::{
-    button, center, column, container, opaque, row, space, stack, text, text_editor, Id,
+    button, center, column, container, mouse_area, opaque, row, space, stack, text, text_editor, Id,
 };
 use iced::{window, Center, Element, Fill, Left, Right};
 use lattice_ui_a11y::{control, field, region, Role, Spoken};
@@ -18,6 +18,7 @@ use crate::app::{App, HostState, Message};
 use crate::ime_guard::ime_guard;
 use crate::look;
 use crate::panel::scroll;
+use crate::voice::{self, Phase};
 
 pub const ROOT: &str = "root";
 pub const COMPOSER: &str = "composer";
@@ -26,6 +27,7 @@ const DETAILS: &str = "details";
 
 const RAIL: f32 = 200.0;
 const SIDE: f32 = 300.0;
+const SEND_WIDTH: f32 = 88.0;
 /// Below this width the side panel gives its room to the content.
 const WIDE: f32 = 1280.0;
 
@@ -229,11 +231,85 @@ fn composer(app: &App) -> Element<'_, Message> {
         (Text::Send, Message::Send)
     };
     let send = press(app, words, message, |button| {
-        button.padding([12, 20]).style(look::main_button)
+        // WHY: the composer must not move when the same button says something else.
+        button
+            .width(SEND_WIDTH)
+            .padding([12, 20])
+            .style(look::main_button)
     });
     let send = container(send).id(Id::new(SEND));
-    let bar = row![editor, send].spacing(12).align_y(Center);
-    ime_guard(container(bar).padding(16).style(look::surface)).into()
+    let mut bar = row![editor].spacing(12).align_y(Center);
+    if app.voice.is_off() {
+        let start = Message::Voice(voice::Event::Start);
+        bar = bar.push(press(app, Text::Talk, start, |button| {
+            button.padding([12, 16]).style(look::quiet_button)
+        }));
+    }
+    let mut body = column![].spacing(12);
+    if let Some(voice) = voice_bar(app) {
+        body = body.push(voice);
+    }
+    let body = body.push(bar.push(send));
+    ime_guard(container(body).padding(16).style(look::surface)).into()
+}
+
+/// What the conversation by voice is doing, above the composer.
+fn voice_bar(app: &App) -> Option<Element<'_, Message>> {
+    let voice = &app.voice;
+    if voice.is_off() && voice.notice.is_none() {
+        return None;
+    }
+    let event = Message::Voice;
+    let small = |words, event| {
+        press(app, words, event, |button| {
+            button.padding([10, 16]).style(look::quiet_button)
+        })
+    };
+    let state = match voice.phase {
+        Phase::Off | Phase::Starting => Text::VoiceStarting,
+        Phase::On(_) if voice.stopped => Text::TalkStopped,
+        Phase::On(_) if voice.hearing => Text::TalkHeld,
+        Phase::On(Echo::System) => Text::TalkFree,
+        Phase::On(Echo::PushToTalk) => Text::TalkReady,
+    };
+    let words = if let Some(notice) = voice.notice {
+        say(app, notice).color(look::WARNING)
+    } else if voice.partial.is_empty() {
+        say(app, state).color(look::QUIET)
+    } else {
+        text(&voice.partial)
+    };
+    let mut bar = row![container(words.size(14)).width(Fill)];
+    if voice.notice == Some(Text::VoiceModels) {
+        bar = bar.push(small(Text::OpenStudio, Message::OpenStudio(Route::Models)));
+    }
+    if voice.stopped {
+        bar = bar.push(small(Text::TalkGoOn, event(voice::Event::GoOn)));
+    }
+    if voice.phase == Phase::On(Echo::PushToTalk) {
+        bar = bar.push(talk_key(app));
+    }
+    if !voice.is_off() {
+        bar = bar.push(small(Text::TalkEnd, event(voice::Event::End)));
+    }
+    Some(bar.spacing(12).align_y(Center).into())
+}
+
+/// The mouse holds this button. The keyboard and a screen reader switch it, because they cannot.
+fn talk_key(app: &App) -> Element<'_, Message> {
+    let held = app.voice.held;
+    let key = |down| Message::Voice(voice::Event::TalkKey(down));
+    let words = if held { Text::TalkHeld } else { Text::TalkHold };
+    let face = container(say(app, words)).padding([10, 20]).style(if held {
+        look::held
+    } else {
+        look::card
+    });
+    let face = mouse_area(face)
+        .on_press(key(true))
+        .on_release(key(false))
+        .on_exit(key(false));
+    control(words.of(app.prefs.language), key(!held), face).into()
 }
 
 /// Enter sends and Shift+Enter starts a line. The guard keeps the Enter of a syllable away.
@@ -262,9 +338,11 @@ fn facts(app: &App) -> [Element<'_, Message>; 3] {
         HostState::Missing => Text::HostMissing,
         HostState::Refused => Text::HostRefused,
     };
-    let echo = match app.microphone.echo() {
-        Echo::System => Text::HandsFree,
-        Echo::PushToTalk => Text::PushToTalk,
+    let echo = match app.voice.phase {
+        Phase::Off => Text::VoiceOff,
+        Phase::Starting => Text::VoiceStarting,
+        Phase::On(Echo::System) => Text::HandsFree,
+        Phase::On(Echo::PushToTalk) => Text::TalkHold,
     };
     [
         entry(app, Text::Host, say(app, host).size(14)),

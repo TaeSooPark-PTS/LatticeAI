@@ -55,7 +55,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb dbus at-spi2-core python3-gi gir1.2-atspi-2.0 mesa-vulkan-drivers libxkbcommon-x11-0 libxcb-randr0-dev libxcb1-dev
+          sudo apt-get install -y xvfb dbus at-spi2-core python3-gi gir1.2-atspi-2.0 mesa-vulkan-drivers libxkbcommon-x11-0 libxcb-randr0-dev libxcb1-dev libasound2-dev
 
       - name: Lint
         working-directory: desktop

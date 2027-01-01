@@ -48,6 +48,11 @@ pub fn own_card(theme: &Theme) -> container::Style {
     card(theme).background(ACCENT.scale_alpha(0.16))
 }
 
+/// The talk key while it is down.
+pub fn held(theme: &Theme) -> container::Style {
+    card(theme).background(ACCENT).color(ON_ACCENT)
+}
+
 pub fn shade(_: &Theme) -> container::Style {
     container::Style::default().background(Color::BLACK.scale_alpha(0.6))
 }
