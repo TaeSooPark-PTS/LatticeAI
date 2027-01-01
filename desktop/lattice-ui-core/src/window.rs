@@ -7,6 +7,8 @@ pub const USUAL: (f32, f32) = (1440.0, 920.0);
 const MOST: f32 = 16_384.0;
 /// The height at which a title bar can be taken with the pointer.
 const GRIP: f32 = 16.0;
+/// The share of a screen that its bars leave to a window.
+const FREE: f32 = 0.9;
 
 /// A rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -43,13 +45,27 @@ pub struct Place {
     pub maximized: bool,
 }
 
+/// The part of `size` that every screen can show with its bars, as far as the layout allows.
+fn fitting(size: (f32, f32), screens: &[Area]) -> (f32, f32) {
+    let most = |whole: f32, side: fn(&Area) -> f32| {
+        screens
+            .iter()
+            .map(|screen| side(screen) * FREE)
+            .fold(whole, f32::min)
+    };
+    (
+        most(size.0, |screen| screen.width).max(LEAST.0),
+        most(size.1, |screen| screen.height).max(LEAST.1),
+    )
+}
+
 impl Place {
     /// Goes back to a screen that is still there, and is never smaller than the layout allows.
     pub fn opening(place: Option<Self>, screens: &[Area]) -> Opening {
         let Some(place) = place.filter(Self::is_sane) else {
             return Opening {
                 position: None,
-                size: USUAL,
+                size: fitting(USUAL, screens),
                 maximized: false,
             };
         };
@@ -108,6 +124,20 @@ mod tests {
         assert_eq!(back(far, &[LAPTOP]), None);
         assert_eq!(back(place(100.0, 1200.0), &[LAPTOP]), None);
         assert_eq!(back(place(100.0, 50.0), &[]), None);
+    }
+
+    #[test]
+    fn a_first_window_fits_a_small_screen() {
+        let screen = |width, height| Area {
+            width,
+            height,
+            ..LAPTOP
+        };
+        let first = |screens: &[Area]| Place::opening(None, screens).size;
+        assert_eq!(first(&[screen(1366.0, 768.0)]), (1366.0 * FREE, LEAST.1));
+        assert_eq!(first(&[screen(1024.0, 768.0)]), LEAST);
+        assert_eq!(first(&[LAPTOP, screen(1280.0, 1024.0)]), (1152.0, 920.0));
+        assert_eq!(first(&[]), USUAL);
     }
 
     #[test]
