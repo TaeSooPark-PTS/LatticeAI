@@ -244,7 +244,7 @@ jobs:
           key: rust-core
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: nextest
 
@@ -308,7 +308,7 @@ jobs:
           key: rust-runtime
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: nextest
 
@@ -367,7 +367,7 @@ jobs:
           key: rust-macos
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: nextest
 
@@ -530,7 +530,7 @@ jobs:
           toolchain: nightly-2026-12-04
 
       - name: Install cargo-fuzz (verified release action)
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-fuzz
 
@@ -575,7 +575,7 @@ jobs:
           key: rust-windows
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: nextest
 
