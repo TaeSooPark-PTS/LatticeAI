@@ -1,14 +1,17 @@
 //! What the window shows. The root fills the window exactly; only panels scroll.
 
 use iced::keyboard::{key::Named, Key};
+use iced::widget::button::Button;
 use iced::widget::text_editor::{Binding, KeyPress};
 use iced::widget::{
     button, center, column, container, opaque, row, space, stack, text, text_editor, Id,
 };
 use iced::{window, Center, Element, Fill};
+use lattice_ui_a11y::{control, field, region, Role, Spoken};
 use lattice_ui_core::i18n::Text;
 use lattice_ui_core::routes::Route;
 use lattice_ui_core::voice::Echo;
+use lattice_ui_wgpu::{graph, Painter};
 
 use crate::app::{App, HostState, Message};
 use crate::ime_guard::ime_guard;
@@ -50,11 +53,22 @@ fn say(app: &App, words: Text) -> text::Text<'static> {
     text(words.of(app.prefs.language))
 }
 
+/// A button that the mouse, the keyboard and a screen reader can press.
+fn press(
+    app: &App,
+    words: Text,
+    message: Message,
+    dress: impl FnOnce(Button<'static, Message>) -> Button<'static, Message>,
+) -> Spoken<'static, Message> {
+    let face = dress(button(say(app, words))).on_press(message.clone());
+    control(words.of(app.prefs.language), message, face)
+}
+
 fn header(app: &App) -> Element<'_, Message> {
     let quiet = |words, message| {
-        button(say(app, words).size(13))
-            .style(look::quiet_button)
-            .on_press(message)
+        press(app, words, message, |button| {
+            button.style(look::quiet_button)
+        })
     };
     let bar = row![
         text("Lattice AI").size(17).color(look::ACCENT),
@@ -74,18 +88,18 @@ fn header(app: &App) -> Element<'_, Message> {
 fn rail(app: &App) -> Element<'_, Message> {
     let buttons = Route::RAIL.map(|route| {
         let chosen = route == app.prefs.route;
-        button(say(app, route.title()).size(15))
-            .width(Fill)
-            .padding([10, 14])
-            .style(if chosen {
+        press(app, route.title(), Message::Go(route), |button| {
+            button.width(Fill).padding([10, 14]).style(if chosen {
                 look::chosen_button
             } else {
                 look::quiet_button
             })
-            .on_press(Message::Go(route))
-            .into()
+        })
+        .tab(chosen)
+        .into()
     });
-    container(column(buttons).spacing(4))
+    let screens = Text::Screens.of(app.prefs.language);
+    container(region(Role::TabList, screens, column(buttons).spacing(4)))
         .padding(12)
         .width(RAIL)
         .height(Fill)
@@ -97,11 +111,31 @@ fn content(app: &App) -> Element<'_, Message> {
     match app.prefs.route {
         Route::Brain => column![messages(app), composer(app)].into(),
         Route::Settings => scroll(Route::Settings.path(), settings(app)),
+        Route::Memory if app.scene.is_some() => knowledge(app),
         route => scroll(
             route.path(),
             container(say(app, Text::Soon).color(look::QUIET)).padding(24),
         ),
     }
+}
+
+fn knowledge(app: &App) -> Element<'_, Message> {
+    let without_gpu = |graphics: &String| graphics.starts_with("tiny-skia");
+    let painter = if app.graphics.as_ref().is_some_and(without_gpu) {
+        Painter::Processor
+    } else {
+        Painter::Gpu
+    };
+    let Some(scene) = app.scene.clone() else {
+        return space::vertical().into();
+    };
+    let name = Text::Graph.of(app.prefs.language);
+    region(
+        Role::GraphicsDocument,
+        name,
+        graph(scene, painter, app.turn()),
+    )
+    .into()
 }
 
 fn messages(app: &App) -> Element<'_, Message> {
@@ -118,11 +152,13 @@ fn messages(app: &App) -> Element<'_, Message> {
         .spacing(12)
         .into()
     };
+    let name = Text::Conversation.of(app.prefs.language);
+    let list = region(Role::Log, name, list);
     scroll(Route::Brain.path(), container(list).padding(24).width(Fill))
 }
 
 fn composer(app: &App) -> Element<'_, Message> {
-    let field = text_editor(&app.draft)
+    let editor = text_editor(&app.draft)
         .id(Id::new(COMPOSER))
         .placeholder(Text::Placeholder.of(app.prefs.language))
         .on_action(Message::Edit)
@@ -130,14 +166,13 @@ fn composer(app: &App) -> Element<'_, Message> {
         .size(15)
         .padding(12)
         .height(96);
-    let send = container(
-        button(say(app, Text::Send))
-            .padding([12, 20])
-            .style(look::main_button)
-            .on_press(Message::Send),
-    )
-    .id(Id::new(SEND));
-    let bar = row![field, send].spacing(12).align_y(Center);
+    let name = Text::Composer.of(app.prefs.language);
+    let editor = field(name, app.draft.text(), editor);
+    let send = press(app, Text::Send, Message::Send, |button| {
+        button.padding([12, 20]).style(look::main_button)
+    });
+    let send = container(send).id(Id::new(SEND));
+    let bar = row![editor, send].spacing(12).align_y(Center);
     ime_guard(container(bar).padding(16).style(look::surface)).into()
 }
 
@@ -193,10 +228,9 @@ fn side(app: &App) -> Element<'_, Message> {
 
 fn settings(app: &App) -> Element<'_, Message> {
     let act = |words, message| {
-        button(say(app, words).size(14))
-            .padding([10, 16])
-            .style(look::main_button)
-            .on_press(message)
+        press(app, words, message, |button| {
+            button.padding([10, 16]).style(look::main_button)
+        })
     };
     column(facts(app))
         .push(
@@ -213,36 +247,33 @@ fn settings(app: &App) -> Element<'_, Message> {
 
 fn dialog(app: &App) -> Option<Element<'_, Message>> {
     let close = || {
-        button(say(app, Text::Cancel))
-            .padding([10, 16])
-            .style(look::quiet_button)
-            .on_press(Message::Dismiss)
+        press(app, Text::Cancel, Message::Dismiss, |button| {
+            button.padding([10, 16]).style(look::quiet_button)
+        })
     };
-    let (words, buttons) = match (app.needs_key, app.notice) {
+    let (title, words, buttons) = match (app.needs_key, app.notice) {
         (Some(route), _) => (
+            Text::KeyTitle,
             column![
                 say(app, Text::KeyTitle).size(19),
                 say(app, Text::KeyBody).size(15)
             ],
             row![
                 close(),
-                button(say(app, Text::OpenStudio))
-                    .padding([10, 16])
-                    .style(look::main_button)
-                    .on_press(Message::OpenStudio(route))
+                press(
+                    app,
+                    Text::OpenStudio,
+                    Message::OpenStudio(route),
+                    |button| button.padding([10, 16]).style(look::main_button)
+                )
             ],
         ),
-        (None, Some(notice)) => (column![say(app, notice).size(15)], row![close()]),
+        (None, Some(notice)) => (notice, column![say(app, notice).size(15)], row![close()]),
         (None, None) => return None,
     };
     let card = column![words.spacing(12), buttons.spacing(12)].spacing(24);
-    Some(
-        container(card)
-            .padding(24)
-            .max_width(480)
-            .style(look::card)
-            .into(),
-    )
+    let card = container(card).padding(24).max_width(480).style(look::card);
+    Some(region(Role::AlertDialog, title.of(app.prefs.language), card).into())
 }
 
 #[cfg(test)]

@@ -1,6 +1,10 @@
+use iced::advanced::renderer::Headless;
+use iced::advanced::widget::{operation, Operation, Tree};
+use iced::advanced::{layout, Layout};
 use iced::{Rectangle, Settings, Size};
 use iced_test::selector::{Candidate, Target};
 use iced_test::Simulator;
+use lattice_ui_a11y::{read, Page};
 use lattice_ui_core::i18n::Language;
 
 use super::*;
@@ -160,4 +164,66 @@ fn a_dialog_keeps_clicks_from_the_page() {
         matches!(messages[..], [Message::OpenStudio(Route::Review)]),
         "{messages:?}"
     );
+}
+
+/// The window as a screen reader gets it: the role and the name of everything.
+fn heard(app: &App) -> Vec<(Role, String)> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let renderer = runtime
+        .block_on(iced::Renderer::new(
+            look::FONT,
+            16.0.into(),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+    let mut view = screen(app);
+    let mut tree = Tree::new(&view);
+    let limits = layout::Limits::new(Size::ZERO, app.size);
+    let node = view.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    let mut reader = read::<Message>();
+    view.as_widget_mut().operate(
+        &mut tree,
+        Layout::new(&node),
+        &renderer,
+        &mut operation::black_box(&mut reader),
+    );
+    let operation::Outcome::Some(page) = reader.finish() else {
+        panic!("the window can be read");
+    };
+    let page: Page<Message> = page;
+    let nodes = page.update("window", 1.0).nodes.into_iter();
+    nodes
+        .map(|(_, node)| {
+            let name = node.label().or(node.value()).unwrap_or_default();
+            (node.role(), name.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn a_screen_reader_hears_every_control() {
+    for language in [Language::Korean, Language::English] {
+        let mut app = App::blank();
+        app.prefs.language = language;
+        let all = heard(&app);
+        assert!(all.iter().all(|(_, name)| !name.is_empty()), "{all:?}");
+        let has = |role, text: Text| all.contains(&(role, text.of(language).to_owned()));
+        for route in Route::RAIL {
+            assert!(has(Role::Tab, route.title()), "{route:?}");
+        }
+        assert!(has(Role::MultilineTextInput, Text::Composer));
+        for button in [Text::Send, Text::Details, Text::Language] {
+            assert!(has(Role::Button, button), "{button:?}");
+        }
+        app.needs_key = Some(Route::Review);
+        let all = heard(&app);
+        let has = |role, text: Text| all.contains(&(role, text.of(language).to_owned()));
+        assert!(has(Role::AlertDialog, Text::KeyTitle) && has(Role::Button, Text::OpenStudio));
+        assert!(
+            !has(Role::Button, Text::Send),
+            "the page waits behind the dialog"
+        );
+    }
 }

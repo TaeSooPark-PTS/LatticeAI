@@ -14,7 +14,9 @@ path = "src/main.rs"
 iced = { workspace = true }
 image = { workspace = true }
 lattice-egress = { workspace = true }
+lattice-ui-a11y = { workspace = true }
 lattice-ui-core = { workspace = true }
+lattice-ui-wgpu = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]

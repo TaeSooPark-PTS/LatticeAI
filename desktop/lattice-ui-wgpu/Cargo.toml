@@ -1,0 +1,18 @@
+[package]
+description = "The knowledge graph in three dimensions, drawn with wgpu or without a GPU"
+name = "lattice-ui-wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced = { workspace = true }
+iced_wgpu = { version = "=0.14.0", default-features = false }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+naga = { version = "27", features = ["wgsl-in"] }
+
+[lints]
+workspace = true

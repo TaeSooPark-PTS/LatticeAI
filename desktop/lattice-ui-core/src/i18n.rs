@@ -86,6 +86,17 @@ texts! {
     Cancel: "취소", "Cancel";
     Soon: "이 화면은 다음 단계에서 네이티브로 옮깁니다.",
         "This screen moves to the native app in a later step.";
+    Screens: "화면", "Screens";
+    Conversation: "대화", "Conversation";
+    Composer: "메시지 입력", "Message";
+    Graph: "지식 그래프", "Knowledge graph";
+    LightIdle: "화면을 보거나 조작하거나 듣지 않습니다", "Not looking, acting or listening";
+    LightControl: "앱을 조작하는 중", "Acting in an app";
+    LightCapture: "화면을 보는 중", "Looking at the screen";
+    LightListening: "듣는 중", "Listening";
+    LightStopped: "멈춤: 보거나 조작하거나 들을 수 없습니다",
+        "Stopped: it cannot look, act or listen";
+    LightUnknown: "Lattice의 상태를 알 수 없습니다", "The state of Lattice is not known";
     TrayOpen: "Lattice 열기", "Open Lattice";
     TrayQuit: "종료", "Quit";
 }

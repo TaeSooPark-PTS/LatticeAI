@@ -2,21 +2,27 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use iced::advanced::widget::operate;
 use iced::futures::channel::mpsc::{channel, Sender};
+use iced::futures::{stream, Stream};
+use iced::keyboard::{self, key::Named, Key};
 use iced::widget::operation::{focus, snap_to_end, AbsoluteOffset};
 use iced::widget::{text_editor, Id};
-use iced::{event, system, window, Event, Point, Size, Subscription, Task};
+use iced::{event, system, task, window, Event, Point, Size, Subscription, Task};
 use lattice_egress::Method;
+use lattice_ui_a11y::{self as a11y, Ask, Page};
 use lattice_ui_core::discovery::{data_dir, Host};
 use lattice_ui_core::gateway::{Gateway, GatewayError};
 use lattice_ui_core::handoff::{studio_route, Handoff};
 use lattice_ui_core::i18n::Text;
+use lattice_ui_core::light::Light;
 use lattice_ui_core::prefs::Prefs;
 use lattice_ui_core::routes::Route;
 use lattice_ui_core::voice::{Cancellation, Microphone};
 use lattice_ui_core::window::{Place, LEAST, USUAL};
+use lattice_ui_wgpu::{Model, Scene};
 
 use crate::panel::Places;
 use crate::smoke::{self, Smoke};
@@ -24,11 +30,17 @@ use crate::tray::{Command, Tray};
 use crate::{screens, view};
 
 const ICON: &[u8] = include_bytes!("../../../static/icons/icon-192.png");
+const NAME: &str = "Lattice AI";
+const BRAIN: &[u8] = include_bytes!("../../../frontend/src/assets/spatial/brain-core.glb");
+/// How long to wait before a host that did not answer is asked again.
+const AGAIN: Duration = Duration::from_secs(5);
+/// How far the measured graph turns in a second.
+const SPIN: f32 = 0.6;
 /// Answers only to an installation that the host knows, and says whether a person is signed in.
 const WHO: &str = "/account/profile";
 /// How long a browser gets to read the page that leads it to Web Studio.
 const BROWSER: Duration = Duration::from_secs(30);
-/// Wishes from the tray that may wait at the same time.
+/// Wishes from the tray or a screen reader that may wait at the same time.
 const WISHES: usize = 8;
 
 #[derive(Debug, Clone)]
@@ -51,6 +63,12 @@ pub enum Message {
     Dismiss,
     Shoot,
     Shot(window::Screenshot),
+    Light(Option<Light>),
+    Focus { forward: bool },
+    Read(Page<Message>),
+    Asked(Ask),
+    Measure(bool),
+    Frame(Instant),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +101,43 @@ pub struct App {
     handoff: Option<Handoff>,
     handoffs: u64,
     smoke: Option<Smoke>,
+    light: Option<Light>,
+    watch: Option<task::Handle>,
+    scale: f32,
+    page: Option<Page<Message>>,
+    asks: Option<Sender<Ask>>,
+    /// Invented nodes, only for a measurement.
+    pub scene: Option<Arc<Scene>>,
+    frames: Option<Vec<Instant>>,
+}
+
+/// Asks the host what it does to this computer, and again as soon as that changed. Without an
+/// answer it says so every few seconds.
+fn watch(gateway: Option<Arc<Gateway>>) -> impl Stream<Item = Option<Light>> {
+    stream::unfold((None, false), move |(known, rests)| {
+        let gateway = gateway.clone();
+        async move {
+            if rests {
+                tokio::time::sleep(AGAIN).await;
+            }
+            let light = match gateway {
+                Some(gateway) => {
+                    let question = Light::question(known);
+                    let answer = gateway.send(Method::GET, &question, None).await;
+                    answer.ok().and_then(Light::read)
+                }
+                None => None,
+            };
+            let rests = light.is_none();
+            let known = light.as_ref().map(|light| light.seq);
+            Some((light, (known, rests)))
+        }
+    })
+}
+
+/// Reads the window again for the screen reader, after `before`.
+fn read_after(before: Task<Page<Message>>) -> Task<Message> {
+    before.chain(operate(a11y::read())).map(Message::Read)
 }
 
 impl App {
@@ -109,19 +164,31 @@ impl App {
             handoff: None,
             handoffs: 0,
             smoke: None,
+            light: None,
+            watch: None,
+            scale: 1.0,
+            page: None,
+            asks: None,
+            scene: None,
+            frames: None,
         }
     }
 
     pub fn start() -> (Self, Task<Message>) {
         let dir = data_dir();
         let (sender, receiver) = channel(WISHES);
+        let (asks, asked) = channel(WISHES);
         let mut app = Self {
             prefs: dir.as_deref().map(Prefs::load).unwrap_or_default(),
             dir,
             wishes: Some(sender),
+            asks: Some(asks),
             smoke: smoke::asked().map(Smoke::new),
             ..Self::blank()
         };
+        if let Some(count) = smoke::sample() {
+            app.load(count);
+        }
         let script = if app.smoke.is_some() {
             smoke::script()
         } else {
@@ -132,23 +199,96 @@ impl App {
             app.show(),
             app.check_host(),
             Task::run(receiver, Message::Tray),
+            Task::run(asked, Message::Asked),
         ];
         (app, Task::batch(tasks))
     }
 
     pub fn events(&self) -> Subscription<Message> {
-        event::listen_with(|event, _, _| match event {
+        let events = event::listen_with(|event, status, _| match event {
             Event::Window(
                 event @ (window::Event::CloseRequested
                 | window::Event::Moved(_)
-                | window::Event::Resized(_)),
+                | window::Event::Resized(_)
+                | window::Event::Rescaled(_)
+                | window::Event::Focused
+                | window::Event::Unfocused),
             ) => Some(Message::Window(event)),
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(key),
+                modifiers,
+                ..
+            }) if status == event::Status::Ignored => match key {
+                Named::Tab => Some(Message::Focus {
+                    forward: !modifiers.shift(),
+                }),
+                Named::Escape => Some(Message::Dismiss),
+                _ => None,
+            },
             _ => None,
-        })
+        });
+        if self.frames.is_some() {
+            Subscription::batch([events, window::frames().map(Message::Frame)])
+        } else {
+            events
+        }
+    }
+
+    fn asks_something(&self) -> bool {
+        self.needs_key.is_some() || self.notice.is_some()
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let changes = !matches!(
+            message,
+            Message::Read(_) | Message::Frame(_) | Message::Light(_)
+        );
+        let asked = self.asks_something();
+        let task = self.handle(message);
+        if !changes || self.window.is_none() {
+            return task;
+        }
+        let first = if self.asks_something() && !asked {
+            operate(a11y::step::<Message, _>(true))
+        } else {
+            Task::none()
+        };
+        Task::batch([task, read_after(first)])
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Light(light) => {
+                let lost = light.is_none();
+                self.shine(light);
+                let known = self.gateway.as_ref().map(|gateway| gateway.host());
+                if lost && Host::find().as_ref() != known {
+                    return self.check_host();
+                }
+            }
+            Message::Focus { forward } => {
+                return read_after(operate(a11y::step::<Message, _>(forward)));
+            }
+            Message::Read(page) => {
+                a11y::show(page.update(NAME, self.scale));
+                self.page = Some(page);
+            }
+            Message::Asked(Ask::Press(node)) => {
+                let message = self.page.as_ref().and_then(|page| page.press(node));
+                return message.map_or_else(Task::none, |message| self.handle(message));
+            }
+            Message::Asked(Ask::Focus(node)) => {
+                let place = self.page.as_ref().and_then(|page| page.place(node));
+                return place.map_or_else(Task::none, |place| {
+                    read_after(operate(a11y::focus_at(place)))
+                });
+            }
+            Message::Measure(on) => self.measure(on),
+            Message::Frame(at) => {
+                if let Some(frames) = &mut self.frames {
+                    frames.push(at);
+                }
+            }
             Message::Opened(id) => return self.opened(id),
             Message::Window(event) => return self.window_event(event),
             Message::Hide { maximized } => return self.hide(maximized),
@@ -163,9 +303,7 @@ impl App {
             Message::Send => return self.send(),
             Message::SwitchLanguage => {
                 self.prefs.language = self.prefs.language.other();
-                if let Some(tray) = &self.tray {
-                    tray.speak(self.prefs.language);
-                }
+                self.tell_tray();
             }
             Message::ToggleDetails => self.details = !self.details,
             Message::CheckHost => return self.check_host(),
@@ -217,6 +355,7 @@ impl App {
                 .position
                 .map_or(window::Position::Centered, window::Position::Specific),
             maximized: opening.maximized,
+            visible: false,
             exit_on_close_request: false,
             icon: window::icon::from_file_data(ICON, None).ok(),
             ..window::Settings::default()
@@ -229,11 +368,21 @@ impl App {
         if let Some(sender) = self.wishes.take() {
             self.tray = Tray::new(self.prefs.language, sender).ok();
         }
+        self.tell_tray();
         if let Some(smoke) = &self.smoke {
             smoke.opened(self.tray.is_some());
         }
+        let asks = self.asks.clone();
+        // WHY: Windows accepts the tree of a window only before it is visible.
+        let visible = window::run(id, move |window| {
+            asks.is_some_and(|asks| a11y::attach(window, asks))
+        })
+        .discard()
+        .chain(window::set_mode(id, window::Mode::Windowed))
+        .chain(window::gain_focus(id));
         Task::batch([
-            window::gain_focus(id),
+            visible,
+            window::scale_factor(id).map(|scale| Message::Window(window::Event::Rescaled(scale))),
             self.places.restore(),
             focus(Id::new(view::COMPOSER)),
             system::information().map(|found| {
@@ -249,6 +398,9 @@ impl App {
         match event {
             window::Event::Moved(position) => self.position = Some(position),
             window::Event::Resized(size) => self.size = size,
+            window::Event::Rescaled(scale) => self.scale = scale,
+            window::Event::Focused => a11y::focused(true),
+            window::Event::Unfocused => a11y::focused(false),
             window::Event::CloseRequested => {
                 if let Some(id) = self.window {
                     return window::is_maximized(id).map(|maximized| Message::Hide { maximized });
@@ -270,6 +422,8 @@ impl App {
             smoke.hidden(self.size, self.position);
         }
         self.save();
+        a11y::detach();
+        self.page = None;
         self.window.take().map_or_else(Task::none, window::close)
     }
 
@@ -302,6 +456,8 @@ impl App {
         }
         self.save();
         self.handoff = None;
+        self.watch = None;
+        a11y::detach();
         self.tray = None;
         iced::exit()
     }
@@ -322,14 +478,63 @@ impl App {
         self.gateway = Host::find()
             .and_then(|host| Gateway::new(host).ok())
             .map(Arc::new);
+        let (light, watch) = Task::run(watch(self.gateway.clone()), Message::Light).abortable();
+        self.watch = Some(watch.abort_on_drop());
         let Some(gateway) = self.gateway.clone() else {
             self.host = HostState::Missing;
-            return Task::none();
+            return light;
         };
-        Task::perform(
+        let who = Task::perform(
             async move { gateway.send(Method::GET, WHO, None).await.map(|_| ()) },
             Message::Checked,
-        )
+        );
+        Task::batch([who, light])
+    }
+
+    fn shine(&mut self, light: Option<Light>) {
+        if light == self.light {
+            return;
+        }
+        self.light = light;
+        if let Some(smoke) = &self.smoke {
+            smoke.shines(self.light.as_ref());
+        }
+        self.tell_tray();
+    }
+
+    fn tell_tray(&self) {
+        let words = self.light.as_ref().map_or(Text::LightUnknown, Light::words);
+        let mark = self.light.as_ref().and_then(Light::mark);
+        if let Some(tray) = &self.tray {
+            tray.show(self.prefs.language, words, mark);
+        }
+    }
+
+    fn load(&mut self, count: usize) {
+        self.scene = Model::read(BRAIN)
+            .ok()
+            .map(|brain| Arc::new(Scene::sample(count, brain)));
+        self.prefs.route = Route::Memory;
+    }
+
+    /// How far the measured graph has turned by now.
+    pub fn turn(&self) -> f32 {
+        let began = self.frames.as_ref().and_then(|frames| frames.first());
+        began.map_or(0.0, |began| began.elapsed().as_secs_f32() * SPIN)
+    }
+
+    fn measure(&mut self, on: bool) {
+        if on {
+            self.load(smoke::NODES);
+            self.frames = Some(Vec::new());
+            return;
+        }
+        let frames = self.frames.take().unwrap_or_default();
+        if let (Some(smoke), Some(scene)) = (&self.smoke, &self.scene) {
+            smoke.measured(scene.len(), &frames);
+        }
+        self.scene = None;
+        self.prefs.route = Route::Brain;
     }
 
     fn checked(&mut self, result: Result<(), GatewayError>) {

@@ -55,7 +55,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb dbus mesa-vulkan-drivers libxkbcommon-x11-0 libxcb-randr0-dev libxcb1-dev
+          sudo apt-get install -y xvfb dbus at-spi2-core python3-gi gir1.2-atspi-2.0 mesa-vulkan-drivers libxkbcommon-x11-0 libxcb-randr0-dev libxcb1-dev
 
       - name: Lint
         working-directory: desktop
@@ -64,24 +64,62 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Test
+        if: "!cancelled()"
         working-directory: desktop
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace --no-fail-fast
 
-      - name: Open, hide and reopen the real window
+      - name: Open, measure, hide and reopen the real window
+        id: smoke
+        if: "!cancelled()"
         working-directory: desktop
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/shots"
           cargo build --locked -p lattice-desktop
           screen=()
           if [ "$RUNNER_OS" = Linux ]; then screen=(xvfb-run -a dbus-run-session --); fi
-          "${screen[@]}" target/debug/lattice-ai-native --smoke "$RUNNER_TEMP/shots" 2>&1 | tee "$RUNNER_TEMP/shots/log.txt"
-          test -s "$RUNNER_TEMP/shots/shot-1.png"
-          test -s "$RUNNER_TEMP/shots/shot-2.png"
-          test "$(grep -c 'smoke: window after' "$RUNNER_TEMP/shots/log.txt")" -eq 6
+          for backend in wgpu tiny-skia; do
+            shots="$RUNNER_TEMP/shots/$backend"
+            mkdir -p "$shots"
+            ICED_BACKEND=$backend "${screen[@]}" target/debug/lattice-ai-native --smoke "$shots" 2>&1 | tee "$shots/log.txt"
+            for shot in 1 2 3; do test -s "$shots/shot-$shot.png"; done
+            test "$(grep -c 'smoke: window after' "$shots/log.txt")" -eq 6
+            grep -q 'frames a second' "$shots/log.txt"
+          done
+
+      - name: Read and press the window like a screen reader (macOS)
+        if: "!cancelled() && runner.os == 'macOS'"
+        working-directory: desktop
+        env:
+          LC_ALL: en_US.UTF-8
+        run: |
+          export HOME="$RUNNER_TEMP/reader"
+          mkdir -p "$HOME"
+          target/debug/lattice-ai-native &
+          swift checks/read_window_macos.swift $!
+
+      - name: Read and press the window like a screen reader (Linux)
+        if: "!cancelled() && runner.os == 'Linux'"
+        working-directory: desktop
+        env:
+          LC_ALL: en_US.UTF-8
+        run: |
+          export HOME="$RUNNER_TEMP/reader"
+          mkdir -p "$HOME"
+          xvfb-run -a dbus-run-session -- bash checks/read_window_linux.sh target/debug/lattice-ai-native
+
+      - name: Read and press the window like a screen reader (Windows)
+        if: "!cancelled() && runner.os == 'Windows'"
+        working-directory: desktop
+        env:
+          LC_ALL: en_US.UTF-8
+        run: |
+          $env:HOME = "$env:RUNNER_TEMP/reader"
+          New-Item -ItemType Directory -Force $env:HOME | Out-Null
+          $app = Start-Process target/debug/lattice-ai-native.exe -PassThru
+          ./checks/read_window_windows.ps1 -ProcessId $app.Id
 
       - name: Keep the pictures
-        if: always()
+        if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shots-${{ matrix.os }}

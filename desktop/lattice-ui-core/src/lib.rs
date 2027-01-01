@@ -8,6 +8,7 @@ pub mod gateway;
 pub mod handoff;
 pub mod i18n;
 pub mod ime;
+pub mod light;
 pub mod prefs;
 pub mod routes;
 pub mod voice;

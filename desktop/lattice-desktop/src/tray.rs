@@ -2,6 +2,7 @@
 
 use iced::futures::channel::mpsc::Sender;
 use lattice_ui_core::i18n::Language;
+use lattice_ui_core::light::{dotted, Mark};
 
 #[cfg_attr(target_os = "linux", path = "tray/linux.rs")]
 #[cfg_attr(not(target_os = "linux"), path = "tray/native.rs")]
@@ -17,6 +18,7 @@ pub enum Command {
     Quit,
 }
 
+#[derive(Clone)]
 struct Picture {
     rgba: Vec<u8>,
     width: u32,
@@ -32,6 +34,15 @@ fn picture() -> Result<Picture, String> {
         width,
         height,
     })
+}
+
+impl Picture {
+    fn marked(&self, mark: Option<Mark>) -> Self {
+        Self {
+            rgba: dotted(&self.rgba, self.width, self.height, mark),
+            ..*self
+        }
+    }
 }
 
 /// Tells the application. A full queue means that it already has the same wish.

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["lattice-ui-core", "lattice-desktop"]
+members = ["lattice-ui-core", "lattice-ui-a11y", "lattice-ui-wgpu", "lattice-desktop"]
 exclude = ["vendor"]
 
 [workspace.package]
@@ -15,7 +15,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 iced_test = "=0.14.0"
 lattice-auth = { path = "../rust/lattice-auth" }
 lattice-egress = { path = "../rust/lattice-egress" }
+lattice-ui-a11y = { path = "lattice-ui-a11y" }
 lattice-ui-core = { path = "lattice-ui-core" }
+lattice-ui-wgpu = { path = "lattice-ui-wgpu" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
